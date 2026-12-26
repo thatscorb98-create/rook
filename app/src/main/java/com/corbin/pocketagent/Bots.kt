@@ -26,7 +26,8 @@ data class Bot(
     val color: String,
     val archived: Boolean = false,
     val createdAt: Long = 0L,
-    val notify: Boolean = true
+    val notify: Boolean = true,
+    val lead: Boolean = false
 )
 
 data class Skill(
@@ -43,7 +44,8 @@ data class GroupThread(
     val id: Long,
     val name: String,
     val botIds: List<Long>,
-    val createdAt: Long = 0L
+    val createdAt: Long = 0L,
+    val everyoneReplies: Boolean = false
 )
 
 data class GroupMessage(
@@ -98,6 +100,13 @@ object BotRules {
     fun canArchive(bot: Bot): Boolean = bot.id != ROOK_ID
 
     fun canDelete(bot: Bot): Boolean = bot.id != ROOK_ID
+
+    /** The one lead bot, Rook by default. Falls back to Rook or the first bot if a stored lead is archived. */
+    fun leadOf(bots: List<Bot>): Bot? =
+        bots.firstOrNull { it.lead && !it.archived }
+            ?: bots.firstOrNull { it.id == ROOK_ID && !it.archived }
+            ?: bots.firstOrNull { !it.archived }
+            ?: bots.firstOrNull()
 
     fun active(bots: List<Bot>): List<Bot> = bots.filter { !it.archived }.sortedWith(compareBy<Bot> { if (it.id == ROOK_ID) 0 else 1 }.thenBy { it.name.lowercase(Locale.US) })
 
@@ -200,23 +209,26 @@ object RealSkillOps : SkillOps {
 object GroupRules {
     const val MIN_BOTS = 2
     const val MAX_BOTS = 6
-    const val ABL_MAX_BOTS = 2
+    const val MAX_ANSWERS = 3
     const val MAX_HANDOFFS = 3
+    const val BOT_TIMEOUT_MS = 60_000L
+    const val TEAM_CHECK_PHRASE = "check with the team"
 
-    fun maxBots(incognito: Boolean): Int = if (incognito) ABL_MAX_BOTS else MAX_BOTS
+    fun maxBots(incognito: Boolean): Int = if (incognito) 0 else MAX_BOTS
 
     fun validateThread(name: String, botIds: List<Long>, incognito: Boolean): String? {
+        if (incognito) return "Abliterated mode has no groups."
         val n = name.trim()
         if (n.isEmpty()) return "A group chat needs a name."
         if (n.length > 40) return "Keep the group name to 40 letters or less."
         val unique = botIds.distinct()
         if (unique.size < MIN_BOTS) return "Pick at least $MIN_BOTS bots for a group chat."
-        val cap = maxBots(incognito)
-        if (unique.size > cap) {
-            return if (incognito) "Abliterated mode allows at most $cap bots in a group chat." else "A group chat allows at most $cap bots."
-        }
+        if (unique.size > MAX_BOTS) return "A group chat allows at most $MAX_BOTS bots."
         return null
     }
+
+    fun hasEveryone(text: String): Boolean =
+        Regex("(?i)(^|[^A-Za-z0-9_])@everyone(?![A-Za-z0-9_])").containsMatchIn(text)
 
     /** Bots named with @Name in the composer text, in the order they appear. */
     fun mentions(text: String, bots: List<Bot>): List<Bot> {
@@ -239,29 +251,116 @@ object GroupRules {
         return out
     }
 
-    /** Mentioned bots answer; if there is no mention, every bot in the thread answers once. */
-    fun targets(text: String, bots: List<Bot>): List<Bot> {
-        val m = mentions(text, bots)
-        return if (m.isNotEmpty()) m else bots
+    data class GroupPlan(val mode: String, val targets: List<Bot>, val skipped: List<Bot>)
+
+    /**
+     * Who answers one message:
+     * - @everyone -> full round
+     * - @Name -> only the mentioned bot(s)
+     * - plain text on an "everyone answers" thread -> full round
+     * - plain text otherwise -> the lead bot alone (it may still hand a piece to another bot)
+     * A full round never has more than MAX_ANSWERS bots; extra bots are returned in skipped.
+     */
+    fun plan(text: String, bots: List<Bot>, everyoneReplies: Boolean, lead: Bot? = null): GroupPlan {
+        val mentionAll = hasEveryone(text)
+        val mentioned = mentions(text, bots)
+        val leadBot = lead ?: bots.firstOrNull { it.id == BotRules.ROOK_ID } ?: bots.firstOrNull()
+        val mode = when {
+            mentionAll -> "everyone"
+            mentioned.isNotEmpty() -> "mention"
+            everyoneReplies -> "everyone"
+            else -> "lead"
+        }
+        val chosen = when (mode) {
+            "mention" -> mentioned
+            "everyone" -> bots
+            else -> listOfNotNull(leadBot)
+        }
+        return GroupPlan(mode, chosen.take(MAX_ANSWERS), chosen.drop(MAX_ANSWERS))
     }
+
+    fun targets(text: String, bots: List<Bot>, everyoneReplies: Boolean = false, lead: Bot? = null): List<Bot> =
+        plan(text, bots, everyoneReplies, lead).targets
+
+    fun isTeamCheck(text: String): Boolean = text.contains(TEAM_CHECK_PHRASE, ignoreCase = true)
 
     fun canHandoff(done: Int): Boolean = done < MAX_HANDOFFS
 
     fun handoffMessage(from: Bot, text: String): String =
         "Message from ${from.name}: ${text.trim()}"
 
+    /** One plain handoff line: "Scout passed the page check to Ledger". */
+    fun handoffLine(from: Bot, to: Bot, text: String): String {
+        val piece = text.trim().replace(Regex("\\s+"), " ").take(140).ifBlank { "a piece" }
+        return "${from.name} passed $piece to ${to.name}"
+    }
+
+    fun skippedLine(bot: Bot): String =
+        "Skipped ${bot.name}: a full round has at most $MAX_ANSWERS bots."
+
+    fun answerLimitLine(name: String): String =
+        "Skipped $name: answer limit reached ($MAX_ANSWERS bots). Waiting for Corbin."
+
+    fun timeoutLine(name: String): String =
+        "$name timed out after ${BOT_TIMEOUT_MS / 1000} s and was skipped."
+
+    fun loopBlockedLine(from: Bot, to: Bot): String =
+        "Stopped ${from.name} handing back to ${to.name}: already answered in this round."
+
     fun limitReachedLine(limit: Int): String =
         "Hand-off limit reached ($limit per message). The thread waits for Corbin."
 }
 
-/** Group-chat team: send_message hands work to another bot in the thread, capped per user message. */
+/** Shared guard for one user message in a group: 3 answers at most, no handoff back or forward loops. */
+class GroupLoopGuard(
+    val maxAnswers: Int = GroupRules.MAX_ANSWERS,
+    val maxHandoffs: Int = GroupRules.MAX_HANDOFFS
+) {
+    val answered = linkedSetOf<Long>()
+    val queued = linkedSetOf<Long>()
+    var handoffs: Int = 0
+        private set
+
+    fun queueInitial(ids: List<Long>) {
+        for (id in ids) queued.add(id)
+    }
+
+    fun canAnswer(id: Long): Boolean = answered.size < maxAnswers && id !in answered
+
+    fun markAnswered(id: Long) {
+        answered.add(id)
+        queued.remove(id)
+    }
+
+    fun handoffError(fromId: Long, toId: Long, toName: String): String? = when {
+        toId == fromId -> "you cannot send a message to yourself."
+        toId in answered -> "$toName already answered in this round. Do not loop; answer Corbin yourself now."
+        toId in queued -> "$toName is already waiting to answer in this round. Do not loop."
+        handoffs >= maxHandoffs -> "hand-off limit reached ($maxHandoffs per message). Answer Corbin yourself now."
+        else -> null
+    }
+
+    fun recordHandoff(fromId: Long, toId: Long): Boolean {
+        if (fromId == toId || toId in answered || toId in queued || handoffs >= maxHandoffs) return false
+        handoffs++
+        queued.add(toId)
+        return true
+    }
+}
+
+/** Group-chat team: send_message hands work to another bot in the thread, capped and loop-guarded per user message. */
 class GroupTeamOps(
     private val bots: List<Bot>,
     private val me: String,
-    private val maxHandoffs: Int = GroupRules.MAX_HANDOFFS
+    private val maxHandoffs: Int = GroupRules.MAX_HANDOFFS,
+    private val guard: GroupLoopGuard? = null,
+    private val myId: Long? = null
 ) : TeamOps {
     val handoffs = mutableListOf<Pair<String, String>>()
+    val blocked = mutableListOf<Pair<Long, Long>>()
     var limitHit: Boolean = false
+        private set
+    var loopHit: Boolean = false
         private set
 
     override suspend fun spawn(from: String, depth: Int, name: String, brief: String): String =
@@ -273,9 +372,27 @@ class GroupTeamOps(
         val target = bots.firstOrNull { it.name.equals(to.trim(), ignoreCase = true) }
             ?: return "Error: no bot named '$to' in this group. Bots: ${bots.joinToString(", ") { it.name }}."
         if (target.name.equals(me, ignoreCase = true)) return "Error: you cannot send a message to yourself."
-        if (!GroupRules.canHandoff(handoffs.size)) {
-            limitHit = true
-            return "Error: hand-off limit reached ($maxHandoffs per message). Answer Corbin yourself now."
+        val fromBot = bots.firstOrNull { it.name.equals(me, ignoreCase = true) }
+        val fromId = myId ?: fromBot?.id ?: -1L
+        if (guard != null) {
+            val err = guard.handoffError(fromId, target.id, target.name)
+            if (err != null) {
+                if (err.startsWith("hand-off limit")) limitHit = true
+                if (err.contains("Do not loop")) {
+                    loopHit = true
+                    blocked.add(fromId to target.id)
+                }
+                return "Error: $err"
+            }
+            if (!guard.recordHandoff(fromId, target.id)) {
+                limitHit = true
+                return "Error: hand-off limit reached ($maxHandoffs per message). Answer Corbin yourself now."
+            }
+        } else {
+            if (handoffs.size >= maxHandoffs || !GroupRules.canHandoff(handoffs.size)) {
+                limitHit = true
+                return "Error: hand-off limit reached ($maxHandoffs per message). Answer Corbin yourself now."
+            }
         }
         handoffs.add(target.name to clean)
         return "Handed to ${target.name}."
@@ -326,8 +443,8 @@ object BotPrompt {
         return sb.toString()
     }
 
-    /** System prompt for a bot in a group chat. Only the message handed to it arrives in its history. */
-    fun group(bot: Bot, memoryBlock: String, skills: List<Skill>, others: List<Bot>, handoffsLeft: Int): String {
+    /** System prompt for a bot in a group chat. It sees its own memory plus the group thread history. */
+    fun group(bot: Bot, memoryBlock: String, skills: List<Skill>, others: List<Bot>, handoffsLeft: Int, threadHistory: String = ""): String {
         val sb = StringBuilder(AgentPrompt.SYSTEM)
         if (memoryBlock.isNotBlank()) sb.append("\n\n").append(memoryBlock.trim())
         sb.append("\n\nGroup chat rules (these come first):")
@@ -338,8 +455,11 @@ object BotPrompt {
         sb.append("\n- To hand work to another bot, call send_message with that bot's exact name: {\"tool\": \"send_message\", \"args\": {\"agent\": \"Name\", \"text\": \"...\"}}.")
         sb.append("\n- At most ").append(GroupRules.MAX_HANDOFFS).append(" hand-offs are allowed per message from Corbin. ")
             .append(if (handoffsLeft > 0) "$handoffsLeft left now." else "None are left; answer Corbin yourself.")
+        sb.append("\n- A full round has at most ").append(GroupRules.MAX_ANSWERS).append(" bot answers. Do not hand work back to a bot that already answered or is already waiting.")
+        sb.append("\n- You remember what you said in this group. Your own chat history stays separate.")
         sb.append("\n- Do not spawn helper agents in a group chat.")
         sb.append("\n- Answer as ").append(bot.name).append(" in plain text. Keep it short.")
+        if (threadHistory.isNotBlank()) sb.append("\n\nRecent group thread history (for context):\n").append(threadHistory.trim())
         val sk = SkillRules.promptBlock(skills)
         if (sk.isNotBlank()) sb.append("\n\n").append(sk)
         return sb.toString()

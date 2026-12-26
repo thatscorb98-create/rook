@@ -44,16 +44,23 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
             // Old chat moves to Rook's (bot 1) history.
             db.execSQL("INSERT INTO bot_messages (bot_id, role, content, created_at) SELECT 1, role, content, created_at FROM messages")
         }
+        if (oldVersion in 4 until 11) {
+            db.execSQL("ALTER TABLE bots ADD COLUMN lead INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE group_threads ADD COLUMN everyone_replies INTEGER NOT NULL DEFAULT 0")
+        }
+        if (oldVersion < 11) {
+            db.execSQL("UPDATE bots SET lead = 1 WHERE id = 1 AND NOT EXISTS (SELECT 1 FROM bots WHERE lead = 1)")
+        }
     }
 
     private fun createBotTables(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS bots (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, job TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT 'blue', archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, notify INTEGER NOT NULL DEFAULT 1)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS bots (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, job TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT 'blue', archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, notify INTEGER NOT NULL DEFAULT 1, lead INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS skills (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL, when_to_use TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS bot_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL)")
-        db.execSQL("CREATE TABLE IF NOT EXISTS group_threads (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, bot_ids TEXT NOT NULL, created_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS group_threads (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, bot_ids TEXT NOT NULL, created_at INTEGER NOT NULL, everyone_replies INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS group_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id INTEGER NOT NULL, bot_id INTEGER NOT NULL DEFAULT 0, sender_name TEXT NOT NULL, color TEXT NOT NULL DEFAULT 'blue', text TEXT NOT NULL, is_user INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS file_meta (name TEXT PRIMARY KEY, bot_id INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)")
-        db.execSQL("INSERT OR IGNORE INTO bots (id, name, job, color, archived, created_at) VALUES (1, 'Rook', 'Primary bot. Runs chat, memory, files and tools.', 'blue', 0, ?)", arrayOf<Any>(System.currentTimeMillis()))
+        db.execSQL("INSERT OR IGNORE INTO bots (id, name, job, color, archived, created_at, lead) VALUES (1, 'Rook', 'Primary bot. Runs chat, memory, files and tools.', 'blue', 0, ?, 1)", arrayOf<Any>(System.currentTimeMillis()))
     }
 
     /** Per-bot Library items share the existing SQLite database. No new dependency. */
@@ -376,11 +383,11 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     // ---------- Bots, skills, groups, library metadata (v1.3.0) ----------
 
-    private fun readBot(c: Cursor) = Bot(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0)
+    private fun readBot(c: Cursor) = Bot(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0, c.getInt(7) != 0)
 
     fun bots(): List<Bot> {
         val out = mutableListOf<Bot>()
-        readableDatabase.query("bots", arrayOf("id", "name", "job", "color", "archived", "created_at", "notify"), null, null, null, null, "id ASC").use { c ->
+        readableDatabase.query("bots", arrayOf("id", "name", "job", "color", "archived", "created_at", "notify", "lead"), null, null, null, null, "id ASC").use { c ->
             while (c.moveToNext()) out.add(readBot(c))
         }
         if (out.isEmpty()) {
@@ -391,9 +398,32 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     fun bot(id: Long): Bot? {
-        readableDatabase.query("bots", arrayOf("id", "name", "job", "color", "archived", "created_at", "notify"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
+        readableDatabase.query("bots", arrayOf("id", "name", "job", "color", "archived", "created_at", "notify", "lead"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
             return if (c.moveToFirst()) readBot(c) else null
         }
+    }
+
+    /** Marks one bot as the lead. Every other bot loses the lead flag. */
+    fun setLead(id: Long) {
+        val exists = bot(id) != null
+        if (!exists) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.execSQL("UPDATE bots SET lead = 0 WHERE lead <> 0")
+            db.execSQL("UPDATE bots SET lead = 1 WHERE id = ?", arrayOf<Any>(id))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    /** Keeps exactly one lead if a lead was archived or removed; Rook is the fallback. */
+    fun ensureLead() {
+        val bots = bots()
+        if (bots.any { it.lead }) return
+        val fallback = bots.firstOrNull { it.id == BotRules.ROOK_ID } ?: bots.firstOrNull() ?: return
+        setLead(fallback.id)
     }
 
     fun addBot(name: String, job: String, color: String, at: Long, notify: Boolean = true): Long {
@@ -465,21 +495,31 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     fun threads(): List<GroupThread> {
         val out = mutableListOf<GroupThread>()
-        readableDatabase.query("group_threads", arrayOf("id", "name", "bot_ids", "created_at"), null, null, null, null, "created_at DESC, id DESC").use { c ->
-            while (c.moveToNext()) out.add(GroupThread(c.getLong(0), c.getString(1), threadBotIds(c.getString(2)), c.getLong(3)))
+        readableDatabase.query("group_threads", arrayOf("id", "name", "bot_ids", "created_at", "everyone_replies"), null, null, null, null, "created_at DESC, id DESC").use { c ->
+            while (c.moveToNext()) out.add(GroupThread(c.getLong(0), c.getString(1), threadBotIds(c.getString(2)), c.getLong(3), c.getInt(4) != 0))
         }
         return out
     }
 
     fun thread(id: Long): GroupThread? {
-        readableDatabase.query("group_threads", arrayOf("id", "name", "bot_ids", "created_at"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
-            return if (c.moveToFirst()) GroupThread(c.getLong(0), c.getString(1), threadBotIds(c.getString(2)), c.getLong(3)) else null
+        readableDatabase.query("group_threads", arrayOf("id", "name", "bot_ids", "created_at", "everyone_replies"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
+            return if (c.moveToFirst()) GroupThread(c.getLong(0), c.getString(1), threadBotIds(c.getString(2)), c.getLong(3), c.getInt(4) != 0) else null
         }
     }
 
-    fun addThread(name: String, botIds: List<Long>, at: Long): Long {
-        val v = ContentValues().apply { put("name", name); put("bot_ids", botIds.joinToString(",")); put("created_at", at) }
+    fun addThread(name: String, botIds: List<Long>, at: Long, everyoneReplies: Boolean = false): Long {
+        val v = ContentValues().apply {
+            put("name", name); put("bot_ids", botIds.joinToString(",")); put("created_at", at)
+            put("everyone_replies", if (everyoneReplies) 1 else 0)
+        }
         return writableDatabase.insert("group_threads", null, v)
+    }
+
+    fun updateThread(id: Long, name: String, botIds: List<Long>, everyoneReplies: Boolean) {
+        val v = ContentValues().apply {
+            put("name", name); put("bot_ids", botIds.joinToString(",")); put("everyone_replies", if (everyoneReplies) 1 else 0)
+        }
+        writableDatabase.update("group_threads", v, "id = ?", arrayOf(id.toString()))
     }
 
     fun deleteThread(id: Long) {
@@ -1183,6 +1223,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 10
+        private const val VERSION = 11
     }
 }

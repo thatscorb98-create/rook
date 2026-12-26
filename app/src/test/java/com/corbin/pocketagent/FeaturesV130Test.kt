@@ -193,11 +193,10 @@ class FeaturesV130Test {
         assertNull(GroupRules.validateThread("Team", listOf(1L, 2L, 3L, 4L, 5L, 6L), false))
         assertNotNull(GroupRules.validateThread("Team", listOf(1L, 2L, 3L, 4L, 5L, 6L, 7L), false))
         assertNotNull(GroupRules.validateThread("", listOf(1L, 2L), false))
-        // Abliterated allows at most 2 bots.
-        assertNull(GroupRules.validateThread("Secret", listOf(1L, 2L), true))
-        assertNotNull(GroupRules.validateThread("Secret", listOf(1L, 2L, 3L), true))
+        // Abliterated mode has no groups.
+        assertNotNull(GroupRules.validateThread("Secret", listOf(1L, 2L), true))
         assertEquals(6, GroupRules.maxBots(false))
-        assertEquals(2, GroupRules.maxBots(true))
+        assertEquals(0, GroupRules.maxBots(true))
 
         val bots = listOf(rook, scout, coder, reviewer)
         assertEquals(listOf("Coder"), GroupRules.mentions("@Coder can you check this", bots).map { it.name })
@@ -205,7 +204,9 @@ class FeaturesV130Test {
         // @Scouter does not match Scout.
         assertTrue(GroupRules.mentions("@Scouter hi", bots).isEmpty())
         assertEquals(listOf("Scout"), GroupRules.targets("@Scout find this", bots).map { it.name })
-        assertEquals(listOf("Rook", "Scout", "Coder", "Reviewer"), GroupRules.targets("everyone think", bots).map { it.name })
+        // Plain text goes to the lead alone unless the thread is set to everyone answers.
+        assertEquals(listOf("Rook"), GroupRules.targets("think about this", bots).map { it.name })
+        assertEquals(listOf("Rook", "Scout", "Coder"), GroupRules.targets("think about this", bots, everyoneReplies = true).map { it.name })
         assertTrue(GroupRules.canHandoff(2))
         assertFalse(GroupRules.canHandoff(3))
     }

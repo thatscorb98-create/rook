@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -96,8 +97,12 @@ class BotsActivity : RookScreen("Bots") {
     private var notifyOn: Boolean = true
     private var color: String = "blue"
     private var groupFormOpen = false
+    private var groupEditId = -1L
+    private var groupEveryone = false
+    private var groupNameSeed = ""
     private var groupNameIn: EditText? = null
     private var groupPick = mutableSetOf<Long>()
+    private var leadChecked = false
 
     override fun onCreateScreen() {
         db = MemoryDb(this)
@@ -121,8 +126,8 @@ class BotsActivity : RookScreen("Bots") {
         val bots = db.bots()
         val incognito = mode == Mode.ABLITERATED
         column.addView(label(
-            if (incognito) "Abliterated mode belongs to the phone, not a bot. Bots, memory and skills are off here. An incognito group chat can hold at most 2 bots and nothing from it is saved."
-            else "Each bot has its own chat, memory shelf and skills. Tap a bot name in the chat header to come back here. Rook is the primary bot and cannot be deleted.",
+            if (incognito) "Abliterated mode belongs to the phone, not a bot. Bots, memory and skills are off here. Abliterated mode has no groups, no group history, no lead check-ins and no notifications."
+            else "Each bot has its own chat, memory shelf and skills. Tap a bot name in the chat header to come back here. One bot is the lead (Rook by default) and opens check-ins. Rook cannot be deleted.",
             14f, palette.textSecondary
         ))
         val activeId = BotRules.resolveActive(bots, BotPrefs.active(this)).id
@@ -158,6 +163,18 @@ class BotsActivity : RookScreen("Bots") {
             if (editBot != null) notifyOn = editBot.notify
             c.addView(nameIn, gapTop(8))
             c.addView(jobIn, gapTop(8))
+            if (editBot != null) {
+                leadChecked = editBot.lead
+                val leadCheck = CheckBox(this).apply {
+                    text = "Lead bot (opens check-ins and coordinates)"
+                    isChecked = leadChecked
+                    setTextColor(palette.textPrimary)
+                    textSize = 15f
+                    setOnCheckedChangeListener { _, checked -> leadChecked = checked }
+                }
+                c.addView(leadCheck, gapTop(8))
+                c.addView(label("Only one bot is the lead. Rook is the lead by default.", 12f, palette.textSecondary))
+            }
             val notifyCheck = CheckBox(this).apply {
                 text = "Notify me"
                 isChecked = notifyOn
@@ -189,20 +206,22 @@ class BotsActivity : RookScreen("Bots") {
                     message = err
                 } else if (editId > 0) {
                     db.updateBot(editId, name, job, color, notifyOn)
+                    if (leadChecked) db.setLead(editId) else db.ensureLead()
                     SyncHooks.saved()
-                    message = "Saved $name."
-                    formOpen = false; editId = -1L; nameIn = null; jobIn = null; notifyOn = true
+                    message = if (leadChecked) "Saved $name. It is the lead bot." else "Saved $name."
+                    formOpen = false; editId = -1L; nameIn = null; jobIn = null; notifyOn = true; leadChecked = false
                 } else {
                     val id = db.addBot(name, job, color, System.currentTimeMillis(), notifyOn)
+                    db.ensureLead()
                     SyncHooks.saved()
                     message = "Created $name. Tap Switch to chat with it."
-                    formOpen = false; nameIn = null; jobIn = null; notifyOn = true
+                    formOpen = false; nameIn = null; jobIn = null; notifyOn = true; leadChecked = false
                     if (id > 0) BotPrefs.setActive(this, BotPrefs.active(this)) // active bot stays until Corbin taps Switch
                 }
                 renderNow()
             }
             val cancel = button("Cancel", false)
-            cancel.setOnClickListener { formOpen = false; editId = -1L; nameIn = null; jobIn = null; notifyOn = true; renderNow() }
+            cancel.setOnClickListener { formOpen = false; editId = -1L; nameIn = null; jobIn = null; notifyOn = true; leadChecked = false; renderNow() }
             c.addView(buttonRow(save, cancel))
             addCard(c)
         }
@@ -216,6 +235,7 @@ class BotsActivity : RookScreen("Bots") {
             title.setPadding(dp(8), 0, 0, 0)
             head.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             val tag = when {
+                b.lead && !b.archived -> "Lead"
                 b.id == BotRules.ROOK_ID -> "Primary"
                 b.archived -> "Archived"
                 b.id == activeId && !incognito -> "Active"
@@ -263,15 +283,22 @@ class BotsActivity : RookScreen("Bots") {
             if (BotRules.canArchive(b)) {
                 val arch = button(if (b.archived) "Unarchive" else "Archive", false)
                 arch.setOnClickListener {
+                    val wasLead = b.lead && !b.archived
                     db.setBotArchived(b.id, !b.archived)
+                    if (wasLead) db.setLead(BotRules.ROOK_ID)
+                    db.ensureLead()
                     SyncHooks.saved()
                     if (!b.archived && BotPrefs.active(this) == b.id) BotPrefs.setActive(this, BotRules.ROOK_ID)
-                    message = if (b.archived) "Unarchived ${b.name}." else "Archived ${b.name}. Its chat, memory and skills are kept."
+                    message = when {
+                        b.archived -> "Unarchived ${b.name}."
+                        wasLead -> "Archived ${b.name}. Rook is the lead bot again. Its chat, memory and skills are kept."
+                        else -> "Archived ${b.name}. Its chat, memory and skills are kept."
+                    }
                     renderNow()
                 }
                 c.addView(arch, gapTop(8))
             } else {
-                c.addView(label("Rook is the primary bot. It always exists and cannot be archived or deleted.", 12f, palette.textSecondary).apply { layoutParams = gapTop(8) })
+                c.addView(label("Rook is the primary bot and the default lead. It always exists and cannot be archived or deleted.", 12f, palette.textSecondary).apply { layoutParams = gapTop(8) })
             }
             addCard(c)
         }
@@ -279,40 +306,61 @@ class BotsActivity : RookScreen("Bots") {
         // Group chats
         val head = label("Group chats", 16f, palette.textPrimary, true).apply { layoutParams = gapTop(20) }
         column.addView(head)
+        if (incognito) {
+            val off = card()
+            off.addView(label("Groups: off", 16f, palette.textPrimary, true))
+            off.addView(label("Abliterated mode has no groups, no group history, no lead check-ins and no notifications. Switch to Normal to use group chats.", 13f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+            addCard(off)
+            return
+        }
         column.addView(label(
-            if (incognito) "Incognito group chat: pick up to 2 bots. Messages are not saved anywhere."
-            else "2 to 6 bots in one thread. Each bot can hand work to another with send_message, at most 3 hand-offs per message from you.",
+            "2 to 6 bots in one thread. Set who answers to plain text, mention @Name or @everyone, and the lead bot coordinates. A full round has at most 3 bot answers.",
             13f, palette.textSecondary
         ))
-        if (!incognito) {
-            for (t in db.threads()) {
-                val c = card()
-                c.addView(label(t.name, 15f, palette.textPrimary, true))
-                val names = t.botIds.mapNotNull { id -> db.bot(id)?.name }.joinToString(", ")
-                c.addView(label(names.ifBlank { "No bots" }, 12.5f, palette.textSecondary).apply { layoutParams = gapTop(3) })
-                val open = button("Open chat")
-                open.setOnClickListener { openThread(t.id) }
-                val del = button("Delete", false)
-                del.setOnClickListener {
-                    db.deleteThread(t.id)
-                    message = "Deleted group chat ${t.name}."
-                    renderNow()
-                }
-                c.addView(buttonRow(open, del))
-                addCard(c)
+        val leadBot = BotRules.leadOf(bots)
+        for (t in db.threads()) {
+            val c = card()
+            c.addView(label(t.name, 15f, palette.textPrimary, true))
+            val names = t.botIds.mapNotNull { id -> db.bot(id)?.name }.joinToString(", ")
+            c.addView(label(names.ifBlank { "No bots" }, 12.5f, palette.textSecondary).apply { layoutParams = gapTop(3) })
+            val leadName = leadBot?.name ?: "Rook"
+            c.addView(label("Plain text: ${if (t.everyoneReplies) "everyone answers" else "$leadName alone (lead)"}", 12.5f, palette.textSecondary).apply { layoutParams = gapTop(3) })
+            val open = button("Open chat")
+            open.setOnClickListener { openThread(t.id) }
+            val edit = button("Edit", false)
+            edit.setOnClickListener {
+                groupFormOpen = true
+                groupEditId = t.id
+                groupNameSeed = t.name
+                groupNameIn = null
+                groupPick = t.botIds.toMutableSet()
+                groupEveryone = t.everyoneReplies
+                renderNow()
             }
+            val del = button("Delete", false)
+            del.setOnClickListener {
+                db.deleteThread(t.id)
+                message = "Deleted group chat ${t.name}."
+                renderNow()
+            }
+            c.addView(buttonRow(open, edit, del))
+            addCard(c)
         }
-        val newGroup = button(if (groupFormOpen) "Close group form" else if (incognito) "New incognito group chat" else "New group chat", !groupFormOpen)
-        newGroup.setOnClickListener { groupFormOpen = !groupFormOpen; groupNameIn = null; groupPick = mutableSetOf(); renderNow() }
+        val newGroup = button(if (groupFormOpen) "Close group form" else "New group chat", !groupFormOpen)
+        newGroup.setOnClickListener {
+            groupFormOpen = !groupFormOpen
+            groupEditId = -1L; groupEveryone = false; groupNameSeed = ""; groupNameIn = null; groupPick = mutableSetOf()
+            renderNow()
+        }
         column.addView(newGroup, gapTop(12))
 
         if (groupFormOpen) {
             val c = card()
-            c.addView(label(if (incognito) "Incognito group chat (max 2 bots)" else "New group chat", 15f, palette.textPrimary, true))
-            groupNameIn = field("Group name", groupNameIn?.text?.toString().orEmpty())
+            c.addView(label(if (groupEditId > 0) "Edit group chat" else "New group chat", 15f, palette.textPrimary, true))
+            groupNameIn = field("Group name", groupNameIn?.text?.toString() ?: groupNameSeed)
             c.addView(groupNameIn, gapTop(8))
-            val cap = GroupRules.maxBots(incognito)
-            c.addView(label("Pick bots ($cap max)", 13f, palette.textSecondary).apply { layoutParams = gapTop(8) })
+            val cap = GroupRules.MAX_BOTS
+            c.addView(label("Pick bots ($cap max, at least ${GroupRules.MIN_BOTS})", 13f, palette.textSecondary).apply { layoutParams = gapTop(8) })
             val activeBots = bots.filter { !it.archived }
             for (b in activeBots) {
                 val selected = b.id in groupPick
@@ -326,12 +374,21 @@ class BotsActivity : RookScreen("Bots") {
                 row.setOnClickListener {
                     if (selected) groupPick.remove(b.id)
                     else if (groupPick.size < cap) groupPick.add(b.id)
-                    else message = if (incognito) "Abliterated mode allows at most $cap bots in the thread." else "A group chat allows at most $cap bots."
+                    else message = "A group chat allows at most $cap bots."
                     renderNow()
                 }
                 c.addView(row)
             }
-            val create = button("Create group")
+            val everyoneCheck = CheckBox(this).apply {
+                text = "Everyone answers to plain messages"
+                isChecked = groupEveryone
+                setTextColor(palette.textPrimary)
+                textSize = 15f
+                setOnCheckedChangeListener { _, checked -> groupEveryone = checked }
+            }
+            c.addView(everyoneCheck, gapTop(8))
+            c.addView(label("On: plain text goes to up to 3 bots as a full round. Off: plain text goes to the lead bot alone; mention @everyone or @Name to reach others.", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+            val create = button(if (groupEditId > 0) "Save group" else "Create group")
             create.setOnClickListener {
                 closeKeyboard()
                 val gname = groupNameIn?.text?.toString().orEmpty().trim()
@@ -340,20 +397,20 @@ class BotsActivity : RookScreen("Bots") {
                 if (err != null) {
                     message = err
                     renderNow()
-                } else if (incognito) {
-                    groupFormOpen = false
-                    startActivity(Intent(this, GroupChatActivity::class.java)
-                        .putExtra("mode", mode.name).putExtra("thread_id", -1L).putExtra("name", gname)
-                        .putExtra("bot_ids", ids.joinToString(",")))
+                } else if (groupEditId > 0) {
+                    db.updateThread(groupEditId, gname, ids, groupEveryone)
+                    groupFormOpen = false; groupEditId = -1L; groupNameIn = null; groupPick = mutableSetOf(); groupEveryone = false
+                    message = "Saved group chat $gname."
+                    renderNow()
                 } else {
-                    val id = db.addThread(gname, ids, System.currentTimeMillis())
-                    groupFormOpen = false
+                    val id = db.addThread(gname, ids, System.currentTimeMillis(), groupEveryone)
+                    groupFormOpen = false; groupNameIn = null; groupPick = mutableSetOf(); groupEveryone = false
                     message = "Created group chat $gname."
                     if (id > 0) openThread(id) else renderNow()
                 }
             }
             val cancel = button("Cancel", false)
-            cancel.setOnClickListener { groupFormOpen = false; renderNow() }
+            cancel.setOnClickListener { groupFormOpen = false; groupEditId = -1L; groupNameIn = null; groupPick = mutableSetOf(); groupEveryone = false; renderNow() }
             c.addView(buttonRow(create, cancel))
             addCard(c)
         }
@@ -993,6 +1050,10 @@ class GroupChatActivity : AppCompatActivity() {
     private var activeJob: Job? = null
     private val client = ModelClient()
     private val messages = mutableListOf<GroupMessage>()
+    private var everyoneReplies = false
+    private var leadBot: Bot? = null
+    private var thinkingBot: Bot? = null
+    private var endpoints: List<Endpoint> = emptyList()
 
     private val incognito: Boolean get() = mode == Mode.ABLITERATED
 
@@ -1002,15 +1063,21 @@ class GroupChatActivity : AppCompatActivity() {
         mode = if (intent.getStringExtra("mode") == Mode.ABLITERATED.name) Mode.ABLITERATED else Mode.NORMAL
         palette = Palettes.forMode(mode)
         db = MemoryDb(this)
+        if (incognito) {
+            showGroupsOff()
+            return
+        }
         val docsDir = getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS) ?: File(filesDir, "documents")
         fileStore = FileStore(docsDir, File(cacheDir, "incognito_files")) { incognito }
         threadId = intent.getLongExtra("thread_id", -1L)
         val thread = if (threadId > 0) db.thread(threadId) else null
         val ids: List<Long> = thread?.botIds ?: db.threadBotIds(intent.getStringExtra("bot_ids").orEmpty())
         threadName = thread?.name ?: intent.getStringExtra("name") ?: "Group chat"
+        everyoneReplies = thread?.everyoneReplies ?: false
         val allBots = db.bots()
         bots = ids.mapNotNull { id -> allBots.firstOrNull { it.id == id } }
-        if (incognito) bots = bots.take(GroupRules.ABL_MAX_BOTS)
+        val lead = BotRules.leadOf(bots)
+        leadBot = bots.firstOrNull { it.id == lead?.id } ?: bots.firstOrNull { it.id == BotRules.ROOK_ID } ?: bots.firstOrNull()
 
         val d = resources.displayMetrics.density
         fun dp(v: Int) = (v * d).toInt()
@@ -1032,7 +1099,7 @@ class GroupChatActivity : AppCompatActivity() {
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, 0, 0) }
         titleView = TextView(this).apply { text = threadName; textSize = 17f; setTypeface(typeface, Typeface.BOLD); setTextColor(palette.textPrimary) }
         subView = TextView(this).apply {
-            text = bots.joinToString(", ") { it.name } + if (incognito) " · incognito" else ""
+            text = bots.joinToString(", ") { it.name } + " · lead: ${leadBot?.name ?: "Rook"} · " + if (everyoneReplies) "everyone answers" else "lead answers"
             textSize = 12f
             setTextColor(palette.textSecondary)
         }
@@ -1083,15 +1150,44 @@ class GroupChatActivity : AppCompatActivity() {
             bottomMargin = dp(8)
         })
 
-        if (!incognito && threadId > 0) {
+        if (threadId > 0) {
             messages.addAll(db.groupMessages(threadId))
         }
-        if (messages.isEmpty()) addSystem("Group chat: ${bots.joinToString(", ") { it.name }}. Mention a bot with @Name, or just send; every bot answers. At most ${GroupRules.MAX_HANDOFFS} hand-offs per message.")
+        if (messages.isEmpty()) addSystem(
+            "Group chat: ${bots.joinToString(", ") { it.name }}. Lead: ${leadBot?.name ?: "Rook"}. Mention @Name for one bot, @everyone for a full round, or just send. Plain text: ${if (everyoneReplies) "everyone answers" else "lead answers only"}. A full round has at most ${GroupRules.MAX_ANSWERS} bot answers; each bot times out after ${GroupRules.BOT_TIMEOUT_MS / 1000} s.",
+            persist = false
+        )
         else renderAll()
     }
 
-    private fun addSystem(text: String) {
-        messages.add(GroupMessage(-1L, threadId, 0L, "", "", text, false, System.currentTimeMillis()))
+    private fun showGroupsOff() {
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(18), dp(18), dp(18))
+        }
+        root.background = Ui.screenBackground(palette)
+        setContentView(root)
+        val back = Button(this).apply {
+            text = "Back"; isAllCaps = false; textSize = 14f; stateListAnimator = null
+            Ui.quietButton(this, palette, d, 12f)
+            setOnClickListener { finish() }
+        }
+        root.addView(back, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        root.addView(TextView(this).apply {
+            text = "Groups: off"; textSize = 22f; setTypeface(typeface, Typeface.BOLD); setTextColor(palette.textPrimary)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(24) })
+        root.addView(TextView(this).apply {
+            text = "Abliterated mode has no groups, no group history, no lead check-ins and no notifications. Switch to Normal to use group chats."
+            textSize = 15f; setTextColor(palette.textSecondary); setLineSpacing(3f * d, 1f)
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+    }
+
+    private fun addSystem(text: String, persist: Boolean = true) {
+        val at = System.currentTimeMillis()
+        if (persist && threadId > 0) db.addGroupMessage(threadId, 0L, "", "", text, false, at)
+        messages.add(GroupMessage(-1L, threadId, 0L, "", "", text, false, at))
         renderAll()
     }
 
@@ -1165,7 +1261,144 @@ class GroupChatActivity : AppCompatActivity() {
                 })
             }
         }
+        thinkingBot?.let { b ->
+            val row = TextView(this).apply {
+                text = "${b.name} is thinking..."
+                textSize = 13f
+                setTextColor(BotColors.of(b.color))
+                setTypeface(typeface, Typeface.ITALIC)
+                setPadding(dp(4), dp(4), dp(4), dp(4))
+            }
+            column.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+        }
         scrollToBottom()
+    }
+
+    private fun setThinking(bot: Bot?) {
+        thinkingBot = bot
+        renderAll()
+    }
+
+    private fun groupHistoryBlock(): String {
+        if (threadId <= 0) return ""
+        val all = db.groupMessages(threadId)
+        val prior = if (all.isNotEmpty() && all.last().isUser) all.dropLast(1) else all
+        return prior.takeLast(10).joinToString("\n") { m ->
+            when {
+                m.isUser -> "Corbin: ${m.text.replace(Regex("\\s+"), " ").take(160)}"
+                m.botId == 0L -> m.text.replace(Regex("\\s+"), " ").take(160)
+                else -> "${m.senderName}: ${m.text.replace(Regex("\\s+"), " ").take(200)}"
+            }
+        }.take(1600)
+    }
+
+    private suspend fun askBot(bot: Bot, incoming: String, team: GroupTeamOps): String? {
+        setThinking(bot)
+        setStatus("${bot.name} is thinking...")
+        val used = mutableListOf<String>()
+        val botMemory = MemoryService(db, incognito = { incognito }, botId = bot.id)
+        try {
+            val tools = ToolRunner(
+                memory = botMemory,
+                files = fileStore,
+                team = team,
+                agentName = bot.name,
+                depth = 1,
+                onSkillUsed = { n -> used.add(n) }
+            )
+            val skills = db.skills(bot.id)
+            val memBlock = botMemory.promptBlock(incoming)
+            val system = BotPrompt.group(bot, memBlock, skills, bots.filter { it.id != bot.id }, (GroupRules.MAX_HANDOFFS - team.handoffs.size).coerceAtLeast(0), groupHistoryBlock())
+            val history = listOf(ChatMessage("user", incoming))
+            val reply = withTimeoutOrNull(GroupRules.BOT_TIMEOUT_MS) {
+                Agent(client).run(
+                    endpoints = endpoints,
+                    maxSteps = 8,
+                    history = history,
+                    tools = tools,
+                    system = system,
+                    onStepStart = { label -> setStatus("${bot.name}: ${label.take(50)}") },
+                    onStepEnd = { _, _, _ -> }
+                )
+            }
+            if (reply == null) {
+                addSystem(GroupRules.timeoutLine(bot.name))
+                return null
+            }
+            val shown = reply + SkillRules.feedbackLine(used)
+            botMemory.remember("In group \"$threadName\" I said: " + reply.replace(Regex("\\s+"), " ").take(120), "group")
+            addBubble(bot, shown)
+            return shown
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            addSystem("${bot.name} could not answer: ${e.message ?: "unknown error"}")
+            return null
+        } finally {
+            setThinking(null)
+            setStatus("")
+        }
+    }
+
+    private suspend fun runTeamCheck(lead: Bot, text: String, guard: GroupLoopGuard, otherTargets: List<Bot>, skipped: List<Bot>) {
+        for (s in skipped) addSystem(GroupRules.skippedLine(s))
+        val answers = mutableListOf<Pair<Bot, String>>()
+        for (b in otherTargets) {
+            if (!guard.canAnswer(b.id)) {
+                addSystem(GroupRules.answerLimitLine(b.name))
+                continue
+            }
+            guard.markAnswered(b.id)
+            val prompt = "Corbin asked ${lead.name} to check with the team: ${text.trim()}\nGive your short status and one next step."
+            val team = GroupTeamOps(bots, b.name, 0, guard, b.id)
+            val reply = askBot(b, prompt, team)
+            if (reply != null) answers.add(b to reply)
+        }
+        val summaryPrompt = buildString {
+            append("Corbin asked you to check with the team: ").append(text.trim()).append("\n")
+            if (answers.isEmpty()) append("No other bot answered.")
+            else {
+                append("Their answers:\n")
+                for ((b, r) in answers) append(b.name).append(": ").append(r.replace(Regex("\\s+"), " ").take(400)).append("\n")
+                append("Give Corbin one short summary and one next step.")
+            }
+        }
+        if (guard.canAnswer(lead.id)) {
+            guard.markAnswered(lead.id)
+            val team = GroupTeamOps(bots, lead.name, 0, guard, lead.id)
+            askBot(lead, summaryPrompt, team)
+        } else {
+            addSystem(GroupRules.answerLimitLine(lead.name))
+        }
+    }
+
+    private suspend fun runRound(text: String, plan: GroupRules.GroupPlan) {
+        for (b in plan.skipped) addSystem(GroupRules.skippedLine(b))
+        val guard = GroupLoopGuard(GroupRules.MAX_ANSWERS, GroupRules.MAX_HANDOFFS)
+        guard.queueInitial(plan.targets.map { it.id })
+        val queue = ArrayDeque<Pair<Bot, String>>()
+        for (b in plan.targets) queue.add(b to text)
+        while (queue.isNotEmpty()) {
+            val (bot, incoming) = queue.removeFirst()
+            if (!guard.canAnswer(bot.id)) {
+                addSystem(GroupRules.answerLimitLine(bot.name))
+                continue
+            }
+            guard.markAnswered(bot.id)
+            val team = GroupTeamOps(bots, bot.name, GroupRules.MAX_HANDOFFS, guard, bot.id)
+            askBot(bot, incoming, team)
+            if (team.limitHit) addSystem(GroupRules.limitReachedLine(GroupRules.MAX_HANDOFFS))
+            for ((toName, hText) in team.handoffs) {
+                val target = bots.firstOrNull { it.name.equals(toName, ignoreCase = true) } ?: continue
+                addSystem(GroupRules.handoffLine(bot, target, hText))
+                queue.addLast(target to GroupRules.handoffMessage(bot, hText))
+            }
+            for ((fromId, toId) in team.blocked) {
+                val fb = bots.firstOrNull { it.id == fromId } ?: bot
+                val tb = bots.firstOrNull { it.id == toId } ?: continue
+                addSystem(GroupRules.loopBlockedLine(fb, tb))
+            }
+        }
     }
 
     private fun scrollToBottom() {
@@ -1187,67 +1420,34 @@ class GroupChatActivity : AppCompatActivity() {
         }
         input.setText("")
         addUser(text)
-        val scope = if (mode == Mode.ABLITERATED) listOfNotNull(CustomEndpointStore.endpoint(this) ?: BuiltInKeys.abliteratedEndpoint())
-        else BuiltInKeys.normalEndpoints()
-        if (scope.isEmpty()) {
-            addSystem(if (incognito) "Abliterated mode needs its built-in model key or a custom endpoint in Settings."
-            else "This build has no built-in model key, so the bots cannot answer.")
+        endpoints = BuiltInKeys.normalEndpoints()
+        if (endpoints.isEmpty()) {
+            addSystem("This build has no built-in model key, so the bots cannot answer.")
             return
         }
+        val plan = GroupRules.plan(text, bots, everyoneReplies, leadBot)
         busy = true
         sendButton.isEnabled = false
         sendButton.alpha = 0.55f
-        val queueTargets = GroupRules.targets(text, bots)
         activeJob = lifecycleScope.launch {
-            var handoffsDone = 0
-            var mentionNote = if (GroupRules.mentions(text, bots).isNotEmpty()) "" else ""
-            val queue = ArrayDeque<Pair<Bot, String>>()
-            for (b in queueTargets) queue.add(b to text)
             try {
-                while (queue.isNotEmpty()) {
-                    val (bot, incoming) = queue.removeFirst()
-                    setStatus("${bot.name} is thinking...")
-                    val team = GroupTeamOps(bots, bot.name, GroupRules.MAX_HANDOFFS - handoffsDone)
-                    val used = mutableListOf<String>()
-                    val botMemory = MemoryService(db, incognito = { incognito }, botId = bot.id)
-                    val tools = ToolRunner(
-                        memory = botMemory,
-                        files = fileStore,
-                        team = team,
-                        agentName = bot.name,
-                        depth = 1,
-                        onSkillUsed = { n -> used.add(n) }
-                    )
-                    val skills = if (incognito) emptyList() else db.skills(bot.id)
-                    val memBlock = if (incognito) "" else botMemory.promptBlock(incoming)
-                    val system = BotPrompt.group(bot, memBlock, skills, bots.filter { it.id != bot.id }, GroupRules.MAX_HANDOFFS - handoffsDone)
-                    val history = listOf(ChatMessage("user", incoming))
-                    val reply = Agent(client).run(
-                        endpoints = scope,
-                        maxSteps = 8,
-                        history = history,
-                        tools = tools,
-                        system = system,
-                        onStepStart = { label -> setStatus("${bot.name}: ${label.take(50)}") },
-                        onStepEnd = { _, _, _ -> }
-                    )
-                    val shown = reply + SkillRules.feedbackLine(used)
-                    addBubble(bot, shown)
-                    if (team.limitHit) addSystem(GroupRules.limitReachedLine(GroupRules.MAX_HANDOFFS))
-                    for ((toName, hText) in team.handoffs) {
-                        val target = bots.firstOrNull { it.name.equals(toName, ignoreCase = true) }
-                        handoffsDone++
-                        if (target != null) {
-                            addSystem("${bot.name} → ${target.name}: ${hText.replace(Regex("\\s+"), " ").take(140)}")
-                            queue.add(target to GroupRules.handoffMessage(bot, hText))
-                        }
-                    }
+                val lead = leadBot
+                val teamCheck = lead != null && GroupRules.isTeamCheck(text) &&
+                    (plan.mode == "lead" || (plan.mode == "mention" && plan.targets.any { it.id == lead.id }))
+                if (teamCheck) {
+                    val others = bots.filter { it.id != lead.id }.take(GroupRules.MAX_ANSWERS - 1)
+                    val skipped = bots.filter { it.id != lead.id }.drop(GroupRules.MAX_ANSWERS - 1)
+                    val guard = GroupLoopGuard(GroupRules.MAX_ANSWERS, 0)
+                    guard.queueInitial(others.map { it.id })
+                    runTeamCheck(lead, text, guard, others, skipped)
+                } else {
+                    runRound(text, plan)
                 }
-                if (handoffsDone >= GroupRules.MAX_HANDOFFS) addSystem("Hand-off cap reached (${GroupRules.MAX_HANDOFFS}). Waiting for Corbin.")
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 addSystem("Model call failed: ${e.message ?: "unknown error"}")
             } finally {
+                setThinking(null)
                 setStatus("")
                 busy = false
                 sendButton.isEnabled = true

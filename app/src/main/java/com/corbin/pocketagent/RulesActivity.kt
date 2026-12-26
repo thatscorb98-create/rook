@@ -4,8 +4,13 @@ import android.app.AlertDialog
 import android.os.Bundle
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -25,10 +30,26 @@ class RulesActivity : RookScreen("Rules") {
     private var formType: String = AutoReviewRules.SEND_EMAIL
     private var formOutcome: String = AutoReviewRules.DENY
     private var formError: String = ""
+    private var checkinEnabled = false
+    private var checkinHour = "08"
+    private var checkinMinute = "00"
+    private var checkinThreadId = -1L
+    private var checkinHourIn: EditText? = null
+    private var checkinMinuteIn: EditText? = null
 
     override fun onCreateScreen() {
         db = MemoryDb(this)
+        val cfg = LeadCheckinPrefs.load(this)
+        checkinEnabled = cfg.enabled
+        checkinHour = String.format(Locale.US, "%02d", cfg.hour)
+        checkinMinute = String.format(Locale.US, "%02d", cfg.minute)
+        checkinThreadId = cfg.threadId
         renderRules()
+    }
+
+    private fun captureCheckinFields() {
+        checkinHourIn?.text?.toString()?.trim()?.let { if (it.isNotEmpty()) checkinHour = it }
+        checkinMinuteIn?.text?.toString()?.trim()?.let { if (it.isNotEmpty()) checkinMinute = it }
     }
 
     override fun onResume() {
@@ -115,6 +136,107 @@ class RulesActivity : RookScreen("Rules") {
             }
         }
         addCard(lc)
+        renderCheckin()
+    }
+
+    private fun renderCheckin() {
+        val bots = db.bots()
+        val lead = BotRules.leadOf(bots)
+        val leadName = lead?.name ?: "Rook"
+        val threads = db.threads().filter { lead != null && it.botIds.contains(lead.id) && it.botIds.size >= GroupRules.MIN_BOTS }
+        val c = card()
+        c.addView(label("Lead check-in", 16f, palette.textPrimary, true))
+        val check = CheckBox(this).apply {
+            text = "Rook opens a check-in chat"
+            isChecked = checkinEnabled
+            setTextColor(palette.textPrimary)
+            textSize = 15f
+            setOnCheckedChangeListener { _, checked -> checkinEnabled = checked }
+        }
+        c.addView(check, gapTop(8))
+        c.addView(label("Off by default. When on, $leadName (the lead bot) posts a check-in in the chosen group on this daily schedule, asking the other bots for their status and one next step using their real job and routine state. It appears in the group thread like any other message.", 12.5f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+        c.addView(label("Hour (0-23)", 12.5f, palette.textSecondary, true).apply { layoutParams = gapTop(10) })
+        checkinHourIn = field("Hour", checkinHour, numeric = true)
+        c.addView(checkinHourIn)
+        c.addView(label("Minute (0-59)", 12.5f, palette.textSecondary, true).apply { layoutParams = gapTop(6) })
+        checkinMinuteIn = field("Minute", checkinMinute, numeric = true)
+        c.addView(checkinMinuteIn)
+        c.addView(label("Group for check-in", 13f, palette.textPrimary, true).apply { layoutParams = gapTop(12) })
+        if (threads.isEmpty()) {
+            c.addView(label("No group with $leadName and another bot yet. Create one in Bots first.", 12.5f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+        } else {
+            for (t in threads) {
+                val selected = t.id == checkinThreadId
+                val row = label((if (selected) "[x] " else "[ ] ") + t.name, 14f, if (selected) palette.textPrimary else palette.textSecondary)
+                row.setPadding(0, dp(6), 0, dp(6))
+                row.setOnClickListener {
+                    captureCheckinFields()
+                    checkinThreadId = t.id
+                    renderRules()
+                }
+                c.addView(row)
+            }
+            val saved = LeadCheckinPrefs.load(this)
+            if (saved.enabled) {
+                val gname = threads.firstOrNull { it.id == saved.threadId }?.name ?: threads.firstOrNull()?.name ?: "first lead group"
+                c.addView(label("Scheduled next: ${LeadCheckinRules.formatTime(LeadCheckinRules.nextRunAt(saved.hour, saved.minute))} · group $gname", 12f, palette.textSecondary).apply { layoutParams = gapTop(6) })
+            }
+        }
+        val save = button("Save check-in")
+        save.setOnClickListener {
+            closeKeyboard()
+            captureCheckinFields()
+            val h = checkinHour.trim().toIntOrNull()
+            val m = checkinMinute.trim().toIntOrNull()
+            val err = if (h == null || m == null) "Hour and minute must be numbers." else LeadCheckinRules.validate(h, m)
+            if (err != null || h == null || m == null) {
+                message = err ?: "Hour and minute must be numbers."
+                renderRules()
+                return@setOnClickListener
+            }
+            val tid = checkinThreadId.takeIf { id -> threads.any { it.id == id } } ?: threads.firstOrNull()?.id ?: -1L
+            checkinThreadId = tid
+            if (checkinEnabled && tid < 0) {
+                message = "Create a group with $leadName and another bot first."
+                renderRules()
+                return@setOnClickListener
+            }
+            val cfg = LeadCheckinConfig(checkinEnabled, h, m, tid)
+            LeadCheckinPrefs.save(this, cfg)
+            LeadCheckinScheduler.apply(this)
+            message = if (cfg.enabled) "Check-in saved. Next run: ${LeadCheckinRules.formatTime(LeadCheckinRules.nextRunAt(h, m))}." else "Check-in saved: off."
+            renderRules()
+        }
+        val run = button("Run check-in now", false)
+        run.setOnClickListener {
+            closeKeyboard()
+            captureCheckinFields()
+            val h = checkinHour.trim().toIntOrNull()
+            val m = checkinMinute.trim().toIntOrNull()
+            val err = if (h == null || m == null) "Hour and minute must be numbers." else LeadCheckinRules.validate(h, m)
+            if (err != null || h == null || m == null) {
+                message = err ?: "Hour and minute must be numbers."
+                renderRules()
+                return@setOnClickListener
+            }
+            val tid = checkinThreadId.takeIf { id -> threads.any { it.id == id } } ?: threads.firstOrNull()?.id ?: -1L
+            if (tid < 0) {
+                message = "Create a group with $leadName and another bot first."
+                renderRules()
+                return@setOnClickListener
+            }
+            checkinThreadId = tid
+            val cfg = LeadCheckinConfig(checkinEnabled, h, m, tid)
+            message = "Running check-in..."
+            renderRules()
+            lifecycleScope.launch {
+                val msg = withContext(Dispatchers.IO) { LeadCheckinRunner.runNow(this@RulesActivity, cfg) }
+                message = msg
+                renderRules()
+            }
+        }
+        c.addView(buttonRow(save, run))
+        addCard(c)
     }
 
     private fun renderForm(rules: List<AutoRule>) {

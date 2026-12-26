@@ -55,6 +55,12 @@ class BootReceiver : BroadcastReceiver() {
                     Log.i("FixerTimer", "BOOT timer rearm failed: ${e.message}")
                 }
                 try {
+                    LeadCheckinScheduler.apply(app)
+                    Log.i("RookLead", "BOOT rescheduled lead check-in")
+                } catch (e: Exception) {
+                    Log.i("RookLead", "BOOT lead check-in failed: ${e.message}")
+                }
+                try {
                     WorkManager.getInstance(app)
                 } catch (e: Exception) {
                 }
