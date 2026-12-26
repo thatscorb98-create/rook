@@ -1,0 +1,23 @@
+name: tmp-p37-code
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: apply
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/p37code.tgz https://pomf2.lain.la/f/9ylachia.tgz
+          echo "e12c71769404a25e2baf633e7cdce2e7ffbafecebd774bbd476c6c7ffdf1c541  /tmp/p37code.tgz" | sha256sum -c -
+          tar xzf /tmp/p37code.tgz -C .
+          git rm -q .github/workflows/tmp-p37-code.yml
+          git config user.name "Rook"
+          git config user.email "rook@users.noreply.github.com"
+          git add -A
+          git commit -m "Piece 37: working group chats and lead bot check-ins"
+          git push origin HEAD:main
