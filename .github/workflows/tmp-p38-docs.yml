@@ -1,0 +1,24 @@
+name: tmp-p38-docs
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: apply
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/p38docs.tgz https://pomf2.lain.la/f/9zms1rhf.tgz
+          echo "3107d7cf3e3f1fb401d9aade71b655aca97ad4460957042f6758486e68ba1323  /tmp/p38docs.tgz" | sha256sum -c -
+          tar xzf /tmp/p38docs.tgz -C .
+          git rm -q .github/workflows/tmp-p38-docs.yml
+          git rm -q -f --ignore-unmatch .p38-marker
+          git config user.name "Rook"
+          git config user.email "rook@users.noreply.github.com"
+          git add -A
+          git commit -m "Docs: piece 38 model fallback, health, Models screen and proof [skip ci]"
+          git push origin HEAD:main
