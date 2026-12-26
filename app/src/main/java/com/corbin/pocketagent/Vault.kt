@@ -130,7 +130,7 @@ interface VaultCipher {
 }
 
 class AndroidVaultCipher : VaultCipher {
-    private val alias = "rook_vault_aes_v1"
+    private val alias = ProviderCrypto.KEY_ALIAS
     private val transformation = "AES/GCM/NoPadding"
 
     private fun key(): SecretKey {

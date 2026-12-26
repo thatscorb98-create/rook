@@ -37,13 +37,21 @@ object BuiltInKeys {
         ).joinToString(" · ")
     }
 
-    /** All built-in endpoints in try order. */
-    fun normalEndpoints(): List<Endpoint> {
+    /** Built-in endpoints only, in try order. */
+    fun builtinNormalEndpoints(): List<Endpoint> {
         // Local test hook only: a debug build can point Normal mode at a fake local server.
         // Release builds from CI leave MOCK_BASE_URL empty, so this does nothing in production.
         val mock = BuildConfig.MOCK_BASE_URL.trim()
         if (mock.isNotEmpty()) return listOfNotNull(Endpoints.custom(mock, "mock-key", "mock-model"))
         return Endpoints.normalAll(gemini, nvidia, kitani)
+    }
+
+    /** Built-ins then enabled custom providers in saved chain order. Abliterated never gets custom providers. */
+    fun normalEndpoints(): List<Endpoint> {
+        val builtins = builtinNormalEndpoints()
+        val mock = BuildConfig.MOCK_BASE_URL.trim()
+        if (mock.isNotEmpty()) return builtins
+        return CustomProviders.runtimeNormal(JobApp.context, builtins)
     }
 
     fun normalEndpoint(): Endpoint? = normalEndpoints().firstOrNull()

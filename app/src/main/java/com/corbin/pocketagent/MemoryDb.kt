@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** SQLite storage in the app's own folder. No account, no sign-in, no cloud. */
-class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION), MemoryBackend, JobStore, AutomationStore, RoutineStore, ApprovalStore, TimerStore, AutoRuleStore {
+class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION), MemoryBackend, JobStore, AutomationStore, RoutineStore, ApprovalStore, TimerStore, AutoRuleStore, ProviderBackend {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE facts (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, learned_at INTEGER NOT NULL, source TEXT NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1)")
@@ -23,6 +23,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createTimers(db)
         createVaultTable(db)
         createAutoReviewTables(db)
+        createProviderTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -51,6 +52,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         if (oldVersion < 11) {
             db.execSQL("UPDATE bots SET lead = 1 WHERE id = 1 AND NOT EXISTS (SELECT 1 FROM bots WHERE lead = 1)")
         }
+        if (oldVersion < 12) createProviderTable(db)
     }
 
     private fun createBotTables(db: SQLiteDatabase) {
@@ -70,6 +72,11 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     private fun createVaultTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS vault_items (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', username TEXT NOT NULL DEFAULT '', password_enc TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
+    }
+
+    /** Custom model providers (piece 39). key_enc holds only AES-GCM ciphertext. */
+    private fun createProviderTable(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS custom_providers (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, base_url TEXT NOT NULL, model TEXT NOT NULL, key_enc TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
     }
 
     /** Auto Review rules and the last-50 run log share the existing SQLite database. */
@@ -1149,6 +1156,49 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         writableDatabase.delete("vault_items", "id = ?", arrayOf(id.toString()))
     }
 
+    // ---------- Custom providers (piece 39): key_enc is ciphertext only ----------
+
+    private val providerCols = arrayOf("id", "name", "base_url", "model", "key_enc", "enabled", "created_at", "updated_at")
+
+    private fun readProvider(c: Cursor) = CustomProvider(
+        c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4),
+        c.getInt(5) != 0, c.getLong(6), c.getLong(7)
+    )
+
+    override fun providerRows(): List<CustomProvider> {
+        val out = mutableListOf<CustomProvider>()
+        readableDatabase.query("custom_providers", providerCols, null, null, null, null, "id ASC").use { c ->
+            while (c.moveToNext()) out.add(readProvider(c))
+        }
+        return out
+    }
+
+    override fun providerRow(id: Long): CustomProvider? {
+        readableDatabase.query("custom_providers", providerCols, "id = ?", arrayOf(id.toString()), null, null, null, "1").use { c ->
+            if (c.moveToFirst()) return readProvider(c)
+        }
+        return null
+    }
+
+    override fun addProvider(name: String, baseUrl: String, model: String, keyEnc: String, enabled: Boolean, at: Long): Long {
+        val v = ContentValues().apply {
+            put("name", name); put("base_url", baseUrl); put("model", model); put("key_enc", keyEnc)
+            put("enabled", if (enabled) 1 else 0); put("created_at", at); put("updated_at", at.coerceAtLeast(1L))
+        }
+        return writableDatabase.insert("custom_providers", null, v)
+    }
+
+    override fun updateProvider(id: Long, name: String, baseUrl: String, model: String, keyEnc: String, enabled: Boolean, updatedAt: Long): Boolean {
+        val v = ContentValues().apply {
+            put("name", name); put("base_url", baseUrl); put("model", model); put("key_enc", keyEnc)
+            put("enabled", if (enabled) 1 else 0); put("updated_at", updatedAt.coerceAtLeast(1L))
+        }
+        return writableDatabase.update("custom_providers", v, "id = ?", arrayOf(id.toString())) > 0
+    }
+
+    override fun deleteProvider(id: Long): Boolean =
+        writableDatabase.delete("custom_providers", "id = ?", arrayOf(id.toString())) > 0
+
     // ---------- Auto Review rules (piece 36) ----------
 
     private fun readAutoRule(c: Cursor) = AutoRule(
@@ -1223,6 +1273,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 11
+        private const val VERSION = 12
     }
 }

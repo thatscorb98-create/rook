@@ -29,11 +29,11 @@ object FallbackRules {
             if (seen.add(k)) out.add(ep)
         }
         if (chosen != null && key(chosen) !in cooling) add(chosen)
-        allowed.sortedWith(
+        val base = ProviderOrderRules.sortAllowed(allowed)
+        base.sortedWith(
             compareBy(
                 { if (key(it) in cooling) 1 else 0 },
-                { NORMAL_RANK[it.provider.trim().lowercase()] ?: 99 },
-                { allowed.indexOf(it) }
+                { base.indexOf(it) }
             )
         ).forEach { add(it) }
         if (chosen != null && key(chosen) in cooling) add(chosen)

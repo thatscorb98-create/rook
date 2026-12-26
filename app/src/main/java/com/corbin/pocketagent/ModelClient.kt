@@ -71,8 +71,9 @@ open class ModelClient {
     }
 
     private fun logCall(endpoint: Endpoint, http: Int, ms: Long, shape: String, note: String = "") {
+        val safeNote = if (endpoint.key.isNotBlank()) note.replace(endpoint.key, "[hidden]") else note
         val line = "provider=${endpoint.provider} model=${endpoint.model} http=$http ms=$ms request=$shape" +
-            if (note.isNotBlank()) " note=$note" else ""
+            if (safeNote.isNotBlank()) " note=$safeNote" else ""
         try {
             Log.i(TAG, line)
         } catch (e: Exception) {
@@ -152,7 +153,7 @@ open class ModelClient {
             val (code, raw) = execute(request)
             logCall(endpoint, code, System.currentTimeMillis() - started, shape, if (code in 200..299) "" else extractError(raw).take(160))
             if (code !in 200..299) {
-                throw ModelException("Gemini error $code: ${extractError(raw).take(300)}")
+                throw ModelException("Gemini error $code: ${safeError(endpoint, raw)}")
             }
             text = raw
         } catch (e: IOException) {
@@ -216,7 +217,7 @@ open class ModelClient {
             val (code, raw) = execute(request)
             logCall(endpoint, code, System.currentTimeMillis() - started, shape, if (code in 200..299) "" else extractError(raw).take(160))
             if (code !in 200..299) {
-                throw ModelException("$name error $code: ${extractError(raw).take(300)}")
+                throw ModelException("$name error $code: ${safeError(endpoint, raw)}")
             }
             text = raw
         } catch (e: IOException) {
@@ -249,6 +250,12 @@ open class ModelClient {
             Log.i("RookVision", resp)
         } catch (e: Exception) {
         }
+    }
+
+    /** Plain error text with the endpoint key removed, so a provider that echoes it cannot leak it to logs. */
+    private fun safeError(endpoint: Endpoint, raw: String): String {
+        val msg = extractError(raw).take(300)
+        return if (endpoint.key.isNotBlank()) msg.replace(endpoint.key, "[hidden]") else msg
     }
 
     private fun extractError(raw: String): String {

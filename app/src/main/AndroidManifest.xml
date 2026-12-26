@@ -278,6 +278,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".ProviderFormActivity"
+            android:exported="false"
+            android:label="Add provider"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".LaptopActivity"
             android:exported="false"
             android:label="Laptop control"

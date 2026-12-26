@@ -76,8 +76,7 @@ object Endpoints {
         return Endpoint("custom", "Custom", u, k, m)
     }
 
-    fun chatCompletionsUrl(baseUrl: String): String =
-        baseUrl.trim().trimEnd('/') + "/chat/completions"
+    fun chatCompletionsUrl(baseUrl: String): String = ProviderRules.chatUrl(baseUrl)
 
     fun geminiUrl(baseUrl: String, model: String): String =
         baseUrl.trim().trimEnd('/') + "/models/" + model.trim() + ":generateContent"
