@@ -1,28 +1,24 @@
-name: tmp p39 docs
-
-on: push
-
+name: tmp-p39-docs
+on:
+  push:
+    branches: [main]
 permissions:
   contents: write
-
 jobs:
-  docs:
+  push:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Fetch docs bundle and push
+      - name: apply
         run: |
           set -euo pipefail
-          curl -sS -o /tmp/p39docs.tgz https://pomf2.lain.la/f/rtr94maj.tgz
+          curl -fsSL -o /tmp/p39docs.tgz https://pomf2.lain.la/f/rtr94maj.tgz
           echo "692275fcc0fe25c119b9620947434bf3b51c015f4e93552c4fb33a77a241f8ea  /tmp/p39docs.tgz" | sha256sum -c -
           tar xzf /tmp/p39docs.tgz -C .
-          rm -f .p39-marker .github/workflows/tmp-p39-docs.yml
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add CHANGELOG.md PROGRESS.md README.md docs/GROK-PARITY.md docs/PROOF-v1390.md docs/proof-p39
-          git add -A .p39-marker .github/workflows/tmp-p39-docs.yml
+          git rm -q .github/workflows/tmp-p39-docs.yml
+          git rm -q -f --ignore-unmatch .p39-marker
+          git config user.name "Rook"
+          git config user.email "rook@users.noreply.github.com"
+          git add -A
           git commit -m "Docs: piece 39 custom providers, proof and cleanup [skip ci]"
           git push origin HEAD:main
-# v2
