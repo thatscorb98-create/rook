@@ -1,0 +1,28 @@
+name: Temp p34 docs
+on:
+  push:
+    paths:
+      - '.github/workflows/p34-docs.yml'
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply docs and clean temp files
+        run: |
+          set -e
+          curl -fsSL --retry 3 --max-time 90 -o /tmp/p34docs.tgz https://pomf2.lain.la/f/ponvi128.tgz
+          echo "dc81ff58db072cc7046d4743bb124308997172e282cc3a79b0295c569a1eec38  /tmp/p34docs.tgz" | sha256sum -c -
+          tar xzf /tmp/p34docs.tgz -C .
+          rm -f .p34-filter-marker desktop/.p34-build-marker .github/workflows/p34-docs.yml .github/workflows/p34-push.yml .github/workflows/p34-fix.yml
+          git config user.name "thatscorb98-create"
+          git config user.email "thatscorb98@gmail.com"
+          git add -A
+          git status --short | head -30
+          git commit -m "Docs: piece 34 per-bot Library proof, changelog, readme, progress, parity [skip ci]"
+          git push origin HEAD:main
