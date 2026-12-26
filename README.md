@@ -13,6 +13,14 @@ Built and signed in the cloud by GitHub Actions. No desktop needed.
 
 The APK contains the built-in model keys, so keep the APK link to yourself.
 
+## What is in version 1.37.0
+
+- **Turns survive provider outages**: the chain stays Gemini → NVIDIA → Kitani. A failed call (429, 5xx, empty body, connection error) retries the same provider once, then moves to the next provider with the same prompt and keeps working through tool steps and long turns. Failed providers are skipped for the rest of the turn. One plain step line shows a switch (`Gemini is busy, trying another model`). A turn fails only when every provider fails, with one short plain line naming what happened and what to try.
+- **Hard time limit**: each provider gets one 45 s budget per try (one retry if the failure was fast); a hung call moves to the next provider instead of freezing the turn.
+- **Provider health**: Rook remembers last success, last failure, failure streak, failed-today count and latency for each provider on the phone. A provider that fails twice in a row cools down for 5 minutes and goes to the back of the chain (never removed), so the app does not keep opening with a provider that is out of quota.
+- **Models screen**: new Settings **Models** row with each provider's status dot (Working, Busy, Out of quota, Not checked), last answer time, average latency, failed today, cooldown countdown, a **Test models** button that sends one real small prompt to each provider, and the last 20 calls with time, provider, purpose, latency and outcome. No prompt text and no keys are shown.
+- **Abliterated**: Settings and the dark-red Models screen show `Models: off`; Abliterated uses its own endpoint only, keeps only its own cooldown record, records no usage stats or recent calls, and never falls back to a normal provider. Desktop was left at 0.17.0 for this piece.
+
 ## What is in version 1.36.0
 
 - **Working group chats**: create or edit a group with 2 to 6 bots, pick members, and set whether plain messages get a full round ("Everyone answers to plain messages") or the lead bot alone. Each bot answers one after another with its own voice, memory, skills and a short thinking row; answers stay in separate bubbles.

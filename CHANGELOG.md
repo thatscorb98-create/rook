@@ -2,6 +2,17 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.37.0 - 2026-12-26
+
+Piece 38: model turns survive provider outages, provider health is remembered, and the Models screen shows which model actually answered. Desktop was left untouched at 0.17.0 because there is no desktop runtime here to verify a desktop Models screen safely.
+
+- **Fallback that holds**: the chain stays Gemini → NVIDIA → Kitani. A failed call (429, 5xx, empty body, connection error) retries the same provider once with a short backoff, then moves to the next provider with the same prompt and carries on with the task. Failed providers are skipped for the rest of the turn, including later tool steps and the step-budget final answer (`finalNow` now uses the same fallback). One plain step line shows the switch, for example `Gemini is busy, trying another model`. A turn fails only when every provider fails, and then the chat shows one short plain line (`No model could answer right now. ... Wait a minute and try again.`), never a raw error or JSON dump. The raw `Model call failed: ...` line in groups was replaced with the plain line.
+- **Hard time limit**: each provider gets one 45 s budget per try, covering its retry. A fast retryable failure leaves time for the one retry; a hung call consumes the budget and the next provider starts at once instead of waiting twice. The underlying per-call HTTP limit is now bounded by this timeout (and Test models uses 30 s).
+- **Provider health**: new local record per provider with last success time, last failure time, failure count in a row, failed-today count, success count and latency total, status (Working, Busy, Out of quota, Not checked), and a 5-minute cooldown after two failures in a row. The next call orders the chain by health: a provider in cooldown goes last, but it is never removed. A success clears the streak and cooldown. Records live on the phone in SharedPreferences; no prompt text or keys are stored.
+- **Models screen**: new Settings row **Models** opens a dark-blue screen showing each provider's status dot and label, model id, last answer time, average latency, failed-today count, cooldown countdown, next try order, a **Test models** button that sends one small real prompt to each provider and shows which answered, how fast, or the plain failure, and the last 20 calls (time, provider, purpose, latency, outcome; no prompt text or keys).
+- **Abliterated**: Settings row and Models screen show `Models: off` on the dark-red screen; Abliterated stays on its own endpoint only, keeps only its own separate cooldown record, records no usage stats or recent calls, and never falls back to a normal provider.
+- **Version**: phone 1.37.0 (versionCode 56), desktop unchanged at 0.17.0. Backup branch `backup-before-p38-models` at `11cd785db1f09e5e1390e57fea1f9e4cb7950a50`. Live proof, screenshots (`docs/proof-p38/`) and APK details are in `docs/PROOF-v1371.md`.
+
 ## 1.36.0 - 2026-12-26
 
 Piece 37: working multi-bot group chats and Rook as the lead bot (gaps in `docs/GROK-PARITY.md`: group chats with 2-6 bots and Primary Bot). Desktop was left untouched at 0.17.0 because there is no desktop runtime here to verify a group or lead change safely.

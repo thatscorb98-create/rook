@@ -88,6 +88,13 @@ Rook status below is based on `README.md`, `PROGRESS.md`, `CHANGELOG.md` and the
 2. **Primary Bot** — added on phone as the lead bot (`bots.lead`, Rook default, `Lead` tag, editable), a scheduled off-by-default `Rook opens a check-in chat` setting in Rules with daily time and group picker (WorkManager + boot reschedule), and `check with the team` summary handling. The check-in uses real bot job, routine, next-run and last-run state. Desktop was left untouched at 0.17.0 (no Electron runtime here to verify a desktop group/lead change safely); desktop groups, desktop lead role and check-in, and cross-device group/lead sync remain open.
 3. **Abliterated** — no groups, no group history saved, no lead check-ins, no notifications; menu and group screen show `Groups: off`.
 
+## What piece 38 changed from this audit
+
+1. **Reliable model turns** — fixed on phone: shared model call path with a hard 45 s per-provider budget, one retry after a fast failure, automatic fallback through Gemini → NVIDIA → Kitani for every tool step and the step-budget final answer, failed providers skipped for the rest of the turn, one plain switch line (`Gemini is busy, trying another model`) and one plain final line only when all providers fail. The raw `Model call failed: ...` group line is gone.
+2. **Provider health that survives restarts** — added on phone: local health record per provider (last success, last failure, failure streak, failed-today, average latency, status) and a 5-minute cooldown after two failures in a row. The next call orders the chain with cooling providers last (never removed). Abliterated keeps its own separate cooldown record only, stays on its own endpoint and records no usage stats or recent calls.
+3. **Models screen** — added on phone: Settings **Models** row with provider status dots (Working, Busy, Out of quota, Not checked), last answer, average latency, failed today, cooldown countdown, next try order, a real **Test models** button and the last 20 calls (time, provider, purpose, latency, outcome; no prompt text or keys). Abliterated shows dark-red `Models: off`. Live proof in `docs/PROOF-v1371.md` and `docs/proof-p38/`.
+4. **Desktop** was left untouched at 0.17.0 (no Electron runtime here to verify a desktop Models screen or health store safely); desktop Models screen and health remain open. Direct non-Agent callers (automation compare, vision/document summarize, image prompt check) still use their old direct loops and are not shown in Models.
+
 ## What is still missing for Grok Bot parity, in order
 
 1. Voice that really works (mic talk + spoken replies) — stopped on request; needs a fresh piece.
