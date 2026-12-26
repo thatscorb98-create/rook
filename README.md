@@ -13,6 +13,12 @@ Built and signed in the cloud by GitHub Actions. No desktop needed.
 
 The APK contains the built-in model keys, so keep the APK link to yourself.
 
+## What is in version 1.33.0
+
+- **Per-bot Library**: every bot has its own Library tab/button on the Bots screen, and the side menu **Library** entry shows all bots with a bot filter. A bot's library holds files and images it made or read, pages it published, links it found and saved results. One bot's library stays private; only the all-bots view mixes bots.
+- **Find things again**: type filters with counts (All, Files, Pages, Images, Links, Results), search by title or bot name, recency groups (Today, Yesterday, This week, Earlier) newest first, and a **Pinned** row at the top. Each card shows type icon, title, bot name, date and the one fact that matters (file size/kind, image size, page host). Tap opens the real file, page, link or bot chat; long-press gives Pin, Rename and Delete with confirm. Deleting a shared page asks whether to remove the public page too.
+- **Automatic recording**: `make_file`, `make_image`, published pages and saved results add items to the bot that made them; links in a bot's replies are collected. A finished answer can be saved with long-press **Save result** or the `save_result` tool. Abliterated records nothing and lists nothing. Everything lives in the existing SQLite database and syncs as the new `library` kind; desktop 0.17.0 has its own Library view.
+
 ## What is in version 1.32.0
 
 - **Rook's own email address**: on first Normal run Rook creates one real inbox on the existing hardwired AgentMail key and keeps it. Live address: `disturbedfear617@agentmail.to`. It is stored in app settings, synced to desktop and shared with Local Reach Workshop. Reopen, update and reinstall reuse the same inbox; other inboxes on the key are never used or read.

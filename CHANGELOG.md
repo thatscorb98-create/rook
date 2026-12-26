@@ -2,6 +2,17 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.33.0 / desktop 0.17.0 - 2026-12-26
+
+Piece 34: each bot gets its own Library, so everything a bot made or was given is in one place and easy to find again.
+
+- **Per-bot Library**: each bot card on the Bots screen has a **Library** button, and the Bots screen has a **Bots / Library** tab row (the Library tab opens the active bot's Library). One **Library** entry in the side menu shows all bots with a bot filter. Each bot's Library is private: one bot's library never shows another bot's items; only the all-bots view mixes them.
+- **Items and grouping**: files and images the bot made or read, pages it published, links it found and saved results. Items are grouped by recency (Today, Yesterday, This week, Earlier), newest first. Type filters with counts: All, Files, Pages, Images, Links, Results, in two rows so all six stay readable at 390x844. Dark blue in Normal; red in Abliterated with the same layout.
+- **Cards and actions**: each card shows a type icon, short title, bot name, date and the one fact that matters (file kind and size, image size, page host, link host or result preview). Tap opens the file/image in the existing viewer, a page or link in the browser, and a result in its bot chat. Long-press gives **Pin**, **Rename**, **Delete** (with confirm). Pinned items sit in a **Pinned** row at the top. Deleting a shared page asks whether to remove the public page too and does it when Corbin says yes. Search finds items by title and bot name.
+- **Recording**: using the existing SQLite database (new `library_items` table, DB version 8, no new database or library), `make_file`, `make_image`, saved shared files, published pages and saved results each add an item linked to the bot that made it; if the primary Rook bot did it, it goes to Rook's own library. Links in a bot's finished replies are collected into that bot's library. New `save_result` tool and long-press **Save result** save a finished answer as a Result item. Abliterated records nothing and lists nothing (`Library is off in Abliterated mode. Nothing is recorded and nothing is listed.`). Files folder, viewer and old files keep working; existing `file_meta` files and assistant links are folded into the library.
+- **Sync and Desktop 0.17.0**: library items sync in the existing encrypted store as new kind `library` with the same record fields (`botId`, `kind`, `title`, `ref`, `preview`, `createdAt`, `pinned`, `updatedAt`, tombstones on delete). Desktop has its own **Library** view with bot filter, search, type counts, pinned row, recency groups, Pin/Rename/Delete and Abliterated off state. Desktop records its published pages; desktop does not yet auto-record its own files, images or results. Windows runtime was not available for live proof.
+- **Version**: phone 1.33.0 (versionCode 52), desktop 0.17.0. Backup branch `backup-before-p34-bot-library` at `dfbe5c34e2cd79a1d7a9032a3677c59e7f4b2fe1`. Live proof and CI run ids are in `PROOF-v1340.md`.
+
 ## 1.32.0 / desktop 0.16.0 - 2026-12-26
 
 Piece 33: Rook gets its own real AgentMail email address, a plain-text inbox and approval-gated send/reply on the phone and desktop.

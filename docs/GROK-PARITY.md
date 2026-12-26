@@ -43,7 +43,7 @@ Rook status below is based on `README.md`, `PROGRESS.md`, `CHANGELOG.md` and the
 | Files: attach images/audio/video, PDF, Word, Excel, PowerPoint, CSV/JSON/YAML, code, HTML, email, notebooks; make files | `docs.grok.com/grok-bot/files-and-results` | **have** | Phone attachments (text, markdown, CSV, image, PDF) and make/read xlsx, pptx, pdf, docx, csv, txt, md, json, yaml; file cards and in-app viewer. Audio/video/notebooks are not read. |
 | Images: make pictures from a description or reference images, several aspect ratios | `docs.grok.com/grok-bot/files-and-results` | **partial** | Free Pollinations image generation works in both modes, with "edit" done by rewriting the prompt from a source picture (not true image-to-image). No person-reference or 14-image video references. |
 | Videos: make short 1–15 s clips from text or images | `docs.grok.com/grok-bot/files-and-results` | **missing** | No free video generator is built. |
-| Library: per-Bot list of pages, files, apps, images, videos, links, grouped by recency | `docs.grok.com/grok-bot/files-and-results` | **partial** | Phone has a Files folder and a Media/Library list of files and links; no per-bot library tab with pages/videos, pinning or type filters. |
+| Library: per-Bot list of pages, files, apps, images, videos, links, grouped by recency | `docs.grok.com/grok-bot/files-and-results` | **partial** | Piece 34: phone has a private per-bot Library tab/button and a menu Library entry with all bots + bot filter, holding files, images, pages, links and saved results, with type filters and counts, recency groups, Pinned row, search, Pin/Rename/Delete and page-delete prompt. Desktop 0.17.0 has its own Library view reading the synced `library` kind. No apps or videos in the Library. |
 | Shareable Pages (a Bot builds a web page card you can open and share) | `docs.grok.com/grok-bot/pages` (menu link; page not read) | **have** | Pieces 31–32: long-press Share on a finished answer makes a public GitHub Pages page in `thatscorb98-create/rook-pages` with a random slug, dark blue readable HTML, Copy link, Open link and Remove page; failed drafts publish again with one tap; off in Abliterated. Phone publish, Copy link, Open link 200, Remove page and Open link 404 were proven live at 390x844 with a real GitHub token in `PROOF-v1320.md` (debug-only stored-token seed; release build has no seed path). Desktop reaches the same GitHub Pages publish path; Windows runtime unverified in the VM. |
 | Bookmarks / booking hotels / Bot makes phone calls / real payments | `docs.grok.com/grok-bot/chat-and-collaboration` | **missing** | Rook has only a payment request card that opens a URL; no booking, calling or card vault. |
 | Own email address (`name@mail.grokbot.com`) for Bots to receive/read/send mail | `docs.grok.com/grok-bot/computer-and-apps` | **missing** | Needs a mail service/domain (paid). Left for Corbin to decide. |
@@ -69,6 +69,10 @@ Rook status below is based on `README.md`, `PROGRESS.md`, `CHANGELOG.md` and the
 
 1. **Own email address for Rook** (was missing) — added on phone and desktop with the existing hardwired AgentMail key, no new key or paid plan. Rook has one real inbox (`disturbedfear617@agentmail.to` live), shown with Copy in Settings and the **My email** screen, synced to desktop and shared with Local Reach Workshop. Inbox is plain text only with mark read and delete confirm; send and reply require Corbin's yes on a card that shows From, To, Subject, whole body and that it goes out as him. Abliterated shows only `Email: off`. Live proof in `PROOF-v1330.md`; Windows runtime not available here.
 
+## What piece 34 changed from this audit
+
+1. **Per-Bot Library** (gap 7) — added on phone and desktop. Each bot has a private Library with files, images, pages, links and saved results; type filters with counts, recency groups, Pinned row, search by title or bot name, Pin/Rename/Delete and a page-delete prompt for the public page. Items are stored in the existing SQLite database and synced as kind `library`. Abliterated records and lists nothing. Live phone proof in `PROOF-v1340.md`; live page publish was blocked because the release phone had no GitHub connection. Desktop view is covered by unit tests and the Windows build only; desktop does not yet auto-record its own files, images or results.
+
 ## What is still missing for Grok Bot parity, in order
 
 1. Voice that really works (mic talk + spoken replies) — stopped on request; needs a fresh piece.
@@ -76,7 +80,7 @@ Rook status below is based on `README.md`, `PROGRESS.md`, `CHANGELOG.md` and the
 4. Event triggers beyond schedule/Gmail/watch: GitHub, Slack, webhooks (needs accounts/sign-in).
 5. Google connection (blocked until Corbin turns on Google 2-step verification).
 6. Clock-app alarms. (Rook's own location-aware answers were added in piece 31.)
-7. Per-Bot Library with filters/pinning. (Shareable Pages were added in piece 31.)
+7. Per-Bot Library with filters/pinning — done in piece 34 on phone and desktop (desktop runtime unverified here). Videos/apps are still not in the Library.
 8. Vault / secure sign-in and 1Password-style handoff.
 9. Video generation (no free service built; audio/video reading also missing).
 10. Bookings, phone calls, real payments.
