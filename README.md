@@ -13,6 +13,14 @@ Built and signed in the cloud by GitHub Actions. No desktop needed.
 
 The APK contains the built-in model keys, so keep the APK link to yourself.
 
+## What is in version 1.36.0
+
+- **Working group chats**: create or edit a group with 2 to 6 bots, pick members, and set whether plain messages get a full round ("Everyone answers to plain messages") or the lead bot alone. Each bot answers one after another with its own voice, memory, skills and a short thinking row; answers stay in separate bubbles.
+- **Mentions**: `@Scout do X` goes to Scout only. `@everyone` is a full round. Plain text is a full round only when the group is set to everyone answers; otherwise the lead bot answers and may hand a piece to another bot.
+- **Handoffs and limits**: a handoff shows as one plain line (`Scout passed the page check to Ledger`) and the second bot answers in the same thread. A full round has at most 3 bot answers; each bot times out after 60 s with a plain skipped/timed-out line; a loop guard stops bots handing back to bots that already answered.
+- **Lead bot and check-in**: one bot is the lead (Rook by default), shown as `Lead` in Bots and editable. Rules has an off-by-default **Rook opens a check-in chat** setting with a daily hour/minute and group picker. On schedule, the lead posts a check-in asking the other bots for status and one next step, using their real job, routines and last run result. Asking the lead to `check with the team` gets their short answers and one summary.
+- **Abliterated**: no groups, no group history, no lead check-ins and no notifications; the menu and group screen show `Groups: off`. Desktop was left at 0.17.0 for this piece.
+
 ## What is in version 1.35.0
 
 - **Auto Review rules**: new **Rules** side-menu row (Normal mode). Each rule has a name, on/off, action type (Send email, Send SMS, MCP write tool, Delete, Cloud run, Public page publish, Payment / charge), an exact match (exact address/number or domain for email/SMS; exact tool or action name otherwise), and an outcome: auto-approve or auto-deny. No wildcards. Deny always wins over approve. Payment/charge, delete and public page publish can only auto-deny, never auto-approve. With no rules, every action asks as today.

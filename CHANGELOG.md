@@ -2,6 +2,20 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.36.0 - 2026-12-26
+
+Piece 37: working multi-bot group chats and Rook as the lead bot (gaps in `docs/GROK-PARITY.md`: group chats with 2-6 bots and Primary Bot). Desktop was left untouched at 0.17.0 because there is no desktop runtime here to verify a group or lead change safely.
+
+- **Group chats that work**: create a group with 2 to 6 bots, name it, edit the name/membership later, and choose whether plain text gets a full round ("Everyone answers to plain messages") or the lead bot alone. Each bot answers one after another in its own voice with its own memory and skills, with a short `Name is thinking...` row in the thread before its answer. Answers are separate bubbles, never merged.
+- **Mentions and routing**: `@Scout do X` sends that turn to Scout only; `@everyone` is a full round; plain text is a full round only when the group is set to everyone answers, otherwise the lead bot answers alone and may hand a piece to another member. Unknown mentions fall back to the plain-text rule.
+- **Handoffs and guardrails**: a bot hands a piece with `send_message`, the thread shows one plain line (`Scout passed the page check to Ledger`), and the second bot answers in the same thread. A full round has a hard limit of 3 bot answers; each bot has a 60 s timeout; skipped or timed-out bots get a plain line. A per-message loop guard blocks handing back to a bot that already answered, handing to a bot already waiting, or looping more than 3 handoffs.
+- **Own memory and thread history**: each bot's own chat history stays separate from the group thread; the group thread has its own stored history and context; each bot stores what it said in the group as its own memory fact (per-bot memory rules apply, Abliterated writes nothing).
+- **Lead bot**: one bot is the lead (Rook by default), shown as a `Lead` tag in the Bots list and selectable in Edit bot. If the lead is archived, the lead moves back to Rook. The lead coordinates check-ins and plain-text replies.
+- **Lead check-in**: new Rules screen setting, off by default: **Rook opens a check-in chat**, with a daily hour/minute and a group picker. When on, WorkManager opens the check-in on that schedule (and after reboot) and Rook posts a group message asking the other bots for their status and one next step, including each bot's real job, routines, next run and last real run result. `Run check-in now` uses the same runner.
+- **Check with the team**: asking the lead in a group to `check with the team` makes the lead ask up to 2 other bots for their status and one next step, then post one short summary, within the 3-answer cap.
+- **Abliterated**: no groups, no group history saved, no lead check-ins, no notifications. The menu row and group screen show `Groups: off`; the Bots group section (if opened) shows `Groups: off`; group creation is rejected.
+- **Version**: phone 1.36.0 (versionCode 55), desktop unchanged at 0.17.0. Backup branch `backup-before-p37-group` at `61ea6a179cdf84e9afe06e228bfa06039d2803eb`. Live proof, screenshots (`docs/proof-p37/`) and APK details are in `docs/PROOF-v1370.md`.
+
 ## 1.35.0 - 2026-12-26
 
 Piece 36: Auto Review rules and a per-bot **Notify me** switch (gaps in `docs/GROK-PARITY.md`: approvals/auto review and notifications). Desktop was left untouched at 0.17.0 because there is no desktop runtime here to verify a Rules view safely.
