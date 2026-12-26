@@ -2,6 +2,15 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.34.0 - 2026-12-26
+
+Piece 35: a locked Vault for logins and real fill into Rook's own browser (gap 8 in `docs/GROK-PARITY.md`). Desktop was left untouched this piece.
+
+- **Vault store**: save a login's site name, web address, username, password and optional note. Add, edit, delete with confirm, search by site/address/username/note, and separate **Copy username** and **Copy password** buttons. Passwords are encrypted with an AES-GCM key from the Android Keystore before they reach SQLite; the database stores only ciphertext. No plaintext password is written to SQLite, SharedPreferences, files, logs, share pages, sync or model prompts. Copied passwords clear from the clipboard after 30 seconds.
+- **Lock**: Vault opens locked. It unlocks only through the phone credential using platform `BiometricPrompt` with device-credential fallback on API 28+, and the confirm-credential screen on API 26/27. The locked screen is one plain card with one **Unlock** button and no item titles; cancel stays locked. Auto-locks when the app goes to the background (after the whole app leaves the foreground) and after 2 minutes idle. Settings has **Lock vault when app closes**, on by default. The Vault menu row shows `Vault: off` in Abliterated mode, where nothing is read, written or filled.
+- **Fill from vault**: when a page in the in-chat Rook browser shows a visible password field, the browser card and full-screen browser sheet show a small **Fill from vault** bar. If a saved login matches the page host, tapping it fills the username and password fields. If no login matches, a searchable picker over saved logins opens and fills only after Corbin picks one; a non-matching site is never filled automatically. If the Vault is locked, the credential prompt appears before filling. The password goes only to page JavaScript; it never enters chat, step rows, model calls or logs. The step row and browser action say only `Filled saved login for <site>`.
+- **Version**: phone 1.34.0 (versionCode 53), desktop unchanged at 0.17.0. Backup branch `backup-before-p35-vault` at `59a18bfaa3b9bb67a34b173d647ef92820b88fd0`. Live proof, CI run ids and APK size/sha256 are in `PROOF-v1350.md`.
+
 ## 1.33.0 / desktop 0.17.0 - 2026-12-26
 
 Piece 34: each bot gets its own Library, so everything a bot made or was given is in one place and easy to find again.

@@ -13,6 +13,13 @@ Built and signed in the cloud by GitHub Actions. No desktop needed.
 
 The APK contains the built-in model keys, so keep the APK link to yourself.
 
+## What is in version 1.34.0
+
+- **Vault**: new **Vault** side-menu row (Normal mode) for saved logins: site name, web address, username, password and optional note. Add, edit, delete with confirm, search, and separate **Copy username** / **Copy password** buttons. Passwords are encrypted with an Android Keystore AES-GCM key before SQLite sees them; the database holds ciphertext only. Copied passwords clear from the clipboard after 30 seconds.
+- **Phone-credential lock**: the Vault opens locked and unlocks only with the phone screen lock (platform BiometricPrompt with device-credential fallback on API 28+, confirm-credential screen on API 26/27). One plain locked card with one **Unlock** button, no item titles. Cancel stays locked. It auto-locks when the app goes to the background and after 2 minutes idle. Settings has **Lock vault when app closes**, on by default.
+- **Fill from vault**: when a page in Rook's in-chat browser shows a password field, a small **Fill from vault** bar appears in the browser card and full-screen sheet. A saved login that matches the page site fills username and password on tap; no match opens a searchable picker over saved logins and fills only after a pick. Locked Vault asks for the phone credential first. The password never goes into chat, a step row, a model call or a log; the step line says only `Filled saved login for <site>`.
+- **Abliterated**: the menu row and Vault screen show only `Vault: off`; nothing is read, written or filled. Desktop was left untouched for this piece.
+
 ## What is in version 1.33.0
 
 - **Per-bot Library**: every bot has its own Library tab/button on the Bots screen, and the side menu **Library** entry shows all bots with a bot filter. A bot's library holds files and images it made or read, pages it published, links it found and saved results. One bot's library stays private; only the all-bots view mixes bots.
@@ -186,12 +193,12 @@ Rook 1.10.0: the browser lives in the chat as a live card, with take over, and i
 Rook 1.9.0: the side menu shows bots as contacts, past chats, and a bottom bar.
 
 - Tap the bot name / Rook at the top left to open the side menu. Tap a bot contact or a past chat to open that bot's chat; tap the avatar, New chat or Chat in the bottom bar.
-- **Menu rows**: Automations (routines), Library, Projects (opens the Bots / group chats screen), plus a round Search button at the top.
+- **Menu rows**: Automations (routines), Library, Vault, Projects (opens the Bots / group chats screen), plus a round Search button at the top.
 - **Bots as contacts**: each active bot has a colored round avatar with its initial and its name. Rows are 52dp tall and the list scrolls. Each bot keeps the same colour everywhere; the bot editor lets you pick it.
 - **No bots yet**: one plain line and a "New bot" row. (Rook is always seeded as the primary bot, so this branch is unit tested.)
 - **Past chats**: plain-text titles from recent messages, newest first. Tap one to open that bot's chat.
 - **Bottom bar**: active bot avatar (opens Bots), round New chat button (fresh chat for the active bot; saved past chats stay), and a Chat pill back to the chat.
-- **Abliterated mode**: dark red menu with Automations, Library, Projects and one plain line. No bots and no past chats are shown or read, because nothing is saved.
+- **Abliterated mode**: dark red menu with Automations, Library, `Vault: off`, Projects and one plain line. No bots and no past chats are shown or read, because nothing is saved.
 - **Bot editor**: colour chips are two rows of three (no wrapped labels) and Edit prefills the name and job, so changing only the colour works.
 - Checks: 229 unit tests pass locally (222 existing + 7 new in `FeaturesV190Test.kt`). Emulator 390x844 screenshots in `screenshots/v190/` (00 initial menu, 01 menu with bots and past chats, 02 Worthy chat from contact tap, 03 Dale chat from past-chat tap, 04 New chat, 05 Abliterated menu). CI green, release v1.9.0 (versionCode 21), install-over from v1.8.0 keeps data.
 - Not verified on device: the empty "no bots yet" menu branch (Rook always exists); its rules are unit tested.

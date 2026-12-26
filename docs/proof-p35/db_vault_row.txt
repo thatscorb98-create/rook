@@ -1,0 +1,7 @@
+File: fixer_memory.db (122880 bytes), pulled from /data/data/com.corbin.pocketagent/databases/
+CREATE TABLE vault_items (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', username TEXT NOT NULL DEFAULT '', password_enc TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL);
+--- row (password column is AES-GCM ciphertext only) ---
+id       site                      url                 username    enc_len      password_enc_prefix          note
+--  ---------------  -------------------------------  -----------  -------  ---------------------------  -------------
+ 1  Rook Test Login  http://10.0.2.2:8765/login.html  corbin_test       56  ho4lAFbHZS/YJw3SKVw4hDDl...  emulator note
+grep -a -c '<test-password>' fixer_memory.db = 0

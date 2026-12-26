@@ -1,0 +1,2 @@
+(96, 288, 684, 385) 'Unlock Vault'
+(96, 425, 684, 474) 'Use your phone screen lock'
