@@ -668,16 +668,20 @@ class LibraryActivity : RookScreen("Library") {
             column.addView(hs, gapTop(10))
         }
 
-        // Type filters with counts.
+        // Type filters with counts. Two rows of three so all six stay readable at 390x844.
         val counts = LibraryRules.counts(scoped)
-        val kindRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        for ((k, labelText) in LibraryRules.typeChips) {
-            val chip = BotUi.chip(this@LibraryActivity, palette, "$labelText ${counts[k] ?: 0}", kindFilter == k)
-            chip.setOnClickListener { kindFilter = k; renderNow() }
-            kindRow.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
+        val kindWrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val chunks = LibraryRules.typeChips.chunked(3)
+        for ((index, chunk) in chunks.withIndex()) {
+            val kindRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for ((k, labelText) in chunk) {
+                val chip = BotUi.chip(this@LibraryActivity, palette, "$labelText ${counts[k] ?: 0}", kindFilter == k)
+                chip.setOnClickListener { kindFilter = k; renderNow() }
+                kindRow.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+            }
+            kindWrap.addView(kindRow, gapTop(if (index == 0) 0 else 6))
         }
-        val kindHs = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(kindRow) }
-        column.addView(kindHs, gapTop(8))
+        column.addView(kindWrap, gapTop(8))
 
         column.addView(label("$scopeName: ${scoped.size} item(s)", 12.5f, palette.textSecondary).apply { layoutParams = gapTop(8) })
 
