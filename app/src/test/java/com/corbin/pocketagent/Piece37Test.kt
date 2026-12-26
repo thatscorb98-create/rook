@@ -123,6 +123,9 @@ class Piece37Test {
     fun handoffLineAndTeamCheckPhrase() {
         assertEquals("Scout passed the page check to Ledger", GroupRules.handoffLine(scout, ledger, "the page check"))
         assertEquals("Rook passed the numbers to Ledger", GroupRules.handoffLine(rook, ledger, "the   numbers"))
+        // A model sentence still becomes one clean plain line.
+        assertEquals("Rook passed the page check to Ledger", GroupRules.handoffLine(rook, ledger, "Ledger, page check: run it now please."))
+        assertEquals("Rook passed a piece to Ledger", GroupRules.handoffLine(rook, ledger, "Could you check the whole thing carefully when you get a moment?"))
         assertTrue(GroupRules.isTeamCheck("Rook, check with the team please"))
         assertTrue(GroupRules.isTeamCheck("CHECK WITH THE TEAM"))
         assertFalse(GroupRules.isTeamCheck("check the page"))

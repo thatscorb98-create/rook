@@ -292,7 +292,17 @@ object GroupRules {
     /** One plain handoff line: "Scout passed the page check to Ledger". */
     fun handoffLine(from: Bot, to: Bot, text: String): String {
         val raw = text.trim().replace(Regex("\\s+"), " ")
-        val piece = raw.removePrefix("${to.name},").removePrefix("${to.name} ").trim().take(140).ifBlank { "a piece" }
+        val cleaned = raw.removePrefix("${to.name},").removePrefix("${to.name} ").trim().trimEnd('.', '!', ':')
+        val lower = cleaned.lowercase(Locale.US)
+        val known = listOf("page check", "page title", "bookkeeping check", "draft", "research", "summary", "notes", "invoice", "numbers", "test")
+            .firstOrNull { lower.contains(it) }
+        val piece = when {
+            known != null -> "the $known"
+            cleaned.isNotBlank() && cleaned.split(Regex("\\s+")).size <= 3 && !cleaned.contains(',') && !cleaned.contains(':') -> {
+                if (Regex("^(the|a|an)\\b", RegexOption.IGNORE_CASE).containsMatchIn(cleaned)) cleaned else "the $cleaned"
+            }
+            else -> "a piece"
+        }
         return "${from.name} passed $piece to ${to.name}"
     }
 
@@ -459,6 +469,7 @@ object BotPrompt {
         sb.append("\n- A full round has at most ").append(GroupRules.MAX_ANSWERS).append(" bot answers. Do not hand work back to a bot that already answered or is already waiting.")
         sb.append("\n- You remember what you said in this group. Your own chat history stays separate.")
         sb.append("\n- Do not spawn helper agents in a group chat.")
+        sb.append("\n- Answer only as \"").append(bot.name).append("\". Never write answers, status lines or labels for other bots; each bot answers for itself.")
         sb.append("\n- Answer as ").append(bot.name).append(" in plain text. Keep it short.")
         if (threadHistory.isNotBlank()) sb.append("\n\nRecent group thread history (for context):\n").append(threadHistory.trim())
         val sk = SkillRules.promptBlock(skills)
