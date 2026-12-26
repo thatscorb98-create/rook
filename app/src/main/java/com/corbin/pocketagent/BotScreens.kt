@@ -11,6 +11,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -92,6 +93,7 @@ class BotsActivity : RookScreen("Bots") {
     private var editId = -1L
     private var nameIn: EditText? = null
     private var jobIn: EditText? = null
+    private var notifyOn: Boolean = true
     private var color: String = "blue"
     private var groupFormOpen = false
     private var groupNameIn: EditText? = null
@@ -141,7 +143,7 @@ class BotsActivity : RookScreen("Bots") {
             val newBtn = button(if (formOpen) "Close form" else "New bot", !formOpen)
             newBtn.setOnClickListener {
                 formOpen = !formOpen
-                if (formOpen) { editId = -1L; nameIn = null; jobIn = null; color = BotColors.keys[(bots.size) % BotColors.keys.size] }
+                if (formOpen) { editId = -1L; nameIn = null; jobIn = null; notifyOn = true; color = BotColors.keys[(bots.size) % BotColors.keys.size] }
                 renderNow()
             }
             column.addView(newBtn, gapTop(12))
@@ -153,8 +155,18 @@ class BotsActivity : RookScreen("Bots") {
             c.addView(label(if (editId > 0) "Edit bot" else "Create a bot", 16f, palette.textPrimary, true))
             nameIn = field("Name", nameIn?.text?.toString() ?: editBot?.name.orEmpty())
             jobIn = field("One-line job (what is this bot for?)", jobIn?.text?.toString() ?: editBot?.job.orEmpty())
+            if (editBot != null) notifyOn = editBot.notify
             c.addView(nameIn, gapTop(8))
             c.addView(jobIn, gapTop(8))
+            val notifyCheck = CheckBox(this).apply {
+                text = "Notify me"
+                isChecked = notifyOn
+                setTextColor(palette.textPrimary)
+                textSize = 15f
+                setOnCheckedChangeListener { _, checked -> notifyOn = checked }
+            }
+            c.addView(notifyCheck, gapTop(8))
+            c.addView(label("When off, results, questions and approval requests from this bot do not post a notification. The chat still shows them.", 12f, palette.textSecondary))
             c.addView(label("Colour", 13f, palette.textSecondary).apply { layoutParams = gapTop(10) })
             val colorRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             for (chunk in BotColors.keys.chunked(3)) {
@@ -176,21 +188,21 @@ class BotsActivity : RookScreen("Bots") {
                 if (err != null) {
                     message = err
                 } else if (editId > 0) {
-                    db.updateBot(editId, name, job, color)
+                    db.updateBot(editId, name, job, color, notifyOn)
                     SyncHooks.saved()
                     message = "Saved $name."
-                    formOpen = false; editId = -1L; nameIn = null; jobIn = null
+                    formOpen = false; editId = -1L; nameIn = null; jobIn = null; notifyOn = true
                 } else {
-                    val id = db.addBot(name, job, color, System.currentTimeMillis())
+                    val id = db.addBot(name, job, color, System.currentTimeMillis(), notifyOn)
                     SyncHooks.saved()
                     message = "Created $name. Tap Switch to chat with it."
-                    formOpen = false; nameIn = null; jobIn = null
+                    formOpen = false; nameIn = null; jobIn = null; notifyOn = true
                     if (id > 0) BotPrefs.setActive(this, BotPrefs.active(this)) // active bot stays until Corbin taps Switch
                 }
                 renderNow()
             }
             val cancel = button("Cancel", false)
-            cancel.setOnClickListener { formOpen = false; editId = -1L; nameIn = null; jobIn = null; renderNow() }
+            cancel.setOnClickListener { formOpen = false; editId = -1L; nameIn = null; jobIn = null; notifyOn = true; renderNow() }
             c.addView(buttonRow(save, cancel))
             addCard(c)
         }
@@ -219,6 +231,7 @@ class BotsActivity : RookScreen("Bots") {
             val skillCount = db.skills(b.id).size
             val msgs = db.recentMessagesFor(b.id, 1000).size
             c.addView(label("$facts memory fact(s) · $skillCount skill(s) · $msgs chat message(s)", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+            if (!b.notify) c.addView(label("Notify me: off", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
             if (incognito) {
                 c.addView(label("Switching and editing are off in Abliterated mode.", 12.5f, palette.textSecondary).apply { layoutParams = gapTop(6) })
                 addCard(c)
@@ -236,7 +249,7 @@ class BotsActivity : RookScreen("Bots") {
             }
             val ed = button("Edit", false)
             ed.setOnClickListener {
-                formOpen = true; editId = b.id; nameIn = null; jobIn = null; color = b.color
+                formOpen = true; editId = b.id; nameIn = null; jobIn = null; notifyOn = b.notify; color = b.color
                 renderNow()
             }
             row1.add(ed)

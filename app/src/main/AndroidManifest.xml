@@ -159,6 +159,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".RulesActivity"
+            android:exported="false"
+            android:label="Rules"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".VaultActivity"
             android:exported="false"
             android:label="Vault"

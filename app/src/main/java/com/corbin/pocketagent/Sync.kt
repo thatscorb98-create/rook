@@ -39,7 +39,7 @@ object SyncRules {
     const val FALLBACK_KEY = "rook-sync-key-v1-4f8a2c91d7b35e60" // used when the build secret is absent
 
     /** One file per kind, in this order. */
-    val KINDS = listOf("chats", "messages", "memory", "bots", "skills", "tasks", "files", "library")
+    val KINDS = listOf("chats", "messages", "memory", "bots", "skills", "tasks", "files", "library", "rules")
 
     fun localName(kind: String): String = "$kind.json"
     fun remotePath(kind: String): String = "$REMOTE_DIR/$kind.json.enc"
@@ -491,7 +491,7 @@ class SyncEngine(
 data class SyncFactRow(val id: Long, val botId: Long, val text: String, val source: String, val learnedAt: Long)
 data class SyncTaskRow(val id: Long, val botId: Long, val text: String, val status: String, val done: String, val updatedAt: Long)
 data class SyncMessageRow(val id: Long, val botId: Long, val role: String, val content: String, val createdAt: Long)
-data class SyncBotRow(val id: Long, val name: String, val job: String, val color: String, val archived: Boolean, val createdAt: Long)
+data class SyncBotRow(val id: Long, val name: String, val job: String, val color: String, val archived: Boolean, val createdAt: Long, val notify: Boolean = true)
 data class SyncSkillRow(val id: Long, val botId: Long, val name: String, val whenToUse: String, val steps: String, val createdAt: Long, val updatedAt: Long)
 data class SyncFileRow(val name: String, val botId: Long, val createdAt: Long)
 data class SyncLibraryRow(val id: Long, val botId: Long, val kind: String, val title: String, val ref: String, val preview: String, val createdAt: Long, val pinned: Boolean, val updatedAt: Long)
@@ -575,9 +575,23 @@ class SyncDbMirror(private val db: MemoryDb) {
                             else ids.recordFor(kind, localId) ?: SyncRules.recordId(deviceId, kind, localId).also { ids.set(kind, localId, it) }
                         if (r.id == BotRules.ROOK_ID) ids.set(kind, localId, recId)
                         val data = JSONObject().apply {
-                            put("name", r.name); put("job", r.job); put("color", r.color); put("archived", r.archived); put("createdAt", r.createdAt)
+                            put("name", r.name); put("job", r.job); put("color", r.color); put("archived", r.archived); put("createdAt", r.createdAt); put("notify", r.notify)
                         }
-                        upsert(records, kind, recId, data, r.createdAt, now)
+                        upsert(records, kind, recId, data, maxOf(r.createdAt, if (r.id == BotRules.ROOK_ID) 0L else r.createdAt), now)
+                    }
+                    sweep(records, kind, ids, present, now)
+                }
+                "rules" -> {
+                    val rows = db.syncAutoRuleRows()
+                    val present = HashSet<String>()
+                    for (r in rows) {
+                        val localId = r.id.toString(); present.add(localId)
+                        val recId = ids.recordFor(kind, localId) ?: SyncRules.recordId(deviceId, kind, localId).also { ids.set(kind, localId, it) }
+                        val data = JSONObject().apply {
+                            put("name", r.name); put("enabled", r.enabled); put("actionType", r.actionType)
+                            put("match", r.match); put("outcome", r.outcome); put("createdAt", r.createdAt); put("updatedAt", r.updatedAt)
+                        }
+                        upsert(records, kind, recId, data, r.updatedAt.coerceAtLeast(r.createdAt).coerceAtLeast(1L), now)
                     }
                     sweep(records, kind, ids, present, now)
                 }
@@ -706,11 +720,34 @@ class SyncDbMirror(private val db: MemoryDb) {
                 val name = d.optString("name"); if (name.isBlank()) return
                 val job = d.optString("job"); val color = d.optString("color", "blue")
                 val archived = d.optBoolean("archived", false); val at = d.optLong("createdAt", rec.updatedAt)
+                val notify = d.optBoolean("notify", true)
                 val old = localId?.toLongOrNull()
-                if (old != null && db.syncBotUpdate(old, name, job, color, archived)) {
+                if (old != null && db.syncBotUpdate(old, name, job, color, archived, notify)) {
                     ids.set(kind, old.toString(), rec.id)
                 } else {
-                    val id = db.syncBotAdd(name, job, color, archived, at)
+                    val id = db.syncBotAdd(name, job, color, archived, at, notify)
+                    ids.set(kind, id.toString(), rec.id)
+                }
+            }
+            "rules" -> {
+                val localId = ids.localFor(kind, rec.id)
+                if (rec.deleted) {
+                    localId?.toLongOrNull()?.let { db.syncAutoRuleDelete(it) }
+                    return
+                }
+                val name = d.optString("name"); if (name.isBlank()) return
+                val enabled = d.optBoolean("enabled", true)
+                val actionType = d.optString("actionType"); if (!AutoReviewRules.isActionType(actionType)) return
+                val match = d.optString("match"); if (match.isBlank()) return
+                val outcome = if (d.optString("outcome") == AutoReviewRules.APPROVE) AutoReviewRules.APPROVE else AutoReviewRules.DENY
+                // Never accept an auto-approve rule for payment, delete or public page publish.
+                val safeOutcome = if (AutoReviewRules.isRestricted(actionType) && outcome == AutoReviewRules.APPROVE) AutoReviewRules.DENY else outcome
+                val created = d.optLong("createdAt", rec.updatedAt); val updated = d.optLong("updatedAt", rec.updatedAt)
+                val old = localId?.toLongOrNull()
+                if (old != null && db.syncAutoRuleUpdate(old, name, enabled, actionType, match, safeOutcome, updated)) {
+                    ids.set(kind, old.toString(), rec.id)
+                } else {
+                    val id = db.syncAutoRuleAdd(name, enabled, actionType, match, safeOutcome, created, updated)
                     ids.set(kind, id.toString(), rec.id)
                 }
             }

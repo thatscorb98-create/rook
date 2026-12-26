@@ -25,7 +25,8 @@ data class Bot(
     val job: String,
     val color: String,
     val archived: Boolean = false,
-    val createdAt: Long = 0L
+    val createdAt: Long = 0L,
+    val notify: Boolean = true
 )
 
 data class Skill(

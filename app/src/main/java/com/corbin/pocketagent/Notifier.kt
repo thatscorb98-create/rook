@@ -28,8 +28,8 @@ object Notifier {
     const val EXTRA_TIMER_TEXT = "timer_text"
 
     /** Posts one timer or reminder on its own channel. Tapping it opens Rook chat with the message ready. */
-    fun postTimer(context: Context, timerId: Long, text: String, repeating: Boolean): Boolean {
-        if (!canNotify(context)) return false
+    fun postTimer(context: Context, timerId: Long, text: String, repeating: Boolean, botId: Long = BotRules.ROOK_ID): Boolean {
+        if (!canNotify(context) || !BotNotifyRules.allows(context, botId)) return false
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
         val channel = NotificationChannel(CHANNEL_TIMERS, CHANNEL_TIMERS_NAME, NotificationManager.IMPORTANCE_HIGH)
         channel.description = "Timers and reminders from Rook"
@@ -59,6 +59,7 @@ object Notifier {
     }
 
     fun canNotify(context: Context): Boolean {
+        if (ModePrefs.isAbliterated(context)) return false
         if (Build.VERSION.SDK_INT >= 33) {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
         }
@@ -66,8 +67,8 @@ object Notifier {
     }
 
     /** Posts a finished scheduled job notification. Tapping it opens that result line in the chat. */
-    fun postJobResult(context: Context, resultId: Long, what: String, brief: String): Boolean {
-        if (!canNotify(context)) return false
+    fun postJobResult(context: Context, resultId: Long, what: String, brief: String, botId: Long = BotRules.ROOK_ID): Boolean {
+        if (!canNotify(context) || !BotNotifyRules.allows(context, botId)) return false
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
         val channel = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT)
         channel.description = "Notifications from Rook"
@@ -100,8 +101,8 @@ object Notifier {
     }
 
     /** Posts a finished automation task notification. Tapping it opens the Tasks screen. */
-    fun postTaskResult(context: Context, taskId: Long, runId: Long, title: String, brief: String): Boolean {
-        if (!canNotify(context)) return false
+    fun postTaskResult(context: Context, taskId: Long, runId: Long, title: String, brief: String, botId: Long = BotRules.ROOK_ID): Boolean {
+        if (!canNotify(context) || !BotNotifyRules.allows(context, botId)) return false
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
         val channel = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT)
         channel.description = "Notifications from Rook"
@@ -131,7 +132,8 @@ object Notifier {
         }
     }
 
-    fun post(context: Context, title: String, text: String): String {
+    fun post(context: Context, title: String, text: String, botId: Long = BotRules.ROOK_ID): String {
+        if (!BotNotifyRules.allows(context, botId)) return "Notifications are off for this bot or in Abliterated mode."
         val cleanTitle = title.trim().ifBlank { "Rook" }.take(100)
         val cleanText = text.trim().take(500)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager

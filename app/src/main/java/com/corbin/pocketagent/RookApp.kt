@@ -21,10 +21,12 @@ class RookApp : Application(), Application.ActivityLifecycleCallbacks {
 
     override fun onActivityStarted(activity: Activity) {
         started++
+        isForeground = true
     }
 
     override fun onActivityStopped(activity: Activity) {
         started = (started - 1).coerceAtLeast(0)
+        isForeground = started > 0
         if (started == 0) {
             when (AppLock.machine.state) {
                 LockState.UNLOCKED -> AppLock.machine.onAppBackground()
@@ -55,4 +57,10 @@ class RookApp : Application(), Application.ActivityLifecycleCallbacks {
     override fun onActivityPaused(activity: Activity) {}
     override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
     override fun onActivityDestroyed(activity: Activity) {}
+
+    companion object {
+        /** True while any Rook screen is visible, so chat answers do not buzz the phone in the foreground. */
+        @Volatile
+        var isForeground: Boolean = false
+    }
 }

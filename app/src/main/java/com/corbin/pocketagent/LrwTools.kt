@@ -24,6 +24,7 @@ class LrwToolbox(
     private val keys: LrwKeys = LrwKeys(BuiltInKeys.tavily.trim(), BuiltInKeys.stripeRestricted.trim(), BuiltInKeys.agentmail.trim()),
     private val http: (String, String, Map<String, String>, String?, Int) -> HttpX.Res = { m, u, h, b, t -> HttpX.call(m, u, h, b, t) },
     private val approve: suspend (ApprovalRequest) -> Boolean? = { ApprovalBridge.request(it) },
+    private val decide: suspend (ApprovalRequest) -> ApprovalDecision? = { ApprovalBridge.decide(it) },
     private val preview: suspend (String, String) -> PageInfo = { display, html -> BrowserBridge.openHtml(display, html) },
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val locationQuery: (String) -> String = { it },
@@ -133,9 +134,13 @@ class LrwToolbox(
             detail = "Amount: ${usd(cents)} USD\nFor: $desc\nThis creates a Stripe payment link Corbin can send to a customer. No charge is made until a customer pays.",
             argsJson = a.toString()
         )
-        val yes = approve(req)
+        val decision = decide(req)
+        val yes = decision?.allowed ?: approve(req)
         if (yes == null) return fail("Approval is not ready, so no payment link was created.")
-        if (!yes) return ToolResult("Denied: no payment link was created.", false)
+        if (!yes) return ToolResult(
+            if (decision?.rule?.isNotBlank() == true) AutoReviewRules.denyLine(decision.rule, "no payment link was created.")
+            else "Denied: no payment link was created.", false
+        )
         val form = listOf(
             "line_items[0][price_data][product_data][name]" to desc.take(120),
             "line_items[0][price_data][product_data][description]" to desc.take(300),
@@ -223,9 +228,13 @@ class LrwToolbox(
             detail = "Amount: ${usd(cents)} USD\nFor: Refund of payment $id" + (if (reasonRaw.isNotBlank()) "\nReason: $reasonRaw" else "") + "\nThis returns real money to the customer.",
             argsJson = a.toString()
         )
-        val yes = approve(req)
+        val decision = decide(req)
+        val yes = decision?.allowed ?: approve(req)
         if (yes == null) return fail("Approval is not ready, so no refund was made.")
-        if (!yes) return ToolResult("Denied: no refund was made.", false)
+        if (!yes) return ToolResult(
+            if (decision?.rule?.isNotBlank() == true) AutoReviewRules.denyLine(decision.rule, "no refund was made.")
+            else "Denied: no refund was made.", false
+        )
         val fields = mutableListOf("payment_intent" to id, "amount" to cents.toString())
         if (reason.isNotBlank()) fields.add("reason" to reason)
         val form = fields.joinToString("&") { URLEncoder.encode(it.first, "UTF-8") + "=" + URLEncoder.encode(it.second, "UTF-8") }
@@ -330,9 +339,13 @@ class LrwToolbox(
             detail = OwnEmailRules.approvalDetail(inbox.address, to, subject, text),
             argsJson = a.toString()
         )
-        val yes = approve(req)
+        val decision = decide(req)
+        val yes = decision?.allowed ?: approve(req)
         if (yes == null) return fail("Approval is not ready, so the email was not sent.")
-        if (!yes) return ToolResult("Denied: the email was not sent. The draft can still be sent after your yes.", false)
+        if (!yes) return ToolResult(
+            if (decision?.rule?.isNotBlank() == true) AutoReviewRules.denyLine(decision.rule, "the email was not sent. The draft can still be sent after your yes.")
+            else "Denied: the email was not sent. The draft can still be sent after your yes.", false
+        )
         val outcome = emailService().send(to, subject, text)
         if (!outcome.ok) {
             emailService().keepDraft("tool-" + clock(), to, subject, text)

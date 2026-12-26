@@ -193,6 +193,8 @@ class LrwRunService : Service() {
     }
 
     private fun notifyResult(title: String, text: String) {
+        if (ModePrefs.isAbliterated(this)) return
+        if (!BotNotifyRules.allows(this, BotRules.ROOK_ID)) return
         ensureChannel()
         val n = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_fixer)

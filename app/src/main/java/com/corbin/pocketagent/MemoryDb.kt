@@ -7,7 +7,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
 /** SQLite storage in the app's own folder. No account, no sign-in, no cloud. */
-class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION), MemoryBackend, JobStore, AutomationStore, RoutineStore, ApprovalStore, TimerStore {
+class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION), MemoryBackend, JobStore, AutomationStore, RoutineStore, ApprovalStore, TimerStore, AutoRuleStore {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE facts (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, learned_at INTEGER NOT NULL, source TEXT NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1)")
@@ -22,6 +22,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createApprovalsTable(db)
         createTimers(db)
         createVaultTable(db)
+        createAutoReviewTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -32,6 +33,10 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         if (oldVersion < 7) createTimers(db)
         if (oldVersion < 8) createLibraryTable(db)
         if (oldVersion < 9) createVaultTable(db)
+        if (oldVersion < 10) {
+            createAutoReviewTables(db)
+            if (oldVersion >= 4) db.execSQL("ALTER TABLE bots ADD COLUMN notify INTEGER NOT NULL DEFAULT 1")
+        }
         if (oldVersion < 4) {
             db.execSQL("ALTER TABLE facts ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1")
             db.execSQL("ALTER TABLE tasks ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1")
@@ -42,7 +47,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     private fun createBotTables(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS bots (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, job TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT 'blue', archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS bots (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, job TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT 'blue', archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, notify INTEGER NOT NULL DEFAULT 1)")
         db.execSQL("CREATE TABLE IF NOT EXISTS skills (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL, when_to_use TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS bot_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS group_threads (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, bot_ids TEXT NOT NULL, created_at INTEGER NOT NULL)")
@@ -58,6 +63,12 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     private fun createVaultTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS vault_items (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', username TEXT NOT NULL DEFAULT '', password_enc TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
+    }
+
+    /** Auto Review rules and the last-50 run log share the existing SQLite database. */
+    private fun createAutoReviewTables(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS auto_review_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, action_type TEXT NOT NULL, match_text TEXT NOT NULL, outcome TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS auto_review_log (id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, rule TEXT NOT NULL, action TEXT NOT NULL, outcome TEXT NOT NULL)")
     }
 
     private fun createAutomations(db: SQLiteDatabase) {
@@ -365,11 +376,11 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     // ---------- Bots, skills, groups, library metadata (v1.3.0) ----------
 
-    private fun readBot(c: Cursor) = Bot(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5))
+    private fun readBot(c: Cursor) = Bot(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0)
 
     fun bots(): List<Bot> {
         val out = mutableListOf<Bot>()
-        readableDatabase.query("bots", arrayOf("id", "name", "job", "color", "archived", "created_at"), null, null, null, null, "id ASC").use { c ->
+        readableDatabase.query("bots", arrayOf("id", "name", "job", "color", "archived", "created_at", "notify"), null, null, null, null, "id ASC").use { c ->
             while (c.moveToNext()) out.add(readBot(c))
         }
         if (out.isEmpty()) {
@@ -380,20 +391,20 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     fun bot(id: Long): Bot? {
-        readableDatabase.query("bots", arrayOf("id", "name", "job", "color", "archived", "created_at"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
+        readableDatabase.query("bots", arrayOf("id", "name", "job", "color", "archived", "created_at", "notify"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
             return if (c.moveToFirst()) readBot(c) else null
         }
     }
 
-    fun addBot(name: String, job: String, color: String, at: Long): Long {
+    fun addBot(name: String, job: String, color: String, at: Long, notify: Boolean = true): Long {
         val v = ContentValues().apply {
-            put("name", name); put("job", job); put("color", color); put("archived", 0); put("created_at", at)
+            put("name", name); put("job", job); put("color", color); put("archived", 0); put("created_at", at); put("notify", if (notify) 1 else 0)
         }
         return writableDatabase.insert("bots", null, v)
     }
 
-    fun updateBot(id: Long, name: String, job: String, color: String) {
-        val v = ContentValues().apply { put("name", name); put("job", job); put("color", color) }
+    fun updateBot(id: Long, name: String, job: String, color: String, notify: Boolean = true) {
+        val v = ContentValues().apply { put("name", name); put("job", job); put("color", color); put("notify", if (notify) 1 else 0) }
         writableDatabase.update("bots", v, "id = ?", arrayOf(id.toString()))
     }
 
@@ -903,8 +914,8 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     fun syncBotRows(): List<SyncBotRow> {
         val out = mutableListOf<SyncBotRow>()
-        readableDatabase.rawQuery("SELECT id, name, job, color, archived, created_at FROM bots ORDER BY id ASC", null).use { c ->
-            while (c.moveToNext()) out.add(SyncBotRow(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5)))
+        readableDatabase.rawQuery("SELECT id, name, job, color, archived, created_at, notify FROM bots ORDER BY id ASC", null).use { c ->
+            while (c.moveToNext()) out.add(SyncBotRow(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0))
         }
         if (out.isEmpty()) {
             createBotTables(writableDatabase)
@@ -913,16 +924,16 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         return out
     }
 
-    fun syncBotAdd(name: String, job: String, color: String, archived: Boolean, at: Long): Long {
+    fun syncBotAdd(name: String, job: String, color: String, archived: Boolean, at: Long, notify: Boolean = true): Long {
         val v = ContentValues().apply {
-            put("name", name); put("job", job); put("color", color); put("archived", if (archived) 1 else 0); put("created_at", at)
+            put("name", name); put("job", job); put("color", color); put("archived", if (archived) 1 else 0); put("created_at", at); put("notify", if (notify) 1 else 0)
         }
         return writableDatabase.insert("bots", null, v)
     }
 
-    fun syncBotUpdate(id: Long, name: String, job: String, color: String, archived: Boolean): Boolean {
+    fun syncBotUpdate(id: Long, name: String, job: String, color: String, archived: Boolean, notify: Boolean = true): Boolean {
         val v = ContentValues().apply {
-            put("name", name); put("job", job); put("color", color); put("archived", if (archived) 1 else 0)
+            put("name", name); put("job", job); put("color", color); put("archived", if (archived) 1 else 0); put("notify", if (notify) 1 else 0)
         }
         return writableDatabase.update("bots", v, "id = ?", arrayOf(id.toString())) > 0
     }
@@ -1098,8 +1109,80 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         writableDatabase.delete("vault_items", "id = ?", arrayOf(id.toString()))
     }
 
+    // ---------- Auto Review rules (piece 36) ----------
+
+    private fun readAutoRule(c: Cursor) = AutoRule(
+        c.getLong(0), c.getString(1), c.getInt(2) != 0, c.getString(3), c.getString(4), c.getString(5), c.getLong(6), c.getLong(7)
+    )
+
+    override fun autoRules(): List<AutoRule> {
+        val out = mutableListOf<AutoRule>()
+        readableDatabase.query("auto_review_rules", arrayOf("id", "name", "enabled", "action_type", "match_text", "outcome", "created_at", "updated_at"), null, null, null, null, "id ASC").use { c ->
+            while (c.moveToNext()) out.add(readAutoRule(c))
+        }
+        return out
+    }
+
+    fun addAutoRule(name: String, enabled: Boolean, actionType: String, match: String, outcome: String, at: Long): Long {
+        val v = ContentValues().apply {
+            put("name", name); put("enabled", if (enabled) 1 else 0); put("action_type", actionType)
+            put("match_text", match); put("outcome", outcome); put("created_at", at); put("updated_at", at.coerceAtLeast(1L))
+        }
+        return writableDatabase.insert("auto_review_rules", null, v)
+    }
+
+    fun updateAutoRule(id: Long, name: String, enabled: Boolean, actionType: String, match: String, outcome: String, at: Long): Boolean {
+        val v = ContentValues().apply {
+            put("name", name); put("enabled", if (enabled) 1 else 0); put("action_type", actionType)
+            put("match_text", match); put("outcome", outcome); put("updated_at", at.coerceAtLeast(1L))
+        }
+        return writableDatabase.update("auto_review_rules", v, "id = ?", arrayOf(id.toString())) > 0
+    }
+
+    fun deleteAutoRule(id: Long) {
+        writableDatabase.delete("auto_review_rules", "id = ?", arrayOf(id.toString()))
+    }
+
+    override fun addAutoRunLog(at: Long, rule: String, action: String, outcome: String): Long {
+        val v = ContentValues().apply { put("at", at); put("rule", rule); put("action", action); put("outcome", outcome) }
+        val id = writableDatabase.insert("auto_review_log", null, v)
+        writableDatabase.execSQL("DELETE FROM auto_review_log WHERE id NOT IN (SELECT id FROM auto_review_log ORDER BY id DESC LIMIT ${AutoReviewRules.MAX_LOG})")
+        return id
+    }
+
+    fun autoRunLog(limit: Int = AutoReviewRules.MAX_LOG): List<AutoRunEntry> {
+        val out = mutableListOf<AutoRunEntry>()
+        val n = limit.coerceIn(1, AutoReviewRules.MAX_LOG)
+        readableDatabase.query("auto_review_log", arrayOf("id", "at", "rule", "action", "outcome"), null, null, null, null, "id DESC", n.toString()).use { c ->
+            while (c.moveToNext()) out.add(AutoRunEntry(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4)))
+        }
+        return out
+    }
+
+    fun syncAutoRuleRows(): List<AutoRule> = autoRules()
+
+    fun syncAutoRuleAdd(name: String, enabled: Boolean, actionType: String, match: String, outcome: String, createdAt: Long, updatedAt: Long): Long {
+        val v = ContentValues().apply {
+            put("name", name); put("enabled", if (enabled) 1 else 0); put("action_type", actionType)
+            put("match_text", match); put("outcome", outcome); put("created_at", createdAt); put("updated_at", updatedAt.coerceAtLeast(1L))
+        }
+        return writableDatabase.insert("auto_review_rules", null, v)
+    }
+
+    fun syncAutoRuleUpdate(id: Long, name: String, enabled: Boolean, actionType: String, match: String, outcome: String, updatedAt: Long): Boolean {
+        val v = ContentValues().apply {
+            put("name", name); put("enabled", if (enabled) 1 else 0); put("action_type", actionType)
+            put("match_text", match); put("outcome", outcome); put("updated_at", updatedAt.coerceAtLeast(1L))
+        }
+        return writableDatabase.update("auto_review_rules", v, "id = ?", arrayOf(id.toString())) > 0
+    }
+
+    fun syncAutoRuleDelete(id: Long) {
+        writableDatabase.delete("auto_review_rules", "id = ?", arrayOf(id.toString()))
+    }
+
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 9
+        private const val VERSION = 10
     }
 }

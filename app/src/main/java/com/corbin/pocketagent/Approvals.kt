@@ -66,20 +66,35 @@ class ApprovalGate(
     private val store: ApprovalStore?,
     private val incognito: () -> Boolean,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    private val ruleStore: AutoRuleStore? = null,
+    private val onAuto: ((String, String) -> Unit)? = null,
     private val show: suspend (ApprovalRequest, ApprovalRecord) -> Boolean
 ) {
-    suspend fun request(req: ApprovalRequest): Boolean {
+    /** Auto Review first, then the approval card as before. Abliterated mode skips rules and always asks. */
+    suspend fun decide(req: ApprovalRequest): ApprovalDecision {
         val now = clock()
-        val payload = req.payloadJson()
         val inc = incognito()
+        if (!inc && ruleStore != null) {
+            val hit = try { AutoReviewRules.evaluate(ruleStore.autoRules(), req) } catch (e: Exception) { null }
+            if (hit != null) {
+                val outcome = if (hit.outcome == AutoReviewRules.APPROVE) AutoReviewRules.APPROVE else AutoReviewRules.DENY
+                try { ruleStore.addAutoRunLog(now, hit.name, req.action, AutoReviewRules.logOutcome(outcome)) } catch (e: Exception) { }
+                val line = AutoReviewRules.stepLine(hit.name, outcome)
+                try { onAuto?.invoke(line, outcome) } catch (e: Exception) { }
+                return ApprovalDecision(outcome == AutoReviewRules.APPROVE, hit.name, true)
+            }
+        }
+        val payload = req.payloadJson()
         val id = if (!inc && store != null) store.addApproval(req.oneLine(), req.target, payload, now) else 0L
         val rec = ApprovalRecord(id, req.oneLine(), req.target, payload, "waiting", now, 0L)
         val ok = show(req, rec)
         if (!inc && id > 0 && store != null) {
             store.setApprovalStatus(id, if (ok) "approved" else "denied", clock())
         }
-        return ok
+        return ApprovalDecision(ok)
     }
+
+    suspend fun request(req: ApprovalRequest): Boolean = decide(req).allowed
 
     /** Runs effect only after Approve. Deny returns one plain line and never runs effect. */
     suspend fun runEffect(req: ApprovalRequest, effect: suspend () -> String): String {
@@ -184,11 +199,13 @@ object ApprovalBridge {
     var autoApprove: Boolean = false
 
     /** Returns null when no approval UI is ready (unit tests and background jobs). */
-    suspend fun request(req: ApprovalRequest): Boolean? {
-        if (autoApprove) return true
+    suspend fun decide(req: ApprovalRequest): ApprovalDecision? {
+        if (autoApprove) return ApprovalDecision(true)
         val g = gate ?: return null
-        return g.request(req)
+        return g.decide(req)
     }
+
+    suspend fun request(req: ApprovalRequest): Boolean? = decide(req)?.allowed
 
     suspend fun <T> replayApproved(block: suspend () -> T): T {
         val old = autoApprove

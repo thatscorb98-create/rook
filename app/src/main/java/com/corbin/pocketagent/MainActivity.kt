@@ -383,7 +383,11 @@ class MainActivity : AppCompatActivity() {
             }
         }
         approvalRegistry = ApprovalRegistry()
-        val gate = ApprovalGate(db, { store.isIncognito() }) { req, rec -> showApproval(req, rec) }
+        val gate = ApprovalGate(
+            db, { store.isIncognito() },
+            ruleStore = db,
+            onAuto = { line, outcome -> onAutoReview(line, outcome) }
+        ) { req, rec -> showApproval(req, rec) }
         approvalGate = gate
         ApprovalBridge.gate = gate
 
@@ -511,10 +515,11 @@ class MainActivity : AppCompatActivity() {
         TimerBridge.listFn = { timerScheduler().list() }
         TimerBridge.cancelFn = { arg -> timerScheduler().cancel(arg) }
         NotifyBridge.post = { title, text ->
-            if (!ensureNotificationPermission()) {
-                "Notification permission was refused, so I could not post a notification."
-            } else {
-                withContext(Dispatchers.Main) { Notifier.post(this@MainActivity, title, text) }
+            when {
+                store.mode != Mode.NORMAL || store.isIncognito() -> "Notifications are off in Abliterated mode."
+                !activeBot.notify -> "Notifications are off for ${activeBot.name}."
+                !ensureNotificationPermission() -> "Notification permission was refused, so I could not post a notification."
+                else -> withContext(Dispatchers.Main) { Notifier.post(this@MainActivity, title, text, activeBot.id) }
             }
         }
         ShareBridge.launch = { file ->
@@ -524,6 +529,7 @@ class MainActivity : AppCompatActivity() {
         AskBridge.show = { id, question ->
             store.items().add(UiItem.Ask(id, question))
             notifyAndScroll()
+            notifyBotEvent(BotNotifyRules.QUESTION, "${activeBot.name} has a question", question)
         }
         AttachBridge.pick = { pickAttachments()?.attachments?.firstOrNull() }
 
@@ -831,10 +837,29 @@ class MainActivity : AppCompatActivity() {
         super.finish()
     }
 
+    /** One plain step line for every automatic rule decision. */
+    private fun onAutoReview(line: String, outcome: String) {
+        runOnUiThread {
+            if (store.mode != Mode.NORMAL || store.isIncognito()) return@runOnUiThread
+            store.items().add(UiItem.Step(line, if (outcome == AutoReviewRules.APPROVE) StepState.DONE else StepState.FAILED))
+            notifyAndScroll()
+        }
+    }
+
+    /** Posts a result, question or approval notification only while Rook is in the background and the bot allows it. */
+    private fun notifyBotEvent(event: String, title: String, text: String) {
+        if (RookApp.isForeground) return
+        val bot = activeBot
+        if (!BotNotifyRules.shouldNotify(store.mode, store.isIncognito(), bot.notify)) return
+        if (!BotNotifyRules.allows(this, bot.id, event)) return
+        try { Notifier.post(this, title, text.take(240), bot.id) } catch (e: Exception) { }
+    }
+
     /** Shows an approval card in chat and waits for Approve or Deny. Called by the approval gate. */
     private suspend fun showApproval(req: ApprovalRequest, rec: ApprovalRecord): Boolean {
         val uiId = if (rec.id > 0) rec.id else approvalRegistry.newTransientId()
         val d = approvalRegistry.register(uiId)
+        notifyBotEvent(BotNotifyRules.APPROVAL, "${activeBot.name} needs approval", req.action)
         runOnUiThread {
             store.items().add(UiItem.Approval(uiId, req.action, req.target, req.detail, "waiting", rec.payload, restored = false))
             notifyAndScroll()
@@ -1999,6 +2024,7 @@ class MainActivity : AppCompatActivity() {
         menuRow(R.drawable.ic_clock, "Dashboard") { openMenuActivity(DashboardActivity::class.java) }
         menuRow(R.drawable.ic_clock, "Workflows") { openMenuActivity(WorkflowsActivity::class.java) }
         menuRow(R.drawable.ic_library, "Library") { openMenuActivity(LibraryActivity::class.java) }
+        menuRow(R.drawable.ic_library, if (store.mode == Mode.ABLITERATED) "Rules: off" else "Rules") { openMenuActivity(RulesActivity::class.java) }
         menuRow(R.drawable.ic_lock, if (store.mode == Mode.ABLITERATED) "Vault: off" else "Vault") { openMenuActivity(VaultActivity::class.java) }
         menuRow(R.drawable.ic_folder, "Projects") {
             if (store.isIncognito()) {
@@ -3635,6 +3661,7 @@ class MainActivity : AppCompatActivity() {
                 if (store.mode == activeMode) {
                     store.history().add(ChatMessage("assistant", shownAnswer))
                     store.items().add(UiItem.Agent(shownAnswer, offerSkill = isNormal && agent.lastOfferSkill))
+                    notifyBotEvent(BotNotifyRules.RESULT, "${activeBot.name} answered", shownAnswer)
                     speakFinalAnswer(finalText)
                 }
                 if (isNormal) {
@@ -4050,6 +4077,19 @@ class MainActivity : AppCompatActivity() {
         }
         val clean = answer.trim()
         if (clean.isEmpty()) { Toast.makeText(this, "There is nothing to share.", Toast.LENGTH_SHORT).show(); return }
+        val publishBlock = try { AutoReviewRules.evaluatePublicPage(db.autoRules()) } catch (e: Exception) { null }
+        if (publishBlock != null) {
+            try { db.addAutoRunLog(System.currentTimeMillis(), publishBlock.name, "Publish a public page", "denied") } catch (e: Exception) { }
+            val line = AutoReviewRules.stepLine(publishBlock.name, AutoReviewRules.DENY)
+            val msg = AutoReviewRules.denyLine(publishBlock.name, "the page was not published.")
+            runOnUiThread {
+                store.items().add(UiItem.Step(line, StepState.FAILED))
+                store.items().add(UiItem.Agent(msg, true))
+                notifyAndScroll()
+            }
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
+            return
+        }
         Toast.makeText(this, "Making page...", Toast.LENGTH_SHORT).show()
         val pageBotId = activeBot.id
         lifecycleScope.launch {
