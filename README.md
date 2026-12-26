@@ -13,6 +13,14 @@ Built and signed in the cloud by GitHub Actions. No desktop needed.
 
 The APK contains the built-in model keys, so keep the APK link to yourself.
 
+## What is in version 1.38.0
+
+- **Add your own provider**: Models has **Add provider** with only Name, Base URL (https only), Model name and API key. Rook speaks plain OpenAI-compatible `POST <base>/chat/completions` with `model`, `messages` and `stream:false`. If the base URL does not end in `/v1`, Rook keeps exactly what was typed and only appends `/chat/completions`; it never adds `/v1`.
+- **Encrypted key**: the API key is encrypted with the same Android Keystore key as the Vault before it reaches the existing SQLite database. It never goes to chat, steps, logs, the Models recent list or sync. Models shows it masked and Edit lets you replace it; Delete removes the provider and its key.
+- **Test before save**: **Test** sends one small real prompt and shows `Answered in X s` or one plain failure line. Custom cards have Turn on/off, Up/Down reorder, Edit, Delete with confirm, status dot, health and recent calls like built-ins.
+- **Fallback chain**: custom providers sit after Gemini → NVIDIA → Kitani by default, and Up/Down can move them ahead of built-ins in the saved chain. They use the same retry, 45 s budget, cooldown, health record, switch lines and recent-calls list.
+- **Abliterated unchanged**: Abliterated uses its own endpoint only, never a custom provider, and its dark-red Models screen shows `Models: off` with no Add provider. Desktop was left at 0.17.0.
+
 ## What is in version 1.37.0
 
 - **Turns survive provider outages**: the chain stays Gemini → NVIDIA → Kitani. A failed call (429, 5xx, empty body, connection error) retries the same provider once, then moves to the next provider with the same prompt and keeps working through tool steps and long turns. Failed providers are skipped for the rest of the turn. One plain step line shows a switch (`Gemini is busy, trying another model`). A turn fails only when every provider fails, with one short plain line naming what happened and what to try.

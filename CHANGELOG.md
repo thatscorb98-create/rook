@@ -2,6 +2,17 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.38.0 - 2026-12-26
+
+Piece 39: add your own OpenAI-compatible model provider with a free key so two out-of-quota providers can never leave Rook mute again. Desktop was left untouched at 0.17.0.
+
+- **Add provider**: Models screen has **Add provider** with only Name, Base URL (https only), Model name and API key. It uses only the plain OpenAI-compatible API: `POST <base>/chat/completions` with `model`, `messages` and `stream:false`. If the base URL does not end in `/v1`, Rook keeps exactly what was typed and only appends `/chat/completions`; it never adds `/v1`.
+- **Key storage**: the API key is encrypted with the same Android Keystore key as the Vault (`rook_vault_aes_v1`) before it reaches the existing SQLite database (DB version 12, new `custom_providers` table). The key never goes to chat, steps, logs, the Models recent list or sync. Models shows it masked (last 4 characters) and lets Corbin replace it through Edit or delete it.
+- **Test before save**: **Test** on the form sends one small real prompt and shows `Answered in X s` or one plain failure line. ModelClient also hides the endpoint key in log notes and thrown error messages.
+- **Fallback chain**: custom providers join the Normal chain after Gemini → NVIDIA → Kitani by default. **Up** and **Down** move a custom provider through the full chain, including ahead of built-ins; the order is saved in SharedPreferences. Retry, 45 s budget, cooldown, health record, switch lines and the recent-calls list all apply to custom providers the same way as built-ins. Custom cards have Turn off/on, Edit, Delete with confirm, status dot and health; deleting keeps past recent calls.
+- **Abliterated unchanged**: Abliterated uses its own endpoint only and never uses a custom provider. Its Models screen still shows dark-red `Models: off`, with no Add provider button and no custom cards.
+- **Version**: phone 1.38.0 (versionCode 57), desktop unchanged at 0.17.0. Backup branch `backup-before-p39-providers` at `df49c8aa8b6c6503e438340f8ec34441a6b290bc`. Live proof, screenshots (`docs/proof-p39/`) and APK details are in `docs/PROOF-v1390.md`; live proof used a local HTTPS OpenAI-compatible stub because no free third-party key was reachable, and no real third-party provider was added.
+
 ## 1.37.0 - 2026-12-26
 
 Piece 38: model turns survive provider outages, provider health is remembered, and the Models screen shows which model actually answered. Desktop was left untouched at 0.17.0 because there is no desktop runtime here to verify a desktop Models screen safely.
