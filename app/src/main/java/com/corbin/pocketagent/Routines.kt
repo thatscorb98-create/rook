@@ -544,6 +544,7 @@ class RoutineWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
             history = listOf(ChatMessage("user", r.what)),
             tools = tools,
             system = system,
+            purpose = "Routine",
             onStepStart = { label -> Log.i(TAG, "ROUTINE STEP: ${label.take(140)}") },
             onStepEnd = { label, ok, snippet ->
                 Log.i(TAG, "ROUTINE STEP END ok=$ok: ${label.take(140)}")

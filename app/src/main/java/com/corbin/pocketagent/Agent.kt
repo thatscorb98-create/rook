@@ -203,7 +203,10 @@ class Agent(private val client: ModelClient) {
         onStepDetail: (String, String, String) -> Unit = { _, _, _ -> },
         onStepResult: (String, String, Boolean) -> Unit = { _, _, _ -> },
         onToolStart: (ToolCall) -> Unit = {},
-        retryDelayMs: Long = 900L
+        retryDelayMs: Long = 900L,
+        purpose: String = "Chat",
+        tracking: ModelTracking = ModelTracking.NORMAL,
+        callTimeoutMs: Long = FallbackRules.CALL_TIMEOUT_MS
     ): String {
         val startedAt = System.currentTimeMillis()
         val messages = history.toMutableList()
@@ -225,33 +228,42 @@ class Agent(private val client: ModelClient) {
         var lastProvider: String? = null
         var lastMessage: String? = null
 
-        suspend fun askModel(): String {
-            val ordered = FallbackRules.order(active, endpoints)
+        suspend fun askModel(extra: List<ChatMessage> = emptyList()): String {
             while (true) {
+                val ordered = FallbackRules.order(active, endpoints, ModelHealth.cooldownKeys(tracking))
                 val candidates = FallbackRules.remaining(ordered, failedThisTurn)
                 if (candidates.isEmpty()) {
                     throw ModelException(lastMessage ?: "No model endpoint is configured.")
                 }
                 val ep = candidates.first()
                 lastProvider = ep.displayName
-                for (attempt in 0..1) {
+                // One provider gets one retry after a fast failure, all inside one hard time budget.
+                // If a call hangs until the timeout, the budget is spent and the next provider starts now.
+                val providerStarted = System.currentTimeMillis()
+                var attempt = 0
+                while (attempt <= 1) {
+                    val remaining = callTimeoutMs - (System.currentTimeMillis() - providerStarted)
+                    if (remaining <= 0L) break
                     try {
-                        val reply = client.chat(ep, system, messages)
+                        val reply = ModelCalls.call(client, ep, system, messages + extra, purpose, tracking, remaining)
                         active = ep
                         safeLog("using provider=${ep.provider} model=${ep.model}")
                         return reply
                     } catch (e: ModelException) {
                         lastMessage = e.message ?: "unknown error"
                         safeLog("provider=${ep.provider} failed attempt=${attempt + 1}: ${lastMessage?.take(160)}")
-                        if (attempt == 0 && FallbackRules.isRetryable(lastMessage)) {
+                        val left = callTimeoutMs - (System.currentTimeMillis() - providerStarted)
+                        if (attempt == 0 && FallbackRules.isRetryable(lastMessage) && left > 0L) {
                             if (retryDelayMs > 0L) delay(retryDelayMs)
+                            attempt++
                             continue
                         }
                         break
                     }
                 }
                 failedThisTurn.add(FallbackRules.key(ep))
-                val next = FallbackRules.remaining(FallbackRules.order(active, endpoints), failedThisTurn).firstOrNull()
+                val nextOrder = FallbackRules.order(active, endpoints, ModelHealth.cooldownKeys(tracking))
+                val next = FallbackRules.remaining(nextOrder, failedThisTurn).firstOrNull()
                 if (next == null) throw ModelException(lastMessage ?: "unknown error")
                 onModelSwitch(FallbackRules.switchLine(ep.displayName, lastMessage, next.displayName))
             }
@@ -287,11 +299,11 @@ class Agent(private val client: ModelClient) {
                 "STEP BUDGET REACHED. Do not call any more tools. Write the final answer now in plain text from what was actually read and what the helpers reported. Include the source links you really opened. Say plainly what was not covered. Keep it short and readable, with a clear conclusion."
             )
             return try {
-                val raw = client.chat(active ?: endpoints.first(), system, messages + ask)
+                val raw = askModel(listOf(ask))
                 val parsed = parseReply(raw)
                 if (parsed is ParsedReply.Final && parsed.text.isNotBlank()) parsed.text else raw.trim().ifBlank { "I reached the step limit and could not finish the research. Nothing was confirmed." }
-            } catch (e: Exception) {
-                "I reached the step limit. The last findings were: " + (messages.lastOrNull { it.content.startsWith("TOOL RESULT") }?.content?.take(800) ?: "nothing was confirmed.")
+            } catch (e: ModelException) {
+                FallbackRules.finalLine(lastProvider, lastMessage ?: e.message)
             }
         }
 

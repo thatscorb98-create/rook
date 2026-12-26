@@ -15,6 +15,7 @@ class RookApp : Application(), Application.ActivityLifecycleCallbacks {
 
     override fun onCreate() {
         super.onCreate()
+        JobApp.context = applicationContext
         AppLock.init(AppLockPrefs.enabled(this))
         registerActivityLifecycleCallbacks(this)
     }

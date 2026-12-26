@@ -27,6 +27,7 @@ class TriggerRunner(private val context: Context) {
             tools = tools,
             system = system,
             hardStopMs = 60_000L,
+            purpose = "Trigger",
             onStepStart = { },
             onStepEnd = { _, _, _ -> }
         )

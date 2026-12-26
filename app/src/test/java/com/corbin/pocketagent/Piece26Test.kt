@@ -66,12 +66,13 @@ class Piece26Test {
     @Test
     fun switchLineAndFinalLineArePlain() {
         val line = FallbackRules.switchLine("Gemini", "Gemini error 503: Service Unavailable", "NVIDIA")
-        assertEquals("Gemini did not answer (busy right now). Switching to NVIDIA and trying again.", line)
+        assertEquals("Gemini is busy, trying another model", line)
         assertFalse(line.contains("{"))
         assertFalse(line.contains("503"))
         val final = FallbackRules.finalLine("Kitani", "Kitani error 429: rate limited")
-        assertTrue(final.startsWith("I could not get an answer from any model."))
-        assertTrue(final.contains("Kitani busy or rate limited"))
+        assertTrue(final.startsWith("No model could answer right now."))
+        assertTrue(final.contains("Kitani is busy or rate limited"))
+        assertTrue(final.contains("Wait a minute and try again."))
         assertFalse(final.contains("429"))
         assertFalse(final.contains("{"))
     }
@@ -108,7 +109,7 @@ class Piece26Test {
             retryDelayMs = 0L
         )
         assertEquals(2, attemptsOnGemini) // one retry on the same model, then switch
-        assertEquals(listOf("Gemini did not answer (busy right now). Switching to NVIDIA and trying again."), switches)
+        assertEquals(listOf("Gemini is busy, trying another model"), switches)
         assertTrue(out.contains("Blue Dream"))
         assertEquals(listOf("Opening page: insa.com menu"), labels)
         assertFalse(labels.any { it.contains("open_url") || it.contains("{") })
@@ -133,8 +134,9 @@ class Piece26Test {
         // Each provider tried twice (one retry), never more. No loop.
         assertEquals(listOf("gemini", "gemini", "nvidia", "nvidia", "kitani", "kitani"), client.calls)
         assertEquals(2, switches.size)
-        assertTrue(out.startsWith("I could not get an answer from any model."))
+        assertTrue(out.startsWith("No model could answer right now."))
         assertTrue(out.contains("busy right now"))
+        assertTrue(out.contains("Wait a minute and try again."))
         assertFalse(out.contains("Model call failed"))
         assertFalse(out.contains("{"))
         assertFalse(out.contains("503"))

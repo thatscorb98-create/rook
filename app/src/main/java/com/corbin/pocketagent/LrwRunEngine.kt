@@ -118,6 +118,7 @@ class LrwRunEngine(private val context: Context) {
                 history = listOf(ChatMessage("user", "Run Local Reach Workshop now. Follow the workflow steps in order and stop before any outward action.")),
                 tools = tools,
                 system = LrwPrompt.system(ws),
+                purpose = "Laptop run",
                 onStepStart = { label ->
                     currentStepLabel = label
                     stepStartedAt = System.currentTimeMillis()

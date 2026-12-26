@@ -386,6 +386,7 @@ class JobWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
             history = listOf(ChatMessage("user", job.what)),
             tools = tools,
             system = AgentPrompt.jobPrompt(job.what, memory.promptBlock(job.what)),
+            purpose = "Job",
             onStepStart = { label -> Log.i(TAG, "JOB STEP: ${label.take(160)}") },
             onStepEnd = { label, ok, snippet ->
                 Log.i(TAG, "JOB STEP END ok=$ok: ${label.take(160)}")

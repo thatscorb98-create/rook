@@ -272,6 +272,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".ModelsActivity"
+            android:exported="false"
+            android:label="Models"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".LaptopActivity"
             android:exported="false"
             android:label="Laptop control"

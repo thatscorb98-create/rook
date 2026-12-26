@@ -3486,7 +3486,9 @@ class MainActivity : AppCompatActivity() {
                                 }
                             },
                             requireWeb = true,
-                            hardStopMs = 50_000L
+                            hardStopMs = 50_000L,
+                            purpose = "Helper",
+                            tracking = if (activeMode == Mode.ABLITERATED) ModelTracking.ABLITERATED else ModelTracking.NORMAL
                         )
                         // Guaranteed working route: if the helper model did not return a real page URL,
                         // run its search query and fetch the first readable result directly.
@@ -3592,6 +3594,8 @@ class MainActivity : AppCompatActivity() {
                     history = historySnapshot,
                     tools = mainTools,
                     system = mainSystem,
+                    purpose = "Chat",
+                    tracking = if (activeMode == Mode.ABLITERATED) ModelTracking.ABLITERATED else ModelTracking.NORMAL,
                     onModelSwitch = { line ->
                         safeLog("SWITCH: $line")
                         if (store.mode == activeMode) {
@@ -3695,7 +3699,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 val err = if (hasImages) {
                     val what = if (isPdf) "PDF" else "image"
-                    "I could not read that $what. ${e.message ?: "The model failed."} No image-capable fallback is available."
+                    "I could not read that $what. ${FallbackRules.plainReason(e.message).replaceFirstChar { it.uppercase() }}. Try again in a minute."
                 } else {
                     FallbackRules.finalLine(null, e.message)
                 }

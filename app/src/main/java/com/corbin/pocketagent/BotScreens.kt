@@ -1318,7 +1318,8 @@ class GroupChatActivity : AppCompatActivity() {
                     tools = tools,
                     system = system,
                     onStepStart = { label -> setStatus("${bot.name}: ${label.take(50)}") },
-                    onStepEnd = { _, _, _ -> }
+                    onStepEnd = { _, _, _ -> },
+                    purpose = "Group"
                 )
             }
             if (reply == null) {
@@ -1332,7 +1333,7 @@ class GroupChatActivity : AppCompatActivity() {
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
-            addSystem("${bot.name} could not answer: ${e.message ?: "unknown error"}")
+            addSystem(FallbackRules.finalLine(bot.name, e.message))
             return null
         } finally {
             setThinking(null)
@@ -1445,7 +1446,7 @@ class GroupChatActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
-                addSystem("Model call failed: ${e.message ?: "unknown error"}")
+                addSystem(FallbackRules.finalLine(null, e.message))
             } finally {
                 setThinking(null)
                 setStatus("")
