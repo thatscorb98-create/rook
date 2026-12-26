@@ -35,6 +35,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     var onBrowserTakeOver: (() -> Unit)? = null
     var onBrowserDone: (() -> Unit)? = null
     var onBrowserExpand: (() -> Unit)? = null
+    var onVaultFill: (() -> Unit)? = null
     var onBrowserSlot: ((FrameLayout?) -> Unit)? = null
     var onBrowserRecycled: ((FrameLayout?) -> Unit)? = null
 
@@ -244,6 +245,20 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                     action.visibility = View.VISIBLE
                     action.text = item.action
                     action.setTextColor(palette.accentTop)
+                }
+                val fillBar = holder.itemView.findViewById<LinearLayout>(R.id.vaultFillBar)
+                val fillSite = holder.itemView.findViewById<TextView>(R.id.vaultFillSite)
+                val fillButton = holder.itemView.findViewById<Button>(R.id.vaultFillButton)
+                if (item.fillSite.isNotBlank()) {
+                    fillBar.visibility = View.VISIBLE
+                    fillSite.text = if (item.fillMatch) "Saved login for ${item.fillSite}" else "Saved logins"
+                    fillSite.setTextColor(palette.textSecondary)
+                    fillButton.text = VaultRules.FILL_LABEL
+                    Ui.primaryButton(fillButton, palette, density, 12f)
+                    fillButton.setOnClickListener { onVaultFill?.invoke() }
+                } else {
+                    fillBar.visibility = View.GONE
+                    fillButton.setOnClickListener(null)
                 }
                 val slot = holder.itemView.findViewById<FrameLayout>(R.id.browserSlot)
                 slot.background = Ui.rounded(density, palette.stepFill, palette.cardStroke, 1f, 12f)

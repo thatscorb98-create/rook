@@ -22,7 +22,9 @@ sealed class UiItem {
         val status: String,
         val action: String,
         val takenOver: Boolean,
-        val expanded: Boolean
+        val expanded: Boolean,
+        val fillSite: String = "",
+        val fillMatch: Boolean = false
     ) : UiItem()
     data class Approval(
         val id: Long, val action: String, val target: String, val detail: String,

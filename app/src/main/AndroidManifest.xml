@@ -158,6 +158,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".VaultActivity"
+            android:exported="false"
+            android:label="Vault"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".GroupChatActivity"
             android:exported="false"
             android:label="Group chat"

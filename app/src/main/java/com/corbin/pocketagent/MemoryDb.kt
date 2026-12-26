@@ -21,6 +21,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createRoutineTables(db)
         createApprovalsTable(db)
         createTimers(db)
+        createVaultTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -30,6 +31,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         if (oldVersion < 6) createApprovalsTable(db)
         if (oldVersion < 7) createTimers(db)
         if (oldVersion < 8) createLibraryTable(db)
+        if (oldVersion < 9) createVaultTable(db)
         if (oldVersion < 4) {
             db.execSQL("ALTER TABLE facts ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1")
             db.execSQL("ALTER TABLE tasks ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1")
@@ -52,6 +54,10 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     /** Per-bot Library items share the existing SQLite database. No new dependency. */
     private fun createLibraryTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS library_items (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, kind TEXT NOT NULL, title TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', preview TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)")
+    }
+
+    private fun createVaultTable(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS vault_items (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', username TEXT NOT NULL DEFAULT '', password_enc TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
     }
 
     private fun createAutomations(db: SQLiteDatabase) {
@@ -1049,8 +1055,51 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         readableDatabase.query("library_items", arrayOf("id"), "id = ?", arrayOf(id.toString()), null, null, null, "1").use { c -> return c.moveToFirst() }
     }
 
+    // ---------- Vault (v1.34.0): password column holds AES-GCM ciphertext only ----------
+
+    private fun readVault(c: Cursor) = VaultRow(
+        c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getLong(6), c.getLong(7)
+    )
+
+    private val vaultCols = arrayOf("id", "site", "url", "username", "password_enc", "note", "created_at", "updated_at")
+
+    fun vaultRows(): List<VaultRow> {
+        val out = mutableListOf<VaultRow>()
+        readableDatabase.query("vault_items", vaultCols, null, null, null, null, "site COLLATE NOCASE ASC, id ASC").use { c ->
+            while (c.moveToNext()) out.add(readVault(c))
+        }
+        return out
+    }
+
+    fun vaultRow(id: Long): VaultRow? {
+        readableDatabase.query("vault_items", vaultCols, "id = ?", arrayOf(id.toString()), null, null, null, "1").use { c ->
+            if (c.moveToFirst()) return readVault(c)
+        }
+        return null
+    }
+
+    fun addVaultItem(site: String, url: String, username: String, passwordEnc: String, note: String, at: Long): Long {
+        val v = ContentValues().apply {
+            put("site", site); put("url", url); put("username", username); put("password_enc", passwordEnc)
+            put("note", note); put("created_at", at); put("updated_at", at.coerceAtLeast(1L))
+        }
+        return writableDatabase.insert("vault_items", null, v)
+    }
+
+    fun updateVaultItem(id: Long, site: String, url: String, username: String, passwordEnc: String, note: String, at: Long): Boolean {
+        val v = ContentValues().apply {
+            put("site", site); put("url", url); put("username", username); put("password_enc", passwordEnc); put("note", note)
+            put("updated_at", at.coerceAtLeast(1L))
+        }
+        return writableDatabase.update("vault_items", v, "id = ?", arrayOf(id.toString())) > 0
+    }
+
+    fun deleteVaultItem(id: Long) {
+        writableDatabase.delete("vault_items", "id = ?", arrayOf(id.toString()))
+    }
+
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 8
+        private const val VERSION = 9
     }
 }

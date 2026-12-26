@@ -337,6 +337,15 @@
                 android:text="Turn on"
                 android:textAllCaps="false"
                 android:textSize="15sp" />
+
+            <CheckBox
+                android:id="@+id/vaultLockOnClose"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:minHeight="44dp"
+                android:text="Lock vault when app closes"
+                android:textSize="14sp" />
         </LinearLayout>
 
         <!-- Memory card -->

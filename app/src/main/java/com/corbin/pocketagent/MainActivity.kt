@@ -186,8 +186,14 @@ class MainActivity : AppCompatActivity() {
     private var browserSheetAction: TextView? = null
     private var browserSheetTake: Button? = null
     private var browserSheetDone: Button? = null
+    private var browserSheetFillBar: LinearLayout? = null
+    private var browserSheetFillSite: TextView? = null
+    private var browserSheetFill: Button? = null
     private var browserSlot: FrameLayout? = null
     private var browserExpanded = false
+    private val vaultFillLegacy = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == android.app.Activity.RESULT_OK) { VaultSession.unlock(); doVaultFill() }
+    }
 
     private data class PendingLocationSend(val inputText: String, val attachments: List<Attachment>, val defaultPrompt: String)
     private val locationPrefs by lazy { getSharedPreferences("rook_location", MODE_PRIVATE) }
@@ -427,6 +433,7 @@ class MainActivity : AppCompatActivity() {
         adapter.onBrowserTakeOver = { browser?.takeOver() }
         adapter.onBrowserDone = { browser?.doneIn() }
         adapter.onBrowserExpand = { openBrowserSheet() }
+        adapter.onVaultFill = { handleVaultFill() }
         adapter.onBrowserSlot = { slot ->
             browserSlot = slot
             browser?.let { syncBrowserAttachment() }
@@ -744,6 +751,7 @@ class MainActivity : AppCompatActivity() {
         adapter.onBrowserExpand = null
         adapter.onBrowserSlot = null
         adapter.onBrowserRecycled = null
+        adapter.onVaultFill = null
         closeInChatBrowser()
         closeBrowserSheet(reattach = false)
         browser?.destroy()
@@ -1991,6 +1999,7 @@ class MainActivity : AppCompatActivity() {
         menuRow(R.drawable.ic_clock, "Dashboard") { openMenuActivity(DashboardActivity::class.java) }
         menuRow(R.drawable.ic_clock, "Workflows") { openMenuActivity(WorkflowsActivity::class.java) }
         menuRow(R.drawable.ic_library, "Library") { openMenuActivity(LibraryActivity::class.java) }
+        menuRow(R.drawable.ic_lock, if (store.mode == Mode.ABLITERATED) "Vault: off" else "Vault") { openMenuActivity(VaultActivity::class.java) }
         menuRow(R.drawable.ic_folder, "Projects") {
             if (store.isIncognito()) {
                 closeSideMenu()
@@ -2147,6 +2156,8 @@ class MainActivity : AppCompatActivity() {
         val b = InChatBrowser(this, store.isIncognito(), Palettes.forMode(store.mode))
         b.onState = { st -> onBrowserState(st) }
         b.onClosed = { onBrowserClosed(b) }
+        b.onPasswordField = { url, has -> onBrowserPasswordField(b, url, has) }
+        b.onVaultFilled = { site, ok -> onVaultFilled(site, ok) }
         browser = b
         BrowserBridge.host = b
         return b
@@ -2189,7 +2200,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onBrowserState(st: BrowserUiState) {
-        val item = UiItem.Browser(st.url, st.status, st.action, st.takenOver, browserExpanded)
+        val item = UiItem.Browser(st.url, st.status, st.action, st.takenOver, browserExpanded, st.fillSite, st.fillMatch)
         val items = store.items()
         val idx = items.indexOfFirst { it is UiItem.Browser }
         if (idx >= 0) {
@@ -2202,6 +2213,141 @@ class MainActivity : AppCompatActivity() {
         }
         updateBrowserSheet(st)
         if (!browserExpanded) browser?.let { syncBrowserAttachment() }
+    }
+
+    /** Finds a saved login for the page. Passes only the site name to the browser bar. */
+    private fun onBrowserPasswordField(b: InChatBrowser, url: String, hasPassword: Boolean) {
+        if (store.mode != Mode.NORMAL || store.isIncognito() || !hasPassword) {
+            b.setFillBar("", false)
+            return
+        }
+        val info = try { VaultStore(db).matchInfo(url) } catch (e: Exception) { null }
+        if (info == null) b.setFillBar("", false) else b.setFillBar(info.site, info.matched)
+    }
+
+    /** Fill from vault was tapped. Requires an unlocked Vault; never fills a non-matching site without a pick. */
+    private fun handleVaultFill() {
+        if (store.mode != Mode.NORMAL || store.isIncognito()) return
+        if (browser == null) return
+        if (!VaultAuth.hasDeviceLock(this)) {
+            Toast.makeText(this, VaultRules.NO_DEVICE_LOCK, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!VaultSession.isUnlocked()) {
+            if (Build.VERSION.SDK_INT >= 28) {
+                VaultAuth.prompt(this) { ok ->
+                    if (ok && store.mode == Mode.NORMAL) { VaultSession.unlock(); doVaultFill() }
+                    else if (!ok) Toast.makeText(this, VaultRules.STAYS_LOCKED, Toast.LENGTH_SHORT).show()
+                }
+            } else {
+                val intent = VaultAuth.legacyIntent(this)
+                if (intent == null) Toast.makeText(this, VaultRules.PROMPT_FAILED, Toast.LENGTH_LONG).show()
+                else try { vaultFillLegacy.launch(intent) } catch (e: Exception) {
+                    Toast.makeText(this, VaultRules.PROMPT_FAILED, Toast.LENGTH_LONG).show()
+                }
+            }
+            return
+        }
+        doVaultFill()
+    }
+
+    private fun doVaultFill() {
+        val b = browser ?: return
+        if (store.mode != Mode.NORMAL || store.isIncognito()) return
+        val pageUrl = b.pageUrlForFill()
+        val vault = try { VaultStore(db) } catch (e: Exception) { null } ?: return
+        val all = try { vault.logins() } catch (e: Exception) { emptyList() }
+        if (all.isEmpty()) {
+            Toast.makeText(this, "No saved logins in the Vault yet.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val matches = VaultRules.matching(all, pageUrl)
+        if (matches.size == 1) {
+            fillVaultLogin(b, vault, matches[0])
+        } else {
+            showVaultLoginPicker(vault, all, matches, pageUrl)
+        }
+    }
+
+    private fun showVaultLoginPicker(vault: VaultStore, all: List<VaultLogin>, matches: List<VaultLogin>, pageUrl: String) {
+        val d = resources.displayMetrics.density
+        fun dp(v: Int) = (v * d).toInt()
+        val p = Palettes.forMode(store.mode)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(8), dp(18), 0)
+        }
+        val search = EditText(this).apply {
+            hint = "Search saved logins"
+            textSize = 14f
+            setTextColor(p.inputText)
+            setHintTextColor(p.inputHint)
+            background = Ui.gradient(d, p.inputFill, p.inputFill, p.inputStroke, 1f, 10f)
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            isSingleLine = true
+        }
+        box.addView(search)
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val scroll = ScrollView(this).apply { addView(list) }
+        box.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(260)).apply { topMargin = dp(8) })
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(if (matches.isEmpty()) "Choose a saved login" else "Choose a matching login")
+            .setView(box)
+            .setNegativeButton("Cancel", null)
+            .create()
+        fun rebuild() {
+            list.removeAllViews()
+            val q = search.text.toString()
+            val rows = VaultRules.search(if (matches.isEmpty()) all else matches + all.filter { l -> matches.none { it.id == l.id } }, q)
+            if (rows.isEmpty()) {
+                list.addView(TextView(this).apply {
+                    text = "No saved logins match \"${q.trim()}\"."
+                    textSize = 13.5f
+                    setTextColor(p.textSecondary)
+                    setPadding(dp(4), dp(8), dp(4), dp(8))
+                })
+            }
+            for (l in rows) {
+                val tv = TextView(this).apply {
+                    text = "${l.site}\n${l.username} · ${VaultRules.siteFromUrl(l.url)}"
+                    textSize = 14f
+                    setTextColor(p.textPrimary)
+                    setPadding(dp(8), dp(10), dp(8), dp(10))
+                    isClickable = true
+                    setOnClickListener {
+                        dialog.dismiss()
+                        fillVaultLogin(browser ?: return@setOnClickListener, vault, l)
+                    }
+                }
+                list.addView(tv)
+            }
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { rebuild() }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        rebuild()
+        dialog.show()
+    }
+
+    /** Decrypts the one password only for the page fill. It is never placed in chat, steps, logs or model text. */
+    private fun fillVaultLogin(b: InChatBrowser, vault: VaultStore, login: VaultLogin) {
+        val pw = try { vault.password(login.id) } catch (e: Exception) { null }
+        if (pw.isNullOrEmpty()) {
+            Toast.makeText(this, VaultRules.NO_PASSWORD, Toast.LENGTH_LONG).show()
+            return
+        }
+        b.fillLogin(login.site, login.username, pw)
+    }
+
+    /** Adds a plain step line after a fill. The password never appears here. */
+    private fun onVaultFilled(site: String, ok: Boolean) {
+        if (store.mode != Mode.NORMAL || store.isIncognito() || isFinishing || isDestroyed) return
+        val label = if (ok) VaultRules.fillStepLabel(site) else "Could not fill saved login for ${site.trim()}"
+        store.items().add(UiItem.Step(label, if (ok) StepState.DONE else StepState.FAILED))
+        adapter.notifyDataSetChanged()
+        scrollToBottom()
     }
 
     private fun onBrowserClosed(b: InChatBrowser) {
@@ -2276,6 +2422,35 @@ class MainActivity : AppCompatActivity() {
         actionParams.leftMargin = dp(4)
         col.addView(actionTv, actionParams)
 
+        val sheetFillBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            visibility = View.GONE
+        }
+        val sheetFillSite = TextView(this).apply {
+            textSize = 12.5f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(p.textSecondary)
+        }
+        sheetFillBar.addView(sheetFillSite, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val sheetFill = Button(this).apply {
+            text = VaultRules.FILL_LABEL
+            isAllCaps = false
+            textSize = 13f
+            stateListAnimator = null
+            minHeight = dp(36)
+            minWidth = 0
+            setPadding(dp(12), 0, dp(12), 0)
+        }
+        Ui.primaryButton(sheetFill, p, d, 12f)
+        sheetFillBar.addView(sheetFill, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT, dp(36)))
+        val sheetFillParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        sheetFillParams.topMargin = dp(6)
+        col.addView(sheetFillBar, sheetFillParams)
+
         val slot = FrameLayout(this).apply {
             background = Ui.rounded(d, p.stepFill, p.cardStroke, 1f, 12f)
             clipToOutline = true
@@ -2327,6 +2502,9 @@ class MainActivity : AppCompatActivity() {
         browserSheetAction = actionTv
         browserSheetTake = take
         browserSheetDone = done
+        browserSheetFillBar = sheetFillBar
+        browserSheetFillSite = sheetFillSite
+        browserSheetFill = sheetFill
         browserExpanded = true
         applyBrowserSheetInsets()
         updateBrowserSheet(b.state)
@@ -2360,6 +2538,21 @@ class MainActivity : AppCompatActivity() {
                 tv.visibility = View.VISIBLE
                 tv.text = st.action
                 tv.setTextColor(p.accentTop)
+            }
+        }
+        browserSheetFillBar?.let { bar ->
+            if (st.fillSite.isNotBlank()) {
+                bar.visibility = View.VISIBLE
+                browserSheetFillSite?.text = if (st.fillMatch) "Saved login for ${st.fillSite}" else "Saved logins"
+                browserSheetFillSite?.setTextColor(p.textSecondary)
+                browserSheetFill?.let { btn ->
+                    btn.text = VaultRules.FILL_LABEL
+                    Ui.primaryButton(btn, p, d, 12f)
+                    btn.setOnClickListener { handleVaultFill() }
+                }
+            } else {
+                bar.visibility = View.GONE
+                browserSheetFill?.setOnClickListener(null)
             }
         }
         val take = browserSheetTake ?: return
@@ -2404,6 +2597,9 @@ class MainActivity : AppCompatActivity() {
         browserSheetAction = null
         browserSheetTake = null
         browserSheetDone = null
+        browserSheetFillBar = null
+        browserSheetFillSite = null
+        browserSheetFill = null
         if (!reattach) return
         val idx = store.items().indexOfFirst { it is UiItem.Browser }
         if (idx >= 0) {

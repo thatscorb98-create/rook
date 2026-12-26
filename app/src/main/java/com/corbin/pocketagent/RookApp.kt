@@ -31,6 +31,10 @@ class RookApp : Application(), Application.ActivityLifecycleCallbacks {
                 LockState.LOCKED -> AppLock.promptOnNextResume = true
                 LockState.PROMPTING, LockState.OFF -> {}
             }
+            if (VaultSession.isUnlocked()) {
+                VaultSession.onAppBackground(VaultPrefs.lockOnClose(this))
+                if (!VaultSession.isUnlocked()) VaultClipboard.clearNow(this)
+            }
         }
     }
 

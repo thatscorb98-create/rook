@@ -51,6 +51,38 @@
         android:textSize="12.5sp"
         android:visibility="gone" />
 
+    <LinearLayout
+        android:id="@+id/vaultFillBar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/vaultFillSite"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textSize="12.5sp" />
+
+        <Button
+            android:id="@+id/vaultFillButton"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:minHeight="36dp"
+            android:minWidth="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:stateListAnimator="@null"
+            android:text="Fill from vault"
+            android:textAllCaps="false"
+            android:textSize="13sp" />
+    </LinearLayout>
+
     <FrameLayout
         android:id="@+id/browserSlot"
         android:layout_width="match_parent"

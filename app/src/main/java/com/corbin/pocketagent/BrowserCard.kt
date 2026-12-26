@@ -40,7 +40,9 @@ data class BrowserUiState(
     val title: String,
     val status: String,
     val action: String,
-    val takenOver: Boolean
+    val takenOver: Boolean,
+    val fillSite: String = "",
+    val fillMatch: Boolean = false
 )
 
 /** Implemented by the in-chat browser so tool calls can pause while Corbin has control. */
@@ -113,6 +115,10 @@ class InChatBrowser(
 ) : WebHost, TakeoverHost, HtmlPreviewHost {
     var onState: ((BrowserUiState) -> Unit)? = null
     var onClosed: (() -> Unit)? = null
+    /** Called after a Normal page loads when a visible password field was found (or not). Never passes a password. */
+    var onPasswordField: ((url: String, hasPassword: Boolean) -> Unit)? = null
+    /** Called after a saved-login fill finishes, with the site name and success only. Never passes a password. */
+    var onVaultFilled: ((site: String, ok: Boolean) -> Unit)? = null
 
     var state = BrowserUiState("", "", BrowserRules.status("", false), "", false)
         private set
@@ -124,6 +130,9 @@ class InChatBrowser(
     private var navStarted = 0
     private var lastError: String? = null
     private var currentUrl = ""
+    private var fillSite = ""
+    private var fillMatch = false
+    private var detectedPageUrl = ""
     private var takenOver = false
     private var turn: CompletableDeferred<Unit>? = null
     private var destroyed = false
@@ -231,7 +240,7 @@ class InChatBrowser(
     private fun publish(url: String? = null, action: String? = null) {
         val newUrl = url ?: state.url
         val newAction = action ?: state.action
-        val st = BrowserUiState(newUrl, state.title, BrowserRules.status(newUrl, takenOver), newAction, takenOver)
+        val st = BrowserUiState(newUrl, state.title, BrowserRules.status(newUrl, takenOver), newAction, takenOver, fillSite, fillMatch)
         state = st
         val send: () -> Unit = { onState?.invoke(st) }
         if (isMainThread()) send() else handler.post(send)
@@ -273,6 +282,7 @@ class InChatBrowser(
             override fun onPageFinished(view: WebView, url: String) {
                 pageFinished++
                 currentUrl = url
+                checkPasswordField(view, url)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -297,6 +307,50 @@ class InChatBrowser(
         if (!takenOver) blockTouch(w)
         webView = w
         return w
+    }
+
+    /** Finds a visible password field without ever reading or logging a value. Abliterated never checks. */
+    private fun checkPasswordField(view: WebView, url: String) {
+        if (incognito || destroyed) return
+        val js = "(function(){var ps=document.querySelectorAll('input[type=password]');for(var i=0;i<ps.length;i++){var p=ps[i];var r=p.getBoundingClientRect();var s=window.getComputedStyle(p);if(!p.disabled&&r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none')return '1';}return '0';})()"
+        try {
+            view.evaluateJavascript(js) { raw ->
+                if (destroyed) return@evaluateJavascript
+                val has = raw == "1" || raw == "\"1\""
+                if (has) detectedPageUrl = url else detectedPageUrl = ""
+                onPasswordField?.invoke(url, has)
+            }
+        } catch (e: Exception) {
+        }
+    }
+
+    /** Shows or hides the small Fill from vault bar. Holds only the site text and a match flag. */
+    fun setFillBar(site: String, match: Boolean) {
+        if (fillSite == site && fillMatch == match) return
+        fillSite = site
+        fillMatch = match
+        publish()
+    }
+
+    fun pageUrlForFill(): String = detectedPageUrl.ifBlank { state.url }
+
+    /** Fills the visible username and password fields. The password is only passed to page JS, never stored. */
+    fun fillLogin(site: String, username: String, password: String) {
+        val w = webView
+        if (w == null || destroyed || incognito) {
+            onVaultFilled?.invoke(site, false)
+            return
+        }
+        val script = VaultRules.fillScript(username, password)
+        try {
+            w.evaluateJavascript(script) { raw ->
+                val ok = raw != null && raw.contains("filled") && !raw.contains("no-password")
+                publish(action = if (ok) VaultRules.fillStepLabel(site) + "." else "Could not fill the saved login on this page.")
+                onVaultFilled?.invoke(site, ok)
+            }
+        } catch (e: Exception) {
+            onVaultFilled?.invoke(site, false)
+        }
     }
 
     private fun wipeIncognitoBrowser(w: WebView?) {

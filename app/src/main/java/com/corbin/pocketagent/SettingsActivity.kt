@@ -152,6 +152,10 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.aboutText).text =
             "Rook ${BuildConfig.VERSION_NAME} \u00B7 package com.corbin.pocketagent\nSame package id, so updates install in place and keep your chats. Built in the cloud by GitHub Actions."
         updateLockUi(null)
+        val vaultLockCheck = findViewById<android.widget.CheckBox>(R.id.vaultLockOnClose)
+        vaultLockCheck.setTextColor(p.textPrimary)
+        vaultLockCheck.isChecked = VaultPrefs.lockOnClose(this)
+        vaultLockCheck.setOnCheckedChangeListener { _, on -> VaultPrefs.setLockOnClose(this, on) }
         findViewById<Button>(R.id.lockButton).setOnClickListener {
             val km = getSystemService(KeyguardManager::class.java)
             if (km == null || !AppLockRules.canEnable(km.isDeviceSecure)) {
