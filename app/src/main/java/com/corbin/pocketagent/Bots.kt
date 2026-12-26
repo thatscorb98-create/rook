@@ -291,7 +291,8 @@ object GroupRules {
 
     /** One plain handoff line: "Scout passed the page check to Ledger". */
     fun handoffLine(from: Bot, to: Bot, text: String): String {
-        val piece = text.trim().replace(Regex("\\s+"), " ").take(140).ifBlank { "a piece" }
+        val raw = text.trim().replace(Regex("\\s+"), " ")
+        val piece = raw.removePrefix("${to.name},").removePrefix("${to.name} ").trim().take(140).ifBlank { "a piece" }
         return "${from.name} passed $piece to ${to.name}"
     }
 
@@ -452,8 +453,8 @@ object BotPrompt {
             .append(others.joinToString(", ") { it.name }).append(".")
         if (bot.job.isNotBlank()) sb.append(" Your one-line job: ").append(bot.job.trim()).append(".")
         sb.append("\n- You only see your own memory shelf. You do not see another bot's memory unless a message from that bot is handed to you.")
-        sb.append("\n- To hand work to another bot, call send_message with that bot's exact name: {\"tool\": \"send_message\", \"args\": {\"agent\": \"Name\", \"text\": \"...\"}}.")
-        sb.append("\n- At most ").append(GroupRules.MAX_HANDOFFS).append(" hand-offs are allowed per message from Corbin. ")
+        sb.append("\n- To hand work to another bot, call send_message with that bot's exact name and the piece as a short noun phrase, for example {\"tool\": \"send_message\", \"args\": {\"agent\": \"Ledger\", \"text\": \"the page check\"}}.")
+        sb.append("\n- The group shows \"<you> passed <piece> to <target>\" when you hand off. Keep the text a short piece name.\n- At most ").append(GroupRules.MAX_HANDOFFS).append(" hand-offs are allowed per message from Corbin. ")
             .append(if (handoffsLeft > 0) "$handoffsLeft left now." else "None are left; answer Corbin yourself.")
         sb.append("\n- A full round has at most ").append(GroupRules.MAX_ANSWERS).append(" bot answers. Do not hand work back to a bot that already answered or is already waiting.")
         sb.append("\n- You remember what you said in this group. Your own chat history stays separate.")

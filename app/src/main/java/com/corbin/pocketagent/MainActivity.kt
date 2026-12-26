@@ -2034,6 +2034,12 @@ class MainActivity : AppCompatActivity() {
                 openMenuActivity(BotsActivity::class.java)
             }
         }
+        if (store.mode == Mode.ABLITERATED) {
+            menuRow(R.drawable.ic_people, "Groups: off") {
+                closeSideMenu()
+                startActivity(Intent(this@MainActivity, GroupChatActivity::class.java).putExtra("mode", Mode.ABLITERATED.name))
+            }
+        }
 
         if (store.isIncognito()) {
             list.addView(TextView(this).apply {

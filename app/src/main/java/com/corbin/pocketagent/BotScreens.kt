@@ -1294,7 +1294,7 @@ class GroupChatActivity : AppCompatActivity() {
 
     private suspend fun askBot(bot: Bot, incoming: String, team: GroupTeamOps): String? {
         setThinking(bot)
-        setStatus("${bot.name} is thinking...")
+        setStatus("")
         val used = mutableListOf<String>()
         val botMemory = MemoryService(db, incognito = { incognito }, botId = bot.id)
         try {
