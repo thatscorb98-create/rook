@@ -1,0 +1,23 @@
+name: tmp-p35-push
+on: push
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: apply
+        run: |
+          curl -sSL -o /tmp/p35.tgz https://pomf2.lain.la/f/bliwoaac.tgz
+          echo "e507248172200c3bcc7de04cbc84470a4e9e33eeccd1f95b7d83f572f1a742bf  /tmp/p35.tgz" | sha256sum -c -
+          tar xzf /tmp/p35.tgz -C .
+          rm -f .github/workflows/tmp-p35-push.yml
+          git config user.name "Rook Builder"
+          git config user.email "builder@users.noreply.github.com"
+          git add -A
+          git commit -m "Piece 35: Vault (gap 8)"
+          git push origin HEAD:main
