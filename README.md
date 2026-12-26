@@ -13,6 +13,13 @@ Built and signed in the cloud by GitHub Actions. No desktop needed.
 
 The APK contains the built-in model keys, so keep the APK link to yourself.
 
+## What is in version 1.35.0
+
+- **Auto Review rules**: new **Rules** side-menu row (Normal mode). Each rule has a name, on/off, action type (Send email, Send SMS, MCP write tool, Delete, Cloud run, Public page publish, Payment / charge), an exact match (exact address/number or domain for email/SMS; exact tool or action name otherwise), and an outcome: auto-approve or auto-deny. No wildcards. Deny always wins over approve. Payment/charge, delete and public page publish can only auto-deny, never auto-approve. With no rules, every action asks as today.
+- **Step line and run log**: every automatic decision adds one plain chat line (`Auto-approved by rule <name>` / `Auto-denied by rule <name>`); the Rules screen keeps the last 50 decisions with time, rule, action and outcome. Rules are stored in the existing SQLite DB and sync as kind `rules`.
+- **Per-bot Notify me**: each bot's Edit form has a **Notify me** switch, on by default. When off, results, questions and approval requests from that bot do not post an Android notification; the chat still shows them. Bot cards show `Notify me: off`. Abliterated posts no notifications at all.
+- **Abliterated**: menu row and screen show `Rules: off`; no rules are listed, no auto-approval happens and stored Normal rules are ignored, so actions still ask. Desktop was left untouched at 0.17.0 for this piece.
+
 ## What is in version 1.34.0
 
 - **Vault**: new **Vault** side-menu row (Normal mode) for saved logins: site name, web address, username, password and optional note. Add, edit, delete with confirm, search, and separate **Copy username** / **Copy password** buttons. Passwords are encrypted with an Android Keystore AES-GCM key before SQLite sees them; the database holds ciphertext only. Copied passwords clear from the clipboard after 30 seconds.

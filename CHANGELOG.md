@@ -2,6 +2,17 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.35.0 - 2026-12-26
+
+Piece 36: Auto Review rules and a per-bot **Notify me** switch (gaps in `docs/GROK-PARITY.md`: approvals/auto review and notifications). Desktop was left untouched at 0.17.0 because there is no desktop runtime here to verify a Rules view safely.
+
+- **Rules screen**: new **Rules** side-menu row in Normal mode opens a list of rules, each showing its name, on/off button, action type, exact match and outcome (auto-approve or auto-deny). Add/Edit/Delete (with confirm) and on/off toggle. Action types: Send email, Send SMS, MCP write tool, Delete, Cloud run, Public page publish and Payment / charge. Email/SMS match an exact address/number or exact domain; other types match the exact tool or action name. No wildcards (`*` or `?` are rejected).
+- **Outcomes and restrictions**: deny always wins over approve when both match. Payment/charge, delete and public page publish can **only** auto-deny, never auto-approve; the form offers only Auto-deny for those types and the evaluator ignores any stored approve rule for them. With no rules, every action asks as today. Auto-approved actions skip the card; auto-denied actions show which rule refused. Every automatic decision shows one plain chat step line (`Auto-approved by rule <name>` / `Auto-denied by rule <name>`) and is kept in a run log of the last 50 decisions in the Rules screen (time, rule, action, outcome).
+- **Storage and sync**: rules and run log live in the existing SQLite DB (version 10; new tables `auto_review_rules` and `auto_review_log`). Rules sync in the existing encrypted store as their own kind `rules` (with tombstones on delete), and survive restart.
+- **Abliterated**: the menu row shows `Rules: off`; the dark-red Rules screen shows `Rules: off` and `Abliterated mode: no rules and no auto-approval. Everything asks.` No rules are listed, no auto-approval happens, and stored Normal rules are ignored so the approval card still asks.
+- **Per-bot Notify me**: each bot's Edit form has a **Notify me** switch, on by default. When off, results, questions and approval requests from that bot do not post an Android notification; the chat still shows them. Bot cards show `Notify me: off` when it is off. The switch syncs with the bot record; existing bots default to on. Abliterated mode posts no notifications at all. The public Notify tool also respects the active bot's switch and Abliterated.
+- **Version**: phone 1.35.0 (versionCode 54), desktop unchanged at 0.17.0. Backup branch `backup-before-p36-rules` at `4130ef24fcc691c9fc6608fe9cb8a06f8c3c1547`. Live proof, screenshots (`docs/proof-p36/`), CI run ids and APK size/sha256 are in `docs/PROOF-v1360.md`.
+
 ## 1.34.0 - 2026-12-26
 
 Piece 35: a locked Vault for logins and real fill into Rook's own browser (gap 8 in `docs/GROK-PARITY.md`). Desktop was left untouched this piece.
