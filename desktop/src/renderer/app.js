@@ -37,6 +37,10 @@ let updateDismissedVersion = '';
 let whatsNewState = { show: false, version: '', title: '', notes: [] };
 let wfState = { list: [], selectedId: 'money-loop', detailId: '', edit: null, layout: null, layoutKey: '', canvas: null, poll: null, raf: null };
 let libState = { kind: 'all', botId: 0, query: '' };
+// Piece 42: Vault, Models and Rules screen state.
+let vaultUi = { formOpen: false, editId: null, message: '', form: { site: '', url: '', username: '', password: '', note: '' } };
+let modelsUi = { formOpen: false, editId: null, message: '', error: '', testing: false, results: [] };
+let rulesUi = { formOpen: false, editId: null, message: '', error: '', form: { name: '', actionType: 'send_email', match: '', outcome: 'deny' } };
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -767,12 +771,23 @@ function handleEvent(ev) {
     if (ev.chat && !busy && currentView === 'chat' && mode === 'NORMAL') renderChat(ev.chat);
     if (currentView === 'settings') renderSettings();
     else if (currentView === 'memory') renderMemory();
+    else if (currentView === 'models' && !modelsUi.formOpen && !modelsUi.testing) renderModels();
+    else if (currentView === 'rules' && !rulesUi.formOpen) renderRules();
     else if (currentView === 'botChat' && botChat) {
       window.rook.botChat(botChat.bot.id).then((r) => { if (r.ok && currentView === 'botChat') { botChat = r; renderBotChat(r); } });
     }
   } else if (ev.type === 'syncStatus') {
     syncState = ev.sync || syncState;
     if (currentView === 'settings') renderSettings();
+  } else if (ev.type === 'vaultLocked') {
+    if (currentView === 'vault') renderVault();
+  } else if (ev.type === 'vaultNotice') {
+    toast(ev.text || 'Cleared the copied password from the clipboard.');
+    if (currentView === 'vault') renderVault();
+  } else if (ev.type === 'windowFocus') {
+    if (currentView === 'vault') renderVault();
+  } else if (ev.type === 'toast') {
+    toast(ev.text || '');
   } else if (ev.type === 'control') {
     if (currentView === 'settings') renderSettings();
   } else if (ev.type === 'update') {
@@ -815,7 +830,7 @@ async function switchMode(target) {
 
 function showView(view) {
   currentView = view;
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'timers', 'library', 'workshop', 'dashboard', 'workflows', 'triggers']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'timers', 'library', 'workshop', 'dashboard', 'workflows', 'triggers', 'vault', 'models', 'rules']) {
     $(v + 'View').classList.toggle('hidden', v !== view);
   }
   if (view !== 'botChat') { botChat = null; }
@@ -830,6 +845,9 @@ function showView(view) {
   if (view === 'dashboard') renderDashboard();
   if (view === 'workflows') renderWorkflows();
   if (view === 'triggers') renderTriggers();
+  if (view === 'vault') renderVault();
+  if (view === 'models') renderModels();
+  if (view === 'rules') renderRules();
   if (view !== 'workflows' && wfState.poll) { clearInterval(wfState.poll); wfState.poll = null; }
   if (view !== 'workflows' && wfState.raf) { cancelAnimationFrame(wfState.raf); wfState.raf = null; }
 }
@@ -2012,6 +2030,479 @@ async function renderMemory() {
   body.appendChild(el('pre', 'path', m.path));
   body.appendChild(el('div', 'muted', 'Shared sync files (plain JSON on this laptop, encrypted before upload):'));
   body.appendChild(el('pre', 'path', m.syncFolder || ''));
+}
+
+// ---- Piece 42: Vault screen ----
+function p42Input(id, type, value, placeholder, cls) {
+  const i = el('input', 'p42-input' + (cls ? ' ' + cls : ''));
+  i.id = id; i.type = type || 'text'; i.value = value == null ? '' : String(value);
+  i.placeholder = placeholder || ''; i.autocomplete = 'off'; i.spellcheck = false;
+  return i;
+}
+function p42Field(label, input) {
+  const row = el('label', 'p42-field');
+  row.appendChild(el('span', 'p42-label', label));
+  row.appendChild(input);
+  return row;
+}
+function p42Ago(at) {
+  if (!at) return 'never';
+  const ms = Date.now() - Number(at);
+  if (ms < 60000) return 'just now';
+  if (ms < 3600000) return Math.floor(ms / 60000) + ' min ago';
+  return fmtDate(at);
+}
+function p42Duration(ms) {
+  const n = Math.max(0, Number(ms) || 0);
+  return n >= 1000 ? (n / 1000).toFixed(1) + ' s' : n + ' ms';
+}
+
+async function renderVault() {
+  const body = $('vaultBody');
+  if (!body) return;
+  body.innerHTML = '';
+  const st = await window.rook.vaultGet();
+  body.appendChild(el('div', 'page-lead', 'Saved logins stay encrypted with Electron safeStorage in the desktop data folder. Passwords are never shown, never logged and never put into sync.'));
+  if (st.off) {
+    const c = el('div', 'card p42-card');
+    c.appendChild(el('h3', null, st.line || 'Vault: off'));
+    c.appendChild(el('p', 'muted', st.body || ''));
+    body.appendChild(c);
+    return;
+  }
+  if (!st.available) {
+    const c = el('div', 'card p42-card');
+    c.appendChild(el('p', 'p42-warn', st.line || 'Vault encryption is unavailable on this machine. Nothing was stored.'));
+    body.appendChild(c);
+    return;
+  }
+  if (st.locked) {
+    const c = el('div', 'card p42-card');
+    c.appendChild(el('h3', null, st.line || 'Vault is locked'));
+    c.appendChild(el('p', 'muted', st.body || 'Unlock to see saved logins.'));
+    const btn = el('button', 'primary-btn', 'Unlock');
+    btn.type = 'button';
+    btn.onclick = async () => { await window.rook.vaultUnlock(); renderVault(); };
+    c.appendChild(btn);
+    body.appendChild(c);
+    return;
+  }
+  const R = st.rules || {};
+  const touch = () => { window.rook.vaultTouch(); };
+  const top = el('div', 'p42-actions');
+  const lockBtn = el('button', 'mini-btn', R.LOCK_LABEL || 'Lock');
+  lockBtn.type = 'button';
+  lockBtn.onclick = async () => { const r = await window.rook.vaultLock(); toast(R.CLIPBOARD_CLEARED || 'Locked.'); if (r && r.state) renderVault(); else renderVault(); };
+  top.appendChild(lockBtn);
+  const addBtn = el('button', 'primary-btn', vaultUi.formOpen && vaultUi.editId == null ? 'Close form' : 'Add login');
+  addBtn.type = 'button';
+  addBtn.onclick = () => {
+    touch();
+    if (vaultUi.formOpen && vaultUi.editId == null) { vaultUi.formOpen = false; }
+    else { vaultUi.formOpen = true; vaultUi.editId = null; vaultUi.form = { site: '', url: '', username: '', password: '', note: '' }; }
+    renderVault();
+  };
+  top.appendChild(addBtn);
+  body.appendChild(top);
+  if (vaultUi.message) { body.appendChild(el('p', 'p42-info', vaultUi.message)); vaultUi.message = ''; }
+
+  if (vaultUi.formOpen) {
+    const editing = vaultUi.editId != null ? (st.logins || []).find((x) => Number(x.id) === Number(vaultUi.editId)) : null;
+    const form = el('div', 'card p42-card p42-form');
+    form.appendChild(el('h3', null, editing ? 'Edit saved login' : 'Add saved login'));
+    const f = vaultUi.form || {};
+    const site = p42Input('vaultSite', 'text', editing ? editing.site : f.site, 'example.com');
+    const url = p42Input('vaultUrl', 'text', editing ? (editing.url || '') : f.url, 'https://example.com');
+    const username = p42Input('vaultUsername', 'text', editing ? (editing.username || '') : f.username, 'name@example.com');
+    const password = p42Input('vaultPassword', 'password', '', editing ? 'Leave blank to keep the saved password' : 'Password');
+    const note = p42Input('vaultNote', 'text', editing ? (editing.note || '') : f.note, 'Optional note');
+    form.appendChild(p42Field('Site', site));
+    form.appendChild(p42Field('Web address', url));
+    form.appendChild(p42Field('Username', username));
+    form.appendChild(p42Field('Password', password));
+    form.appendChild(p42Field('Note', note));
+    if (editing) form.appendChild(el('p', 'muted', 'The password is never shown. Leave it blank to keep the saved one.'));
+    const err = el('p', 'status-bad hidden');
+    const actions = el('div', 'p42-actions');
+    const save = el('button', 'primary-btn', editing ? 'Save changes' : 'Save login');
+    save.type = 'button';
+    save.onclick = async () => {
+      touch();
+      err.classList.add('hidden');
+      const payload = { site: site.value, url: url.value, username: username.value, password: password.value, note: note.value };
+      const r = editing ? await window.rook.vaultUpdate(vaultUi.editId, payload) : await window.rook.vaultAdd(payload);
+      if (!r || !r.ok) { err.textContent = (r && r.error) || 'Could not save that login.'; err.classList.remove('hidden'); return; }
+      vaultUi.message = r.message || 'Saved.';
+      vaultUi.formOpen = false; vaultUi.editId = null; vaultUi.form = { site: '', url: '', username: '', password: '', note: '' };
+      toast(vaultUi.message);
+      renderVault();
+    };
+    const cancel = el('button', 'mini-btn', 'Cancel');
+    cancel.type = 'button';
+    cancel.onclick = () => { touch(); vaultUi.formOpen = false; vaultUi.editId = null; renderVault(); };
+    actions.appendChild(save); actions.appendChild(cancel);
+    form.appendChild(actions); form.appendChild(err);
+    body.appendChild(form);
+  }
+
+  const search = p42Input('vaultSearch', 'search', '', 'Search saved logins');
+  search.setAttribute('aria-label', 'Search saved logins');
+  body.appendChild(search);
+  const listWrap = el('div', 'p42-list');
+  const paint = () => {
+    listWrap.innerHTML = '';
+    const q = String(search.value || '').trim().toLowerCase();
+    const rows = (st.logins || []).filter((x) => !q || [x.site, x.url, x.username, x.note].some((v) => String(v || '').toLowerCase().includes(q)));
+    if (!rows.length) {
+      listWrap.appendChild(el('div', 'card p42-card muted', (st.logins || []).length ? 'No saved logins match that search.' : 'No saved logins yet.'));
+      return;
+    }
+    for (const row of rows) {
+      const c = el('div', 'card p42-card p42-row');
+      const head = el('div', 'p42-row-head');
+      head.appendChild(el('b', 'p42-title', row.site || 'Saved login'));
+      c.appendChild(head);
+      const lines = [];
+      if (row.username) lines.push('Username: ' + row.username);
+      if (row.url) lines.push('Web address: ' + row.url);
+      if (row.note) lines.push('Note: ' + row.note);
+      lines.push('Password: saved encrypted (hidden)');
+      for (const line of lines) c.appendChild(el('div', 'p42-detail', line));
+      const actions = el('div', 'p42-actions');
+      const copyUser = el('button', 'mini-btn', 'Copy username');
+      copyUser.type = 'button'; copyUser.disabled = !row.username;
+      copyUser.onclick = async () => { touch(); const r = await window.rook.vaultCopy(row.id, 'username'); toast((r && (r.message || r.error)) || 'Copied.'); };
+      const copyPass = el('button', 'mini-btn', 'Copy password');
+      copyPass.type = 'button';
+      copyPass.onclick = async () => { touch(); const r = await window.rook.vaultCopy(row.id, 'password'); toast((r && (r.message || r.error)) || 'Copied.'); };
+      const edit = el('button', 'mini-btn', 'Edit');
+      edit.type = 'button';
+      edit.onclick = () => { touch(); vaultUi.formOpen = true; vaultUi.editId = row.id; renderVault(); };
+      const del = el('button', 'mini-btn danger', 'Delete');
+      del.type = 'button';
+      del.onclick = async () => {
+        if (!window.confirm(`Delete the saved login for ${row.site}?`)) return;
+        touch();
+        const r = await window.rook.vaultDelete(row.id);
+        if (r && r.ok) { vaultUi.message = r.message || 'Deleted.'; toast(vaultUi.message); }
+        else toast((r && r.error) || 'Could not delete that login.');
+        renderVault();
+      };
+      actions.appendChild(copyUser); actions.appendChild(copyPass); actions.appendChild(edit); actions.appendChild(del);
+      c.appendChild(actions);
+      listWrap.appendChild(c);
+    }
+  };
+  search.oninput = paint;
+  paint();
+  body.appendChild(listWrap);
+}
+
+// ---- Piece 42: Models screen ----
+function p42StatusClass(label) {
+  if (label === 'Working') return 'working';
+  if (label === 'Busy') return 'busy';
+  if (label === 'Out of quota') return 'quota';
+  return 'idle';
+}
+async function renderModels() {
+  const body = $('modelsBody');
+  if (!body) return;
+  body.innerHTML = '';
+  const st = await window.rook.modelsGet();
+  body.appendChild(el('div', 'page-lead', 'Same model chain as the phone: Gemini, then NVIDIA, then Kitani, then any custom provider you add. Each model call gets a 45 second budget.'));
+  if (st.off) {
+    const c = el('div', 'card p42-card');
+    c.appendChild(el('h3', null, st.line || 'Models: off'));
+    c.appendChild(el('p', 'muted', st.body || ''));
+    body.appendChild(c);
+    return;
+  }
+  if (!st.available) {
+    const c = el('div', 'card p42-card');
+    c.appendChild(el('p', 'p42-warn', st.line || 'Provider encryption is unavailable on this machine. Nothing was stored.'));
+    body.appendChild(c);
+  }
+  const top = el('div', 'p42-actions');
+  const testBtn = el('button', 'primary-btn', modelsUi.testing ? 'Testing models...' : 'Test models');
+  testBtn.type = 'button'; testBtn.disabled = !!modelsUi.testing;
+  testBtn.onclick = async () => {
+    if (modelsUi.testing) return;
+    modelsUi.testing = true; modelsUi.results = []; modelsUi.error = ''; modelsUi.message = '';
+    renderModels();
+    const r = await window.rook.modelsTest();
+    modelsUi.testing = false;
+    if (r && r.results) modelsUi.results = r.results;
+    if (r && r.ok === false && r.error) { modelsUi.error = r.error; toast(r.error); }
+    renderModels();
+  };
+  top.appendChild(testBtn);
+  if (st.available) {
+    const addBtn = el('button', 'mini-btn', modelsUi.formOpen && modelsUi.editId == null ? 'Close form' : 'Add provider');
+    addBtn.type = 'button';
+    addBtn.onclick = () => {
+      if (modelsUi.formOpen && modelsUi.editId == null) modelsUi.formOpen = false;
+      else { modelsUi.formOpen = true; modelsUi.editId = null; modelsUi.error = ''; }
+      renderModels();
+    };
+    top.appendChild(addBtn);
+  }
+  body.appendChild(top);
+  if (modelsUi.message) { body.appendChild(el('p', 'p42-info', modelsUi.message)); modelsUi.message = ''; }
+  if (modelsUi.error) body.appendChild(el('p', 'p42-warn', modelsUi.error));
+
+  if (modelsUi.formOpen && st.available) {
+    const editing = modelsUi.editId != null ? (st.items || []).find((x) => x.kind === 'custom' && Number(x.id) === Number(modelsUi.editId)) : null;
+    const form = el('div', 'card p42-card p42-form');
+    form.appendChild(el('h3', null, editing ? 'Edit provider' : 'Add provider'));
+    form.appendChild(el('p', 'muted', 'One OpenAI-compatible provider. The API key is encrypted with Electron safeStorage and never shown again.'));
+    const name = p42Input('modelName', 'text', editing ? editing.displayName : '', 'Provider name');
+    const baseUrl = p42Input('modelBaseUrl', 'text', editing ? editing.baseUrl : '', 'https://api.example.com/v1');
+    const model = p42Input('modelId', 'text', editing ? editing.model : '', 'Model name');
+    const key = p42Input('modelKey', 'password', '', editing ? 'Leave blank to keep the saved key' : 'API key');
+    form.appendChild(p42Field('Name', name));
+    form.appendChild(p42Field('Base URL (https)', baseUrl));
+    form.appendChild(p42Field('Model', model));
+    form.appendChild(p42Field('API key', key));
+    const err = el('p', 'status-bad hidden');
+    const actions = el('div', 'p42-actions');
+    const save = el('button', 'primary-btn', editing ? 'Save changes' : 'Add provider');
+    save.type = 'button';
+    save.onclick = async () => {
+      err.classList.add('hidden');
+      const payload = { name: name.value, baseUrl: baseUrl.value, model: model.value, key: key.value };
+      const r = editing ? await window.rook.modelsUpdateProvider(modelsUi.editId, payload) : await window.rook.modelsAddProvider(payload);
+      if (!r || !r.ok) { err.textContent = (r && r.error) || 'Could not save that provider.'; err.classList.remove('hidden'); return; }
+      modelsUi.message = r.message || 'Saved.';
+      modelsUi.formOpen = false; modelsUi.editId = null;
+      toast(modelsUi.message);
+      renderModels();
+    };
+    const cancel = el('button', 'mini-btn', 'Cancel');
+    cancel.type = 'button';
+    cancel.onclick = () => { modelsUi.formOpen = false; modelsUi.editId = null; modelsUi.error = ''; renderModels(); };
+    actions.appendChild(save); actions.appendChild(cancel);
+    form.appendChild(actions); form.appendChild(err);
+    body.appendChild(form);
+  }
+
+  const list = el('div', 'p42-list');
+  for (const item of (st.items || [])) {
+    const c = el('div', 'card p42-card p42-row');
+    const head = el('div', 'p42-row-head');
+    const dot = el('span', 'p42-dot ' + p42StatusClass(item.label));
+    dot.title = item.label;
+    head.appendChild(dot);
+    head.appendChild(el('b', 'p42-title', item.displayName || item.provider));
+    head.appendChild(el('span', 'p42-badge', item.label || 'Not checked'));
+    c.appendChild(head);
+    c.appendChild(el('div', 'p42-detail', 'Model: ' + (item.model || 'unknown')));
+    if (item.baseUrl) c.appendChild(el('div', 'p42-detail', 'Base URL: ' + item.baseUrl));
+    c.appendChild(el('div', 'p42-detail', 'Key: ' + (item.keyMasked || '••••')));
+    if (item.keyMissing) c.appendChild(el('div', 'p42-warn', 'This provider has no key on this laptop. Edit it and enter the key.'));
+    const bits = [];
+    bits.push('Last answer: ' + p42Ago(item.lastOkAt));
+    if (item.avgMs) bits.push('Avg: ' + p42Duration(item.avgMs));
+    bits.push('Failed today: ' + (item.failsToday || 0));
+    if (item.cooldownMs > 0) bits.push('Cooling down: ' + Math.ceil(item.cooldownMs / 60000) + ' min');
+    c.appendChild(el('div', 'p42-detail muted', bits.join(' · ')));
+    if (item.kind === 'custom') {
+      const actions = el('div', 'p42-actions');
+      const toggle = el('button', 'mini-btn', item.enabled ? 'Turn off' : 'Turn on');
+      toggle.type = 'button';
+      toggle.onclick = async () => {
+        const r = await window.rook.modelsToggleProvider(item.id, !item.enabled);
+        if (r && r.ok) { modelsUi.message = r.message || 'Saved.'; toast(modelsUi.message); }
+        else toast((r && r.error) || 'Could not change that provider.');
+        renderModels();
+      };
+      const edit = el('button', 'mini-btn', 'Edit');
+      edit.type = 'button';
+      edit.onclick = () => { modelsUi.formOpen = true; modelsUi.editId = item.id; modelsUi.error = ''; renderModels(); };
+      const del = el('button', 'mini-btn danger', 'Delete');
+      del.type = 'button';
+      del.onclick = async () => {
+        if (!window.confirm(`Delete provider ${item.displayName} and its saved key?`)) return;
+        const r = await window.rook.modelsDeleteProvider(item.id);
+        if (r && r.ok) { modelsUi.message = r.message || 'Deleted.'; toast(modelsUi.message); }
+        else toast((r && r.error) || 'Could not delete that provider.');
+        renderModels();
+      };
+      actions.appendChild(toggle); actions.appendChild(edit); actions.appendChild(del);
+      c.appendChild(actions);
+    }
+    list.appendChild(c);
+  }
+  body.appendChild(list);
+
+  if (modelsUi.results.length) {
+    const c = el('div', 'card p42-card');
+    c.appendChild(el('h3', null, 'Test results'));
+    for (const r of modelsUi.results) {
+      c.appendChild(el('div', 'p42-detail ' + (r.ok ? 'p42-ok' : 'p42-warn'), `${r.name} (${r.model}) — ${r.line}`));
+    }
+    body.appendChild(c);
+  }
+
+  const recentCard = el('div', 'card p42-card');
+  recentCard.appendChild(el('h3', null, 'Last calls'));
+  const recent = st.recent || [];
+  if (!recent.length) recentCard.appendChild(el('p', 'muted', 'No model calls yet.'));
+  for (const call of recent) {
+    recentCard.appendChild(el('div', 'p42-log', `${fmtDate(call.at)} · ${call.provider || 'model'} · ${call.purpose || 'Chat'} · ${p42Duration(call.ms)} · ${call.outcome || ''}`));
+  }
+  body.appendChild(recentCard);
+}
+
+// ---- Piece 42: Auto Review rules screen ----
+function p42RuleActionLabel(st, type) {
+  const hit = (st.actionTypes || []).find((x) => x.key === type);
+  return hit ? hit.label : type;
+}
+function p42RuleMatchSummary(rule) {
+  const m = String(rule.match || '').trim();
+  if (rule.actionType === 'send_email') return m.includes('@') ? 'Exact address: ' + m : 'Domain: ' + m.replace(/^@/, '');
+  if (rule.actionType === 'send_sms') return 'Exact number: ' + m;
+  return 'Tool or action: ' + m;
+}
+async function renderRules() {
+  const body = $('rulesBody');
+  if (!body) return;
+  body.innerHTML = '';
+  const st = await window.rook.rulesGet();
+  body.appendChild(el('div', 'page-lead', 'Auto Review rules decide simple actions before you see a card. Match is exact only. Deny always wins over approve. Payment, delete and public page publish can only deny. With no rules, every action asks as today.'));
+  if (st.off) {
+    const c = el('div', 'card p42-card');
+    c.appendChild(el('h3', null, st.line || 'Rules: off'));
+    c.appendChild(el('p', 'muted', st.body || ''));
+    body.appendChild(c);
+    return;
+  }
+  const top = el('div', 'p42-actions');
+  const addBtn = el('button', 'primary-btn', rulesUi.formOpen && rulesUi.editId == null ? 'Close form' : 'Add rule');
+  addBtn.type = 'button';
+  addBtn.onclick = () => {
+    if (rulesUi.formOpen && rulesUi.editId == null) rulesUi.formOpen = false;
+    else { rulesUi.formOpen = true; rulesUi.editId = null; rulesUi.error = ''; rulesUi.form = { name: '', actionType: 'send_email', match: '', outcome: 'deny' }; }
+    renderRules();
+  };
+  top.appendChild(addBtn);
+  body.appendChild(top);
+  if (rulesUi.message) { body.appendChild(el('p', 'p42-info', rulesUi.message)); rulesUi.message = ''; }
+
+  if (rulesUi.formOpen) {
+    const editing = rulesUi.editId != null ? (st.rules || []).find((r) => Number(r.id) === Number(rulesUi.editId)) : null;
+    const form = el('div', 'card p42-card p42-form');
+    form.appendChild(el('h3', null, editing ? 'Edit rule' : 'Add rule'));
+    const f = rulesUi.form;
+    const name = p42Input('ruleName', 'text', f.name, 'Rule name');
+    name.maxLength = st.maxName || 60;
+    name.oninput = () => { rulesUi.form.name = name.value; };
+    form.appendChild(p42Field('Name', name));
+    const type = el('select', 'p42-input');
+    type.id = 'ruleType';
+    for (const a of (st.actionTypes || [])) {
+      const opt = el('option', null, a.label);
+      opt.value = a.key;
+      if (a.key === f.actionType) opt.selected = true;
+      type.appendChild(opt);
+    }
+    type.onchange = () => {
+      rulesUi.form.actionType = type.value;
+      if ((st.restricted || []).includes(type.value)) rulesUi.form.outcome = 'deny';
+      renderRules();
+    };
+    form.appendChild(p42Field('Applies to', type));
+    const match = p42Input('ruleMatch', 'text', f.match, 'Exact match');
+    match.maxLength = st.maxMatch || 120;
+    match.oninput = () => { rulesUi.form.match = match.value; };
+    form.appendChild(p42Field('Matches exactly', match));
+    form.appendChild(el('p', 'muted', (st.hints && st.hints[f.actionType]) || 'Exact match only. No wildcards or spaces.'));
+    const restricted = (st.restricted || []).includes(f.actionType);
+    if (restricted) {
+      form.appendChild(p42Field('Does', el('div', 'p42-detail', 'Auto-deny only. Payment, delete and public page publish rules cannot auto-approve.')));
+    } else {
+      const outcome = el('select', 'p42-input');
+      outcome.id = 'ruleOutcome';
+      for (const [key, label] of [['approve', 'Auto-approve'], ['deny', 'Auto-deny']]) {
+        const opt = el('option', null, label);
+        opt.value = key;
+        if (key === f.outcome) opt.selected = true;
+        outcome.appendChild(opt);
+      }
+      outcome.onchange = () => { rulesUi.form.outcome = outcome.value; };
+      form.appendChild(p42Field('Does', outcome));
+    }
+    const err = el('p', 'status-bad hidden');
+    const actions = el('div', 'p42-actions');
+    const save = el('button', 'primary-btn', editing ? 'Save changes' : 'Save rule');
+    save.type = 'button';
+    save.onclick = async () => {
+      err.classList.add('hidden');
+      const payload = { name: name.value, actionType: type.value, match: match.value, outcome: restricted ? 'deny' : (($('ruleOutcome') && $('ruleOutcome').value) || 'deny') };
+      const r = editing ? await window.rook.rulesUpdate(rulesUi.editId, payload) : await window.rook.rulesAdd(payload);
+      if (!r || !r.ok) { err.textContent = (r && r.error) || 'Could not save that rule.'; err.classList.remove('hidden'); return; }
+      rulesUi.message = r.message || 'Saved.';
+      rulesUi.formOpen = false; rulesUi.editId = null;
+      toast(rulesUi.message);
+      renderRules();
+    };
+    const cancel = el('button', 'mini-btn', 'Cancel');
+    cancel.type = 'button';
+    cancel.onclick = () => { rulesUi.formOpen = false; rulesUi.editId = null; rulesUi.error = ''; renderRules(); };
+    actions.appendChild(save); actions.appendChild(cancel);
+    form.appendChild(actions); form.appendChild(err);
+    body.appendChild(form);
+  }
+
+  const rules = st.rules || [];
+  const rulesCard = el('div', 'card p42-card');
+  rulesCard.appendChild(el('h3', null, `Rules (${rules.length})`));
+  if (!rules.length) rulesCard.appendChild(el('p', 'muted', st.noRulesLine || 'No rules yet. With no rules, every action asks as today.'));
+  for (const rule of rules) {
+    const row = el('div', 'p42-rule');
+    const head = el('div', 'p42-row-head');
+    head.appendChild(el('b', 'p42-title', rule.name));
+    head.appendChild(el('span', 'p42-badge ' + (rule.enabled ? 'on' : 'off'), rule.enabled ? 'On' : 'Off'));
+    row.appendChild(head);
+    row.appendChild(el('div', 'p42-detail', 'Applies to: ' + p42RuleActionLabel(st, rule.actionType)));
+    row.appendChild(el('div', 'p42-detail', 'Matches: ' + p42RuleMatchSummary(rule)));
+    row.appendChild(el('div', 'p42-detail', 'Does: ' + (rule.outcome === 'approve' ? 'Auto-approve' : 'Auto-deny')));
+    const actions = el('div', 'p42-actions');
+    const toggle = el('button', 'mini-btn', rule.enabled ? 'Turn off' : 'Turn on');
+    toggle.type = 'button';
+    toggle.onclick = async () => {
+      const r = await window.rook.rulesToggle(rule.id, !rule.enabled);
+      if (r && r.ok) { rulesUi.message = r.message || 'Saved.'; toast(rulesUi.message); }
+      else toast((r && r.error) || 'Could not change that rule.');
+      renderRules();
+    };
+    const edit = el('button', 'mini-btn', 'Edit');
+    edit.type = 'button';
+    edit.onclick = () => { rulesUi.formOpen = true; rulesUi.editId = rule.id; rulesUi.error = ''; rulesUi.form = { name: rule.name || '', actionType: rule.actionType || 'send_email', match: rule.match || '', outcome: rule.outcome === 'approve' ? 'approve' : 'deny' }; renderRules(); };
+    const del = el('button', 'mini-btn danger', 'Delete');
+    del.type = 'button';
+    del.onclick = async () => {
+      if (!window.confirm(`Delete rule ${rule.name}?`)) return;
+      const r = await window.rook.rulesDelete(rule.id);
+      if (r && r.ok) { rulesUi.message = r.message || 'Deleted.'; toast(rulesUi.message); }
+      else toast((r && r.error) || 'Could not delete that rule.');
+      renderRules();
+    };
+    actions.appendChild(toggle); actions.appendChild(edit); actions.appendChild(del);
+    row.appendChild(actions);
+    rulesCard.appendChild(row);
+  }
+  body.appendChild(rulesCard);
+
+  const logCard = el('div', 'card p42-card');
+  logCard.appendChild(el('h3', null, 'Run log'));
+  const log = st.log || [];
+  if (!log.length) logCard.appendChild(el('p', 'muted', 'No automatic decisions yet.'));
+  for (const e of log) {
+    logCard.appendChild(el('div', 'p42-log', `${fmtDate(e.at)} · ${e.rule} · ${e.action} · ${e.outcome}`));
+  }
+  body.appendChild(logCard);
 }
 
 async function renderSettings() {

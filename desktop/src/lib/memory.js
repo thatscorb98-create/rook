@@ -24,6 +24,8 @@ function emptyStore(now = Date.now()) {
     files: [],
     library: [],
     timers: [],
+    rules: [],
+    providers: [],
     nextIds: {},
   };
 }
@@ -42,6 +44,8 @@ function normalize(store, now = Date.now()) {
     files: Array.isArray(out.files) ? out.files : [],
     library: Array.isArray(out.library) ? out.library : [],
     timers: Array.isArray(out.timers) ? out.timers : [],
+    rules: Array.isArray(out.rules) ? out.rules : [],
+    providers: Array.isArray(out.providers) ? out.providers : [],
     nextIds: out.nextIds && typeof out.nextIds === 'object' ? out.nextIds : {},
   };
   if (!merged.bots.some((b) => b.id === ROOK_ID)) merged.bots.unshift({ ...ROOK_BOT, createdAt: now });

@@ -1,7 +1,7 @@
 'use strict';
 // Shared memory sync layer for Rook desktop v0.2.0.
 // This is the same store format and crypto as app/src/main/java/com/corbin/pocketagent/Sync.kt:
-//   - one plain JSON file per kind on disk: chats, messages, memory, bots, skills, tasks, files, library
+//   - one plain JSON file per kind on disk: chats, messages, memory, bots, skills, tasks, files, library, rules, providers
 //   - remote repo pocket-agent-sync, files under store/{kind}.json.enc
 //   - AES-GCM (256-bit SHA-256 of the baked key), format R1:<base64 iv+ciphertext+tag>
 //   - last write wins by updatedAt, tombstones kept, merge is a union
@@ -14,7 +14,7 @@ const crypto = require('node:crypto');
 const SyncRules = {
   REPO_NAME: 'pocket-agent-sync',
   REMOTE_DIR: 'store',
-  KINDS: ['chats', 'messages', 'memory', 'bots', 'skills', 'tasks', 'files', 'library'],
+  KINDS: ['chats', 'messages', 'memory', 'bots', 'skills', 'tasks', 'files', 'library', 'rules', 'providers'],
   INTERVAL_MS: 60000,
   RETRY_MS: 15000,
   MAX_PUSH_TRIES: 3,
@@ -517,6 +517,44 @@ class DesktopMirror {
           this.upsert(records, kind, recId, data, Math.max(data.updatedAt, data.createdAt), now);
         }
         this.sweep(records, kind, ids, present, now);
+      } else if (kind === 'rules') {
+        const rows = Array.isArray(db.rules) ? db.rules : [];
+        const present = new Set();
+        for (const r of rows) {
+          if (!r || r.id == null) continue;
+          const localId = String(r.id);
+          present.add(localId);
+          const recId = ids.recordFor(kind, localId) || SyncRules.recordId(deviceId, kind, localId);
+          ids.set(kind, localId, recId);
+          const actionType = String(r.actionType || '');
+          const restricted = ['payment', 'delete', 'public_page_publish'].includes(actionType);
+          let outcome = String(r.outcome || '') === 'approve' ? 'approve' : 'deny';
+          if (restricted) outcome = 'deny';
+          const data = {
+            name: String(r.name || ''), enabled: !!r.enabled, actionType,
+            match: String(r.match || ''), outcome,
+            createdAt: num(r.createdAt) || num(r.updatedAt) || 0, updatedAt: num(r.updatedAt) || num(r.createdAt) || 0,
+          };
+          this.upsert(records, kind, recId, data, Math.max(data.updatedAt, data.createdAt, 1), now);
+        }
+        this.sweep(records, kind, ids, present, now);
+      } else if (kind === 'providers') {
+        // Provider metadata shares with the phone/laptop. The API key stays local (keyEnc is never exported).
+        const rows = Array.isArray(db.providers) ? db.providers : [];
+        const present = new Set();
+        for (const r of rows) {
+          if (!r || r.id == null) continue;
+          const localId = String(r.id);
+          present.add(localId);
+          const recId = ids.recordFor(kind, localId) || SyncRules.recordId(deviceId, kind, localId);
+          ids.set(kind, localId, recId);
+          const data = {
+            name: String(r.name || ''), baseUrl: String(r.baseUrl || ''), model: String(r.model || ''),
+            enabled: !!r.enabled, createdAt: num(r.createdAt) || num(r.updatedAt) || 0, updatedAt: num(r.updatedAt) || num(r.createdAt) || 0,
+          };
+          this.upsert(records, kind, recId, data, Math.max(data.updatedAt, data.createdAt, 1), now);
+        }
+        this.sweep(records, kind, ids, present, now);
       } else if (kind === 'chats') {
         // One chat record per bot: its newest user message is the title.
         const bots = Array.isArray(db.bots) && db.bots.length ? db.bots : [{ id: ROOK_ID, name: 'Rook', createdAt: now }];
@@ -647,6 +685,59 @@ class DesktopMirror {
           } else {
             const id = this.memory.nextId(db.library, 'library');
             db.library.push({ id, ...item });
+            ids.set(kind, String(id), rec.id);
+          }
+          changed = true;
+        }
+      }
+    } else if (kind === 'rules') {
+      if (!Array.isArray(db.rules)) db.rules = [];
+      const old = localId != null ? num(localId) : null;
+      const oldIdx = old != null ? db.rules.findIndex((r) => Number(r.id) === old) : -1;
+      if (rec.deleted) {
+        if (oldIdx >= 0) { db.rules.splice(oldIdx, 1); changed = true; }
+      } else {
+        const name = String(d.name || '').trim();
+        const actionType = String(d.actionType || '');
+        const match = String(d.match || '').trim();
+        const validType = ['send_email', 'send_sms', 'mcp_write', 'delete', 'cloud_run', 'public_page_publish', 'payment'].includes(actionType);
+        if (name && match && validType) {
+          const restricted = ['payment', 'delete', 'public_page_publish'].includes(actionType);
+          let outcome = String(d.outcome || '') === 'approve' ? 'approve' : 'deny';
+          // Never accept an auto-approve rule for payment, delete or public page publish.
+          if (restricted && outcome === 'approve') outcome = 'deny';
+          const rule = {
+            id: oldIdx >= 0 ? db.rules[oldIdx].id : this.memory.nextId(db.rules, 'rules'),
+            name, enabled: d.enabled !== false, actionType, match, outcome,
+            createdAt: num(d.createdAt) || rec.updatedAt, updatedAt: num(d.updatedAt) || rec.updatedAt,
+          };
+          if (oldIdx >= 0) db.rules[oldIdx] = rule; else db.rules.push(rule);
+          ids.set(kind, String(rule.id), rec.id);
+          changed = true;
+        }
+      }
+    } else if (kind === 'providers') {
+      if (!Array.isArray(db.providers)) db.providers = [];
+      const old = localId != null ? num(localId) : null;
+      const oldIdx = old != null ? db.providers.findIndex((r) => Number(r.id) === old) : -1;
+      if (rec.deleted) {
+        if (oldIdx >= 0) { db.providers.splice(oldIdx, 1); changed = true; }
+      } else {
+        const name = String(d.name || '').trim();
+        const baseUrl = String(d.baseUrl || '').trim();
+        const model = String(d.model || '').trim();
+        if (name && /^https:\/\//i.test(baseUrl) && model) {
+          if (oldIdx >= 0) {
+            const cur = db.providers[oldIdx];
+            // Keep this laptop's encrypted key; only the shared provider details change.
+            Object.assign(cur, { name, baseUrl, model, enabled: d.enabled !== false, updatedAt: num(d.updatedAt) || rec.updatedAt });
+            ids.set(kind, String(cur.id), rec.id);
+          } else {
+            const id = this.memory.nextId(db.providers, 'providers');
+            db.providers.push({
+              id, name, baseUrl, model, keyEnc: '', enabled: d.enabled !== false,
+              createdAt: num(d.createdAt) || rec.updatedAt, updatedAt: num(d.updatedAt) || rec.updatedAt,
+            });
             ids.set(kind, String(id), rec.id);
           }
           changed = true;

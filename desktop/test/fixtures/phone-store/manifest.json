@@ -9,7 +9,9 @@
     "skills": 0,
     "tasks": 5,
     "files": 0,
-    "library": 0
+    "library": 0,
+    "rules": 2,
+    "providers": 1
   },
   "deletedIds": [
     "d14c2b5237a-memory-1"
@@ -17,5 +19,5 @@
   "liveMemory": [
     "Corbin likes chess"
   ],
-  "note": "memory tombstone and live fact created by deleting a fact and saving another on the phone; messages and chats from phone chat turns."
+  "note": "memory tombstone and live fact created by deleting a fact and saving another on the phone; messages and chats from phone chat turns. rules and providers fixture files were added for desktop v0.18.0 piece 42 in the same phone canonical record format; no API key is present."
 }

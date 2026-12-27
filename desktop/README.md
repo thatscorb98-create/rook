@@ -15,6 +15,14 @@ All desktop code is in this `desktop/` folder. One workflow, `.github/workflows/
 
 Windows may show "Windows protected your PC" because the installer is not code-signed. Click **More info** then **Run anyway**.
 
+## What is in 0.18.0
+
+- **Vault tab**: saved logins encrypted with Electron safeStorage in the desktop data folder. Add, edit, delete, search, Copy username and Copy password, with a 30 second clipboard clear. Lock and unlock, auto-lock when the window is hidden or after 2 minutes idle. If safeStorage is unavailable on the machine, nothing is stored and one plain line says so. Passwords are never shown in the list and never logged. Abliterated shows `Vault: off` and writes nothing.
+- **Models tab**: same provider list and status as the phone (Working, Busy, Out of quota, Not checked), Test models, last calls, and Add provider for one OpenAI-compatible https provider (name, base URL, model, API key). The key is encrypted with safeStorage, masked in the list, replaceable, and deletable with confirm. Same Gemini -> NVIDIA -> Kitani -> custom fallback chain and 45 second budget. Abliterated shows `Models: off`.
+- **Rules tab**: the Auto Review rules screen reading and writing the same rules as the phone, with deny-wins order, deny-only payment/delete/public page publish, and the same plain run log (max 50). Abliterated shows `Rules: off`.
+- **Sync**: desktop reads and writes the shared `rules` and `providers` kinds. Provider sync carries metadata only; each device keeps its own encrypted key.
+- **Layout**: the Vault, Models and Rules screens use the same black-blue Normal and dark red Abliterated palette and wrap cleanly at 1280x800 and 640x800.
+
 ## What is in 0.14.0
 
 - Triggers tab: start a run without typing.

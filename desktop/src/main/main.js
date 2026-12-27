@@ -5,7 +5,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
-const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Notification, net, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, clipboard, Notification, net, Tray, Menu, nativeImage, safeStorage } = require('electron');
 
 const keysLib = require('../lib/keys');
 const Endpoints = require('../lib/endpoints');
@@ -35,6 +35,9 @@ const Dashboard = require('../lib/dashboard');
 const Pages = require('../lib/pages');
 const OwnEmail = require('../lib/own-email');
 const Library = require('../lib/library');
+const Vault = require('../lib/vault');
+const AutoReview = require('../lib/auto-review');
+const ModelCenter = require('../lib/models-center');
 const { LocationRules, PageRules } = Pages;
 
 const VERSION = require('../../package.json').version;
@@ -64,6 +67,24 @@ const files = new Files.FileStore({
   incognito: () => mode === ABLITERATED,
 });
 const memory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED });
+
+// Piece 42: Electron safeStorage cipher for Vault passwords and custom provider keys.
+// No plain password or key is ever logged or returned to the window.
+const safeStorageCipher = {
+  available() { try { return safeStorage.isEncryptionAvailable() === true; } catch (e) { return false; } },
+  encrypt(plain) { return safeStorage.encryptString(String(plain)).toString('base64'); },
+  decrypt(enc) { return safeStorage.decryptString(Buffer.from(String(enc), 'base64')); },
+};
+const vaultStore = new Vault.VaultStore({ file: path.join(appDataDir(), 'vault.json'), cipher: safeStorageCipher });
+const vaultSession = new Vault.VaultLockMachine();
+const vaultClipboard = new Vault.VaultClipboard({
+  clipboard,
+  onCleared: (cleared) => { if (cleared && win && !win.isDestroyed()) sendEvent({ type: 'vaultNotice', text: Vault.VaultRules.CLIPBOARD_CLEARED }); },
+});
+const modelHealth = new ModelCenter.ModelHealthStore({ file: path.join(appDataDir(), 'models-health.json') });
+const providerStore = new ModelCenter.ProviderStore({ memoryFile: store, cipher: safeStorageCipher });
+const ruleStore = new AutoReview.AutoRuleStore({ memoryFile: store, logFile: path.join(appDataDir(), 'rules-log.json') });
+let vaultIdleTimer = null;
 const auth = new GitHub.GitHubAuth(path.join(appDataDir(), 'github.json'));
 const localModel = new LocalModel.LocalModelStore(path.join(appDataDir(), 'local-model.json'));
 const locationFile = path.join(appDataDir(), 'location.json');
@@ -246,6 +267,9 @@ function closeApprovals() {
 
 function askApproval(order, details) {
   if (mode === ABLITERATED) return Promise.resolve(false);
+  // Auto Review decides simple actions before the card. Deny always wins; restricted actions can only deny.
+  const auto = autoReviewDecision(details, order);
+  if (auto) return Promise.resolve(!!auto.allowed);
   return new Promise((resolve) => {
     const w = new BrowserWindow({
       parent: win && !win.isDestroyed() ? win : undefined,
@@ -462,12 +486,132 @@ function systemFor(text, hasImages, lrw = false, locationBlock = '') {
 }
 
 function endpointsFor(hasImages) {
+  if (mode === ABLITERATED) {
+    const all = keysLib.endpointsForMode(mode, keys, localModel.endpoint());
+    return Endpoints.forAttachments(all, hasImages);
+  }
+  // Normal: GEMINI -> NVIDIA -> KITANI, then enabled custom OpenAI-compatible providers.
+  const all = providerStore.withBuiltins(keysLib.normalEndpoints(keys));
   if (hasImages) {
-    const vision = Endpoints.forAttachments(keysLib.normalEndpoints(keys), true);
+    const vision = Endpoints.forAttachments(all, true);
     if (vision.length) return vision;
   }
-  const all = keysLib.endpointsForMode(mode, keys, localModel.endpoint());
   return Endpoints.forAttachments(all, hasImages);
+}
+
+/** One model call with the same 45 second budget and health/recent recording as the phone. */
+async function modelChatHealth(ep, system, messages, opts = {}) {
+  const { purpose = 'Chat', ...rest } = opts || {};
+  const started = Date.now();
+  try {
+    const reply = await ModelCenter.callWithBudget(
+      (signal) => Models.chat(ep, system, messages, { ...rest, signal }),
+      { timeoutMs: 45000, signal: rest.signal || null, label: (ep && ep.displayName) || 'The model' }
+    );
+    if (mode === NORMAL) modelHealth.recordSuccess(ep, purpose, Date.now() - started);
+    return reply;
+  } catch (e) {
+    if (mode === NORMAL) modelHealth.recordFailure(ep, purpose, Date.now() - started, e && e.message);
+    throw e;
+  }
+}
+
+// ---- Piece 42: Vault helpers ----
+function vaultState() {
+  if (mode === ABLITERATED) {
+    return { ok: true, off: true, available: false, locked: true, line: Vault.VaultRules.ABL_OFF, body: Vault.VaultRules.ABL_OFF_BODY, logins: [], rules: Vault.VaultRules };
+  }
+  if (!vaultStore.available()) {
+    return { ok: true, off: false, available: false, locked: true, line: Vault.VaultRules.UNAVAILABLE_LINE, body: Vault.VaultRules.UNAVAILABLE_BODY, logins: [], rules: Vault.VaultRules };
+  }
+  const locked = !vaultSession.isUnlocked(Date.now());
+  return {
+    ok: true, off: false, available: true, locked, logins: locked ? [] : vaultStore.logins(),
+    line: locked ? Vault.VaultRules.LOCKED_TITLE : '', body: locked ? Vault.VaultRules.LOCKED_BODY : '', rules: Vault.VaultRules,
+  };
+}
+function lockVaultNow() {
+  vaultSession.lock();
+  vaultClipboard.clearNow();
+  if (win && !win.isDestroyed()) sendEvent({ type: 'vaultLocked' });
+}
+function startVaultIdleTimer() {
+  if (vaultIdleTimer) return;
+  vaultIdleTimer = setInterval(() => {
+    if (vaultSession.checkIdle(Date.now())) {
+      vaultClipboard.clearNow();
+      if (win && !win.isDestroyed()) sendEvent({ type: 'vaultLocked' });
+    }
+  }, 5000);
+  if (vaultIdleTimer.unref) vaultIdleTimer.unref();
+}
+function stopVaultIdleTimer() {
+  if (vaultIdleTimer) { clearInterval(vaultIdleTimer); vaultIdleTimer = null; }
+}
+
+// ---- Piece 42: Models helpers ----
+function modelsState() {
+  if (mode === ABLITERATED) {
+    return { ok: true, off: true, line: 'Models: off', body: 'Abliterated mode: built-in and custom provider settings are off here. Nothing is read or written.' };
+  }
+  const available = safeStorageCipher.available();
+  const items = [];
+  for (const ep of keysLib.normalEndpoints(keys)) {
+    items.push({
+      kind: 'builtin', id: ep.provider, provider: ep.provider, displayName: ep.displayName, model: ep.model,
+      baseUrl: ep.baseUrl, keyMasked: 'built into this build', enabled: true, ...modelHealth.summary(ep),
+    });
+  }
+  const rows = available ? providerStore.providers() : [];
+  for (const row of rows) {
+    const pseudo = { provider: 'custom:' + row.id, displayName: row.name, baseUrl: row.baseUrl, model: row.model, key: '' };
+    items.push({
+      kind: 'custom', id: row.id, provider: 'custom:' + row.id, displayName: row.name, model: row.model,
+      baseUrl: row.baseUrl, keyMasked: row.keyMasked, enabled: !!row.enabled, keyMissing: !!row.keyMissing,
+      ...modelHealth.summary(pseudo),
+    });
+  }
+  return { ok: true, off: false, available, items, recent: modelHealth.recent(20), line: available ? '' : ModelCenter.ProviderRules.UNAVAILABLE_LINE };
+}
+
+async function testAllModels() {
+  if (mode === ABLITERATED) return modelsState();
+  if (busy || updating) return { ok: false, error: 'Wait for the current task to finish first.', models: modelsState() };
+  busy = true;
+  try {
+    const eps = providerStore.withBuiltins(keysLib.normalEndpoints(keys));
+    const results = [];
+    for (const ep of eps) {
+      results.push(await ModelCenter.testOne(ep, { chatImpl: Models.chat, healthStore: modelHealth, timeoutMs: 45000 }));
+    }
+    return { ok: true, results, models: modelsState() };
+  } finally {
+    busy = false;
+    schedulePendingUpdate();
+  }
+}
+
+// ---- Piece 42: Auto Review helpers ----
+function rulesState() {
+  if (mode === ABLITERATED) {
+    return { ok: true, off: true, line: AutoReview.AutoReviewRules.OFF_LINE, body: AutoReview.AutoReviewRules.OFF_BODY };
+  }
+  const R = AutoReview.AutoReviewRules;
+  const hints = {};
+  for (const [key] of R.ACTION_TYPES) hints[key] = R.matchHint(key);
+  return {
+    ok: true, off: false, rules: ruleStore.rules(), log: ruleStore.runLog(),
+    actionTypes: R.ACTION_TYPES.map(([key, label]) => ({ key, label })),
+    restricted: [...R.DENY_ONLY], hints, noRulesLine: R.NO_RULES_LINE, maxLog: R.MAX_LOG, maxName: R.MAX_NAME, maxMatch: R.MAX_MATCH,
+  };
+}
+function autoReviewDecision(details, order) {
+  if (mode !== NORMAL) return null;
+  const req = AutoReview.requestFromDetails(details, order);
+  const decision = ruleStore.decide(req);
+  if (!decision) return null;
+  if (win && !win.isDestroyed()) sendEvent({ type: 'toast', text: decision.line });
+  return decision;
 }
 
 function activeBots() {
@@ -521,8 +665,9 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
     history,
     tools: targetRunner,
     maxSteps: 8,
-    chatImpl: Models.chat,
+    chatImpl: modelChatHealth,
     signal,
+    onActionRetry: (ep) => { if (mode === NORMAL && ep) modelHealth.recordActionRetry(ep, 'Bot chat'); },
         onStepStart: (label, info) => { if (mode === NORMAL) sendEvent({ type: 'botStep', botId: Number(bot.id), state: 'running', label, thinking: (info && info.thinking) || '' }); },
     onStepEnd: (label, ok, snippet, file, info) => { if (mode === NORMAL) sendEvent({ type: 'botStep', botId: Number(bot.id), state: ok ? 'done' : 'failed', label, text: (info && info.resultLine) || '' }); },
   });
@@ -621,8 +766,9 @@ async function runTurn(text, attachments, retry, opts = {}) {
       history: historySnapshot,
       tools: runner,
       maxSteps: lrwMode ? 24 : 12,
-      chatImpl: Models.chat,
+      chatImpl: modelChatHealth,
       signal: abort.signal,
+      onActionRetry: (ep) => { if (isNormal && ep) modelHealth.recordActionRetry(ep, lrwMode ? 'Workshop' : 'Chat'); },
       onOfferSkill: (v) => { modelOffer = v === true; },
       onDelta: (t) => sendEvent({ type: 'delta', text: t }),
       onStepStart: (label, info) => {
@@ -808,6 +954,8 @@ function registerIpc() {
     if (next === ABLITERATED) {
       // Abliterated never controls the laptop: close any approval card and stop a running order.
       mode = next;
+      vaultSession.lock();
+      vaultClipboard.clearNow();
       closeApprovals();
       controlService.onAbliterated();
       files.wipeTemp();
@@ -1263,6 +1411,11 @@ function registerIpc() {
     if (mode === ABLITERATED) return { ok: false, error: 'Share is off in Abliterated mode. No page is made or published.' };
     const clean = String(text || '').trim();
     if (!clean) return { ok: false, error: 'There is nothing to share.' };
+    const pageRule = AutoReview.AutoReviewRules.evaluatePublicPage(ruleStore.rules());
+    if (pageRule) {
+      try { ruleStore.addRunLog(Date.now(), pageRule.name, 'Publish a public page', 'denied'); } catch (e) { /* run log is best effort */ }
+      return { ok: false, error: AutoReview.AutoReviewRules.denyLine(pageRule.name, 'the page was not published.') };
+    }
     const draft = Pages.makeDraft(clean, Date.now(), keys);
     pageStore.upsert(draft);
     const service = new Pages.PagesService({ token: auth.token(), base: process.env.ROOK_GITHUB_API_BASE || 'https://api.github.com' });
@@ -1367,6 +1520,116 @@ function registerIpc() {
     } catch (e) { return { ok: false, error: 'GitHub is unreachable: ' + (e && e.message ? e.message : 'network error'), repos: [] }; }
   });
 
+  // Piece 42: Vault. Abliterated reads and writes nothing. Plain passwords never reach the window.
+  ipcMain.handle('rook:vaultGet', () => {
+    if (mode === NORMAL) vaultSession.touch(Date.now());
+    return vaultState();
+  });
+  ipcMain.handle('rook:vaultUnlock', () => {
+    if (mode !== NORMAL || !vaultStore.available()) return vaultState();
+    vaultSession.unlock(Date.now());
+    startVaultIdleTimer();
+    return vaultState();
+  });
+  ipcMain.handle('rook:vaultLock', () => { lockVaultNow(); return vaultState(); });
+  ipcMain.handle('rook:vaultTouch', () => {
+    if (mode !== NORMAL) return { ok: false };
+    vaultSession.touch(Date.now());
+    return { ok: true };
+  });
+  ipcMain.handle('rook:vaultAdd', (e, payload) => {
+    if (mode !== NORMAL) return { ok: false, error: Vault.VaultRules.ABL_OFF_BODY };
+    if (!vaultSession.isUnlocked(Date.now())) return { ok: false, error: Vault.VaultRules.LOCKED_TITLE };
+    vaultSession.touch(Date.now());
+    const r = vaultStore.add(payload || {});
+    return r.ok ? { ...r, state: vaultState() } : r;
+  });
+  ipcMain.handle('rook:vaultUpdate', (e, { id, ...payload } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: Vault.VaultRules.ABL_OFF_BODY };
+    if (!vaultSession.isUnlocked(Date.now())) return { ok: false, error: Vault.VaultRules.LOCKED_TITLE };
+    vaultSession.touch(Date.now());
+    const r = vaultStore.update(id, payload || {});
+    return r.ok ? { ...r, state: vaultState() } : r;
+  });
+  ipcMain.handle('rook:vaultDelete', (e, { id } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: Vault.VaultRules.ABL_OFF_BODY };
+    if (!vaultSession.isUnlocked(Date.now())) return { ok: false, error: Vault.VaultRules.LOCKED_TITLE };
+    vaultSession.touch(Date.now());
+    const r = vaultStore.delete(id);
+    return r.ok ? { ...r, state: vaultState() } : r;
+  });
+  ipcMain.handle('rook:vaultCopy', (e, { id, field } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: Vault.VaultRules.ABL_OFF_BODY };
+    if (!vaultStore.available()) return { ok: false, error: Vault.VaultRules.UNAVAILABLE_LINE };
+    if (!vaultSession.isUnlocked(Date.now())) return { ok: false, error: Vault.VaultRules.LOCKED_TITLE };
+    vaultSession.touch(Date.now());
+    const row = vaultStore.logins().find((x) => Number(x.id) === Number(id));
+    if (!row) return { ok: false, error: Vault.VaultRules.NO_ENTRY };
+    let value = '';
+    if (field === 'username') value = row.username;
+    else {
+      value = vaultStore.password(id);
+      if (value == null) return { ok: false, error: Vault.VaultRules.DECRYPT_FAILED };
+    }
+    const message = vaultClipboard.copy(value, field === 'username' ? 'username' : 'password');
+    return { ok: true, message };
+  });
+
+  // Piece 42: Models list, health, Test models and custom providers.
+  ipcMain.handle('rook:modelsGet', () => modelsState());
+  ipcMain.handle('rook:modelsAddProvider', (e, payload) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Models: off' };
+    const r = providerStore.add(payload || {});
+    if (r.ok) syncService.requestSync();
+    return r.ok ? { ...r, models: modelsState() } : r;
+  });
+  ipcMain.handle('rook:modelsUpdateProvider', (e, { id, ...payload } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Models: off' };
+    const r = providerStore.update(id, payload || {});
+    if (r.ok) syncService.requestSync();
+    return r.ok ? { ...r, models: modelsState() } : r;
+  });
+  ipcMain.handle('rook:modelsDeleteProvider', (e, { id } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Models: off' };
+    const r = providerStore.delete(id);
+    if (r.ok) syncService.requestSync();
+    return r.ok ? { ...r, models: modelsState() } : r;
+  });
+  ipcMain.handle('rook:modelsToggleProvider', (e, { id, enabled } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Models: off' };
+    const r = providerStore.setEnabled(id, !!enabled);
+    if (r.ok) syncService.requestSync();
+    return r.ok ? { ...r, models: modelsState() } : r;
+  });
+  ipcMain.handle('rook:modelsTest', async () => testAllModels());
+
+  // Piece 42: Auto Review rules and plain run log. Abliterated reads and writes nothing.
+  ipcMain.handle('rook:rulesGet', () => rulesState());
+  ipcMain.handle('rook:rulesAdd', (e, payload) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Rules: off' };
+    const r = ruleStore.add(payload || {});
+    if (r.ok) syncService.requestSync();
+    return r.ok ? { ...r, state: rulesState() } : r;
+  });
+  ipcMain.handle('rook:rulesUpdate', (e, { id, ...payload } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Rules: off' };
+    const r = ruleStore.update(id, payload || {});
+    if (r.ok) syncService.requestSync();
+    return r.ok ? { ...r, state: rulesState() } : r;
+  });
+  ipcMain.handle('rook:rulesDelete', (e, { id } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Rules: off' };
+    const r = ruleStore.delete(id);
+    if (r.ok) syncService.requestSync();
+    return r.ok ? { ...r, state: rulesState() } : r;
+  });
+  ipcMain.handle('rook:rulesToggle', (e, { id, enabled } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Rules: off' };
+    const r = ruleStore.setEnabled(id, !!enabled);
+    if (r.ok) syncService.requestSync();
+    return r.ok ? { ...r, state: rulesState() } : r;
+  });
+
   ipcMain.handle('rookApproval:get', (e) => {
     const item = approvalWindows.get(e.sender.id);
     return item ? item.details : null;
@@ -1457,9 +1720,21 @@ function createWindow() {
     maybeAutoStartLrw();
     startSyncTimer();
     maybeCheckForUpdate('focus');
+    sendEvent({ type: 'windowFocus' });
   });
   win.on('blur', () => { stopSyncTimer(); leftAt = Date.now(); });
-  win.on('closed', () => { stopSyncTimer(); leftAt = Date.now(); win = null; });
+  // Piece 42: auto-lock the Vault when the window is hidden or closed.
+  win.on('hide', () => {
+    vaultSession.lock();
+    vaultClipboard.clearNow();
+    sendEvent({ type: 'vaultLocked' });
+  });
+  win.on('closed', () => {
+    stopSyncTimer(); leftAt = Date.now();
+    vaultSession.lock(); vaultClipboard.clearNow();
+    stopVaultIdleTimer();
+    win = null;
+  });
   if (process.argv.includes('--hidden')) { try { win.hide(); } catch (e) { /* ignore */ } }
   syncService.pull();
   startControlTimer();
@@ -1510,6 +1785,9 @@ app.on('before-quit', () => {
   isQuitting = true;
   if (lrwTimer) { clearInterval(lrwTimer); lrwTimer = null; }
   stopTriggersTimer();
+  stopVaultIdleTimer();
+  vaultSession.lock();
+  vaultClipboard.clearNow();
   syncService.stop();
   stopSyncTimer();
   stopControlTimer();

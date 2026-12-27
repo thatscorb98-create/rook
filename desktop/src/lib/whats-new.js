@@ -6,6 +6,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.18.0': [
+    'Vault tab: saved logins encrypted with Electron safeStorage in the desktop data folder, with add, edit, delete, search, Copy username and Copy password, a 30 second clipboard clear, lock and unlock, and auto-lock when the window hides or after 2 minutes idle. If encryption is unavailable, nothing is stored and one plain line says so.',
+    'Models tab: same list and status as the phone (Working, Busy, Out of quota, Not checked), Test models, last calls, and Add provider for one OpenAI-compatible https provider with name, base URL, model and API key. Keys are encrypted with safeStorage, masked, replaceable and deletable with confirm. Same fallback chain and 45 second budget.',
+    'Rules tab: the Auto Review rules screen with the same deny-wins order, restricted actions deny-only, and the same plain run log. Abliterated shows Vault, Models and Rules off and writes nothing.',
+    'Sync now reads and writes the shared rules and providers kinds, so the phone and laptop do not fight. Provider API keys stay local to each device.',
+  ],
   '0.12.0': [
     'Workflows tab: build and edit workflows from plain steps, with daily, every-N-hours, on-open or manual triggers. First money loop is the default and editable the same way.',
     'Visual mesh view: rounded nodes, curved links with arrows, live waiting/running/done/failed/skipped states, tap a node for its detail card and step link.',

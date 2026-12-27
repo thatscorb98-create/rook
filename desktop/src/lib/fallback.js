@@ -44,8 +44,9 @@ function isAbortError(e) {
 
 /** True for failures worth one short retry on the same model before switching. */
 function shouldRetrySame(e) {
-  if (!e || isAbortError(e)) return false;
+  if (!e || isAbortError(e) || e.noRetry) return false;
   const m = errorText(e);
+  if (m.includes('timed out')) return false;
   if (/error (401|403|404)\b/.test(m)) return false;
   if (m.includes('api key is empty') || m.includes('unreadable reply')) return false;
   return true;

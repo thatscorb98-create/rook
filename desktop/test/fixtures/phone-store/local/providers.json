@@ -1,0 +1,1 @@
+{"version":1,"kind":"providers","records":[{"id":"d14c2b5237a-providers-1","updatedAt":1800000002000,"deleted":false,"data":{"name":"Fixture provider","baseUrl":"https://api.example.com/v1","model":"fixture-model","enabled":false,"createdAt":1799999000000,"updatedAt":1800000002000}}]}

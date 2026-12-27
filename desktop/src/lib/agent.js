@@ -122,7 +122,7 @@ function describe(call) {
  */
 async function run({
   endpoints, system, history, tools, maxSteps = 12, chatImpl, signal,
-  onDelta, onStepStart, onStepEnd, onModelSwitch, onOfferSkill,
+  onDelta, onStepStart, onStepEnd, onModelSwitch, onOfferSkill, onActionRetry,
   retryDelayMs = 1200, sleepImpl = null,
 }) {
   const messages = history.map((m) => ({ role: m.role, content: m.content, attachments: m.attachments || [] }));
@@ -179,6 +179,7 @@ async function run({
         if (!actionNudgeUsed) {
           actionNudgeUsed = true;
           pendingExpected = unbacked.expectedTools;
+          if (onActionRetry) { try { onActionRetry(active); } catch (e) { /* logging never blocks the retry */ } }
           const nudge = Honest.nudge(unbacked);
           messages.push({ role: 'assistant', content: reply, attachments: [] });
           messages.push({ role: 'user', content: nudge, attachments: [] });

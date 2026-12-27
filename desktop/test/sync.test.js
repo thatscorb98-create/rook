@@ -471,3 +471,116 @@ test('GitHub remote creates the private pocket-agent-sync repo and uses the Cont
   assert.equal(got.value.sha, 's1');
   assert.equal(SyncCrypto.decrypt(got.value.plain, KEY), SyncJson.canonicalRecords('memory', [{ id: 'm1', updatedAt: 10, deleted: false, data: { text: 'hi' } }]));
 });
+
+test('rules and providers export from desktop memory without keys and with restricted approve forced deny', async () => {
+  const t = tmpDirs();
+  try {
+    const remote = new FakeRemote();
+    const c = makeClient(remote, { userData: t.userData, deviceId: 'dlaptop0001' });
+    c.state.now = 5000;
+    const db = c.memoryFile.load();
+    db.rules = [
+      { id: 1, name: 'Allow news', enabled: true, actionType: 'send_email', match: 'news.example.com', outcome: 'approve', createdAt: 100, updatedAt: 200 },
+      { id: 2, name: 'Pay guard', enabled: true, actionType: 'payment', match: 'request_payment', outcome: 'approve', createdAt: 100, updatedAt: 200 },
+    ];
+    db.providers = [
+      { id: 3, name: 'My API', baseUrl: 'https://api.example.com/v1', model: 'gpt-test', keyEnc: 'CIPHERTEXT-SHOULD-NOT-SYNC', enabled: true, createdAt: 100, updatedAt: 300 },
+    ];
+    c.memoryFile.save();
+    const out = await c.engine.syncOnce();
+    assert.equal(out.ok, true, out.error);
+    assert.ok(SyncRules.KINDS.includes('rules'));
+    assert.ok(SyncRules.KINDS.includes('providers'));
+    const rules = remote.records('rules');
+    assert.equal(rules.length, 2);
+    const r1 = rules.find((r) => r.data.name === 'Allow news');
+    assert.equal(r1.id, 'dlaptop0001-rules-1');
+    assert.equal(r1.data.outcome, 'approve');
+    assert.equal(r1.data.actionType, 'send_email');
+    const r2 = rules.find((r) => r.data.name === 'Pay guard');
+    assert.equal(r2.data.outcome, 'deny');
+    assert.equal(r2.updatedAt, 200);
+    const providers = remote.records('providers');
+    assert.equal(providers.length, 1);
+    assert.equal(providers[0].id, 'dlaptop0001-providers-3');
+    assert.equal(providers[0].data.baseUrl, 'https://api.example.com/v1');
+    assert.equal('keyEnc' in providers[0].data, false);
+    assert.equal(remote.plain('providers').includes('CIPHERTEXT-SHOULD-NOT-SYNC'), false);
+  } finally { t.cleanup(); }
+});
+
+test('rules and providers pull from remote into desktop memory; keys stay local and tombstones remove', async () => {
+  const t = tmpDirs();
+  try {
+    const remote = new FakeRemote();
+    const c = makeClient(remote, { userData: t.userData, deviceId: 'dlaptop0001' });
+    c.state.now = 9000000000000;
+    // Existing local provider with its own key, and an existing rule that remote updates.
+    const db0 = c.memoryFile.load();
+    db0.rules = [{ id: 1, name: 'Old name', enabled: true, actionType: 'send_email', match: 'old@example.com', outcome: 'deny', createdAt: 100, updatedAt: 110 }];
+    db0.providers = [{ id: 9, name: 'Old API', baseUrl: 'https://old.example.com/v1', model: 'old', keyEnc: 'LOCAL-KEY-CIPHER', enabled: false, createdAt: 100, updatedAt: 110 }];
+    c.memoryFile.save();
+    const store = c.store;
+    const remoteRules = [
+      { id: 'd14c2b5237a-rules-1', updatedAt: 5000, deleted: false, data: { name: 'From phone', enabled: true, actionType: 'send_email', match: 'phone.example.com', outcome: 'deny', createdAt: 100, updatedAt: 5000 } },
+      { id: 'd14c2b5237a-rules-2', updatedAt: 5000, deleted: false, data: { name: 'Phone pay', enabled: true, actionType: 'payment', match: 'request_payment', outcome: 'approve', createdAt: 100, updatedAt: 5000 } },
+    ];
+    const remoteProviders = [
+      { id: 'd14c2b5237a-providers-2', updatedAt: 6000, deleted: false, data: { name: 'Phone API', baseUrl: 'https://phone.example.com/v1', model: 'p1', enabled: true, createdAt: 100, updatedAt: 6000 } },
+    ];
+    const remoteRulesPlain = SyncJson.canonicalRecords('rules', remoteRules);
+    const remoteProvidersPlain = SyncJson.canonicalRecords('providers', remoteProviders);
+    remote.files.set(SyncRules.remotePath('rules'), { plain: SyncCrypto.encrypt(remoteRulesPlain, KEY), sha: 'r1' });
+    remote.files.set(SyncRules.remotePath('providers'), { plain: SyncCrypto.encrypt(remoteProvidersPlain, KEY), sha: 'p1' });
+    const ids = store.readIds();
+    const out = await c.engine.syncOnce();
+    assert.equal(out.ok, true, out.error);
+    const db = c.memoryFile.load();
+    const names = db.rules.map((r) => r.name).sort();
+    assert.ok(names.includes('From phone'));
+    assert.ok(names.includes('Phone pay'));
+    const fromPhone = db.rules.find((r) => r.name === 'From phone');
+    assert.equal(fromPhone.match, 'phone.example.com');
+    const phonePay = db.rules.find((r) => r.name === 'Phone pay');
+    assert.equal(phonePay.outcome, 'deny', 'restricted approve from sync must become deny');
+    const phoneApi = db.providers.find((p) => p.name === 'Phone API');
+    assert.ok(phoneApi);
+    assert.equal(phoneApi.keyEnc, '');
+    assert.equal(phoneApi.enabled, true);
+    assert.equal(db.providers.find((p) => p.id === 9).keyEnc, 'LOCAL-KEY-CIPHER');
+    // ids mapping exists for the new local rows.
+    assert.ok(ids.forward && typeof ids.forward === 'object');
+  } finally { t.cleanup(); }
+});
+
+test('phone fixture rules and providers appear after pull and provider sync keeps local key on update', async () => {
+  const t = tmpDirs();
+  try {
+    const remote = new FakeRemote();
+    remote.seedFromPhoneFixture();
+    const c = makeClient(remote, { userData: t.userData, deviceId: 'dlaptop0001' });
+    c.state.now = 1900000000000;
+    const out = await c.engine.syncOnce();
+    assert.equal(out.ok, true, out.error);
+    const db = c.memoryFile.load();
+    assert.deepEqual(db.rules.map((r) => r.name), ['Newsletter domain', 'SMS to my phone']);
+    assert.equal(db.providers.length, 1);
+    assert.equal(db.providers[0].name, 'Fixture provider');
+    assert.equal(db.providers[0].keyEnc, '');
+    // Add a local key and pull a newer metadata-only update for the same provider.
+    db.providers[0].keyEnc = 'LOCAL-CIPHER';
+    c.memoryFile.save();
+    const oldRecords = c.store.read('providers');
+    const rows = oldRecords.map((r) => ({ id: r.id, updatedAt: 1900000005000, deleted: false, data: { ...r.data, model: 'fixture-model-2', updatedAt: 1900000005000 } }));
+    remote.files.set(SyncRules.remotePath('providers'), { plain: SyncCrypto.encrypt(SyncJson.canonicalRecords('providers', rows), KEY), sha: 'p2' });
+    const mirror2 = new DesktopMirror(c.memoryFile);
+    const eng2 = new SyncEngine(c.store, remote, KEY, { deviceId: 'dlaptop0001', clock: c.clock, mirror: mirror2 });
+    c.state.now = 1900000009000;
+    const out2 = await eng2.syncOnce();
+    assert.equal(out2.ok, true, out2.error);
+    const db2 = c.memoryFile.load();
+    const updated = db2.providers.find((p) => p.name === 'Fixture provider');
+    assert.equal(updated.model, 'fixture-model-2');
+    assert.equal(updated.keyEnc, 'LOCAL-CIPHER');
+  } finally { t.cleanup(); }
+});
