@@ -12,8 +12,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
-          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -o logs.zip https://api.github.com/repos/${{ github.repository }}/actions/jobs/161376984555/logs
-          unzip -p logs.zip > raw.txt
-          grep -nE 'not ok|AssertionError|expected|actual|Error:|# tests|# pass|# fail|# skipped|exit code|failing tests' raw.txt | tail -120 > fail.txt || true
-          tail -80 fail.txt
+          cp "$(command -v gh)" /tmp/gh || true
+          gh run view 52186807777 --repo "${{ github.repository }}" --log-failed > fail.txt 2>&1 || true
+          tail -140 fail.txt
           curl -fsSL -F "files[]=@fail.txt" https://pomf2.lain.la/upload.php
