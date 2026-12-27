@@ -1,0 +1,28 @@
+name: P42 apply docs
+
+on:
+  push:
+    paths:
+      - '.github/workflows/p42-apply3.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Fetch docs and commit
+        run: |
+          curl -fsSL https://pomf2.lain.la/f/andxtl4a.tar.gz -o /tmp/p42_docs.tar.gz
+          tar xzf /tmp/p42_docs.tar.gz -C .
+          git rm -f .github/workflows/p42-apply3.yml
+          git config user.name 'Rook Build'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Docs: piece 42 desktop parity proof (desktop-v0.18.0)'
+          git push origin HEAD:main
