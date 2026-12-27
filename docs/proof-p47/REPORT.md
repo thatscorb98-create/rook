@@ -51,4 +51,10 @@
 ## CI, versions and tags
 - Backup branch `backup-before-p47-approval-inbox` was created first at main `477fc4c4073f86b32cb6eaf6a4981503d1373e78`.
 - Phone: `1.41.3` / versionCode `64`. Desktop: `0.23.0`, tag `desktop-v0.23.0`.
-- Main source/proof commit, workflow runs, release assets and hashes: pending first push and CI run; this section will be updated after the builds finish.
+- Main source/proof commit: `69535f659f4121b03af4a64ce6dda3d0fc2fa63f` (pushed through a temporary workflow that deleted itself in the same commit; `94412b24a356e2250f42173fd3ce8153f561e1a4` is the temporary workflow commit before it).
+- Desktop workflow (`desktop.yml`, run `52163588717` on `69535f6`): **success**. Release `desktop-v0.23.0` (target `69535f6`) has:
+  - `Rook-Setup-0.23.0.exe` — 88,020,718 bytes — sha256 `433d200b032f752aed95fb45e5369cf843e6531363720c2d003f39c20e75726b`
+  - `Rook-0.23.0-win.zip` — 121,899,224 bytes — sha256 `c8f954e2db5c41a2eff9849905b61c2ccd0eb6e6cba55f9aa7231348065bd659`
+- Android workflow (`android.yml`, run `52163588531` on `69535f6`): **success** (unit tests, release APK build and release attach). Release `v1.41.3` (target `69535f6`) has:
+  - `pocket-agent.apk` — 5,385,293 bytes — sha256 `0b64ef6296d5b77a2ce0966c12884c911d4c2dfc00b39315dfa71df12c19bc63`
+- A build that GitHub started on the temporary workflow commit `94412b2` before the code push was cancelled (`52163476781`) so it could not write the old version; the Android and Desktop workflows were then dispatched on final main `69535f6` and both succeeded.
