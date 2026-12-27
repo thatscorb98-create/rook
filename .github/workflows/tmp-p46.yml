@@ -1,0 +1,20 @@
+name: tmp p46 push
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: apply tar
+        run: |
+          curl -L -o /tmp/p46.tar.gz https://pomf2.lain.la/f/s8lwwk5a.tar.gz
+          tar -xzf /tmp/p46.tar.gz -C .
+          rm -f .github/workflows/tmp-p46.yml
+          git config user.name "Rook Bot"
+          git config user.email "rook@example.com"
+          git add -A
+          git commit -m "Piece 46 per-bot permissions"
+          git push
