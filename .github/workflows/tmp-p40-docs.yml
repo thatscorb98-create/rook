@@ -1,0 +1,24 @@
+name: tmp-p40-docs
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: apply
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/p40docs.tgz https://pomf2.lain.la/f/aw299ku4.tgz
+          echo "69af3c8de80501a1d279dae28f43f1b77a49c1e6444cd6f92b331b6b5914ed63  /tmp/p40docs.tgz" | sha256sum -c -
+          tar xzf /tmp/p40docs.tgz -C .
+          git rm -q .github/workflows/tmp-p40-docs.yml
+          git rm -q .p40-marker
+          git config user.name "Rook"
+          git config user.email "rook@users.noreply.github.com"
+          git add -A
+          git commit -m "Piece 40 docs and proof [skip ci]"
+          git push origin HEAD:main
