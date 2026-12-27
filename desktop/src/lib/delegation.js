@@ -274,8 +274,7 @@ class DelegationSession {
           try { piece.controller.abort(); } catch (_) { }
           resolve({ __timeout: true });
         }, this.timeoutMs);
-        if (timer.unref) timer.unref();
-      });
+          });
       const run = Promise.resolve().then(() => this.runPiece(piece, piece.depth, piece.lineage, piece.controller.signal));
       const out = await Promise.race([run, timeoutPromise]);
       if (piece.timedOut || (out && out.__timeout)) {
@@ -328,8 +327,7 @@ class DelegationSession {
       const pub = Promise.resolve().then(() => this.publish(record, piece));
       const limit = new Promise(resolve => {
         timer = setTimeout(resolve, Math.max(1, Number(this.publishTimeoutMs) || 1));
-        if (timer.unref) timer.unref();
-      });
+          });
       await Promise.race([pub, limit]);
     } catch (_) { }
     finally { if (timer) clearTimeout(timer); }
@@ -347,8 +345,7 @@ class DelegationSession {
     const waitAll = Promise.all(pieces.map(p => p.done));
     const timeout = new Promise(resolve => {
       timer = setTimeout(() => resolve('wait-timeout'), ms);
-      if (timer.unref) timer.unref();
-    });
+      });
     const result = await Promise.race([waitAll, timeout]);
     if (timer) clearTimeout(timer);
     return result !== 'wait-timeout';

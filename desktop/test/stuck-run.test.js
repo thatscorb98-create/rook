@@ -106,11 +106,12 @@ test('a network body that never finishes also times out in web_search and open_u
   const r = await runner.run({ name: 'web_search', args: { query: 'shops' } });
   assert.equal(r.ok, false);
   assert.match(r.text, /Web search timed out after 1 s/);
-  // open_url has a fixed 30 s network timeout; prove it rejects instead of hanging when the signal aborts.
-  const ctl = new AbortController();
-  const timeout = new Promise((resolve) => setTimeout(() => { ctl.abort(); resolve('aborted'); }, 20));
-  const raced = await Promise.race([runner.run({ name: 'open_url', args: { url: 'https://example.com' } }), timeout]);
-  assert.equal(raced, 'aborted');
+  // open_url has its own network timeout too, default 30 s, adjustable for this test.
+  const started = Date.now();
+  const page = await runner.run({ name: 'open_url', args: { url: 'https://example.com/shops' } });
+  assert.ok(Date.now() - started < 500, `open_url took ${Date.now() - started} ms`);
+  assert.equal(page.ok, false);
+  assert.match(page.text, /Error: could not fetch https:\/\/example\.com\/shops: The page fetch timed out after 1 s\./);
 });
 
 test('helper unavailable or missing does not dead-end: main bot is told to do that part itself', async () => {

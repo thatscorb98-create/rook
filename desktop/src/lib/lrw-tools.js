@@ -49,7 +49,6 @@ async function fetchJson(runner, url, options, keyName, label) {
       err.timedOut = true;
       reject(err);
     }, timeoutMs);
-    if (timer.unref) timer.unref();
   });
   const work = (async () => {
     let res;
@@ -518,10 +517,10 @@ async function runLrw(runner, name, a, keys) {
     let note = '';
     if (keys.agentmail) {
       const svc = ownService(runner, keys);
-      const inbox = await svc.ensureInbox();
+      const inbox = typeof svc.ensureInbox === 'function' ? await svc.ensureInbox() : { ok: false };
       if (inbox.ok) {
         from = inbox.address;
-        if (validEmail(to)) {
+        if (validEmail(to) && typeof svc.createDraft === 'function') {
           const d = await svc.createDraft(to, subject, text);
           if (d.ok) providerDraft = String(d.draftId || '').trim();
           else note = ` ${OwnEmail.UNAVAILABLE}. The draft is saved in the workspace. No email was sent.`;

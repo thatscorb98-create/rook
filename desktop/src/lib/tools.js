@@ -84,7 +84,6 @@ async function fetchWithTimeout(fetchImpl, url, options, timeoutMs, label, mode 
       err.timedOut = true;
       reject(err);
     }, ms);
-    if (timer.unref) timer.unref();
   });
   try {
     const work = (async () => {
@@ -350,7 +349,7 @@ class ToolRunner {
           let res;
           let raw;
           try {
-            const got = await fetchWithTimeout(this.fetchImpl, full, { headers: { 'User-Agent': 'Rook/0.6.0' } }, 30000, 'The page fetch');
+            const got = await fetchWithTimeout(this.fetchImpl, full, { headers: { 'User-Agent': 'Rook/0.6.0' } }, Number(this.networkTimeoutMs) || 30000, 'The page fetch');
             res = got.res;
             raw = got.raw;
           } catch (e) {

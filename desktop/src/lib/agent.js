@@ -24,7 +24,6 @@ function withTimeout(work, timeoutMs, message, onTimeout = null) {
       err.noRetry = true;
       reject(err);
     }, ms);
-    if (timer.unref) timer.unref();
   });
   return Promise.race([Promise.resolve().then(() => work()), timeout]).finally(() => {
     if (timer) clearTimeout(timer);
