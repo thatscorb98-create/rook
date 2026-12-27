@@ -6,6 +6,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.19.0': [
+    'Groups tab: start a group chat with 2 to 6 bots, name it, and pick who answers to plain text. Each bot answers in order with its own bubble and name, at most 3 answers per round, 60 seconds per bot, and no handoff loops. @Name and @everyone work the same as the phone, and each bot keeps its own memory.',
+    'Lead check-in: in Rules, the lead bot can open a check-in chat on a daily schedule or with Run check-in now, using the same wording as the phone. Abliterated shows Groups: off and hides check-ins.',
+    'Sync: group definitions and check-in settings share a new groups kind with the phone. Last write wins per group, deleted groups stay deleted, and message bodies are never synced.',
+    'Library auto-record: files, images, published pages and saved results made on the desktop are recorded in the Library with the same fields and per-bot privacy as the phone. Save result is in the answer menu. Abliterated records nothing.',
+  ],
   '0.18.0': [
     'Vault tab: saved logins encrypted with Electron safeStorage in the desktop data folder, with add, edit, delete, search, Copy username and Copy password, a 30 second clipboard clear, lock and unlock, and auto-lock when the window hides or after 2 minutes idle. If encryption is unavailable, nothing is stored and one plain line says so.',
     'Models tab: same list and status as the phone (Working, Busy, Out of quota, Not checked), Test models, last calls, and Add provider for one OpenAI-compatible https provider with name, base URL, model and API key. Keys are encrypted with safeStorage, masked, replaceable and deletable with confirm. Same fallback chain and 45 second budget.',

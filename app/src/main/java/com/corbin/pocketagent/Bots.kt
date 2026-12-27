@@ -45,7 +45,8 @@ data class GroupThread(
     val name: String,
     val botIds: List<Long>,
     val createdAt: Long = 0L,
-    val everyoneReplies: Boolean = false
+    val everyoneReplies: Boolean = false,
+    val updatedAt: Long = 0L
 )
 
 data class GroupMessage(

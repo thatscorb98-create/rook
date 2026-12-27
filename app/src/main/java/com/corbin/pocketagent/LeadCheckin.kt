@@ -19,7 +19,8 @@ data class LeadCheckinConfig(
     val enabled: Boolean = false,
     val hour: Int = 8,
     val minute: Int = 0,
-    val threadId: Long = -1L
+    val threadId: Long = -1L,
+    val updatedAt: Long = 0L
 )
 
 /** Small SharedPreferences store for the lead check-in setting. Abliterated mode ignores it. */
@@ -29,6 +30,7 @@ object LeadCheckinPrefs {
     private const val K_HOUR = "hour"
     private const val K_MINUTE = "minute"
     private const val K_THREAD = "thread_id"
+    private const val K_AT = "updated_at"
 
     fun load(context: Context): LeadCheckinConfig {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -36,7 +38,8 @@ object LeadCheckinPrefs {
             enabled = p.getBoolean(K_ENABLED, false),
             hour = p.getInt(K_HOUR, 8),
             minute = p.getInt(K_MINUTE, 0),
-            threadId = p.getLong(K_THREAD, -1L)
+            threadId = p.getLong(K_THREAD, -1L),
+            updatedAt = p.getLong(K_AT, 0L)
         )
     }
 
@@ -46,6 +49,7 @@ object LeadCheckinPrefs {
             .putInt(K_HOUR, config.hour)
             .putInt(K_MINUTE, config.minute)
             .putLong(K_THREAD, config.threadId)
+            .putLong(K_AT, config.updatedAt)
             .apply()
     }
 }

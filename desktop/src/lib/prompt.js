@@ -138,8 +138,12 @@ Bot delegation (Normal mode only):
 Rules: at most 3 handed-out pieces at once (join them to free slots). Depth is 2: a bot handed a piece cannot hand that same piece onward twice. Do not hand a piece back to a bot already in its chain. Each piece has a 60 second timeout, reported as text; nothing hangs. A bot's memory stays its own. Never use delegation in Abliterated mode.
 `.trim();
 
+const LIBRARY_NOTE = String.raw`Library (Normal mode only):
+- save_result: {"title": "short name", "text": "the finished result"} Saves one finished result in this bot's own Library as a Result item, so Corbin can find it again later. Use it when Corbin asks to save a result, or when he says to keep a finished answer in the Library. title is optional.
+- Files and images you make with write_file, make_file and make_image are recorded in this bot's own Library automatically. Never claim a file, image, page or saved result exists unless a tool result says so. Abliterated mode records nothing in any bot's Library.`.trim();
+
 function normalSystem(memoryBlock = '') {
-  return withMemory(memoryBlock) + '\n\n' + DESKTOP_NOTE + '\n\n' + DELEGATION_NOTE + '\n\n' + SKILL_NOTE;
+  return withMemory(memoryBlock) + '\n\n' + DESKTOP_NOTE + '\n\n' + DELEGATION_NOTE + '\n\n' + SKILL_NOTE + '\n\n' + LIBRARY_NOTE;
 }
 
 function delegatedSystem(bot, memoryBlock = '', callerName = 'another bot', depth = 1) {
@@ -189,4 +193,32 @@ Rules:
 - If a tool fails, say so plainly and carry on with the rest if you can.
 `.trim();
 
-module.exports = { SYSTEM, ABLITERATED_RULES, DESKTOP_NOTE, DELEGATION_NOTE, SKILL_NOTE, LRW_SYSTEM, withMemory, normalSystem, abliteratedSystem, delegatedSystem, lrwSystem };
+/** System prompt for a bot in a group chat. Same group rules as the phone BotPrompt.group; it sees its own memory plus the group thread history. */
+function groupSystem(bot, memoryBlock = '', skills = [], others = [], handoffsLeft = 0, threadHistory = '', limits = {}) {
+  const maxAnswers = Number(limits.maxAnswers) || 3;
+  const maxHandoffs = Number(limits.maxHandoffs) || 3;
+  const name = (bot && bot.name) || 'Bot';
+  const job = (bot && bot.job) ? String(bot.job).trim() : '';
+  let sb = withMemory(memoryBlock || '');
+  sb += '\n\nGroup chat rules (these come first):';
+  sb += `\n- You are "${name}" in a group chat with Corbin and these bots: ${(others || []).map((b) => b.name).join(', ')}.`;
+  if (job) sb += ` Your one-line job: ${job}.`;
+  sb += '\n- You only see your own memory shelf. You do not see another bot\'s memory unless a message from that bot is handed to you.';
+  sb += '\n- To hand work to another bot, call send_message with that bot\'s exact name and the piece as a short noun phrase, for example {"tool": "send_message", "args": {"agent": "Ledger", "text": "the page check"}}.';
+  sb += `\n- The group shows "<you> passed <piece> to <target>" when you hand off. Keep the text a short piece name.\n- At most ${maxHandoffs} hand-offs are allowed per message from Corbin. ${handoffsLeft > 0 ? `${handoffsLeft} left now.` : 'None are left; answer Corbin yourself.'}`;
+  sb += `\n- A full round has at most ${maxAnswers} bot answers. Do not hand work back to a bot that already answered or is already waiting.`;
+  sb += '\n- You remember what you said in this group. Your own chat history stays separate.';
+  sb += '\n- Do not spawn helper agents in a group chat.';
+  sb += `\n- Answer only as "${name}". Never write answers, status lines or labels for other bots; each bot answers for itself.`;
+  sb += `\n- Answer as ${name} in plain text. Keep it short.`;
+  if (threadHistory && String(threadHistory).trim()) sb += '\n\nRecent group thread history (for context):\n' + String(threadHistory).trim();
+  if (Array.isArray(skills) && skills.length) {
+    sb += '\n\nSaved skills for this bot:\n';
+    for (const s of skills.slice(0, 20)) {
+      sb += `- ${s.name}${s.whenToUse ? ': ' + String(s.whenToUse).replace(/\s+/g, ' ').slice(0, 100) : ''}\n`;
+    }
+  }
+  return sb.trim();
+}
+
+module.exports = { SYSTEM, ABLITERATED_RULES, DESKTOP_NOTE, DELEGATION_NOTE, SKILL_NOTE, LIBRARY_NOTE, LRW_SYSTEM, withMemory, normalSystem, abliteratedSystem, delegatedSystem, lrwSystem, groupSystem };

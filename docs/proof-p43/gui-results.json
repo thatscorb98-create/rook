@@ -1,0 +1,147 @@
+[
+  {
+    "name": "1280x800 window",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800}"
+  },
+  {
+    "name": "Normal mode",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Groups tab exists",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Groups empty screen renders",
+    "pass": true,
+    "detail": "2 to 6 bots in one thread. Set who answers to plain text, mention @Name or @everyone, and the lead bot coordinates. A full round has at most 3 bot answers. | New group chat | No gr"
+  },
+  {
+    "name": "Groups 1280 no overflow",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[],\"scrollOverflow\":0}"
+  },
+  {
+    "name": "Group form shows bots and everyone option",
+    "pass": true,
+    "detail": "2 to 6 bots in one thread. Set who answers to plain text, mention @Name or @everyone, and the lead bot coordinates. A full round has at most 3 bot answers. | Close group form | New group | Group name | Pick bots (6 max, "
+  },
+  {
+    "name": "Group created with 3 bots",
+    "pass": true,
+    "detail": "[{\"id\":1,\"name\":\"Release desk\",\"botIds\":[1,2,3],\"createdAt\":1798339552304,\"everyoneReplies\":true,\"updatedAt\":1798339552304}]"
+  },
+  {
+    "name": "Create opens group chat with names and lead",
+    "pass": true,
+    "detail": "Back to Groups | Release desk | Rook, Scout, Ledger · lead: Rook · everyone answers"
+  },
+  {
+    "name": "Group chat 1280 no overflow",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[],\"scrollOverflow\":0}"
+  },
+  {
+    "name": "Composer is disabled while the group turn runs",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "User bubble shown",
+    "pass": true,
+    "detail": "[{\"who\":\"YOU\",\"text\":\"hello team, give a status\"},{\"who\":\"Rook\",\"text\":\"Rook: group answer (local stub) for \\\"hello team, give a status\\\".\"},{\"who\":\"Scout\",\"text\":\"Scout: group answer (local stub) for \\\"hello team, give a status\\\".\"},{\"who\":\"Ledger\",\"text\":\"Ledger: group answer (local stub) for \\\"hello team, give a status\\\".\"}]"
+  },
+  {
+    "name": "Three bots answer in order with own names and bubbles",
+    "pass": true,
+    "detail": "[{\"who\":\"Rook\",\"text\":\"Rook: group answer (local stub) for \\\"hello team, give a status\\\".\"},{\"who\":\"Scout\",\"text\":\"Scout: group answer (local stub) for \\\"hello team, give a status\\\".\"},{\"who\":\"Ledger\",\"text\":\"Ledger: group answer (local stub) for \\\"hello team, give a status\\\".\"}]"
+  },
+  {
+    "name": "No loop or extra bot bubble",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Group chat 1280 no overlap after answers",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "@Name routes only to Scout",
+    "pass": true,
+    "detail": "[{\"who\":\"YOU\",\"text\":\"@Scout only please check\"},{\"who\":\"Scout\",\"text\":\"Scout: group answer (local stub) for \\\"@Scout only please check\\\".\"}]"
+  },
+  {
+    "name": "Rules shows Lead check-in card with phone wording",
+    "pass": true,
+    "detail": " rules, every action asks as today. |  | Run log |  | No automatic decisions yet. |  | Lead check-in | Rook opens a check-in chat |  | Off by default. When on, Rook (the lead bot) posts a check-in in the chosen group on this daily schedule, asking the other bots for their status and one next step using their real job and routine state. It appears in the group thread like any other message. |  | Hour (0-23) | Minute (0-59) | Group for check-in | [ ] Release desk | Save check-in | Run check-in now"
+  },
+  {
+    "name": "Check-in saved enabled at 09:15 for group",
+    "pass": true,
+    "detail": "{\"enabled\":true,\"hour\":9,\"minute\":15,\"threadId\":1,\"updatedAt\":1798339557801}"
+  },
+  {
+    "name": "Check-in card shows scheduled next and selected group",
+    "pass": true,
+    "detail": "using their real job and routine state. It appears in the group thread like any other message. |  | Hour (0-23) | Minute (0-59) | Group for check-in | [x] Release desk |  | Scheduled next: Dec 27 09:15 · group Release desk |  | Save check-in | Run check-in now"
+  },
+  {
+    "name": "Run check-in opens chat with exact phone opener and state line",
+    "pass": true,
+    "detail": "Rook check-in: please share your status and one next step.\n- Scout: job = Research and page checks.; routines: no routines yet\n- Ledger: job = Money and numbers.; routines: no routines yet"
+  },
+  {
+    "name": "Check-in chat shows lead bubble",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Groups list shows group card with bots and routing",
+    "pass": true,
+    "detail": "2 to 6 bots in one thread. Set who answers to plain text, mention @Name or @everyone, and the lead bot coordinates. A full round has at most 3 bot answers. | New group chat | Release desk | Rook, Scout, Ledger | Plain text: everyone answers | Open chatEditDelete"
+  },
+  {
+    "name": "Groups list 640x800 no overflow",
+    "pass": true,
+    "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[],\"scrollOverflow\":0}"
+  },
+  {
+    "name": "Group chat 640x800 no overflow",
+    "pass": true,
+    "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[],\"scrollOverflow\":0}"
+  },
+  {
+    "name": "Group chat 640x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Abliterated mode class",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Abliterated Groups shows off line",
+    "pass": true,
+    "detail": "Groups: off |  | Abliterated mode has no groups, no group history, no lead check-ins and no notifications. Switch to Normal to use group chats."
+  },
+  {
+    "name": "Abliterated accent is dark red",
+    "pass": true,
+    "detail": "#C23038"
+  },
+  {
+    "name": "Abliterated groupsGet is off",
+    "pass": true,
+    "detail": "{\"ok\":true,\"off\":true,\"line\":\"Groups: off\",\"body\":\"Abliterated mode has no groups, no group history, no lead check-ins and no notifications. Switch to Normal to use group chats.\",\"groups\":[],\"bots\":[]"
+  },
+  {
+    "name": "Abliterated Rules shows off and no check-in card",
+    "pass": true,
+    "detail": "Auto Review rules decide simple actions before you see a card. Match is exact only. Deny always wins over approve. Payment, delete and public page publish can only deny. With no rules, every action as"
+  }
+]

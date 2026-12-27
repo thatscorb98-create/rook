@@ -1,7 +1,7 @@
 'use strict';
 // Shared memory sync layer for Rook desktop v0.2.0.
 // This is the same store format and crypto as app/src/main/java/com/corbin/pocketagent/Sync.kt:
-//   - one plain JSON file per kind on disk: chats, messages, memory, bots, skills, tasks, files, library, rules, providers
+//   - one plain JSON file per kind on disk: chats, messages, memory, bots, skills, tasks, files, library, rules, providers, groups
 //   - remote repo pocket-agent-sync, files under store/{kind}.json.enc
 //   - AES-GCM (256-bit SHA-256 of the baked key), format R1:<base64 iv+ciphertext+tag>
 //   - last write wins by updatedAt, tombstones kept, merge is a union
@@ -10,11 +10,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const Groups = require('./groups');
 
 const SyncRules = {
   REPO_NAME: 'pocket-agent-sync',
   REMOTE_DIR: 'store',
-  KINDS: ['chats', 'messages', 'memory', 'bots', 'skills', 'tasks', 'files', 'library', 'rules', 'providers'],
+  KINDS: ['chats', 'messages', 'memory', 'bots', 'skills', 'tasks', 'files', 'library', 'rules', 'providers', 'groups'],
+  CHECKIN_RECORD_ID: 'settings-checkin',
   INTERVAL_MS: 60000,
   RETRY_MS: 15000,
   MAX_PUSH_TRIES: 3,
@@ -360,7 +362,11 @@ class SyncEngine {
         const merged = SyncMerge.merge(local, remoteRecs);
         const remoteById = new Map(remoteRecs.map((r) => [r.id, r]));
         if (this.mirror) {
-          for (const rec of merged) {
+          // Apply group definitions before the check-in setting, so its group link can be resolved.
+          const applyOrder = kind === 'groups'
+            ? [...merged].sort((a, b) => (a.id === SyncRules.CHECKIN_RECORD_ID ? 1 : 0) - (b.id === SyncRules.CHECKIN_RECORD_ID ? 1 : 0))
+            : merged;
+          for (const rec of applyOrder) {
             const prev = previous.get(rec.id) || null;
             if (SyncMerge.remoteWon(prev, rec, remoteById.get(rec.id) || null)) {
               if (this.blocked()) return { ok: false, skipped: true, error: SyncRules.SYNC_OFF_ABLITERATED };
@@ -555,6 +561,32 @@ class DesktopMirror {
           this.upsert(records, kind, recId, data, Math.max(data.updatedAt, data.createdAt, 1), now);
         }
         this.sweep(records, kind, ids, present, now);
+      } else if (kind === 'groups') {
+        // Group definitions and the one check-in setting share. Message bodies are NEVER exported.
+        const rows = Array.isArray(db.groups) ? db.groups : [];
+        const present = new Set();
+        for (const r of rows) {
+          if (!r || r.id == null) continue;
+          const localId = String(r.id);
+          present.add(localId);
+          const recId = ids.recordFor(kind, localId) || SyncRules.recordId(deviceId, kind, localId);
+          ids.set(kind, localId, recId);
+          const botIds = [...new Set((Array.isArray(r.botIds) ? r.botIds : []).map((x) => num(x)).filter((x) => x > 0))];
+          const created = num(r.createdAt) || num(r.updatedAt) || 0;
+          const updated = num(r.updatedAt) || created;
+          const data = { name: String(r.name || '').trim(), botIds, everyoneReplies: !!r.everyoneReplies, createdAt: created, updatedAt: updated };
+          this.upsert(records, kind, recId, data, Math.max(updated, created, 1), now);
+        }
+        this.sweep(records, kind, ids, present, now);
+        const c = db.checkin && typeof db.checkin === 'object' ? db.checkin : {};
+        const hour = Math.min(23, Math.max(0, Math.trunc(num(c.hour))));
+        const minute = Math.min(59, Math.max(0, Math.trunc(num(c.minute))));
+        const threadId = num(c.threadId) > 0 ? num(c.threadId) : -1;
+        const threadRecordId = threadId > 0 ? (ids.recordFor('groups', String(threadId)) || '') : '';
+        const stamp = Math.max(1, num(c.updatedAt) || 1);
+        this.upsert(records, kind, SyncRules.CHECKIN_RECORD_ID, {
+          enabled: !!c.enabled, hour, minute, threadId, threadRecordId, updatedAt: stamp,
+        }, stamp, now);
       } else if (kind === 'chats') {
         // One chat record per bot: its newest user message is the title.
         const bots = Array.isArray(db.bots) && db.bots.length ? db.bots : [{ id: ROOK_ID, name: 'Rook', createdAt: now }];
@@ -741,6 +773,65 @@ class DesktopMirror {
             ids.set(kind, String(id), rec.id);
           }
           changed = true;
+        }
+      }
+    } else if (kind === 'groups') {
+      if (!Array.isArray(db.groups)) db.groups = [];
+      if (!Array.isArray(db.groupMessages)) db.groupMessages = [];
+      if (rec.id === SyncRules.CHECKIN_RECORD_ID) {
+        const hour = Number.isInteger(num(d.hour)) ? num(d.hour) : 8;
+        const minute = Number.isInteger(num(d.minute)) ? num(d.minute) : 0;
+        if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+          let threadId = num(d.threadId) > 0 ? num(d.threadId) : -1;
+          const threadRec = String(d.threadRecordId || '');
+          if (threadRec) {
+            const lid = ids.localFor('groups', threadRec);
+            if (lid != null && lid !== '') threadId = num(lid);
+          }
+          if (threadId > 0 && !db.groups.some((g) => Number(g.id) === threadId)) threadId = -1;
+          db.checkin = {
+            enabled: !!d.enabled, hour, minute, threadId,
+            updatedAt: num(d.updatedAt) || num(rec.updatedAt) || 1,
+          };
+          changed = true;
+        }
+      } else {
+        const old = localId != null ? num(localId) : null;
+        const oldIdx = old != null ? db.groups.findIndex((g) => Number(g.id) === old) : -1;
+        if (rec.deleted) {
+          if (oldIdx >= 0) { db.groups.splice(oldIdx, 1); changed = true; }
+          if (old != null) {
+            const before = db.groupMessages.length;
+            db.groupMessages = db.groupMessages.filter((m) => Number(m.threadId) !== old);
+            if (db.groupMessages.length !== before) changed = true;
+            if (Number(db.checkin && db.checkin.threadId) === old) {
+              db.checkin = { ...db.checkin, threadId: -1, updatedAt: Math.max(num(db.checkin && db.checkin.updatedAt), num(rec.updatedAt) || 1) };
+              changed = true;
+            }
+          }
+        } else {
+          const name = String(d.name || '').trim();
+          const botIds = [...new Set((Array.isArray(d.botIds) ? d.botIds : []).map((x) => num(x)).filter((x) => x > 0))];
+          if (name && name.length <= 40 && botIds.length >= Groups.GroupRules.MIN_BOTS && botIds.length <= Groups.GroupRules.MAX_BOTS) {
+            if (oldIdx >= 0) {
+              const cur = db.groups[oldIdx];
+              Object.assign(cur, {
+                name, botIds, everyoneReplies: !!d.everyoneReplies,
+                createdAt: num(d.createdAt) || num(cur.createdAt) || rec.updatedAt,
+                updatedAt: num(d.updatedAt) || num(rec.updatedAt) || 1,
+              });
+              ids.set(kind, String(cur.id), rec.id);
+              changed = true;
+            } else {
+              const id = this.memory.nextId(db.groups, 'groups');
+              db.groups.push({
+                id, name, botIds, everyoneReplies: !!d.everyoneReplies,
+                createdAt: num(d.createdAt) || rec.updatedAt, updatedAt: num(d.updatedAt) || num(rec.updatedAt) || 1,
+              });
+              ids.set(kind, String(id), rec.id);
+              changed = true;
+            }
+          }
         }
       }
     } else if (kind === 'files') {

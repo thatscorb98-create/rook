@@ -340,6 +340,7 @@ class BotsActivity : RookScreen("Bots") {
             val del = button("Delete", false)
             del.setOnClickListener {
                 db.deleteThread(t.id)
+                SyncHooks.saved()
                 message = "Deleted group chat ${t.name}."
                 renderNow()
             }
@@ -398,12 +399,14 @@ class BotsActivity : RookScreen("Bots") {
                     message = err
                     renderNow()
                 } else if (groupEditId > 0) {
-                    db.updateThread(groupEditId, gname, ids, groupEveryone)
+                    db.updateThread(groupEditId, gname, ids, groupEveryone, System.currentTimeMillis())
+                    SyncHooks.saved()
                     groupFormOpen = false; groupEditId = -1L; groupNameIn = null; groupPick = mutableSetOf(); groupEveryone = false
                     message = "Saved group chat $gname."
                     renderNow()
                 } else {
                     val id = db.addThread(gname, ids, System.currentTimeMillis(), groupEveryone)
+                    SyncHooks.saved()
                     groupFormOpen = false; groupNameIn = null; groupPick = mutableSetOf(); groupEveryone = false
                     message = "Created group chat $gname."
                     if (id > 0) openThread(id) else renderNow()

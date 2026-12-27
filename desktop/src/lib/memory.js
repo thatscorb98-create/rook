@@ -26,6 +26,9 @@ function emptyStore(now = Date.now()) {
     timers: [],
     rules: [],
     providers: [],
+    groups: [],
+    groupMessages: [],
+    checkin: { enabled: false, hour: 8, minute: 0, threadId: -1, updatedAt: 0 },
     nextIds: {},
   };
 }
@@ -46,10 +49,27 @@ function normalize(store, now = Date.now()) {
     timers: Array.isArray(out.timers) ? out.timers : [],
     rules: Array.isArray(out.rules) ? out.rules : [],
     providers: Array.isArray(out.providers) ? out.providers : [],
+    groups: Array.isArray(out.groups) ? out.groups : [],
+    groupMessages: Array.isArray(out.groupMessages) ? out.groupMessages : [],
+    checkin: normalizeCheckin(out.checkin),
     nextIds: out.nextIds && typeof out.nextIds === 'object' ? out.nextIds : {},
   };
   if (!merged.bots.some((b) => b.id === ROOK_ID)) merged.bots.unshift({ ...ROOK_BOT, createdAt: now });
   return merged;
+}
+
+
+function normalizeCheckin(raw) {
+  const c = raw && typeof raw === 'object' ? raw : {};
+  const hour = Math.min(23, Math.max(0, Math.trunc(Number(c.hour)) || 0));
+  const minute = Math.min(59, Math.max(0, Math.trunc(Number(c.minute)) || 0));
+  return {
+    enabled: !!c.enabled,
+    hour: c.hour == null ? 8 : hour,
+    minute: c.minute == null ? 0 : minute,
+    threadId: Number.isFinite(Number(c.threadId)) ? Number(c.threadId) : -1,
+    updatedAt: Number(c.updatedAt) || 0,
+  };
 }
 
 class MemoryFile {

@@ -20,11 +20,11 @@ const SkillRules = {
     if (role !== 'agent') return [];
     if (isError || !String(text || '').trim()) return ['copy', 'delete'];
     if (!isNormal) return ['copy', 'delete'];
-    return ['save_skill', 'share', 'copy', 'delete'];
+    return ['save_skill', 'save_result', 'share', 'copy', 'delete'];
   },
 
   label(action) {
-    return action === 'save_skill' ? 'Save as skill' : action === 'copy' ? 'Copy' : action === 'delete' ? 'Delete' : action === 'share' ? 'Share' : '';
+    return action === 'save_skill' ? 'Save as skill' : action === 'save_result' ? 'Save result' : action === 'copy' ? 'Copy' : action === 'delete' ? 'Delete' : action === 'share' ? 'Share' : '';
   },
 
   validate(name, steps, existing = [], editingId = -1) {

@@ -206,7 +206,7 @@ test('unknown tools and phone-only tools are refused with the desktop tool list'
     assert.equal(Tools.imageSizeFor('a wide poster').width, 768);
     assert.equal(Tools.imageSizeFor('a wide poster').height, 432);
     assert.equal(Tools.IMAGE_EDIT_SYSTEM.includes('text-to-image prompt'), true);
-    for (const name of ['tap_text', 'gmail_send', 'spawn_agent', 'schedule_job', 'use_skill']) {
+    for (const name of ['tap_text', 'gmail_send', 'schedule_job', 'use_skill']) {
       const r = await runner.run({ name, args: {} });
       assert.equal(r.ok, false, name + ' should be refused on desktop');
       assert.match(r.text, /unknown tool/);

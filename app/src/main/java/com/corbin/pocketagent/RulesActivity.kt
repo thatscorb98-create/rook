@@ -201,9 +201,10 @@ class RulesActivity : RookScreen("Rules") {
                 renderRules()
                 return@setOnClickListener
             }
-            val cfg = LeadCheckinConfig(checkinEnabled, h, m, tid)
+            val cfg = LeadCheckinConfig(checkinEnabled, h, m, tid, System.currentTimeMillis())
             LeadCheckinPrefs.save(this, cfg)
             LeadCheckinScheduler.apply(this)
+            SyncHooks.saved()
             message = if (cfg.enabled) "Check-in saved. Next run: ${LeadCheckinRules.formatTime(LeadCheckinRules.nextRunAt(h, m))}." else "Check-in saved: off."
             renderRules()
         }

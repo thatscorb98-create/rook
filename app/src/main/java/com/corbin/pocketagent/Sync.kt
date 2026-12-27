@@ -39,7 +39,10 @@ object SyncRules {
     const val FALLBACK_KEY = "rook-sync-key-v1-4f8a2c91d7b35e60" // used when the build secret is absent
 
     /** One file per kind, in this order. */
-    val KINDS = listOf("chats", "messages", "memory", "bots", "skills", "tasks", "files", "library", "rules")
+    val KINDS = listOf("chats", "messages", "memory", "bots", "skills", "tasks", "files", "library", "rules", "groups")
+    /** Reserved check-in settings record shares the groups kind with group definitions. */
+    const val CHECKIN_RECORD_ID = "settings-checkin"
+    fun isCheckinRecord(id: String): Boolean = id == CHECKIN_RECORD_ID
 
     fun localName(kind: String): String = "$kind.json"
     fun remotePath(kind: String): String = "$REMOTE_DIR/$kind.json.enc"
@@ -443,7 +446,9 @@ class SyncEngine(
                 val merged = SyncMerge.merge(local, remoteRecs)
                 val remoteById = remoteRecs.associateBy { it.id }
                 if (mirror != null) {
-                    for (rec in merged) {
+                    // Group definitions apply before the reserved check-in settings record so a remote check-in can link to a newly pulled group.
+                    val ordered = if (kind == "groups") merged.sortedBy { if (it.id == SyncRules.CHECKIN_RECORD_ID) 1 else 0 } else merged
+                    for (rec in ordered) {
                         val prev = previous[rec.id]
                         if (SyncMerge.remoteWon(prev, rec, remoteById[rec.id])) {
                             mirror.apply(kind, rec, ids)
@@ -496,7 +501,11 @@ data class SyncSkillRow(val id: Long, val botId: Long, val name: String, val whe
 data class SyncFileRow(val name: String, val botId: Long, val createdAt: Long)
 data class SyncLibraryRow(val id: Long, val botId: Long, val kind: String, val title: String, val ref: String, val preview: String, val createdAt: Long, val pinned: Boolean, val updatedAt: Long)
 
-class SyncDbMirror(private val db: MemoryDb) {
+class SyncDbMirror(
+    private val db: MemoryDb,
+    private val loadCheckin: (() -> LeadCheckinConfig)? = null,
+    private val saveCheckin: ((LeadCheckinConfig) -> Unit)? = null
+) {
     private fun upsert(records: MutableMap<String, SyncRecord>, kind: String, id: String, data: JSONObject, rowStamp: Long, now: Long) {
         val existing = records[id]
         val canon = SyncJson.canonicalObject(data).toString()
@@ -594,6 +603,29 @@ class SyncDbMirror(private val db: MemoryDb) {
                         upsert(records, kind, recId, data, r.updatedAt.coerceAtLeast(r.createdAt).coerceAtLeast(1L), now)
                     }
                     sweep(records, kind, ids, present, now)
+                }
+                "groups" -> {
+                    val rows = db.syncThreadRows()
+                    val present = HashSet<String>()
+                    for (r in rows) {
+                        val localId = r.id.toString(); present.add(localId)
+                        val recId = ids.recordFor(kind, localId) ?: SyncRules.recordId(deviceId, kind, localId).also { ids.set(kind, localId, it) }
+                        val data = JSONObject().apply {
+                            put("name", r.name); put("botIds", JSONArray(r.botIds)); put("everyoneReplies", r.everyoneReplies)
+                            put("createdAt", r.createdAt); put("updatedAt", r.updatedAt.coerceAtLeast(r.createdAt))
+                        }
+                        upsert(records, kind, recId, data, r.updatedAt.coerceAtLeast(r.createdAt).coerceAtLeast(1L), now)
+                    }
+                    sweep(records, kind, ids, present, now)
+                    val cfg = loadCheckin?.invoke()
+                    if (cfg != null) {
+                        val threadRec = if (cfg.threadId > 0) ids.recordFor("groups", cfg.threadId.toString()) ?: "" else ""
+                        val data = JSONObject().apply {
+                            put("enabled", cfg.enabled); put("hour", cfg.hour); put("minute", cfg.minute)
+                            put("threadId", cfg.threadId); put("threadRecordId", threadRec); put("updatedAt", cfg.updatedAt)
+                        }
+                        upsert(records, kind, SyncRules.CHECKIN_RECORD_ID, data, cfg.updatedAt.coerceAtLeast(1L), now)
+                    }
                 }
                 "skills" -> {
                     val rows = db.syncSkillRows()
@@ -751,6 +783,45 @@ class SyncDbMirror(private val db: MemoryDb) {
                     ids.set(kind, id.toString(), rec.id)
                 }
             }
+            "groups" -> {
+                if (rec.id == SyncRules.CHECKIN_RECORD_ID) {
+                    if (rec.deleted) return
+                    val hour = d.optInt("hour", 8); val minute = d.optInt("minute", 0)
+                    if (hour !in 0..23 || minute !in 0..59) return
+                    var tid = if (d.has("threadId")) d.optLong("threadId", -1L) else -1L
+                    val threadRec = d.optString("threadRecordId", "")
+                    if (threadRec.isNotBlank()) {
+                        val mapped = ids.localFor("groups", threadRec)?.toLongOrNull()
+                        if (mapped != null) tid = mapped
+                    }
+                    if (tid > 0 && db.thread(tid) == null) tid = -1L
+                    val updated = d.optLong("updatedAt", rec.updatedAt)
+                    saveCheckin?.invoke(LeadCheckinConfig(d.optBoolean("enabled", false), hour, minute, tid, updated))
+                    return
+                }
+                val localId = ids.localFor(kind, rec.id)
+                if (rec.deleted) {
+                    localId?.toLongOrNull()?.let { db.syncThreadDelete(it) }
+                    return
+                }
+                val name = d.optString("name").trim(); if (name.isBlank() || name.length > 40) return
+                val arr = d.optJSONArray("botIds") ?: return
+                val botIds = mutableListOf<Long>()
+                for (i in 0 until arr.length()) {
+                    val id = arr.optLong(i, -1L)
+                    if (id > 0 && id !in botIds) botIds.add(id)
+                }
+                if (botIds.size !in GroupRules.MIN_BOTS..GroupRules.MAX_BOTS) return
+                val everyone = d.optBoolean("everyoneReplies", false)
+                val created = d.optLong("createdAt", rec.updatedAt); val updated = d.optLong("updatedAt", rec.updatedAt)
+                val old = localId?.toLongOrNull()
+                if (old != null && db.syncThreadUpdate(old, name, botIds, everyone, updated)) {
+                    ids.set(kind, old.toString(), rec.id)
+                } else {
+                    val id = db.syncThreadAdd(name, botIds, everyone, created, updated)
+                    ids.set(kind, id.toString(), rec.id)
+                }
+            }
             "skills" -> {
                 val localId = ids.localFor(kind, rec.id)
                 if (rec.deleted) {
@@ -852,7 +923,14 @@ object SyncManager {
         prefs = SyncPrefs(app)
         val dir = File(app.filesDir, "sync")
         store = SyncStore(dir)
-        mirror = SyncDbMirror(db)
+        mirror = SyncDbMirror(
+            db,
+            loadCheckin = { LeadCheckinPrefs.load(app) },
+            saveCheckin = { cfg ->
+                LeadCheckinPrefs.save(app, cfg)
+                LeadCheckinScheduler.apply(app)
+            }
+        )
         this.incognito = incognito
     }
 

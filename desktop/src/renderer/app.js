@@ -41,6 +41,9 @@ let libState = { kind: 'all', botId: 0, query: '' };
 let vaultUi = { formOpen: false, editId: null, message: '', form: { site: '', url: '', username: '', password: '', note: '' } };
 let modelsUi = { formOpen: false, editId: null, message: '', error: '', testing: false, results: [] };
 let rulesUi = { formOpen: false, editId: null, message: '', error: '', form: { name: '', actionType: 'send_email', match: '', outcome: 'deny' } };
+// Piece 43: group chats and lead check-in state.
+let groupsUi = { formOpen: false, editId: null, message: '', error: '', form: { name: '', botIds: [], everyoneReplies: false } };
+let groupChatUi = { threadId: null, state: null, messages: [], busy: false, thinking: null, loading: false };
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -203,6 +206,14 @@ function addUserBubble(text, attachments) {
   scrollToBottom();
 }
 
+async function saveAnswerResult(text) {
+  if (mode === 'ABLITERATED') { toast('Save result is off in Abliterated mode.'); return; }
+  const r = await window.rook.saveResult(text, '');
+  if (!r || !r.ok) { toast((r && r.error) || 'Could not save the result.'); return; }
+  toast(r.message || 'Saved result in the Library.');
+  if (currentView === 'library') renderLibrary();
+}
+
 async function shareAnswerPage(text) {
   const r = await window.rook.pagesShare(text);
   if (!r || !r.ok) { toast((r && r.error) || 'Could not publish the page. The content is saved on this laptop.'); return; }
@@ -260,6 +271,7 @@ function hideSkillSheet() {
 
 function skillActionLabel(action) {
   if (action === 'save_skill') return 'Save as skill';
+  if (action === 'save_result') return 'Save result';
   if (action === 'share') return 'Share';
   if (action === 'copy') return 'Copy';
   if (action === 'delete') return 'Delete';
@@ -291,6 +303,7 @@ function openBubbleMenu(x, y, info) {
     btn.onclick = () => {
       hideBubbleMenu();
       if (action === 'save_skill') openSkillSheet(info);
+      else if (action === 'save_result') saveAnswerResult(info.reply);
       else if (action === 'share') shareAnswerPage(info.reply);
       else if (action === 'copy') { window.rook.copy(info.reply); toast('Copied.'); }
       else if (action === 'delete') {
@@ -765,6 +778,27 @@ function handleEvent(ev) {
     lastGithubCode = ev;
     const hint = $('syncAuthHint');
     if (hint) hint.textContent = `Enter code ${ev.userCode} at github.com/login/device (browser opened). Waiting for approval...`;
+  } else if (ev.type === 'groupMessage') {
+    if (currentView === 'groupChat' && Number(groupChatUi.threadId) === Number(ev.threadId) && ev.message && !groupChatUi.messages.some((m) => Number(m.id) === Number(ev.message.id))) {
+      groupChatUi.messages.push(ev.message);
+      renderGroupMessages();
+    }
+  } else if (ev.type === 'groupThinking') {
+    if (currentView === 'groupChat' && Number(groupChatUi.threadId) === Number(ev.threadId)) {
+      groupChatUi.thinking = ev.botId ? { botId: Number(ev.botId), name: ev.name || 'Bot', color: ev.color || 'blue', label: ev.label || '' } : null;
+      renderGroupMessages();
+    }
+  } else if (ev.type === 'groupBusy') {
+    if (currentView === 'groupChat' && Number(groupChatUi.threadId) === Number(ev.threadId)) {
+      groupChatUi.busy = !!ev.busy;
+      updateGroupComposer();
+    }
+  } else if (ev.type === 'groupDone') {
+    if (currentView === 'groupChat' && Number(groupChatUi.threadId) === Number(ev.threadId) && !groupChatUi.busy) refreshGroupChat();
+  } else if (ev.type === 'groupsUpdated') {
+    if (currentView === 'groups') renderGroups();
+    else if (currentView === 'rules' && !rulesUi.formOpen) renderRules();
+    else if (currentView === 'groupChat') refreshGroupChat();
   } else if (ev.type === 'sync') {
     syncState = ev.sync || syncState;
     if (ev.handoffs) currentHandoffs = ev.handoffs;
@@ -830,11 +864,11 @@ async function switchMode(target) {
 
 function showView(view) {
   currentView = view;
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'timers', 'library', 'workshop', 'dashboard', 'workflows', 'triggers', 'vault', 'models', 'rules']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'timers', 'library', 'workshop', 'dashboard', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat']) {
     $(v + 'View').classList.toggle('hidden', v !== view);
   }
   if (view !== 'botChat') { botChat = null; }
-  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
+  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view || (view === 'groupChat' && b.dataset.view === 'groups')));
   $('memoryBtn').classList.toggle('active', view === 'memory');
   $('settingsBtn').classList.toggle('active', view === 'settings');
   if (view === 'memory') renderMemory();
@@ -847,7 +881,9 @@ function showView(view) {
   if (view === 'triggers') renderTriggers();
   if (view === 'vault') renderVault();
   if (view === 'models') renderModels();
-  if (view === 'rules') renderRules();
+  if (view === 'rules') { rulesUi.checkin = null; renderRules(); }
+  if (view === 'groups') renderGroups();
+  if (view !== 'groupChat') { groupChatUi.thinking = null; }
   if (view !== 'workflows' && wfState.poll) { clearInterval(wfState.poll); wfState.poll = null; }
   if (view !== 'workflows' && wfState.raf) { cancelAnimationFrame(wfState.raf); wfState.raf = null; }
 }
@@ -2503,6 +2539,7 @@ async function renderRules() {
     logCard.appendChild(el('div', 'p42-log', `${fmtDate(e.at)} · ${e.rule} · ${e.action} · ${e.outcome}`));
   }
   body.appendChild(logCard);
+  renderRulesCheckin(body, st);
 }
 
 async function renderSettings() {
@@ -2918,6 +2955,13 @@ async function init() {
     }
   });
   $('input').addEventListener('input', autoGrow);
+  $('groupSendBtn').onclick = () => sendGroupMessage();
+  $('groupInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendGroupMessage();
+    }
+  });
   $('attachBtn').onclick = async () => {
     if (busy) { toast('Wait for the current task to finish first.'); return; }
     const r = await window.rook.pickAttachments();
@@ -3120,3 +3164,352 @@ async function renderLibrary() {
     for (const item of rows) body.appendChild(libCard(item, botName(item.botId), false));
   }
 }
+
+// =====================================================================================
+// Piece 43: Group chats and lead check-in
+// =====================================================================================
+const BOT_COLORS = { blue: '#3B82F6', green: '#22C55E', amber: '#F59E0B', violet: '#8B5CF6', teal: '#14B8A6', red: '#E05D5D' };
+
+function botColor(color) { return BOT_COLORS[String(color || 'blue').toLowerCase()] || BOT_COLORS.blue; }
+
+function checkinPad(n) { return String(Number(n) || 0).padStart(2, '0'); }
+
+function checkinNextRunText(hour, minute) {
+  const now = Date.now();
+  const d = new Date(now);
+  d.setHours(Number(hour) || 0, Number(minute) || 0, 0, 0);
+  if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${months[d.getMonth()]} ${d.getDate()} ${checkinPad(d.getHours())}:${checkinPad(d.getMinutes())}`;
+}
+
+function renderRulesCheckin(body, st) {
+  if (rulesUi.checkin == null) {
+    const c0 = st.checkin || { enabled: false, hour: 8, minute: 0, threadId: -1 };
+    rulesUi.checkin = { enabled: !!c0.enabled, hour: checkinPad(c0.hour), minute: checkinPad(c0.minute), threadId: Number(c0.threadId) || -1 };
+  }
+  const ci = rulesUi.checkin;
+  const threads = st.checkinThreads || [];
+  const leadName = st.leadName || 'Rook';
+  const c = el('div', 'card p42-card');
+  c.appendChild(el('h3', null, 'Lead check-in'));
+  const checkRow = el('label', 'p43-check');
+  const check = el('input');
+  check.type = 'checkbox';
+  check.id = 'checkinEnabled';
+  check.checked = !!ci.enabled;
+  check.onchange = () => { ci.enabled = check.checked; renderRules(); };
+  checkRow.appendChild(check);
+  checkRow.appendChild(el('span', null, 'Rook opens a check-in chat'));
+  c.appendChild(checkRow);
+  c.appendChild(el('p', 'muted', `Off by default. When on, ${leadName} (the lead bot) posts a check-in in the chosen group on this daily schedule, asking the other bots for their status and one next step using their real job and routine state. It appears in the group thread like any other message.`));
+  const hLabel = el('label', 'p42-field'); hLabel.appendChild(el('span', 'p42-label', 'Hour (0-23)'));
+  const h = p42Input('checkinHour', 'text', ci.hour, 'Hour');
+  h.inputMode = 'numeric';
+  h.oninput = () => { ci.hour = h.value; };
+  hLabel.appendChild(h); c.appendChild(hLabel);
+  const mLabel = el('label', 'p42-field'); mLabel.appendChild(el('span', 'p42-label', 'Minute (0-59)'));
+  const m = p42Input('checkinMinute', 'text', ci.minute, 'Minute');
+  m.inputMode = 'numeric';
+  m.oninput = () => { ci.minute = m.value; };
+  mLabel.appendChild(m); c.appendChild(mLabel);
+  c.appendChild(el('div', 'p42-label', 'Group for check-in'));
+  if (!threads.length) {
+    c.appendChild(el('p', 'muted', `No group with ${leadName} and another bot yet. Create one in Groups first.`));
+  } else {
+    const list = el('div', 'p43-thread-list');
+    for (const t of threads) {
+      const selected = Number(t.id) === Number(ci.threadId);
+      const b = el('button', 'p43-thread' + (selected ? ' active' : ''), (selected ? '[x] ' : '[ ] ') + t.name);
+      b.type = 'button';
+      b.id = 'checkinThread-' + t.id;
+      b.onclick = () => { ci.threadId = Number(t.id); renderRules(); };
+      list.appendChild(b);
+    }
+    c.appendChild(list);
+    if (st.checkin && st.checkin.enabled) {
+      const gname = threads.find((t) => Number(t.id) === Number(st.checkin.threadId))?.name || threads[0]?.name || 'first lead group';
+      c.appendChild(el('p', 'muted', `Scheduled next: ${checkinNextRunText(st.checkin.hour, st.checkin.minute)} · group ${gname}`));
+    }
+  }
+  const err = el('p', 'status-bad hidden');
+  const actions = el('div', 'p42-actions');
+  const save = el('button', 'primary-btn', 'Save check-in'); save.type = 'button'; save.id = 'checkinSaveBtn';
+  const run = el('button', 'mini-btn', 'Run check-in now'); run.type = 'button'; run.id = 'checkinRunBtn';
+  const parse = () => {
+    const hs = String(ci.hour == null ? '' : ci.hour).trim();
+    const ms = String(ci.minute == null ? '' : ci.minute).trim();
+    if (!/^\d+$/.test(hs) || !/^\d+$/.test(ms)) return { error: 'Hour and minute must be numbers.' };
+    const hh = Number(hs), mm = Number(ms);
+    if (hh < 0 || hh > 23) return { error: 'Hour must be 0 to 23.' };
+    if (mm < 0 || mm > 59) return { error: 'Minute must be 0 to 59.' };
+    return { hour: hh, minute: mm };
+  };
+  save.onclick = async () => {
+    const p = parse();
+    if (p.error) { err.textContent = p.error; err.classList.remove('hidden'); return; }
+    const r = await window.rook.groupsCheckinSave({ enabled: !!ci.enabled, hour: p.hour, minute: p.minute, threadId: ci.threadId });
+    if (!r || !r.ok) { err.textContent = (r && r.error) || 'Could not save the check-in.'; err.classList.remove('hidden'); return; }
+    rulesUi.message = r.message || 'Check-in saved.';
+    rulesUi.checkin = { enabled: !!r.checkin.enabled, hour: checkinPad(r.checkin.hour), minute: checkinPad(r.checkin.minute), threadId: Number(r.checkin.threadId) || -1 };
+    toast(rulesUi.message);
+    renderRules();
+  };
+  run.onclick = async () => {
+    const p = parse();
+    if (p.error) { err.textContent = p.error; err.classList.remove('hidden'); return; }
+    run.disabled = true;
+    const r = await window.rook.groupsCheckinRunNow({ hour: p.hour, minute: p.minute, threadId: ci.threadId });
+    run.disabled = false;
+    if (!r || !r.ok) { err.textContent = (r && r.error) || 'Could not run the check-in.'; err.classList.remove('hidden'); return; }
+    toast(r.message || 'Check-in posted.');
+    if (r.threadId) openGroupChat(Number(r.threadId));
+  };
+  actions.appendChild(save); actions.appendChild(run);
+  c.appendChild(actions);
+  c.appendChild(err);
+  body.appendChild(c);
+}
+
+function groupFormBots(state) {
+  const selected = groupsUi.form.botIds || [];
+  const wrap = el('div', 'p43-bot-pick');
+  for (const b of state.bots || []) {
+    const row = el('label', 'p43-bot-row');
+    const cb = el('input');
+    cb.type = 'checkbox';
+    cb.id = 'groupBot-' + b.id;
+    cb.checked = selected.map(Number).includes(Number(b.id));
+    cb.onchange = () => {
+      const cur = new Set((groupsUi.form.botIds || []).map(Number));
+      if (cb.checked) {
+        if (cur.size >= (state.maxBots || 6)) { groupsUi.error = `A group chat allows at most ${state.maxBots || 6} bots.`; cb.checked = false; renderGroups(); return; }
+        cur.add(Number(b.id));
+      } else cur.delete(Number(b.id));
+      groupsUi.form.botIds = [...cur];
+      groupsUi.error = '';
+    };
+    row.appendChild(cb);
+    const dot = el('span', 'p43-dot');
+    dot.style.background = botColor(b.color);
+    row.appendChild(dot);
+    row.appendChild(el('span', null, b.name + (b.id === state.leadId ? ' (lead)' : '')));
+    wrap.appendChild(row);
+  }
+  return wrap;
+}
+
+async function renderGroups() {
+  const body = $('groupsBody');
+  if (!body) return;
+  body.innerHTML = '';
+  const state = await window.rook.groupsGet();
+  if (!state || state.off || mode === 'ABLITERATED') {
+    const c = el('div', 'card p42-card');
+    c.appendChild(el('h3', null, (state && state.line) || 'Groups: off'));
+    c.appendChild(el('p', 'muted', (state && state.body) || 'Abliterated mode has no groups, no group history, no lead check-ins and no notifications. Switch to Normal to use group chats.'));
+    body.appendChild(c);
+    return;
+  }
+  body.appendChild(el('div', 'page-lead', '2 to 6 bots in one thread. Set who answers to plain text, mention @Name or @everyone, and the lead bot coordinates. A full round has at most 3 bot answers.'));
+  if (groupsUi.message) { body.appendChild(el('p', 'p42-info', groupsUi.message)); groupsUi.message = ''; }
+  if (groupsUi.error) body.appendChild(el('p', 'status-bad', groupsUi.error));
+  const top = el('div', 'p42-actions');
+  const newBtn = el('button', 'primary-btn', groupsUi.formOpen ? 'Close group form' : 'New group chat');
+  newBtn.type = 'button';
+  newBtn.id = 'newGroupBtn';
+  newBtn.onclick = () => {
+    groupsUi.formOpen = !groupsUi.formOpen;
+    groupsUi.editId = null;
+    groupsUi.error = '';
+    if (groupsUi.formOpen) groupsUi.form = { name: '', botIds: [], everyoneReplies: false };
+    renderGroups();
+  };
+  top.appendChild(newBtn);
+  body.appendChild(top);
+
+  if (groupsUi.formOpen) {
+    const form = el('div', 'card p42-card p43-form');
+    form.appendChild(el('h3', null, groupsUi.editId != null ? 'Edit group' : 'New group'));
+    const nameLabel = el('label', 'p42-field'); nameLabel.appendChild(el('span', 'p42-label', 'Group name'));
+    const name = p42Input('groupName', 'text', groupsUi.form.name, 'Group name');
+    name.maxLength = 40;
+    name.oninput = () => { groupsUi.form.name = name.value; };
+    nameLabel.appendChild(name); form.appendChild(nameLabel);
+    form.appendChild(el('div', 'p42-label', `Pick bots (${state.maxBots || 6} max, at least ${state.minBots || 2})`));
+    form.appendChild(groupFormBots(state));
+    const everyoneRow = el('label', 'p43-check');
+    const everyone = el('input');
+    everyone.type = 'checkbox';
+    everyone.id = 'groupEveryone';
+    everyone.checked = !!groupsUi.form.everyoneReplies;
+    everyone.onchange = () => { groupsUi.form.everyoneReplies = everyone.checked; };
+    everyoneRow.appendChild(everyone);
+    everyoneRow.appendChild(el('span', null, 'Everyone answers to plain messages'));
+    form.appendChild(everyoneRow);
+    form.appendChild(el('p', 'muted', 'On: plain text goes to up to 3 bots as a full round. Off: plain text goes to the lead bot alone; mention @everyone or @Name to reach others.'));
+    const actions = el('div', 'p42-actions');
+    const save = el('button', 'primary-btn', groupsUi.editId != null ? 'Save group' : 'Create group');
+    save.type = 'button'; save.id = 'groupSaveBtn';
+    save.onclick = async () => {
+      const payload = { name: groupsUi.form.name, botIds: groupsUi.form.botIds || [], everyoneReplies: !!groupsUi.form.everyoneReplies };
+      const r = groupsUi.editId != null ? await window.rook.groupsUpdate(groupsUi.editId, payload) : await window.rook.groupsCreate(payload);
+      if (!r || !r.ok) { groupsUi.error = (r && r.error) || 'Could not save the group.'; renderGroups(); return; }
+      groupsUi.message = r.message || 'Saved group.';
+      const opened = groupsUi.editId == null && r.group ? Number(r.group.id) : null;
+      groupsUi.formOpen = false; groupsUi.editId = null; groupsUi.error = '';
+      if (opened) openGroupChat(opened); else renderGroups();
+    };
+    const cancel = el('button', 'mini-btn', 'Cancel'); cancel.type = 'button';
+    cancel.onclick = () => { groupsUi.formOpen = false; groupsUi.editId = null; groupsUi.error = ''; renderGroups(); };
+    actions.appendChild(save); actions.appendChild(cancel);
+    form.appendChild(actions);
+    body.appendChild(form);
+  }
+
+  const groups = state.groups || [];
+  if (!groups.length) {
+    body.appendChild(el('div', 'card', 'No group chats yet. Make one with 2 to 6 bots.'));
+    return;
+  }
+  const botName = (id) => (state.bots || []).find((b) => Number(b.id) === Number(id))?.name || `Bot ${id}`;
+  for (const g of groups) {
+    const c = el('div', 'card p42-card p43-group-card');
+    c.appendChild(el('h3', null, g.name));
+    c.appendChild(el('div', 'p42-detail', (g.botIds || []).map(botName).join(', ') || 'No bots'));
+    c.appendChild(el('div', 'p42-detail', `Plain text: ${g.everyoneReplies ? 'everyone answers' : `${state.leadName || 'Rook'} alone (lead)`}`));
+    const actions = el('p42-actions');
+    const open = el('button', 'primary-btn', 'Open chat'); open.type = 'button'; open.id = 'openGroup-' + g.id;
+    open.onclick = () => openGroupChat(Number(g.id));
+    const edit = el('button', 'mini-btn', 'Edit'); edit.type = 'button'; edit.id = 'editGroup-' + g.id;
+    edit.onclick = () => { groupsUi.formOpen = true; groupsUi.editId = Number(g.id); groupsUi.error = ''; groupsUi.form = { name: g.name || '', botIds: (g.botIds || []).map(Number), everyoneReplies: !!g.everyoneReplies }; renderGroups(); };
+    const del = el('button', 'mini-btn danger', 'Delete'); del.type = 'button'; del.id = 'deleteGroup-' + g.id;
+    del.onclick = async () => {
+      if (!window.confirm(`Delete group chat ${g.name}? Its local messages are removed.`)) return;
+      const r = await window.rook.groupsDelete(g.id);
+      if (!r || !r.ok) { toast((r && r.error) || 'Could not delete the group.'); return; }
+      groupsUi.message = r.message || `Deleted group chat ${g.name}.`;
+      toast(groupsUi.message);
+      renderGroups();
+    };
+    actions.appendChild(open); actions.appendChild(edit); actions.appendChild(del);
+    c.appendChild(actions);
+    body.appendChild(c);
+  }
+}
+
+async function loadGroupChat(threadId) {
+  const r = await window.rook.groupChat(threadId);
+  if (!r || !r.ok) { toast((r && r.error) || 'Could not open the group chat.'); showView('groups'); return; }
+  groupChatUi.threadId = Number(threadId);
+  groupChatUi.state = r;
+  groupChatUi.messages = Array.isArray(r.messages) ? r.messages.slice() : [];
+  groupChatUi.thinking = null;
+  groupChatUi.busy = false;
+  renderGroupChat();
+}
+
+function openGroupChat(threadId) {
+  groupChatUi = { threadId: Number(threadId), state: null, messages: [], busy: false, thinking: null, loading: true };
+  showView('groupChat');
+  loadGroupChat(threadId);
+}
+
+async function refreshGroupChat() {
+  if (currentView !== 'groupChat' || !groupChatUi.threadId) return;
+  const r = await window.rook.groupChat(groupChatUi.threadId);
+  if (!r || !r.ok) return;
+  groupChatUi.state = r;
+  groupChatUi.messages = Array.isArray(r.messages) ? r.messages.slice() : [];
+  renderGroupChat();
+}
+
+function renderGroupChat() {
+  const head = $('groupChatHead');
+  const box = $('groupChatMessages');
+  if (!head || !box) return;
+  const st = groupChatUi.state;
+  head.innerHTML = '';
+  if (!st || st.off) {
+    head.appendChild(el('div', 'page-lead', st && st.body ? st.body : 'Groups: off'));
+    box.innerHTML = '';
+    return;
+  }
+  const top = el('div', 'group-chat-bar');
+  const back = el('button', 'mini-btn', 'Back to Groups'); back.type = 'button'; back.id = 'groupBackBtn';
+  back.onclick = () => showView('groups');
+  top.appendChild(back);
+  const titles = el('div', 'group-chat-titles');
+  titles.appendChild(el('div', 'group-chat-title', st.group.name));
+  const names = (st.bots || []).map((b) => b.name).join(', ');
+  const lead = (st.bots || []).find((b) => Number(b.id) === Number(st.leadId));
+  titles.appendChild(el('div', 'group-chat-sub', `${names} · lead: ${lead ? lead.name : 'Rook'} · ${st.group.everyoneReplies ? 'everyone answers' : 'lead answers'}`));
+  top.appendChild(titles);
+  head.appendChild(top);
+  renderGroupMessages();
+  updateGroupComposer();
+}
+
+function renderGroupMessages() {
+  const box = $('groupChatMessages');
+  if (!box) return;
+  box.innerHTML = '';
+  const st = groupChatUi.state;
+  if (!st || st.off) return;
+  if (!groupChatUi.messages.length && st.intro) {
+    box.appendChild(el('div', 'group-system', st.intro));
+  }
+  for (const m of groupChatUi.messages) {
+    if (m.isUser) {
+      const row = el('div', 'group-msg user');
+      row.appendChild(el('div', 'bubble user-bubble', m.text));
+      box.appendChild(row);
+    } else if (Number(m.botId) === 0) {
+      box.appendChild(el('div', 'group-system', m.text));
+    } else {
+      const row = el('div', 'group-msg bot');
+      const boxB = el('div', 'bubble agent-bubble');
+      boxB.style.borderColor = botColor(m.color);
+      const name = el('div', 'group-bot-name', m.senderName || 'Bot');
+      name.style.color = botColor(m.color);
+      boxB.appendChild(name);
+      boxB.appendChild(el('p', 'bubble-text', m.text));
+      row.appendChild(boxB);
+      box.appendChild(row);
+    }
+  }
+  if (groupChatUi.thinking) {
+    const th = groupChatUi.thinking;
+    const line = el('div', 'group-thinking', `${th.name} is thinking...${th.label ? ' ' + th.label : ''}`);
+    line.style.color = botColor(th.color);
+    box.appendChild(line);
+  }
+  const sc = box.closest('.chat-scroll');
+  if (sc) sc.scrollTop = sc.scrollHeight;
+}
+
+function updateGroupComposer() {
+  const btn = $('groupSendBtn');
+  const inp = $('groupInput');
+  if (!btn || !inp) return;
+  btn.disabled = !!groupChatUi.busy;
+  inp.disabled = !!groupChatUi.busy;
+  btn.classList.toggle('disabled', !!groupChatUi.busy);
+}
+
+async function sendGroupMessage() {
+  if (groupChatUi.busy || !groupChatUi.threadId) return;
+  const inp = $('groupInput');
+  const text = String(inp.value || '').trim();
+  if (!text) return;
+  inp.value = '';
+  groupChatUi.busy = true;
+  updateGroupComposer();
+  const r = await window.rook.groupSend(groupChatUi.threadId, text);
+  groupChatUi.busy = false;
+  if (r && r.messages) groupChatUi.messages = r.messages.slice();
+  if (!r || !r.ok) { toast((r && r.error) || 'Could not send to the group.'); }
+  renderGroupMessages();
+  updateGroupComposer();
+}
+

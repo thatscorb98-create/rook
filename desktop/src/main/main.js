@@ -38,6 +38,7 @@ const Library = require('../lib/library');
 const Vault = require('../lib/vault');
 const AutoReview = require('../lib/auto-review');
 const ModelCenter = require('../lib/models-center');
+const Groups = require('../lib/groups');
 const { LocationRules, PageRules } = Pages;
 
 const VERSION = require('../../package.json').version;
@@ -176,6 +177,7 @@ const syncService = new SyncService({
       } catch (e) { /* ignore */ }
     }
     sendEvent({ type: 'sync', chat: displayItems(), handoffs: syncService.delegationRecords(), sync: syncService.status() });
+    sendEvent({ type: 'groupsUpdated' });
   },
   onStatus: () => {
     if (mode !== NORMAL) return;
@@ -599,10 +601,12 @@ function rulesState() {
   const R = AutoReview.AutoReviewRules;
   const hints = {};
   for (const [key] of R.ACTION_TYPES) hints[key] = R.matchHint(key);
+  const gs = groupsState();
   return {
     ok: true, off: false, rules: ruleStore.rules(), log: ruleStore.runLog(),
     actionTypes: R.ACTION_TYPES.map(([key, label]) => ({ key, label })),
     restricted: [...R.DENY_ONLY], hints, noRulesLine: R.NO_RULES_LINE, maxLog: R.MAX_LOG, maxName: R.MAX_NAME, maxMatch: R.MAX_MATCH,
+    checkin: gs.checkin, checkinThreads: gs.eligibleThreads, leadName: gs.leadName,
   };
 }
 function autoReviewDecision(details, order) {
@@ -656,6 +660,7 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
     readers: Readers,
     ownEmail,
     delegation: makeDelegationOps(session, { id: Number(bot.id), name: bot.name }, depth, lineage, parentId),
+    libraryAdd: (item) => syncService.recordLibraryItem(item),
   });
   const eps = endpointsFor(false);
   if (!eps.length) throw new Error('No model key is available for a handed-out piece.');
@@ -746,6 +751,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
     keys,
     ownEmail,
     approve: (details) => askApproval(details && details.action, details),
+    libraryAdd: (item) => syncService.recordLibraryItem(item),
     onFileMade: (file) => sendEvent({ type: 'file', name: path.basename(file), path: file }),
     openDemo: async (file, demo) => {
       const err = await shell.openPath(file);
@@ -883,6 +889,7 @@ async function runCustomWorkflow(id) {
   const started = Date.now();
   const runner = new Tools.ToolRunner({
     memory, files, readers: Readers, keys, lrw: lrwWorkspace, ownEmail,
+    libraryAdd: (item) => syncService.recordLibraryItem(item),
     approve: (details) => askApproval(details && details.action, details),
     openDemo: async (file, demo) => { const err = await shell.openPath(file); return err ? `Could not open demo: ${err}` : `Demo for ${demo && demo.lead ? demo.lead : ''} opened.`; },
   });
@@ -940,6 +947,184 @@ async function runCustomWorkflow(id) {
   await lrwWorkspace.recordWorkflowRun(id, summary, Date.now() - started);
   sendEvent({ type: 'lrwUpdated' });
   return { ok: true, summary };
+}
+
+// ---- Piece 43: group chats and lead check-in ----
+let groupCheckTimer = null;
+let lastGroupCheckKey = '';
+
+function groupBotsList() {
+  const db = store.load();
+  const bots = (Array.isArray(db.bots) ? db.bots : []).filter((b) => !b.archived)
+    .map((b) => ({ id: Number(b.id), name: String(b.name || 'Bot'), job: String(b.job || ''), color: String(b.color || 'blue'), archived: !!b.archived, lead: !!b.lead }));
+  return bots.sort((a, b) => (a.id === 1 ? 0 : 1) - (b.id === 1 ? 0 : 1) || a.name.localeCompare(b.name));
+}
+
+function groupsState() {
+  if (mode === ABLITERATED) {
+    return { ok: true, off: true, line: Groups.GroupRules.OFF_LINE, body: Groups.GroupRules.OFF_BODY, groups: [], bots: [], leadId: 1, leadName: 'Rook', checkin: { enabled: false, hour: 8, minute: 0, threadId: -1 }, eligibleThreads: [], maxBots: 0, minBots: 2, maxAnswers: 3, timeoutSec: 60 };
+  }
+  const db = store.load();
+  const bots = groupBotsList();
+  const lead = Groups.leadOf(db.bots || []);
+  const leadId = lead ? Number(lead.id) : 1;
+  const groups = syncService.groupsList();
+  const checkin = syncService.checkinGet();
+  const eligibleThreads = Groups.eligibleThreads(groups, bots, leadId);
+  return {
+    ok: true, off: false, groups, bots, leadId, leadName: lead ? String(lead.name || 'Rook') : 'Rook', checkin,
+    eligibleThreads: eligibleThreads.map((t) => ({ id: Number(t.id), name: t.name })),
+    maxBots: Groups.GroupRules.MAX_BOTS, minBots: Groups.GroupRules.MIN_BOTS, maxAnswers: Groups.GroupRules.MAX_ANSWERS, timeoutSec: Groups.GroupRules.BOT_TIMEOUT_MS / 1000,
+  };
+}
+
+function groupChatState(threadId) {
+  if (mode === ABLITERATED) return { ok: true, off: true, line: Groups.GroupRules.OFF_LINE, body: Groups.GroupRules.OFF_BODY };
+  const db = store.load();
+  const group = (Array.isArray(db.groups) ? db.groups : []).find((g) => Number(g.id) === Number(threadId));
+  if (!group) return { ok: false, error: 'That group chat was not found.' };
+  const allBots = Array.isArray(db.bots) ? db.bots : [];
+  const bots = (Array.isArray(group.botIds) ? group.botIds : []).map((id) => allBots.find((b) => Number(b.id) === Number(id))).filter(Boolean)
+    .map((b) => ({ id: Number(b.id), name: String(b.name || 'Bot'), job: String(b.job || ''), color: String(b.color || 'blue'), archived: !!b.archived, lead: !!b.lead }));
+  const lead = Groups.leadOf(bots);
+  return {
+    ok: true, off: false, group: { id: Number(group.id), name: group.name, botIds: group.botIds, everyoneReplies: !!group.everyoneReplies, createdAt: group.createdAt },
+    bots, leadId: lead ? Number(lead.id) : null, messages: syncService.groupMessages(group.id),
+    intro: Groups.GroupRules.introLine(bots, lead || { name: 'Rook' }, !!group.everyoneReplies),
+  };
+}
+
+function groupHistoryBlock(threadId) {
+  const all = syncService.groupMessages(threadId);
+  const prior = all.length && all[all.length - 1].isUser ? all.slice(0, -1) : all;
+  const one = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+  return prior.slice(-10).map((m) => (
+    m.isUser ? `Corbin: ${one(m.text).slice(0, 160)}`
+      : Number(m.botId) === 0 ? one(m.text).slice(0, 160)
+        : `${m.senderName}: ${one(m.text).slice(0, 200)}`
+  )).join('\n').slice(0, 1600);
+}
+
+/** Runs one real group turn: plan, ordered bot answers, plain handoff lines, memory, 60 s per bot, no loops. */
+async function runGroupTurn(threadId, text) {
+  if (mode !== NORMAL) return { ok: false, error: 'Groups: off. Abliterated mode has no groups.' };
+  if (busy || updating) return { ok: false, error: 'Wait for the current task to finish first.' };
+  const clean = String(text || '').trim();
+  if (!clean) return { ok: true, messages: syncService.groupMessages(threadId) };
+  const db0 = store.load();
+  const group = (Array.isArray(db0.groups) ? db0.groups : []).find((g) => Number(g.id) === Number(threadId));
+  if (!group) return { ok: false, error: 'That group chat was not found.' };
+  const allBots = Array.isArray(db0.bots) ? db0.bots : [];
+  const bots = (Array.isArray(group.botIds) ? group.botIds : []).map((id) => allBots.find((b) => Number(b.id) === Number(id))).filter(Boolean)
+    .map((b) => ({ id: Number(b.id), name: String(b.name || 'Bot'), job: String(b.job || ''), color: String(b.color || 'blue'), archived: !!b.archived, lead: !!b.lead }));
+  const lead = Groups.leadOf(bots);
+  const tid = Number(group.id);
+  const addMessageEvent = async (opts) => {
+    const msg = await syncService.addGroupMessage({ ...opts, threadId: tid });
+    if (msg) sendEvent({ type: 'groupMessage', threadId: tid, message: msg });
+    return msg;
+  };
+  const addSystem = (line) => addMessageEvent({ botId: 0, senderName: '', color: '', text: String(line), isUser: false });
+  if (bots.length < Groups.GroupRules.MIN_BOTS) {
+    await addSystem(`This group needs at least ${Groups.GroupRules.MIN_BOTS} bots. Go back to Groups and add another bot.`);
+    return { ok: true, threadId: tid, messages: syncService.groupMessages(tid) };
+  }
+  const eps = endpointsFor(false);
+  await addMessageEvent({ botId: 0, senderName: 'You', color: '', text: clean, isUser: true });
+  if (!eps.length) {
+    await addSystem('This build has no built-in model key, so the bots cannot answer.');
+    return { ok: true, threadId: tid, messages: syncService.groupMessages(tid) };
+  }
+  busy = true;
+  abort = new AbortController();
+  const signal = abort.signal;
+  const historyBlock = groupHistoryBlock(tid);
+  sendEvent({ type: 'groupBusy', threadId: tid, busy: true });
+  try {
+    const plan = Groups.GroupRules.plan(clean, bots, !!group.everyoneReplies, lead);
+    const askBot = async (bot, incoming, team, opts = {}) => {
+      sendEvent({ type: 'groupThinking', threadId: tid, botId: Number(bot.id), name: bot.name, color: bot.color || 'blue' });
+      try {
+        const botMemory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, botId: Number(bot.id) });
+        const skills = typeof botMemory.skills === 'function' ? botMemory.skills() : [];
+        const system = Prompt.groupSystem(bot, botMemory.promptBlock(incoming), skills, bots.filter((b) => Number(b.id) !== Number(bot.id)),
+          Math.max(0, Groups.GroupRules.MAX_HANDOFFS - team.handoffs.length), historyBlock);
+        const runner = new Tools.ToolRunner({
+          memory: botMemory, files, readers: Readers, keys, ownEmail, timers: timerService, team, agentName: bot.name, depth: 1,
+          approve: (details) => askApproval(details && details.action, details),
+          onFileMade: (file) => sendEvent({ type: 'file', name: path.basename(file), path: file }),
+          libraryAdd: (item) => syncService.recordLibraryItem(item),
+        });
+        const out = await Agent.run({
+          endpoints: eps, system, history: [{ role: 'user', content: incoming, attachments: [] }], tools: runner,
+          maxSteps: 8, chatImpl: modelChatHealth, signal: opts.signal,
+          onActionRetry: (ep) => { if (mode === NORMAL && ep) modelHealth.recordActionRetry(ep, 'Group'); },
+          onStepStart: (label) => { if (mode === NORMAL) sendEvent({ type: 'groupThinking', threadId: tid, botId: Number(bot.id), name: bot.name, color: bot.color || 'blue', label: String(label || '').slice(0, 50) }); },
+          onStepEnd: () => {},
+          onModelSwitch: (line) => { if (mode === NORMAL) sendEvent({ type: 'groupThinking', threadId: tid, botId: Number(bot.id), name: bot.name, color: bot.color || 'blue', label: String(line || '').slice(0, 80) }); },
+        });
+        const reply = String(out || '').trim();
+        if (!reply) return null;
+        return { reply, shown: reply };
+      } catch (e) {
+        if (e && (e.name === 'AbortError' || signal.aborted)) return null;
+        if (mode === NORMAL) await addSystem(Fallback.finalLine(bot.name, e && e.message ? e.message : 'unknown error'));
+        return null;
+      } finally {
+        sendEvent({ type: 'groupThinking', threadId: tid, botId: null });
+      }
+    };
+    const addBubble = async (bot, shown) => {
+      await addMessageEvent({ botId: Number(bot.id), senderName: bot.name, color: bot.color || 'blue', text: shown, isUser: false });
+    };
+    const remember = async (bot, reply) => {
+      try {
+        const botMemory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, botId: Number(bot.id) });
+        botMemory.remember(`In group "${group.name}" I said: ` + String(reply).replace(/\s+/g, ' ').slice(0, 120), 'group');
+        syncService.requestSync();
+      } catch (e) { /* memory note is best effort */ }
+    };
+    const teamCheck = Groups.isTeamCheckTurn(clean, plan, lead);
+    if (teamCheck) {
+      const others = bots.filter((b) => Number(b.id) !== Number(lead.id)).slice(0, Groups.GroupRules.MAX_ANSWERS - 1);
+      const skipped = bots.filter((b) => Number(b.id) !== Number(lead.id)).slice(Groups.GroupRules.MAX_ANSWERS - 1);
+      const guard = new Groups.GroupLoopGuard(Groups.GroupRules.MAX_ANSWERS, 0);
+      guard.queueInitial(others.map((b) => b.id));
+      await Groups.runTeamCheck({ lead, text: clean, bots, guard, otherTargets: others, skipped, threadName: group.name, askBot, addSystem, addBubble, remember });
+    } else {
+      await Groups.runRound({ text: clean, plan, bots, threadName: group.name, askBot, addSystem, addBubble, remember });
+    }
+  } catch (e) {
+    if (mode === NORMAL) await addSystem(Fallback.finalLine(null, e && e.message ? e.message : 'unknown error'));
+  } finally {
+    busy = false;
+    abort = null;
+    sendEvent({ type: 'groupThinking', threadId: tid, botId: null });
+    sendEvent({ type: 'groupBusy', threadId: tid, busy: false });
+    sendEvent({ type: 'groupDone', threadId: tid });
+    syncService.requestSync();
+  }
+  return { ok: true, threadId: tid, messages: syncService.groupMessages(tid) };
+}
+
+async function runScheduledCheckin() {
+  if (mode !== NORMAL || busy || updating) return;
+  const cfg = syncService.checkinGet();
+  if (!Groups.LeadCheckinRules.canRun(false, cfg.enabled)) return;
+  const now = Date.now();
+  if (!Groups.LeadCheckinRules.shouldFire(cfg, now, lastGroupCheckKey)) return;
+  lastGroupCheckKey = Groups.LeadCheckinRules.dayKey(now);
+  const out = await syncService.postCheckinNow({ hour: cfg.hour, minute: cfg.minute, threadId: cfg.threadId });
+  if (out && out.ok) {
+    sendEvent({ type: 'groupsUpdated' });
+    sendEvent({ type: 'toast', text: out.message });
+    sendEvent({ type: 'groupDone', threadId: out.threadId });
+  }
+}
+
+function startGroupCheckTimer() {
+  if (groupCheckTimer) clearInterval(groupCheckTimer);
+  groupCheckTimer = setInterval(() => { runScheduledCheckin().catch(() => {}); }, 20000);
 }
 
 function registerIpc() {
@@ -1024,6 +1209,55 @@ function registerIpc() {
   ipcMain.handle('rook:libraryDelete', async (e, { id } = {}) => {
     if (mode === ABLITERATED) return { ok: false, error: 'Library is off in Abliterated mode.' };
     return syncService.libraryDelete(id);
+  });
+
+  ipcMain.handle('rook:saveResult', async (e, { text, title, botId } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Save result is off in Abliterated mode.' };
+    const clean = String(text || '').trim();
+    if (!clean) return { ok: false, error: 'There is nothing to save.' };
+    const db = store.load();
+    const bid = Number(botId) || 1;
+    const bot = (Array.isArray(db.bots) ? db.bots : []).find((b) => Number(b.id) === bid) || { name: 'Rook' };
+    const item = await syncService.recordLibraryItem({
+      botId: bid, kind: Library.RESULT, title: String(title || '').trim() || Library.titleFromText(clean),
+      ref: clean, preview: Library.previewLine(clean), createdAt: Date.now(),
+    });
+    if (!item) return { ok: false, error: 'Save result is off in Abliterated mode.' };
+    return { ok: true, item, message: `Saved result in ${bot.name}'s Library.` };
+  });
+
+  // Piece 43: group chats and lead check-in. Abliterated reads and writes nothing.
+  ipcMain.handle('rook:groupsGet', () => groupsState());
+  ipcMain.handle('rook:groupsCreate', async (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode has no groups.' };
+    const r = await syncService.groupCreate(payload || {});
+    if (r.ok) sendEvent({ type: 'groupsUpdated' });
+    return r;
+  });
+  ipcMain.handle('rook:groupsUpdate', async (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode has no groups.' };
+    const r = await syncService.groupUpdate(payload || {});
+    if (r.ok) sendEvent({ type: 'groupsUpdated' });
+    return r;
+  });
+  ipcMain.handle('rook:groupsDelete', async (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode has no groups.' };
+    const r = await syncService.groupDelete(id);
+    if (r.ok) sendEvent({ type: 'groupsUpdated' });
+    return r;
+  });
+  ipcMain.handle('rook:groupChat', (e, { threadId } = {}) => groupChatState(threadId));
+  ipcMain.handle('rook:groupSend', (e, { threadId, text } = {}) => runGroupTurn(threadId, text));
+  ipcMain.handle('rook:groupsCheckinSave', async (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Groups.LeadCheckinRules.ABLITERATED_OFF };
+    const r = await syncService.checkinSave(payload || {});
+    if (r.ok) sendEvent({ type: 'groupsUpdated' });
+    return r;
+  });
+  ipcMain.handle('rook:groupsCheckinRunNow', async (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Groups.LeadCheckinRules.ABLITERATED_OFF };
+    if (busy || updating) return { ok: false, error: 'Wait for the current task to finish first.' };
+    return syncService.postCheckinNow({ ...(payload || {}), persistConfig: false });
   });
 
   ipcMain.handle('rook:botChat', (e, { botId }) => {
@@ -1320,6 +1554,7 @@ function registerIpc() {
     }
     const runner = new Tools.ToolRunner({
       memory, files, readers: Readers, keys, lrw: lrwWorkspace, ownEmail,
+      libraryAdd: (item) => syncService.recordLibraryItem(item),
       approve: (details) => askApproval(details && details.action, details),
     });
     const r = await LrwTools.run(runner, 'mail_send', { to: draft.to, subject: draft.subject, text: draft.text });
@@ -1784,6 +2019,7 @@ if (!gotSingleLock) {
 app.on('before-quit', () => {
   isQuitting = true;
   if (lrwTimer) { clearInterval(lrwTimer); lrwTimer = null; }
+  if (groupCheckTimer) { clearInterval(groupCheckTimer); groupCheckTimer = null; }
   stopTriggersTimer();
   stopVaultIdleTimer();
   vaultSession.lock();
@@ -1811,6 +2047,7 @@ app.whenReady().then(() => {
   startTriggersTimer();
   // Re-arm saved timers on every app start so they survive restarts.
   timerService.start();
+  startGroupCheckTimer();
   // Check for updates on app ready (throttled, never during a turn or a download).
   maybeCheckForUpdate('ready');
   if (mode === NORMAL && ownEmail) ownEmail.ensureInbox().catch(() => {});

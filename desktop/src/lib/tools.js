@@ -10,6 +10,7 @@ const { looksLikeImage, mimeFor } = require('./files');
 const Keys = require('./keys');
 const Models = require('./models');
 const LrwTools = require('./lrw-tools');
+const Library = require('./library');
 
 const TOOL_NAMES = ['open_url', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'delegate_to_bot', 'join_delegations', 'set_timer', 'list_timers', 'cancel_timer', ...LrwTools.LRW_TOOL_NAMES];
 
@@ -101,7 +102,7 @@ async function rewriteEditPrompt(instruction, sourceBytes, mime, { keys = null, 
 }
 
 class ToolRunner {
-  constructor({ memory, files, readers, fetchImpl = fetch, imageBytes = null, imageEditBytes = null, onFileMade = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, keys = null, timers = null, lrw = null, approve = null, ownEmail = null }) {
+  constructor({ memory, files, readers, fetchImpl = fetch, imageBytes = null, imageEditBytes = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, lrw = null, approve = null, ownEmail = null }) {
     this.memory = memory;
     this.files = files;
     this.readers = readers;
@@ -111,6 +112,10 @@ class ToolRunner {
     this.keys = keys;
     this.imageGen = (prompt, width, height) => fetchImage(prompt, { width, height, fetchImpl });
     this.onFileMade = onFileMade;
+    this.libraryAdd = libraryAdd;
+    this.team = team;
+    this.agentName = String(agentName || 'main');
+    this.depth = Number(depth) || 0;
     this.openFile = openFile;
     this.docsDir = docsDir;
     this.tempDir = tempDir;
@@ -136,6 +141,42 @@ class ToolRunner {
         case 'recall': {
           return { text: this.memory.recallText(String(a.query || '')), ok: true };
         }
+        case 'save_result': {
+          const text = String(a.text != null ? a.text : (a.result != null ? a.result : '')).trim();
+          const rawTitle = String(a.title || '').trim();
+          if (!text) return { text: 'Error: save_result needs text.', ok: false };
+          if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) {
+            return { text: 'Not saved: Abliterated mode records nothing in any bot\'s Library.', ok: false };
+          }
+          if (!this.libraryAdd) return { text: 'Error: the Library is not available here.', ok: false };
+          const title = rawTitle || Library.titleFromText(text);
+          const botId = Number(this.memory && this.memory.botId) || 1;
+          await this.libraryAdd({ botId, kind: Library.RESULT, title, ref: text, preview: Library.previewLine(text), createdAt: Date.now() });
+          return { text: `Saved result "${title}" in this bot's Library.`, ok: true };
+        }
+        case 'spawn_agent': {
+          const name = String(a.name || '').trim();
+          const brief = String(a.brief || '').trim();
+          if (!name || !brief) return { text: 'Error: spawn_agent needs name and brief.', ok: false };
+          if (this.depth >= 2) return { text: 'Error: helper depth limit reached (max 2 levels). A helper at this level cannot spawn more helpers.', ok: false };
+          if (!this.team) return { text: 'Error: helpers are not available here.', ok: false };
+          const r = await this.team.spawn(this.agentName, this.depth, name, brief);
+          return { text: String(r), ok: !String(r).startsWith('Error') };
+        }
+        case 'send_message': {
+          const to = String(a.agent != null ? a.agent : (a.to != null ? a.to : '')).trim();
+          const text = String(a.text || '').trim();
+          if (!to || !text) return { text: 'Error: send_message needs agent and text.', ok: false };
+          if (!this.team) return { text: 'Error: helpers are not available here.', ok: false };
+          const r = await this.team.send(this.agentName, to, text);
+          return { text: String(r), ok: !String(r).startsWith('Error') };
+        }
+        case 'read_inbox': {
+          if (!this.team) return { text: 'Error: helpers are not available here.', ok: false };
+          const wait = a.wait_ms != null ? Math.max(0, Math.min(15000, Number(a.wait_ms) || 0)) : 0;
+          const r = await this.team.readInbox(this.agentName, wait);
+          return { text: String(r), ok: !String(r).startsWith('Error') };
+        }
         case 'list_files':
           return { text: this.files.list(), ok: true };
         case 'read_file': {
@@ -149,12 +190,12 @@ class ToolRunner {
         }
         case 'write_file': {
           const r = this.files.write(String(a.name || ''), a.text == null ? '' : String(a.text));
-          if (r.ok) this.notifyFile(r.file);
+          if (r.ok) await this.notifyFile(r.file);
           return { text: r.message, ok: r.ok, file: r.ok ? r.file : undefined };
         }
         case 'make_file': {
           const r = this.files.makeFile(String(a.name || a.file || ''), String(a.format || a.type || ''), a.content == null ? '' : String(a.content));
-          if (r.ok) this.notifyFile(r.file);
+          if (r.ok) await this.notifyFile(r.file);
           return { text: r.message, ok: r.ok, file: r.ok ? r.file : undefined };
         }
         case 'make_image': {
@@ -198,7 +239,7 @@ class ToolRunner {
           }
           const defaultName = imageNameFor(prompt, isEdit, sourceFile ? path.basename(sourceFile) : '');
           const r = this.files.saveImageBytes(rawName || defaultName, bytes);
-          if (r.ok) this.notifyFile(r.file);
+          if (r.ok) await this.notifyFile(r.file);
           return { text: r.message, ok: r.ok, file: r.ok ? r.file : undefined };
         }
         case 'open_file': {
@@ -289,9 +330,17 @@ class ToolRunner {
     }
   }
 
-  notifyFile(file) {
-    if (!file || !this.onFileMade) return;
-    try { this.onFileMade(file); } catch (e) { /* UI callback must not break tools */ }
+  async notifyFile(file) {
+    if (!file) return;
+    if (this.onFileMade) { try { this.onFileMade(file); } catch (e) { /* UI callback must not break tools */ } }
+    if (!this.libraryAdd) return;
+    if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) return;
+    const name = path.basename(String(file));
+    if (!name) return;
+    const botId = Number(this.memory && this.memory.botId) || 1;
+    try {
+      await this.libraryAdd({ botId, kind: Library.kindOfFile(name), title: name, ref: name, preview: '', createdAt: Date.now() });
+    } catch (e) { /* Library recording is best effort and must never break a tool */ }
   }
 }
 

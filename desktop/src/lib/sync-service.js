@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { SyncRules, SyncStore, SyncEngine, GitHubSyncRemote, DesktopMirror } = require('./sync');
+const Groups = require('./groups');
 
 class SyncService {
   constructor({
@@ -278,6 +279,182 @@ class SyncService {
     });
     this.requestSync();
     return true;
+  }
+
+  // ---- Group chats and lead check-in (piece 43). Local message bodies are never exported. ----
+
+  groupsList() {
+    if (this.isAbliterated()) return [];
+    const db = this.mirror.memory.load();
+    return (Array.isArray(db.groups) ? db.groups : []).slice()
+      .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0) || (Number(b.id) || 0) - (Number(a.id) || 0));
+  }
+
+  checkinGet() {
+    const db = this.mirror.memory.load();
+    const c = db.checkin || {};
+    return {
+      enabled: !!c.enabled,
+      hour: Number.isFinite(Number(c.hour)) ? Number(c.hour) : 8,
+      minute: Number.isFinite(Number(c.minute)) ? Number(c.minute) : 0,
+      threadId: Number.isFinite(Number(c.threadId)) ? Number(c.threadId) : -1,
+      updatedAt: Number(c.updatedAt) || 0,
+    };
+  }
+
+  async groupCreate({ name, botIds, everyoneReplies = false } = {}) {
+    if (this.isAbliterated()) return { ok: false, error: 'Abliterated mode has no groups.' };
+    const ids = [...new Set((Array.isArray(botIds) ? botIds : []).map((x) => Number(x)).filter((x) => x > 0))];
+    const err = Groups.GroupRules.validateThread(name, ids, false);
+    if (err) return { ok: false, error: err };
+    let saved = null;
+    await this.applyLocal(() => {
+      if (this.isAbliterated()) return;
+      const db = this.mirror.memory.load();
+      if (!Array.isArray(db.groups)) db.groups = [];
+      if (!Array.isArray(db.groupMessages)) db.groupMessages = [];
+      const now = this.clock();
+      const id = this.mirror.memory.nextId(db.groups, 'groups');
+      saved = { id, name: String(name || '').trim(), botIds: ids, createdAt: now, everyoneReplies: !!everyoneReplies, updatedAt: now };
+      db.groups.push(saved);
+      this.mirror.memory.save();
+    });
+    if (!saved) return { ok: false, error: 'Abliterated mode has no groups.' };
+    this.requestSync();
+    return { ok: true, group: saved, message: `Created group chat ${saved.name}.` };
+  }
+
+  async groupUpdate({ id, name, botIds, everyoneReplies = false } = {}) {
+    if (this.isAbliterated()) return { ok: false, error: 'Abliterated mode has no groups.' };
+    const ids = [...new Set((Array.isArray(botIds) ? botIds : []).map((x) => Number(x)).filter((x) => x > 0))];
+    const err = Groups.GroupRules.validateThread(name, ids, false);
+    if (err) return { ok: false, error: err };
+    let saved = null;
+    await this.applyLocal(() => {
+      if (this.isAbliterated()) return;
+      const db = this.mirror.memory.load();
+      const cur = (db.groups || []).find((g) => Number(g.id) === Number(id));
+      if (!cur) return;
+      cur.name = String(name || '').trim();
+      cur.botIds = ids;
+      cur.everyoneReplies = !!everyoneReplies;
+      cur.updatedAt = this.clock();
+      saved = cur;
+      this.mirror.memory.save();
+    });
+    if (!saved) return { ok: false, error: 'That group chat was not found.' };
+    this.requestSync();
+    return { ok: true, group: saved, message: `Saved group chat ${saved.name}.` };
+  }
+
+  async groupDelete(id) {
+    if (this.isAbliterated()) return { ok: false, error: 'Abliterated mode has no groups.' };
+    let found = false;
+    let name = '';
+    await this.applyLocal(() => {
+      if (this.isAbliterated()) return;
+      const db = this.mirror.memory.load();
+      const list = Array.isArray(db.groups) ? db.groups : [];
+      const cur = list.find((g) => Number(g.id) === Number(id));
+      if (!cur) return;
+      found = true;
+      name = cur.name;
+      db.groups = list.filter((g) => Number(g.id) !== Number(id));
+      if (Array.isArray(db.groupMessages)) db.groupMessages = db.groupMessages.filter((m) => Number(m.threadId) !== Number(id));
+      if (db.checkin && Number(db.checkin.threadId) === Number(id)) {
+        db.checkin = { ...db.checkin, threadId: -1, updatedAt: this.clock() };
+      }
+      this.mirror.memory.save();
+    });
+    if (!found) return { ok: false, error: 'That group chat was not found.' };
+    this.requestSync();
+    return { ok: true, message: `Deleted group chat ${name}.` };
+  }
+
+  groupMessages(threadId) {
+    if (this.isAbliterated()) return [];
+    const db = this.mirror.memory.load();
+    return (Array.isArray(db.groupMessages) ? db.groupMessages : [])
+      .filter((m) => Number(m.threadId) === Number(threadId))
+      .slice().sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+  }
+
+  async addGroupMessage({ threadId, botId = 0, senderName = '', color = 'blue', text = '', isUser = false, createdAt = null } = {}) {
+    if (this.isAbliterated()) return null;
+    let saved = null;
+    await this.applyLocal(() => {
+      if (this.isAbliterated()) return;
+      const db = this.mirror.memory.load();
+      if (!Array.isArray(db.groupMessages)) db.groupMessages = [];
+      const id = this.mirror.memory.nextId(db.groupMessages, 'groupMessages');
+      saved = {
+        id, threadId: Number(threadId), botId: Number(botId) || 0, senderName: String(senderName || ''),
+        color: String(color || 'blue'), text: String(text || ''), isUser: !!isUser,
+        createdAt: Number(createdAt) || this.clock(),
+      };
+      db.groupMessages.push(saved);
+      this.mirror.memory.save();
+    });
+    return saved;
+  }
+
+  async checkinSave({ enabled = false, hour = 8, minute = 0, threadId = -1 } = {}) {
+    if (this.isAbliterated()) return { ok: false, error: Groups.LeadCheckinRules.ABLITERATED_OFF };
+    const h = Number(hour);
+    const m = Number(minute);
+    if (!Number.isInteger(h) || !Number.isInteger(m)) return { ok: false, error: 'Hour and minute must be numbers.' };
+    const verr = Groups.LeadCheckinRules.validate(h, m);
+    if (verr) return { ok: false, error: verr };
+    let saved = null;
+    let error = '';
+    await this.applyLocal(() => {
+      if (this.isAbliterated()) return;
+      const db = this.mirror.memory.load();
+      const bots = Array.isArray(db.bots) ? db.bots : [];
+      const lead = Groups.leadOf(bots);
+      const threads = Groups.eligibleThreads(db.groups || [], bots, lead ? lead.id : -1);
+      let tid = threads.some((t) => Number(t.id) === Number(threadId)) ? Number(threadId) : (threads[0] ? Number(threads[0].id) : -1);
+      if (enabled && tid < 0) {
+        error = `Create a group with ${lead ? lead.name : 'Rook'} and another bot first.`;
+        return;
+      }
+      saved = { enabled: !!enabled, hour: h, minute: m, threadId: tid, updatedAt: Math.max(1, this.clock()) };
+      db.checkin = saved;
+      this.mirror.memory.save();
+    });
+    if (error) return { ok: false, error };
+    if (!saved) return { ok: false, error: Groups.LeadCheckinRules.ABLITERATED_OFF };
+    this.requestSync();
+    return { ok: true, checkin: saved, message: saved.enabled ? `Check-in saved. Next run: ${Groups.LeadCheckinRules.formatTime(Groups.LeadCheckinRules.nextRunAt(saved.hour, saved.minute, this.clock()))}.` : 'Check-in saved: off.' };
+  }
+
+  /** Posts one check-in opener into the chosen (or first) lead group. Returns threadId so the UI can open it. */
+  async postCheckinNow({ hour = null, minute = null, threadId = null, persistConfig = false } = {}) {
+    if (this.isAbliterated()) return { ok: false, error: Groups.LeadCheckinRules.ABLITERATED_OFF };
+    const db = this.mirror.memory.load();
+    const current = this.checkinGet();
+    const h = hour == null ? current.hour : Number(hour);
+    const m = minute == null ? current.minute : Number(minute);
+    if (!Number.isInteger(h) || !Number.isInteger(m)) return { ok: false, error: 'Hour and minute must be numbers.' };
+    const verr = Groups.LeadCheckinRules.validate(h, m);
+    if (verr) return { ok: false, error: verr };
+    const bots = Array.isArray(db.bots) ? db.bots : [];
+    const wantThread = threadId == null ? current.threadId : Number(threadId);
+    if (persistConfig) {
+      const saved = await this.checkinSave({ enabled: true, hour: h, minute: m, threadId: wantThread });
+      if (!saved.ok) return saved;
+    }
+    const out = Groups.postCheckin({ groups: db.groups || [], bots, threadId: wantThread });
+    if (!out.ok) return { ok: false, error: out.message };
+    const msg = await this.addGroupMessage({
+      threadId: out.threadId, botId: out.lead.id, senderName: out.lead.name, color: out.lead.color || 'blue', text: out.opener, isUser: false, createdAt: this.clock(),
+    });
+    // Phone wording: In group "<name>" I said: <opener first 120 chars>.
+    try {
+      const leadMemory = new (require('./memory').MemoryService)(this.mirror.memory, { incognito: () => this.isAbliterated(), clock: () => this.clock(), botId: Number(out.lead.id) || 1 });
+      leadMemory.remember(`In group "${out.threadName}" I said: ` + String(out.opener).replace(/\s+/g, ' ').slice(0, 120), 'group');
+    } catch (e) { /* memory note is best effort */ }
+    return { ok: true, message: out.message, threadId: out.threadId, threadName: out.threadName, opener: out.opener, message_row: msg };
   }
 
   /** Per-bot Library items from the local memory copy (synced with the phone as kind "library"). */

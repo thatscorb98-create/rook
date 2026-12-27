@@ -34,6 +34,7 @@
         </div>
         <div class="view-tabs" id="viewTabs">
           <button class="tab-btn active" data-view="chat">Chat</button>
+          <button class="tab-btn" data-view="groups">Groups</button>
           <button class="tab-btn" data-view="memory">Memory</button>
           <button class="tab-btn" data-view="timers">Timers</button>
           <button class="tab-btn" data-view="library">Library</button>
@@ -115,6 +116,29 @@
       <section class="view hidden" id="dashboardView">
         <div class="chat-scroll">
           <div class="page-column" id="dashboardBody"></div>
+        </div>
+      </section>
+
+      <section class="view hidden" id="groupsView">
+        <div class="chat-scroll">
+          <div class="page-column" id="groupsBody"></div>
+        </div>
+      </section>
+
+      <section class="view hidden" id="groupChatView">
+        <div class="page-column group-chat-head" id="groupChatHead"></div>
+        <div class="chat-scroll">
+          <div class="chat-column" id="groupChatMessages"></div>
+        </div>
+        <div class="composer-wrap">
+          <div class="composer-inner">
+            <div class="composer">
+              <span class="prompt-mark" aria-hidden="true">&gt;</span>
+              <textarea id="groupInput" rows="1" placeholder="Message the group, @ name to mention..." spellcheck="false"></textarea>
+              <button class="send-btn" id="groupSendBtn" type="button" title="Send" aria-label="Send">↵</button>
+            </div>
+            <div class="composer-note" id="groupNote">Enter sends. Shift+Enter adds a new line.</div>
+          </div>
         </div>
       </section>
 

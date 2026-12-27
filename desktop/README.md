@@ -1,6 +1,6 @@
-# Rook for Windows (desktop 0.10.1)
+# Rook for Windows (desktop 0.19.0)
 
-Rook 0.10.1 for Windows 10 and 11 x64. Same look, free models, tools and behaviour as the Rook Android app, the same shared memory as the phone, Save as skill with a long-press menu, laptop control, and agent delegation between bots. Plain JavaScript Electron app, no build step.
+Rook 0.19.0 for Windows 10 and 11 x64. Same look, free models, tools and behaviour as the Rook Android app, the same shared memory as the phone, Save as skill with a long-press menu, laptop control, and agent delegation between bots. Plain JavaScript Electron app, no build step.
 
 All desktop code is in this `desktop/` folder. One workflow, `.github/workflows/desktop.yml`, builds and releases it. No Android file is changed.
 
@@ -14,6 +14,14 @@ All desktop code is in this `desktop/` folder. One workflow, `.github/workflows/
 4. In **Settings** tap **Sign in to GitHub** once if the laptop is not signed in. The browser opens `github.com/login/device`; enter the code shown in Settings. No token typing. If GitHub is already connected on the phone, this is the only step needed on the laptop.
 
 Windows may show "Windows protected your PC" because the installer is not code-signed. Click **More info** then **Run anyway**.
+
+## What is in 0.19.0
+
+- **Groups tab**: start a group chat with 2 to 6 bots, pick the bots, name it. Each bot answers in order with its own bubble and name, at most 3 answers per turn, 60 seconds per bot, and no loops. @Name, @everyone and plain routing work the same as the phone, with the same plain handoff lines and per-bot memory.
+- **Lead check-in**: in Rules, the lead bot can open a check-in chat on a daily schedule or with Run check-in now, with the same wording as the phone. Abliterated shows `Groups: off` and hides check-ins.
+- **Group sync**: group definitions and check-in settings use the new shared `groups` sync kind. Last write wins per group, deleted groups stay deleted, and message bodies and passwords are never synced.
+- **Library auto-record**: files, images, published pages and saved results made on the desktop record in the Library with the same fields and per-bot privacy as the phone. The answer menu has Save result. Abliterated records nothing.
+- **Layout**: Groups, group chat and the Rules check-in card use the same black-blue Normal and dark red Abliterated palette, with no overlap at 1280x800 or 640x800.
 
 ## What is in 0.18.0
 
