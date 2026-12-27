@@ -6,6 +6,36 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.31.0': [
+    'A run never hangs on a stuck step: every model call, web search, page fetch and helper or handed-out bot call now has a real timeout. A stuck tool ends that step with a plain message and the run continues with the main bot or falls back to another model. Model timeouts and empty replies switch to the next provider.',
+    'If a helper is missing or not available, the main bot does that part itself and says so. Runs no longer dead-end on helpers are not available here or no active bot named. A helper hand-off whose save hangs also times out instead of blocking the run.',
+    'Step limits still return what was found so far: the stop message lists the last findings instead of only saying the run stopped. A repeated stuck step ends the run after its second timeout with the step name, reason and findings.',
+  ],
+  '0.30.0': [
+    'Draft and follow-up performance: every draft card in Workshop → Outreach drafts shows sent, replies, interested replies, deals won, dollars paid, reply rate, close rate and dollars per send, counted from the real event log only. Copies of the same wording share one set of numbers.',
+    'A plain label on each draft card: Best so far, Steady or Weak — replace it, with the thresholds written on the screen. Fewer than 5 sends says Not enough sends yet instead of a label. Follow-up step comparison shows First send, Step 1 and Step 2 side by side and says which step brings replies and which brings money.',
+    'Keep this wording pins a draft so new leads use its wording first, adapted to the new lead name. Drop this wording stops it being used for new leads. Neither deletes history, drafts or events, so the numbers stay. Abliterated keeps it off and reads nothing.',
+  ],
+  '0.29.0': [
+    'Lead pipeline and next-step board: one row per lead shows name, phone, address, stage, last event with its date, the next step with its date or Due now, and dollars when there is a deal. Rows sort by what is most due first, then oldest contact.',
+    'Stages move by themselves from real events: Found, Demo built, Outreach sent, Replied, Call booked, Visit booked, Deal won, Paid, Lost, Cold. Set a stage by hand and it shows set by you. Paid is never set by hand; it comes only from Stripe.',
+    'The next step is worked out, not typed, and taps through to the right place. Log call, visit, reply, meeting, deal won and deal lost in one tap with an optional short note. Filters show counts, and empty lists say No leads here yet. Abliterated keeps it off and logs nothing.',
+  ],
+  '0.28.0': [
+    'Deal and Stripe invoice tracking: mark a demo won from the lead card or the Pipeline list, and one deal opens with lead, what was sold, price, date won, Stripe payment link and status. Lost deals are one tap too.',
+    'Create a real Stripe payment link for a deal after your yes. Copy the link from the deal. Refresh from Stripe reads the real payment link and Checkout Session, so paid comes only from Stripe and logs the real amount once.',
+    'Unpaid invoices are listed oldest first with how long they have been unpaid, each with one tap to send a follow-up draft through the follow-up route. Every deal and invoice event flows into the Dashboard. Abliterated keeps it off and reads no Stripe data.',
+  ],
+  '0.27.0': [
+    'Approved outreach and follow-up loop: an approved LRW draft sends by its real email route, and a channel with no send route says so in plain words and leaves the draft waiting.',
+    'A sent lead gets follow-ups at 3 days and then 7 days, then stops. Each lead shows last send, next follow-up time and count, with one tap to pause, resume or stop. Auto-send follow-ups is a per-bot setting, off by default, and the card shows whether it is on.',
+    'Replies are sorted interested, not_now, no or unclear. Interested and no stop follow-ups; unclear keeps the loop and flags a person. Every send, schedule change and stop writes one LRW event that flows into the Dashboard. Abliterated keeps it off and sends nothing.',
+  ],
+  '0.26.0': [
+    'Local Reach Workshop event log and dashboard: real LRW actions write one row with time, bot, lead or client, kind, outcome and dollar value when there is one.',
+    'The Dashboard has Today, 7, 30 and 90 day periods, top numbers, rates, five trend graphs drawn in the app, and a plain what-changed line against the period before.',
+    'Numbers come from the event log only. Empty state: No LRW activity yet. Run something and it will show here. Abliterated keeps it off.',
+  ],
   '0.25.0': [
     "Per-bot Auto Review: each bot's Settings page now has Auto Review with Off (default) or Reviewer for this bot. Reviewer can approve only this bot's low-risk actions; medium and high risk actions still wait in the Approval Inbox and chat card.",
     'It fails closed: if the reviewer model is missing, fails, times out or gives an unclear answer, the action waits for you. Global Auto Review rules stay and still apply first.',

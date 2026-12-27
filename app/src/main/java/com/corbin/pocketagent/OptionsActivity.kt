@@ -168,6 +168,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
     private var leadOn: Boolean = false
     private var modelChoice: String = ""
     private var autoReviewChoice: String = AutoReviewRules.MODE_OFF
+    private var followUpAutoSend: Boolean = false
     private var denyApps: Set<String> = emptySet()
     private var denyVault: Set<String> = emptySet()
     private var denyTools: Set<String> = emptySet()
@@ -196,6 +197,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             leadOn = bot.lead
             modelChoice = bot.model
             autoReviewChoice = AutoReviewRules.normalizeMode(bot.autoReview)
+            followUpAutoSend = bot.followUpAutoSend
             denyApps = BotPermissions.parseDeny(bot.denyApps)
             denyVault = BotPermissions.parseDeny(bot.denyVault)
             denyTools = BotPermissions.parseDeny(bot.denyTools)
@@ -224,7 +226,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         if (b == null) {
             message = res.error
         } else {
-            db.addBot(b.name, b.job, b.color, System.currentTimeMillis(), b.notify, b.model, b.denyApps, b.denyVault, b.denyTools, b.instructions, b.paused, b.autoReview)
+            db.addBot(b.name, b.job, b.color, System.currentTimeMillis(), b.notify, b.model, b.denyApps, b.denyVault, b.denyTools, b.instructions, b.paused, b.autoReview, b.followUpAutoSend)
             db.ensureLead()
             SyncHooks.saved()
             message = BotTemplates.importedLine(b)
@@ -371,7 +373,8 @@ class BotSettingsActivity : RookScreen("Bot settings") {
                         denyVault = BotPermissions.encodeDeny(denyVault),
                         denyTools = BotPermissions.encodeDeny(denyTools),
                         instructions = instructions,
-                        autoReview = autoReviewChoice
+                        autoReview = autoReviewChoice,
+                        followUpAutoSend = followUpAutoSend
                     )
                     modelChoice = chosenModel
                     if (leadOn) db.setLead(bot.id) else db.ensureLead()
@@ -425,6 +428,23 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         review.addView(label("Saved when you tap Save bot above.", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
         addCard(review)
 
+        // Piece 51: per-bot auto-send for LRW follow-ups. Off by default.
+        val fu = card()
+        fu.tag = "bot_follow_up"
+        fu.addView(label("Follow-ups", 16f, palette.textPrimary, true))
+        val fuCheck = CheckBox(this).apply {
+            text = "Auto-send follow-ups for this bot"
+            textSize = 14.5f
+            setTextColor(palette.textPrimary)
+            isChecked = followUpAutoSend
+            tag = "bot_follow_up_auto_send"
+            setOnCheckedChangeListener { _, on -> followUpAutoSend = on }
+        }
+        fu.addView(fuCheck, gapTop(4))
+        fu.addView(label("Off by default. When on, due Local Reach Workshop follow-ups for this bot send without another approval. Every other send still asks. Abliterated never sends.", 12.5f, palette.textSecondary).apply { setLineSpacing(2f * d, 1f) }, gapTop(2))
+        fu.addView(label("Saved when you tap Save bot above.", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+        addCard(fu)
+
         // Piece 48: pause, duplicate and .rookbot export/import on this bot's page.
         val actions = card()
         actions.tag = "bot_actions"
@@ -449,7 +469,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         dup.setOnClickListener {
             captureDraft()
             val copy = BotTemplates.duplicate(bot, db.bots(), System.currentTimeMillis())
-            val newId = db.addBot(copy.name, copy.job, copy.color, System.currentTimeMillis(), copy.notify, copy.model, copy.denyApps, copy.denyVault, copy.denyTools, copy.instructions, copy.paused, copy.autoReview)
+            val newId = db.addBot(copy.name, copy.job, copy.color, System.currentTimeMillis(), copy.notify, copy.model, copy.denyApps, copy.denyVault, copy.denyTools, copy.instructions, copy.paused, copy.autoReview, copy.followUpAutoSend)
             SyncHooks.saved()
             draftName = null; draftJob = null; draftInstructions = null
             if (newId > 0) {

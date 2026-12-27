@@ -1,0 +1,70 @@
+{
+  "at": "2026-12-27T22:15:53.380Z",
+  "results": [
+    {
+      "name": "filters show exact labels with counts",
+      "pass": true,
+      "detail": "[\"All (9)\",\"Due now (4)\",\"Needs a demo (1)\",\"Waiting on reply (1)\",\"Unpaid (1)\",\"Lost (1)\"]"
+    },
+    {
+      "name": "rows sort most due first then oldest contact",
+      "pass": true,
+      "detail": "[\"Unpaid Deal\",\"Demo Ready\",\"Interested Lead\",\"Found Fresh\",\"Call Tomorrow\",\"Waiting Reply\",\"Paid Client\",\"Cold Lead\",\"Lost Lead\"]"
+    },
+    {
+      "name": "row shows name, phone, address, stage, last event, next step and deal dollars",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "each row has stage select, optional note and all six log buttons",
+      "pass": true,
+      "detail": "[\"Log call\",\"Log visit\",\"Log reply\",\"Log meeting\",\"Log deal won\",\"Log deal lost\"]"
+    },
+    {
+      "name": "filter clicks show the right rows",
+      "pass": true,
+      "detail": "{\"f1\":[\"Found Fresh\"],\"f2\":[\"Unpaid Deal\"]}"
+    },
+    {
+      "name": "next-step tap jumps to the unpaid invoice card",
+      "pass": true,
+      "detail": "{\"label\":\"Chase unpaid invoice\",\"hit\":[\"unpaid:unpaid-deal\"]}"
+    },
+    {
+      "name": "log call writes one real call_made event with note and retry does not double it",
+      "pass": true,
+      "detail": "{\"first\":\"Logged call for Found Fresh.\",\"again\":\"Already logged: Call made for Found Fresh.\",\"rows\":1}"
+    },
+    {
+      "name": "dashboard counts the live logged call",
+      "pass": true,
+      "detail": "{\"leadsFound\":3,\"demosSent\":0,\"messagesAndEmailsSent\":3,\"replies\":1,\"interestedReplies\":1,\"calls\":1,\"visits\":0,\"dealsWon\":1,\"dealsLost\":1,\"dollarsInvoicedCents\":34900,\"dollarsPaidCents\":34900}"
+    },
+    {
+      "name": "hand stage override shows set by you and automatic clears it",
+      "pass": true,
+      "detail": "Stage: Call booked · set by you"
+    },
+    {
+      "name": "no horizontal overflow on board top at 1280x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on row actions at 1280x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on board top at 640x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on row actions at 640x800",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

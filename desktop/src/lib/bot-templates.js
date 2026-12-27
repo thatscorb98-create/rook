@@ -68,6 +68,7 @@ function duplicate(source, existing, now = Date.now()) {
     denyApps: String(source.denyApps || ''), denyVault: String(source.denyVault || ''), denyTools: String(source.denyTools || ''),
     instructions: String(source.instructions || ''), paused: false,
     autoReview: String(source.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
+    followUpAutoSend: !!source.followUpAutoSend,
   };
 }
 
@@ -82,6 +83,7 @@ function exportObject(bot) {
     instructions: String(bot.instructions || ''), color: String(bot.color || 'blue'), model: String(bot.model || ''),
     notify: bot.notify !== false, lead: !!bot.lead, paused: !!bot.paused,
     autoReview: String(bot.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
+    followUpAutoSend: !!bot.followUpAutoSend,
     permissions: {
       denyApps: [...Permissions.parseDeny(bot.denyApps)].sort(),
       denyVault: [...Permissions.parseDeny(bot.denyVault)].sort(),
@@ -121,6 +123,7 @@ function importBot(text, existing, now = Date.now()) {
       model: String(o.model || '').trim(), denyApps: denyField(p.denyApps), denyVault: denyField(p.denyVault), denyTools: denyField(p.denyTools),
       instructions, paused: !!o.paused,
       autoReview: String(o.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
+      followUpAutoSend: !!o.followUpAutoSend,
     },
   };
 }

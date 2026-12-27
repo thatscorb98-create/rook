@@ -1,0 +1,125 @@
+{
+  "results": [
+    {
+      "name": "empty dashboard shows the exact line",
+      "pass": true,
+      "detail": "No LRW activity yet. Run something and it will show here."
+    },
+    {
+      "name": "empty dashboard has no fake numbers, graphs or cards",
+      "pass": true,
+      "detail": "{\"metrics\":0,\"canvases\":0,\"tabs\":4}"
+    },
+    {
+      "name": "dashboard-empty 1280x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+    },
+    {
+      "name": "dashboard-empty viewport is 1280x800",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800}"
+    },
+    {
+      "name": "dashboard-empty 640x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+    },
+    {
+      "name": "dashboard-empty viewport is 640x800",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800}"
+    },
+    {
+      "name": "7 day top numbers match the event log",
+      "pass": true,
+      "detail": "Leads found2 | Demos sent2 | Messages and emails sent2 | Replies1 | Interested replies1 | Calls1 | Visits1 | Deals won1 | Dollars invoiced$349.00 | Dollars paid$349.00"
+    },
+    {
+      "name": "7 day rates match the event log",
+      "pass": true,
+      "detail": "Reply rate50%Replies ÷ messages and emails sent | Interested rate100%Interested replies ÷ replies | Close rate50%Deals won ÷ demos sent | Dollars per lead$174.50Dollars paid ÷ leads found"
+    },
+    {
+      "name": "what changed compares to the period before",
+      "pass": true,
+      "detail": "More LRW actions than the period before: 15 now, 3 before."
+    },
+    {
+      "name": "five trend graphs render in the app",
+      "pass": true,
+      "detail": "{\"count\":5,\"painted\":[4787,4921,3988,3988,3988],\"titles\":[\"Leads found over time\",\"Demos and messages sent over time\",\"Replies and interested replies over time\",\"Deals and dollars over time\",\"Runs ok against runs failed\"]}"
+    },
+    {
+      "name": "graph titles match phone order",
+      "pass": true,
+      "detail": "[\"Leads found over time\",\"Demos and messages sent over time\",\"Replies and interested replies over time\",\"Deals and dollars over time\",\"Runs ok against runs failed\"]"
+    },
+    {
+      "name": "period tabs match phone order",
+      "pass": true,
+      "detail": "Today,7 days,30 days,90 days"
+    },
+    {
+      "name": "dashboard-metrics 1280x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+    },
+    {
+      "name": "dashboard-metrics viewport is 1280x800",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800}"
+    },
+    {
+      "name": "dashboard-metrics 640x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+    },
+    {
+      "name": "dashboard-metrics viewport is 640x800",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800}"
+    },
+    {
+      "name": "dashboard-graphs 1280x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+    },
+    {
+      "name": "dashboard-graphs 640x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+    },
+    {
+      "name": "30 day top numbers match the event log",
+      "pass": true,
+      "detail": "Leads found3 | Demos sent2 | Messages and emails sent3 | Replies2 | Interested replies1 | Calls1 | Visits1 | Deals won1 | Dollars invoiced$349.00 | Dollars paid$349.00"
+    },
+    {
+      "name": "dashboard-30d 1280x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+    },
+    {
+      "name": "dashboard-30d viewport is 1280x800",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800}"
+    },
+    {
+      "name": "dashboard-30d 640x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+    },
+    {
+      "name": "dashboard-30d viewport is 640x800",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800}"
+    },
+    {
+      "name": "90 day top numbers match the event log",
+      "pass": true,
+      "detail": "Leads found4 | Demos sent2 | Messages and emails sent3 | Replies2 | Interested replies1 | Calls1 | Visits1 | Deals won1 | Dollars invoiced$349.00 | Dollars paid$399.00"
+    }
+  ],
+  "generatedAt": "2026-12-27T21:20:36.801Z"
+}

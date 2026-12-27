@@ -842,6 +842,7 @@ async function openBotSettings(botId) {
     draftColor: bot.color || 'blue', draftModel: bot.model || '',
     draftDenyApps: parsePermList(bot.denyApps), draftDenyVault: parsePermList(bot.denyVault), draftDenyTools: parsePermList(bot.denyTools),
     draftAutoReview: String(bot.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
+    draftFollowUpAutoSend: !!bot.followUpAutoSend,
     message: '', error: '',
   };
   showView('botSettings');
@@ -927,6 +928,7 @@ function renderBotSettings() {
       name: nameIn.value, job: jobIn.value, instructions: insIn.value, color: st.draftColor, notify: notify.checked, lead: lead.checked,
       denyApps: encodePermList(st.draftDenyApps), denyVault: encodePermList(st.draftDenyVault), denyTools: encodePermList(st.draftDenyTools),
       autoReview: st.draftAutoReview === 'reviewer' ? 'reviewer' : 'off',
+      followUpAutoSend: !!st.draftFollowUpAutoSend,
     };
     if (!models.off) payload.model = keepModel;
     const r = await window.rook.botUpdate(bot.id, payload);
@@ -964,6 +966,18 @@ function renderBotSettings() {
   reviewCard.appendChild(el('p', 'muted p49-review-help', 'Decisions show as Auto Review (global) or Auto Review (this bot) in the run log and the Approval Inbox history.'));
   reviewCard.appendChild(el('p', 'muted p49-review-help', 'Saved when you tap Save bot above.'));
   body.appendChild(reviewCard);
+
+  // Piece 51: per-bot auto-send for LRW follow-ups. Off by default.
+  const followCard = el('div', 'card'); followCard.id = 'botSetFollowUp';
+  followCard.appendChild(el('h3', null, 'Follow-ups'));
+  const followRow = el('label', 'switch-row'); followRow.htmlFor = 'botSetFollowUpAutoSend';
+  const followInput = document.createElement('input'); followInput.type = 'checkbox'; followInput.id = 'botSetFollowUpAutoSend';
+  followInput.checked = !!st.draftFollowUpAutoSend;
+  followInput.onchange = () => { st.draftFollowUpAutoSend = followInput.checked; };
+  followRow.appendChild(followInput); followRow.appendChild(el('span', null, 'Auto-send follow-ups for this bot')); followCard.appendChild(followRow);
+  followCard.appendChild(el('p', 'muted', 'Off by default. When on, due Local Reach Workshop follow-ups for this bot send without another approval. Every other send still asks. Abliterated never sends.'));
+  followCard.appendChild(el('p', 'muted', 'Saved when you tap Save bot above.'));
+  body.appendChild(followCard);
 
   // Piece 48: pause, duplicate and .rookbot export/import on this bot's page.
   const actionsCard = el('div', 'card'); actionsCard.id = 'botSetActions';
@@ -1620,7 +1634,185 @@ function drawDashChart(canvas, months) {
   }
 }
 
+let lrwDashPeriod = '7d';
+
+function lrwMetricCard(parent, title, value, sub) {
+  const b = el('div', 'lrw-metric');
+  b.appendChild(el('span', 'lrw-metric-title', title));
+  b.appendChild(el('b', 'lrw-metric-value', value));
+  if (sub) b.appendChild(el('span', 'lrw-metric-sub', sub));
+  parent.appendChild(b);
+}
+
+function lrwMoney(cents) {
+  return '$' + (Math.max(0, Number(cents) || 0) / 100).toFixed(2);
+}
+
+function drawLrwGraph(canvas, graph) {
+  if (!canvas || !graph) return;
+  const css = getComputedStyle(document.body);
+  const colors = [
+    (css.getPropertyValue('--accent-top') || '#2E9BFF').trim(),
+    '#F59E0B',
+  ];
+  const grid = (css.getPropertyValue('--card-stroke') || '#253246').trim();
+  const text = (css.getPropertyValue('--text-on-card') || '#F2F5FA').trim();
+  const muted = (css.getPropertyValue('--text-secondary') || '#8A9AB3').trim();
+  const labels = graph.labels || [];
+  const series = graph.series || [];
+  const n = labels.length;
+  const width = Math.max(240, canvas.clientWidth || 520);
+  const height = 176;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.floor(width * ratio);
+  canvas.height = Math.floor(height * ratio);
+  canvas.style.height = height + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(ratio, ratio);
+  ctx.clearRect(0, 0, width, height);
+  const left = 14;
+  const right = width - 12;
+  const top = 16;
+  const base = height - 26;
+  if (n <= 0) return;
+  const slot = (right - left) / n;
+  ctx.strokeStyle = grid;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(left, base); ctx.lineTo(right, base);
+  ctx.moveTo(left, top); ctx.lineTo(right, top);
+  ctx.moveTo(left, (top + base) / 2); ctx.lineTo(right, (top + base) / 2);
+  ctx.stroke();
+  for (let s = 0; s < series.length; s += 1) {
+    const vals = (series[s].values || []).map((v) => Number(v) || 0);
+    if (!vals.length) continue;
+    let maxVal = 0;
+    for (const v of vals) maxVal = Math.max(maxVal, v);
+    const color = colors[s % colors.length];
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash(s % 2 === 1 ? [7, 5] : []);
+    ctx.beginPath();
+    for (let i = 0; i < vals.length; i += 1) {
+      const cx = left + slot * i + slot / 2;
+      const cy = maxVal > 0 ? base - ((base - top) * vals[i] / maxVal) : base;
+      if (i === 0) ctx.moveTo(cx, cy); else ctx.lineTo(cx, cy);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (let i = 0; i < vals.length; i += 1) {
+      const cx = left + slot * i + slot / 2;
+      const cy = maxVal > 0 ? base - ((base - top) * vals[i] / maxVal) : base;
+      ctx.beginPath();
+      ctx.arc(cx, Math.max(top, Math.min(base, cy)), n > 30 ? 2 : 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+  ctx.fillStyle = muted;
+  ctx.textAlign = 'center';
+  const step = Math.max(1, Math.ceil(n / 6));
+  for (let i = 0; i < n; i += step) {
+    const cx = left + slot * i + slot / 2;
+    ctx.fillText(labels[i] || '', cx, base + 18);
+  }
+  ctx.textAlign = 'left';
+  ctx.fillStyle = text;
+}
+
 async function renderDashboard() {
+  const body = $('dashboardBody');
+  if (!body) return;
+  body.innerHTML = '';
+  body.appendChild(el('div', 'page-lead', 'Local Reach Workshop dashboard. Every number comes from the activity log. Real events only.'));
+  let r = null;
+  try { r = await window.rook.lrwDashboard(lrwDashPeriod); } catch (e) { r = null; }
+  if (!r || r.off) {
+    body.appendChild(el('div', 'card dash-off', (r && r.line) || 'Abliterated mode: the Local Reach Workshop dashboard is off. Nothing is read or written.'));
+    return;
+  }
+  const m = r.metrics || {};
+  const tabs = el('div', 'lrw-tabs');
+  tabs.setAttribute('role', 'tablist');
+  for (const p of (m.periods || [{ key: 'today', label: 'Today' }, { key: '7d', label: '7 days' }, { key: '30d', label: '30 days' }, { key: '90d', label: '90 days' }])) {
+    const b = el('button', 'lrw-tab' + (p.key === m.period ? ' active' : ''), p.label);
+    b.type = 'button';
+    b.dataset.period = p.key;
+    b.setAttribute('role', 'tab');
+    b.setAttribute('aria-selected', p.key === m.period ? 'true' : 'false');
+    b.onclick = async () => { lrwDashPeriod = p.key; await renderDashboard(); };
+    tabs.appendChild(b);
+  }
+  body.appendChild(tabs);
+  if (m.empty) {
+    body.appendChild(el('div', 'card lrw-empty', m.emptyLine || 'No LRW activity yet. Run something and it will show here.'));
+    return;
+  }
+  const actions = el('div', 'dash-actions');
+  const refresh = el('button', 'primary-btn', 'Refresh');
+  refresh.type = 'button';
+  refresh.id = 'dashRefresh';
+  refresh.onclick = async () => { await renderDashboard(); toast('Refreshed from the activity log.'); };
+  actions.appendChild(refresh);
+  actions.appendChild(el('span', 'dash-stamp', 'Real activity log only. Zeros stay until something real happens.'));
+  body.appendChild(actions);
+  const top = m.top || {};
+  const rates = m.rates || {};
+  const summary = el('div', 'lrw-summary');
+  lrwMetricCard(summary, 'Leads found', String(top.leadsFound || 0));
+  lrwMetricCard(summary, 'Demos sent', String(top.demosSent || 0));
+  lrwMetricCard(summary, 'Messages and emails sent', String(top.messagesAndEmailsSent || 0));
+  lrwMetricCard(summary, 'Replies', String(top.replies || 0));
+  lrwMetricCard(summary, 'Interested replies', String(top.interestedReplies || 0));
+  lrwMetricCard(summary, 'Calls', String(top.calls || 0));
+  lrwMetricCard(summary, 'Visits', String(top.visits || 0));
+  lrwMetricCard(summary, 'Deals won', String(top.dealsWon || 0));
+  lrwMetricCard(summary, 'Dollars invoiced', lrwMoney(top.dollarsInvoicedCents));
+  lrwMetricCard(summary, 'Dollars paid', lrwMoney(top.dollarsPaidCents));
+  body.appendChild(summary);
+
+  const rateBox = el('div', 'lrw-rates');
+  lrwMetricCard(rateBox, 'Reply rate', rates.replyRate && rates.replyRate.pct != null ? rates.replyRate.pct + '%' : '—', rates.replyRate && rates.replyRate.pct == null ? rates.replyRate.reason : 'Replies ÷ messages and emails sent');
+  lrwMetricCard(rateBox, 'Interested rate', rates.interestedRate && rates.interestedRate.pct != null ? rates.interestedRate.pct + '%' : '—', rates.interestedRate && rates.interestedRate.pct == null ? rates.interestedRate.reason : 'Interested replies ÷ replies');
+  lrwMetricCard(rateBox, 'Close rate', rates.closeRate && rates.closeRate.pct != null ? rates.closeRate.pct + '%' : '—', rates.closeRate && rates.closeRate.pct == null ? rates.closeRate.reason : 'Deals won ÷ demos sent');
+  lrwMetricCard(rateBox, 'Dollars per lead', rates.dollarsPerLeadCents != null ? lrwMoney(rates.dollarsPerLeadCents) : '—', rates.dollarsPerLeadCents == null ? (rates.dollarsPerLeadReason || 'No leads found yet.') : 'Dollars paid ÷ leads found');
+  body.appendChild(rateBox);
+
+  const change = el('div', 'card lrw-change');
+  change.appendChild(el('span', 'lrw-change-label', 'What changed'));
+  change.appendChild(el('div', 'lrw-change-line', m.change || ''));
+  body.appendChild(change);
+
+  const grid = el('div', 'lrw-graph-grid');
+  const canvases = [];
+  for (const g of (m.graphs || [])) {
+    const cardEl = el('div', 'card lrw-graph-card');
+    cardEl.appendChild(el('h3', null, g.title || ''));
+    const canvas = document.createElement('canvas');
+    canvas.className = 'lrw-graph';
+    canvas.dataset.graph = g.key || '';
+    cardEl.appendChild(canvas);
+    const legend = el('div', 'lrw-legend');
+    for (const s of (g.series || [])) {
+      const item = el('span', 'lrw-legend-item');
+      item.appendChild(el('span', 'lrw-legend-dot s' + ((g.series || []).indexOf(s) % 2)));
+      const total = s.money ? lrwMoney(s.total) : String(s.total || 0);
+      item.appendChild(el('span', null, `${s.label}: ${total}`));
+      legend.appendChild(item);
+    }
+    cardEl.appendChild(legend);
+    grid.appendChild(cardEl);
+    canvases.push([canvas, g]);
+  }
+  body.appendChild(grid);
+  const paint = () => { for (const [cv, g] of canvases) drawLrwGraph(cv, g); };
+  requestAnimationFrame(paint);
+  paint();
+  window.addEventListener('resize', paint, { once: true });
+}
+
+async function renderLegacyDashboard() {
   const body = $('dashboardBody');
   if (!body) return;
   body.innerHTML = '';
@@ -1732,6 +1924,109 @@ function dashFmtDuration(ms) {
   return sec < 60 ? `${sec}s` : `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, '0')}s`;
 }
 
+function lrwTime(ms) {
+  const d = new Date(Number(ms) || 0);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const p2 = (n) => String(n).padStart(2, '0');
+  return `${months[d.getMonth()]} ${d.getDate()}, ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+}
+function lrwFollowStateLine(l) {
+  const last = Number(l.lastSendAt) || 0;
+  const state = String(l.followUpState || '').toLowerCase();
+  if (last <= 0 && !state) return 'Not started. Send an approved draft to start it.';
+  if (state === 'paused') return 'Paused';
+  if (state === 'stopped') {
+    const why = String(l.followUpStopReason || '');
+    if (why === 'two follow-ups sent') return 'Stopped — two follow-ups sent';
+    if (why === 'reply_interested') return 'Stopped — reply was interested';
+    if (why === 'reply_no') return 'Stopped — reply was no';
+    if (why === 'stopped') return 'Stopped — stopped by you';
+    return 'Stopped';
+  }
+  if (state === 'active') return 'Active';
+  return 'Not started. Send an approved draft to start it.';
+}
+function lrwFollowDue(l, now) {
+  if (!l || String(l.followUpState || '').toLowerCase() !== 'active') return false;
+  if (l.sorter === 'interested' || l.sorter === 'no') return false;
+  const due = Number(l.nextFollowUpAt) || 0;
+  return due > 0 && due <= now && (Number(l.followUpCount) || 0) < 2;
+}
+function lrwDealMoney(cents) { return '$' + (Math.max(0, Math.round(Number(cents) || 0)) / 100).toFixed(2); }
+function lrwDealStatusLabel(s) {
+  const v = String(s || '').toLowerCase();
+  if (v === 'invoice_sent') return 'Invoice sent';
+  if (v === 'paid') return 'Paid';
+  if (v === 'lost') return 'Lost';
+  return 'Won';
+}
+function lrwInvoiceLabel(s) {
+  const v = String(s || '').toLowerCase();
+  if (v === 'unpaid') return 'Unpaid';
+  if (v === 'paid') return 'Paid';
+  if (v === 'expired') return 'Expired';
+  return 'No payment link yet';
+}
+function lrwDealForLead(ws, l) {
+  const id = String(l.id || '');
+  const name = String(l.name || '').toLowerCase();
+  return (ws.deals || []).find((d) => d && ((id && String(d.leadId || '') === id) || String(d.lead || '').toLowerCase() === name)) || null;
+}
+function lrwUnpaidAgeLine(deal, now) {
+  const since = Math.max(0, Number(deal.invoiceSentAt) || 0) || Math.max(0, Number(deal.wonAt) || 0);
+  const ageMs = since > 0 ? Math.max(0, now - since) : 0;
+  const days = Math.floor(ageMs / 86400000);
+  if (days < 1) return 'Unpaid for less than a day';
+  return `Unpaid for ${days} ${days === 1 ? 'day' : 'days'}`;
+}
+function lrwUnpaidDeals(ws, now) {
+  return (ws.deals || []).filter((d) => d && d.invoiceStatus === 'unpaid' && d.paymentLinkId && d.status !== 'paid' && d.status !== 'lost')
+    .map((deal) => {
+      const since = Math.max(0, Number(deal.invoiceSentAt) || 0) || Math.max(0, Number(deal.wonAt) || 0);
+      return { deal, since, ageDays: Math.floor(Math.max(0, now - since) / 86400000) };
+    })
+    .sort((a, b) => a.since - b.since || String(a.deal.id).localeCompare(String(b.deal.id)));
+}
+
+let lrwBoardFilter = 'all';
+function lrwRateText(pct) {
+  if (pct == null || !Number.isFinite(Number(pct))) return '—';
+  const n = Number(pct);
+  return (Math.abs(n - Math.round(n)) < 0.05 ? String(Math.round(n)) : n.toFixed(1)) + '%';
+}
+function lrwPerfStatLines(s) {
+  return [
+    `Sent: ${s.sent} · Replies: ${s.replies} · Interested replies: ${s.interestedReplies} · Deals won: ${s.dealsWon} · Dollars paid: ${lrwDealMoney(s.dollarsPaidCents)}`,
+    `Reply rate: ${lrwRateText(s.replyRatePct)} · Close rate: ${lrwRateText(s.closeRatePct)} · Dollars per send: ${s.dollarsPerSendCents == null ? '—' : lrwDealMoney(s.dollarsPerSendCents)}`,
+  ];
+}
+function lrwLeadSlug(name) {
+  const t = String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  return t || 'lead';
+}
+function lrwLeadKey(l) {
+  const id = String((l && l.id) || '');
+  return id || lrwLeadSlug(l && l.name);
+}
+function lrwJumpBoardStep(row, ns) {
+  const key = ns.target === 'lead' ? row.leadId : lrwLeadSlug(row.name);
+  const want = `${ns.target}:${key}`;
+  const fallback = `board:${row.leadId}`;
+  let hit = null;
+  for (const elc of document.querySelectorAll('#workshopBody [data-jump]')) {
+    if (elc.dataset.jump === want) { hit = elc; break; }
+  }
+  if (!hit) {
+    for (const elc of document.querySelectorAll('#workshopBody [data-jump]')) {
+      if (elc.dataset.jump === fallback) { hit = elc; break; }
+    }
+  }
+  if (!hit) return;
+  hit.scrollIntoView({ block: 'center' });
+  hit.classList.add('lrw-jump-hit');
+  setTimeout(() => hit.classList.remove('lrw-jump-hit'), 1800);
+  toast('Jumped to ' + ns.label + '.');
+}
 async function renderWorkshop() {
   const body = $('workshopBody');
   if (!body) return;
@@ -1743,7 +2038,17 @@ async function renderWorkshop() {
     return;
   }
   const ws = r.workspace;
+  const bres = await window.rook.lrwPipelineBoard(lrwBoardFilter);
+  const board = bres && bres.ok ? bres.board : { filter: 'all', total: 0, filters: [], rows: [] };
+  lrwBoardFilter = board.filter || 'all';
+  const pres = await window.rook.lrwWordingPerformance();
+  const perf = pres && pres.ok ? pres.performance : null;
+  const perfById = {};
+  if (perf) for (const pf of (perf.drafts || [])) perfById[pf.draftId] = pf;
   const mv = r.money || {};
+  const autoFollow = !!r.followUpAutoSend;
+  const autoFollowLine = autoFollow ? 'Auto-send follow-ups: On for this bot. Due follow-ups send without another approval.' : 'Auto-send follow-ups: Off. Each follow-up waits for your approval.';
+  const nowMs = Date.now();
   // Brief
   const brief = el('div', 'card');
   brief.appendChild(el('h3', null, 'What Local Reach Workshop sells'));
@@ -1807,6 +2112,7 @@ async function renderWorkshop() {
   if (!(ws.leads || []).length) body.appendChild(el('div', 'empty', 'No leads yet.'));
   for (const l of (ws.leads || [])) {
     const c = el('div', 'card');
+    c.dataset.jump = 'lead:' + lrwLeadKey(l);
     c.appendChild(el('h3', null, l.name));
     if (l.address) c.appendChild(el('div', 'muted', l.address));
     if (l.phone) c.appendChild(el('div', 'muted', 'Phone: ' + l.phone));
@@ -1817,6 +2123,214 @@ async function renderWorkshop() {
       u.onclick = () => window.rook.openUrl(l.url);
       c.appendChild(u);
     }
+    const state = String(l.followUpState || '').toLowerCase();
+    const last = Number(l.lastSendAt) || 0;
+    const next = Number(l.nextFollowUpAt) || 0;
+    let nextLine = 'Not scheduled';
+    if (state === 'paused') nextLine = 'Paused';
+    else if (state === 'active' && next > 0) nextLine = lrwTime(next) + (next <= nowMs ? ' (due now)' : '');
+    const sorter = String(l.sorter || '').toLowerCase();
+    const sorterLine = !sorter ? 'Not sorted yet' : (sorter === 'unclear' ? 'unclear — needs a person' : sorter);
+    const fu = el('div', 'lrw-followup');
+    fu.appendChild(el('div', 'lrw-follow-title', 'Follow-up loop'));
+    fu.appendChild(el('div', 'muted', lrwFollowStateLine(l)));
+    fu.appendChild(el('div', 'muted', `Last send: ${last > 0 ? lrwTime(last) : 'Never'}`));
+    fu.appendChild(el('div', 'muted', `Next follow-up: ${nextLine}`));
+    fu.appendChild(el('div', 'muted', `Follow-ups sent: ${Number(l.followUpCount) || 0} of 2`));
+    fu.appendChild(el('div', 'muted', `Reply sort: ${sorterLine}`));
+    fu.appendChild(el('div', 'muted', autoFollowLine));
+    const act = el('div', 'card-actions lrw-follow-actions');
+    if (lrwFollowDue(l, nowMs)) {
+      const send = el('button', 'mini-btn lrw-follow-send', 'Send follow-up now'); send.type = 'button';
+      send.onclick = async () => {
+        send.disabled = true;
+        const res = await window.rook.lrwFollowUpSend(l.name);
+        toast(res && res.ok ? (res.message || 'Follow-up sent after approval.') : ((res && (res.error || res.message)) || 'Nothing was sent.'));
+        renderWorkshop();
+      };
+      act.appendChild(send);
+    }
+    if (state && state !== 'stopped' && state !== 'paused') {
+      const pause = el('button', 'mini-btn lrw-follow-pause', 'Pause follow-ups'); pause.type = 'button';
+      pause.onclick = async () => { const res = await window.rook.lrwFollowUpAction(l.name, 'pause'); toast((res && res.message) || 'Paused follow-ups.'); renderWorkshop(); };
+      act.appendChild(pause);
+    } else if (state === 'paused') {
+      const resume = el('button', 'mini-btn lrw-follow-resume', 'Resume follow-ups'); resume.type = 'button';
+      resume.onclick = async () => { const res = await window.rook.lrwFollowUpAction(l.name, 'resume'); toast((res && res.message) || 'Resumed follow-ups.'); renderWorkshop(); };
+      act.appendChild(resume);
+    }
+    if (state !== 'stopped') {
+      const stop = el('button', 'mini-btn lrw-follow-stop', 'Stop follow-ups'); stop.type = 'button';
+      stop.onclick = async () => { const res = await window.rook.lrwFollowUpAction(l.name, 'stop'); toast((res && res.message) || 'Stopped follow-ups.'); renderWorkshop(); };
+      act.appendChild(stop);
+    }
+    if (act.children.length) fu.appendChild(act);
+    c.appendChild(fu);
+    const leadDeal = lrwDealForLead(ws, l);
+    const dblock = el('div', 'lrw-deal-block');
+    dblock.appendChild(el('div', 'lrw-follow-title', 'Deal'));
+    if (leadDeal) {
+      dblock.appendChild(el('div', 'muted', `Status: ${lrwDealStatusLabel(leadDeal.status)} · ${lrwDealMoney(leadDeal.priceCents)} · Invoice: ${lrwInvoiceLabel(leadDeal.invoiceStatus)}`));
+    } else {
+      const wonBtn = el('button', 'mini-btn lrw-lead-won', 'Mark demo won'); wonBtn.type = 'button';
+      wonBtn.onclick = async () => {
+        wonBtn.disabled = true;
+        const res = await window.rook.lrwDealWon(l.name);
+        toast(res && res.ok ? (res.message || 'Marked demo won.') : ((res && res.error) || 'Could not mark that demo won.'));
+        renderWorkshop();
+      };
+      dblock.appendChild(wonBtn);
+    }
+    c.appendChild(dblock);
+    body.appendChild(c);
+  }
+  // Piece 53: pipeline board. One row per lead, sorted most due first then oldest contact.
+  body.appendChild(el('div', 'page-section-title', `Pipeline board (${board.total})`));
+  const bcard = el('div', 'card lrw-board');
+  const frow = el('div', 'lrw-board-filters');
+  for (const f of board.filters) {
+    const fb = el('button', 'mini-btn lrw-board-filter' + (f.key === board.filter ? ' active' : ''), `${f.label} (${f.count})`);
+    fb.type = 'button'; fb.dataset.filter = f.key;
+    fb.onclick = () => { lrwBoardFilter = f.key; renderWorkshop(); };
+    frow.appendChild(fb);
+  }
+  bcard.appendChild(frow);
+  if (!board.rows.length) bcard.appendChild(el('div', 'empty lrw-board-empty', 'No leads here yet.'));
+  for (const row of board.rows) {
+    const rc = el('div', 'lrw-board-row');
+    rc.dataset.jump = 'board:' + row.leadId;
+    rc.dataset.lead = row.name;
+    const head = el('div', 'lrw-board-head');
+    head.appendChild(el('h3', null, row.name));
+    if (row.dollarsCents != null) head.appendChild(el('span', 'lrw-board-dollars', `Deal: ${lrwDealMoney(row.dollarsCents)}`));
+    rc.appendChild(head);
+    rc.appendChild(el('div', 'muted lrw-board-contact', `Phone: ${row.phone || 'Not listed'} · Address: ${row.address || 'Not listed'}`));
+    rc.appendChild(el('div', 'muted lrw-board-stage', `Stage: ${row.stage.line}`));
+    const lastLine = row.lastEvent.at > 0 ? `${row.lastEvent.label} · ${lrwTime(row.lastEvent.at)}` : row.lastEvent.label;
+    rc.appendChild(el('div', 'muted lrw-board-last', `Last event: ${lastLine}`));
+    const ns = row.nextStep;
+    let nextLine = `Next step: ${ns.label}`;
+    if (ns.kind !== 'none') nextLine += ns.dueNow ? ' · Due now' : (ns.at > 0 ? ' · ' + lrwTime(ns.at) : '');
+    rc.appendChild(el('div', 'lrw-board-next', nextLine));
+    if (ns.kind !== 'none' && ns.target) {
+      const go = el('button', 'mini-btn lrw-next-step', ns.label);
+      go.type = 'button'; go.dataset.step = ns.kind;
+      go.onclick = () => lrwJumpBoardStep(row, ns);
+      rc.appendChild(go);
+    }
+    const stageRow = el('div', 'lrw-board-stage-row');
+    stageRow.appendChild(el('span', 'muted', 'Change stage:'));
+    const sel = el('select', 'lrw-stage-select');
+    const autoOpt = el('option', null, 'Automatic'); autoOpt.value = 'auto'; sel.appendChild(autoOpt);
+    for (const [key, label] of [['found', 'Found'], ['demo_built', 'Demo built'], ['outreach_sent', 'Outreach sent'], ['replied', 'Replied'], ['call_booked', 'Call booked'], ['visit_booked', 'Visit booked'], ['deal_won', 'Deal won'], ['lost', 'Lost'], ['cold', 'Cold']]) {
+      const o = el('option', null, label); o.value = key; sel.appendChild(o);
+    }
+    sel.value = row.stage.isOverride ? row.stage.key : 'auto';
+    sel.onchange = async () => {
+      sel.disabled = true;
+      const res = await window.rook.lrwPipelineStage(row.name, sel.value);
+      toast(res && res.ok ? (res.message || 'Stage changed.') : ((res && res.error) || 'Could not set that stage.'));
+      renderWorkshop();
+    };
+    stageRow.appendChild(sel);
+    rc.appendChild(stageRow);
+    const noteInput = el('input', 'lrw-board-note');
+    noteInput.type = 'text'; noteInput.placeholder = 'Optional short note'; noteInput.maxLength = 300;
+    rc.appendChild(noteInput);
+    const logRow = el('div', 'lrw-board-log-actions');
+    for (const [key, label] of [['call', 'Log call'], ['visit', 'Log visit'], ['reply', 'Log reply'], ['meeting', 'Log meeting'], ['deal_won', 'Log deal won'], ['deal_lost', 'Log deal lost']]) {
+      const lb = el('button', 'mini-btn lrw-log-btn', label);
+      lb.type = 'button'; lb.dataset.log = key;
+      lb.onclick = async () => {
+        lb.disabled = true;
+        const note = noteInput.value || '';
+        const ref = `pipeline-${row.leadId}-${key}-${Date.now()}-${Math.floor(Math.random() * 1000000)}`;
+        const res = await window.rook.lrwPipelineLog(row.name, key, note, ref);
+        toast(res && res.ok ? (res.message || 'Logged.') : ((res && res.error) || 'Could not log that.'));
+        renderWorkshop();
+      };
+      logRow.appendChild(lb);
+    }
+    rc.appendChild(logRow);
+    bcard.appendChild(rc);
+  }
+  body.appendChild(bcard);
+  // Unpaid invoices, oldest first, each with one tap to send a follow-up draft.
+  const unpaidRows = lrwUnpaidDeals(ws, nowMs);
+  body.appendChild(el('div', 'page-section-title', `Unpaid invoices (${unpaidRows.length})`));
+  if (!unpaidRows.length) body.appendChild(el('div', 'empty', 'No unpaid invoices.'));
+  for (const u of unpaidRows) {
+    const d = u.deal;
+    const c = el('div', 'card lrw-unpaid-row');
+    c.dataset.jump = 'unpaid:' + lrwLeadSlug(d.lead);
+    c.appendChild(el('h3', null, d.lead));
+    c.appendChild(el('div', 'muted', `${d.sold} · ${lrwDealMoney(d.priceCents)} · ${lrwUnpaidAgeLine(d, nowMs)}`));
+    c.appendChild(el('div', 'lrw-deal-link', d.paymentLink || ''));
+    const send = el('button', 'mini-btn lrw-invoice-followup', 'Send follow-up draft'); send.type = 'button';
+    send.onclick = async () => {
+      send.disabled = true;
+      const res = await window.rook.lrwInvoiceFollowUp(d.id);
+      toast(res && res.ok ? (res.message || 'Invoice follow-up sent.') : ((res && (res.error || res.message)) || 'Nothing was sent.'));
+      renderWorkshop();
+    };
+    c.appendChild(send);
+    body.appendChild(c);
+  }
+  // Deals and invoices.
+  const deals = ws.deals || [];
+  body.appendChild(el('div', 'page-section-title', `Deals and invoices (${deals.length})`));
+  if (!deals.length) body.appendChild(el('div', 'empty', 'No deals yet. Mark a demo won to start a deal.'));
+  for (const d of deals) {
+    const c = el('div', 'card lrw-deal-card');
+    c.dataset.jump = 'deal:' + lrwLeadSlug(d.lead);
+    c.appendChild(el('h3', null, d.lead));
+    c.appendChild(el('div', 'muted', `What was sold: ${d.sold || 'Website'}`));
+    c.appendChild(el('div', 'muted', `Price: ${lrwDealMoney(d.priceCents)}`));
+    c.appendChild(el('div', 'muted', `Date won: ${d.wonAt ? lrwTime(d.wonAt) : 'Unknown'}`));
+    c.appendChild(el('div', 'muted', `Status: ${lrwDealStatusLabel(d.status)}`));
+    c.appendChild(el('div', 'muted', `Invoice: ${lrwInvoiceLabel(d.invoiceStatus)}`));
+    if (d.status === 'paid') c.appendChild(el('div', 'muted', `Paid amount from Stripe: ${lrwDealMoney(d.paidCents != null ? d.paidCents : 0)}`));
+    if (d.paymentLink) {
+      const linkRow = el('div', 'lrw-deal-link-row');
+      linkRow.appendChild(el('span', 'lrw-deal-link', d.paymentLink));
+      const cp = el('button', 'mini-btn lrw-copy-link', 'Copy link'); cp.type = 'button';
+      cp.onclick = async () => { await window.rook.copy(d.paymentLink); toast('Link copied.'); };
+      linkRow.appendChild(cp);
+      c.appendChild(linkRow);
+    }
+    if (d.lastError) c.appendChild(el('div', 'muted lrw-deal-error', `Last error: ${d.lastError}`));
+    const act = el('div', 'card-actions lrw-deal-actions');
+    if (!d.paymentLink && d.status !== 'paid' && d.status !== 'lost') {
+      const mk = el('button', 'mini-btn lrw-create-link', 'Create Stripe payment link'); mk.type = 'button';
+      mk.onclick = async () => {
+        mk.disabled = true;
+        const res = await window.rook.lrwCreatePaymentLink(d.id);
+        toast(res && res.ok ? (res.message || 'Stripe payment link saved.') : ((res && (res.error || res.message)) || 'No payment link was made.'));
+        renderWorkshop();
+      };
+      act.appendChild(mk);
+    }
+    if (d.paymentLink && d.status !== 'paid' && d.status !== 'lost') {
+      const rf = el('button', 'mini-btn lrw-refresh-deal', 'Refresh from Stripe'); rf.type = 'button';
+      rf.onclick = async () => {
+        rf.disabled = true;
+        const res = await window.rook.lrwRefreshDeals(d.id);
+        toast(res && res.ok ? (res.message || 'Checked Stripe.') : ((res && (res.error || res.message)) || 'Stripe check failed.'));
+        renderWorkshop();
+      };
+      act.appendChild(rf);
+    }
+    if (d.status !== 'paid' && d.status !== 'lost') {
+      const lost = el('button', 'mini-btn lrw-deal-lost', 'Mark deal lost'); lost.type = 'button';
+      lost.onclick = async () => {
+        lost.disabled = true;
+        const res = await window.rook.lrwDealLost(d.id);
+        toast(res && res.ok ? (res.message || 'Marked deal lost.') : ((res && res.error) || 'Could not mark that deal lost.'));
+        renderWorkshop();
+      };
+      act.appendChild(lost);
+    }
+    if (act.children.length) c.appendChild(act);
     body.appendChild(c);
   }
   // Workflow nodes + links
@@ -1843,6 +2357,7 @@ async function renderWorkshop() {
   if (!(ws.demos || []).length) body.appendChild(el('div', 'empty', 'No demo pages yet.'));
   for (const d of (ws.demos || [])) {
     const c = el('div', 'card');
+    c.dataset.jump = 'demo:' + lrwLeadSlug(d.lead);
     c.appendChild(el('h3', null, d.title || d.lead));
     c.appendChild(el('div', 'muted', `Lead: ${d.lead} · File: ${d.file}`));
     const open = el('button', 'mini-btn', 'Open demo page');
@@ -1854,6 +2369,29 @@ async function renderWorkshop() {
     c.appendChild(open);
     body.appendChild(c);
   }
+  // Piece 54: follow-up step comparison and wording performance.
+  if (perf) {
+    body.appendChild(el('div', 'page-section-title', 'Follow-up step comparison'));
+    const pc = el('div', 'card lrw-step-comparison');
+    pc.appendChild(el('div', 'lrw-step-top', `Which step brings replies: ${perf.topReplies}`));
+    pc.appendChild(el('div', 'lrw-step-top', `Which step brings money: ${perf.topMoney}`));
+    const stepRows = (perf.steps || []).concat(perf.other && perf.other.active ? [perf.other] : []);
+    for (const st of stepRows) {
+      const row = el('div', 'lrw-step-row');
+      row.appendChild(el('b', 'lrw-step-name', st.name));
+      for (const line of lrwPerfStatLines(st)) row.appendChild(el('div', 'muted', line));
+      pc.appendChild(row);
+    }
+    const tot = perf.totals || {};
+    pc.appendChild(el('div', 'muted lrw-perf-total', `All wording total: Sent: ${tot.sent || 0} · Replies: ${tot.replies || 0} · Interested replies: ${tot.interestedReplies || 0} · Deals won: ${tot.dealsWon || 0} · Dollars paid: ${lrwDealMoney(tot.dollarsPaidCents || 0)}`));
+    const un = tot.unlinked || {};
+    if ((un.replies || 0) + (un.dealsWon || 0) + (un.dollarsPaidCents || 0) > 0) {
+      pc.appendChild(el('div', 'muted', `Not linked to a send: Replies: ${un.replies || 0} · Interested replies: ${un.interestedReplies || 0} · Deals won: ${un.dealsWon || 0} · Dollars paid: ${lrwDealMoney(un.dollarsPaidCents || 0)}`));
+    }
+    pc.appendChild(el('div', 'muted lrw-perf-rule', perf.thresholdLine));
+    pc.appendChild(el('div', 'muted lrw-perf-rule', `${perf.rateLine} ${perf.noteLine}`));
+    body.appendChild(pc);
+  }
   // Drafts
   body.appendChild(el('div', 'page-section-title', `Outreach drafts (${(ws.drafts || []).length})`));
   if (!(ws.drafts || []).length) body.appendChild(el('div', 'empty', 'No drafts yet.'));
@@ -1861,7 +2399,38 @@ async function renderWorkshop() {
     const c = el('div', 'card');
     c.appendChild(el('h3', null, d.subject || '(no subject)'));
     c.appendChild(el('div', 'muted', `To: ${d.to || '(no public email yet)'} · ${d.lead || ''} · Status: ${d.status || 'pending'}`));
+    if (d.lastError) c.appendChild(el('div', 'muted', `Last error: ${d.lastError}`));
     if (d.contactRoute) c.appendChild(el('div', 'muted', `Real contact route (${d.contactType || 'contact'}): ${d.contactRoute}`));
+    const pf = perfById[d.id];
+    if (pf) {
+      const pbox = el('div', 'lrw-perf');
+      pbox.appendChild(el('div', 'lrw-perf-label', `Label: ${pf.label}`));
+      for (const line of lrwPerfStatLines(pf)) pbox.appendChild(el('div', 'muted', line));
+      if (pf.dropped) pbox.appendChild(el('div', 'lrw-perf-state', 'Dropped — not used for new leads'));
+      else if (pf.kept) pbox.appendChild(el('div', 'lrw-perf-state', 'Pinned — used first for new leads'));
+      else pbox.appendChild(el('div', 'muted', 'Not pinned'));
+      if (pf.draftCount > 1) pbox.appendChild(el('div', 'muted', `Drafts using this wording: ${pf.draftCount}`));
+      const pact = el('div', 'lrw-perf-actions');
+      const kb = el('button', 'mini-btn lrw-keep-wording', 'Keep this wording'); kb.type = 'button';
+      if (pf.kept) kb.disabled = true;
+      kb.onclick = async () => {
+        kb.disabled = true;
+        const res = await window.rook.lrwWordingKeep(d.id);
+        toast(res && res.ok ? (res.message || 'Wording kept.') : ((res && res.error) || 'Could not keep that wording.'));
+        renderWorkshop();
+      };
+      const db = el('button', 'mini-btn lrw-drop-wording', 'Drop this wording'); db.type = 'button';
+      if (pf.dropped) db.disabled = true;
+      db.onclick = async () => {
+        db.disabled = true;
+        const res = await window.rook.lrwWordingDrop(d.id);
+        toast(res && res.ok ? (res.message || 'Wording dropped.') : ((res && res.error) || 'Could not drop that wording.'));
+        renderWorkshop();
+      };
+      pact.appendChild(kb); pact.appendChild(db);
+      pbox.appendChild(pact);
+      c.appendChild(pbox);
+    }
     c.appendChild(el('pre', 'lrw-draft-text', d.text || ''));
     if ((d.status || 'pending') !== 'sent' && (d.status || 'pending') !== 'ready_to_contact') {
       const send = el('button', 'mini-btn', 'Approve & send');
@@ -1869,7 +2438,7 @@ async function renderWorkshop() {
       send.onclick = async () => {
         send.disabled = true;
         const res = await window.rook.lrwApproveSend(d.id);
-        toast(res.ok ? 'Email sent after approval.' : (res.error || res.message || 'Nothing was sent.'));
+        toast(res.ok ? (res.message || 'Email sent after approval.') : (res.error || res.message || 'Nothing was sent.'));
         renderWorkshop();
       };
       c.appendChild(send);

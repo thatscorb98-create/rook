@@ -83,6 +83,7 @@ object LrwRules {
         .put("leads", JSONArray())
         .put("demos", JSONArray())
         .put("drafts", JSONArray())
+        .put("deals", JSONArray())
         .put("schedule", JSONObject()
             .put("enabled", true)
             .put("time", DEFAULT_TIME)
@@ -91,6 +92,7 @@ object LrwRules {
         .put("workflow", workflow())
         .put("workflows", JSONArray().put(WorkflowRules.defaultLrwWorkflow()))
         .put("runs", JSONArray())
+        .put("events", JSONArray())
 
     /** Parses saved JSON and fills in any missing top-level parts. Never invents leads or sales. */
     fun parse(raw: String?, now: Long = System.currentTimeMillis()): JSONObject {
@@ -108,7 +110,9 @@ object LrwRules {
             if (out.optJSONArray("leads") == null) out.put("leads", JSONArray())
             if (out.optJSONArray("demos") == null) out.put("demos", JSONArray())
             if (out.optJSONArray("drafts") == null) out.put("drafts", JSONArray())
+            out.put("deals", LrwDeals.normalizeDeals(out.optJSONArray("deals")))
             if (out.optJSONArray("runs") == null) out.put("runs", JSONArray())
+            out.put("events", LrwEvents.normalize(out.optJSONArray("events")))
             WorkflowRules.migrate(out)
             out
         } catch (e: Exception) {
@@ -269,7 +273,8 @@ footer{border-top:1px solid var(--line);padding:20px;text-align:center;color:var
 class LrwStore(
     private val dir: File,
     private val incognito: () -> Boolean = { false },
-    private val clock: () -> Long = { System.currentTimeMillis() }
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val mirror: MemoryDb? = null
 ) {
     private val file = File(dir, "workspace.json")
 
@@ -305,7 +310,9 @@ class LrwStore(
         ws.put("updatedAt", now)
         return try {
             dir.mkdirs()
+            ws.put("events", LrwEvents.normalize(ws.optJSONArray("events")))
             file.writeText(ws.toString())
+            try { mirror?.replaceLrwEvents(ws.optJSONArray("events") ?: JSONArray()) } catch (e: Exception) { }
             val data = JSONObject().put("workspace", ws.toString()).put("updatedAt", now)
             try {
                 SyncManager.queueLrwWorkspace(SyncRecord(LrwRules.SYNC_RECORD_ID, now, false, data))
@@ -331,6 +338,8 @@ class LrwStore(
             .put("durationMs", durationMs.coerceAtLeast(0L))
             .put("status", status))
         while (runs.length() > 30) runs.remove(0)
+        val failedRun = status.trim().lowercase(Locale.US) == "failed"
+        LrwEvents.add(ws, "Rook", if (failedRun) "run_failed" else "run_ok", outcome = if (failedRun) "failed" else "ok", now = now)
         val wf = WorkflowRules.find(ws, WorkflowRules.LRW_ID)
         if (wf != null) {
             WorkflowRules.markFinished(wf, summary, now)

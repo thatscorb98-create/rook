@@ -5,6 +5,8 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** SQLite storage in the app's own folder. No account, no sign-in, no cloud. */
 class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION), MemoryBackend, JobStore, AutomationStore, RoutineStore, ApprovalStore, TimerStore, AutoRuleStore, ProviderBackend {
@@ -24,6 +26,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createVaultTable(db)
         createAutoReviewTables(db)
         createProviderTable(db)
+        createLrwEventsTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -82,6 +85,12 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         if (oldVersion in 6 until 18) {
             db.execSQL("ALTER TABLE approval_history ADD COLUMN source TEXT NOT NULL DEFAULT ''")
         }
+        // Piece 50: Local Reach Workshop event log.
+        if (oldVersion < 19) createLrwEventsTable(db)
+        // Piece 51: per-bot auto-send for LRW follow-ups. Off by default.
+        if (oldVersion in 4 until 20) {
+            db.execSQL("ALTER TABLE bots ADD COLUMN follow_up_auto_send INTEGER NOT NULL DEFAULT 0")
+        }
         // Piece 47: Approval Inbox provenance, risk, snooze and kept history.
         if (oldVersion in 6 until 16) {
             db.execSQL("ALTER TABLE approvals ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1")
@@ -95,7 +104,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     private fun createBotTables(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS bots (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, job TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT 'blue', archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, notify INTEGER NOT NULL DEFAULT 1, lead INTEGER NOT NULL DEFAULT 0, model TEXT NOT NULL DEFAULT '', deny_apps TEXT NOT NULL DEFAULT '', deny_vault TEXT NOT NULL DEFAULT '', deny_tools TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', paused INTEGER NOT NULL DEFAULT 0, auto_review TEXT NOT NULL DEFAULT 'off')")
+        db.execSQL("CREATE TABLE IF NOT EXISTS bots (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, job TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT 'blue', archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, notify INTEGER NOT NULL DEFAULT 1, lead INTEGER NOT NULL DEFAULT 0, model TEXT NOT NULL DEFAULT '', deny_apps TEXT NOT NULL DEFAULT '', deny_vault TEXT NOT NULL DEFAULT '', deny_tools TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', paused INTEGER NOT NULL DEFAULT 0, auto_review TEXT NOT NULL DEFAULT 'off', follow_up_auto_send INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS skills (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL, when_to_use TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS bot_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS group_threads (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, bot_ids TEXT NOT NULL, created_at INTEGER NOT NULL, everyone_replies INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)")
@@ -429,9 +438,9 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     // ---------- Bots, skills, groups, library metadata (v1.3.0) ----------
 
-    private val botCols = arrayOf("id", "name", "job", "color", "archived", "created_at", "notify", "lead", "model", "deny_apps", "deny_vault", "deny_tools", "instructions", "paused", "auto_review")
+    private val botCols = arrayOf("id", "name", "job", "color", "archived", "created_at", "notify", "lead", "model", "deny_apps", "deny_vault", "deny_tools", "instructions", "paused", "auto_review", "follow_up_auto_send")
 
-    private fun readBot(c: Cursor) = Bot(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0, c.getInt(7) != 0, c.getString(8), c.getString(9), c.getString(10), c.getString(11), c.getString(12), c.getInt(13) != 0, AutoReviewRules.normalizeMode(c.getString(14)))
+    private fun readBot(c: Cursor) = Bot(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0, c.getInt(7) != 0, c.getString(8), c.getString(9), c.getString(10), c.getString(11), c.getString(12), c.getInt(13) != 0, AutoReviewRules.normalizeMode(c.getString(14)), c.getInt(15) != 0)
 
     override fun permissionBot(id: Long): Bot? = bot(id)
 
@@ -476,19 +485,19 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         setLead(fallback.id)
     }
 
-    fun addBot(name: String, job: String, color: String, at: Long, notify: Boolean = true, model: String = "", denyApps: String = "", denyVault: String = "", denyTools: String = "", instructions: String = "", paused: Boolean = false, autoReview: String = AutoReviewRules.MODE_OFF): Long {
+    fun addBot(name: String, job: String, color: String, at: Long, notify: Boolean = true, model: String = "", denyApps: String = "", denyVault: String = "", denyTools: String = "", instructions: String = "", paused: Boolean = false, autoReview: String = AutoReviewRules.MODE_OFF, followUpAutoSend: Boolean = false): Long {
         val v = ContentValues().apply {
             put("name", name); put("job", job); put("color", color); put("archived", 0); put("created_at", at); put("notify", if (notify) 1 else 0); put("model", model.trim())
             put("deny_apps", BotPermissions.encodeDeny(BotPermissions.parseDeny(denyApps)))
             put("deny_vault", BotPermissions.encodeDeny(BotPermissions.parseDeny(denyVault)))
             put("deny_tools", BotPermissions.encodeDeny(BotPermissions.parseDeny(denyTools)))
-            put("instructions", instructions.trim()); put("paused", if (paused) 1 else 0); put("auto_review", AutoReviewRules.normalizeMode(autoReview))
+            put("instructions", instructions.trim()); put("paused", if (paused) 1 else 0); put("auto_review", AutoReviewRules.normalizeMode(autoReview)); put("follow_up_auto_send", if (followUpAutoSend) 1 else 0)
         }
         return writableDatabase.insert("bots", null, v)
     }
 
     /** A null model keeps the existing override; an empty string clears it. Null deny lists, instructions and paused keep old values. */
-    fun updateBot(id: Long, name: String, job: String, color: String, notify: Boolean = true, model: String? = null, denyApps: String? = null, denyVault: String? = null, denyTools: String? = null, instructions: String? = null, paused: Boolean? = null, autoReview: String? = null) {
+    fun updateBot(id: Long, name: String, job: String, color: String, notify: Boolean = true, model: String? = null, denyApps: String? = null, denyVault: String? = null, denyTools: String? = null, instructions: String? = null, paused: Boolean? = null, autoReview: String? = null, followUpAutoSend: Boolean? = null) {
         val v = ContentValues().apply {
             put("name", name); put("job", job); put("color", color); put("notify", if (notify) 1 else 0)
             if (model != null) put("model", model.trim())
@@ -498,6 +507,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
             if (instructions != null) put("instructions", instructions.trim())
             if (paused != null) put("paused", if (paused) 1 else 0)
             if (autoReview != null) put("auto_review", AutoReviewRules.normalizeMode(autoReview))
+            if (followUpAutoSend != null) put("follow_up_auto_send", if (followUpAutoSend) 1 else 0)
         }
         writableDatabase.update("bots", v, "id = ?", arrayOf(id.toString()))
     }
@@ -1162,8 +1172,8 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     fun syncBotRows(): List<SyncBotRow> {
         val out = mutableListOf<SyncBotRow>()
-        readableDatabase.rawQuery("SELECT id, name, job, color, archived, created_at, notify, model, deny_apps, deny_vault, deny_tools, instructions, paused, auto_review FROM bots ORDER BY id ASC", null).use { c ->
-            while (c.moveToNext()) out.add(SyncBotRow(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0, c.getString(7), c.getString(8), c.getString(9), c.getString(10), c.getString(11), c.getInt(12) != 0, AutoReviewRules.normalizeMode(c.getString(13))))
+        readableDatabase.rawQuery("SELECT id, name, job, color, archived, created_at, notify, model, deny_apps, deny_vault, deny_tools, instructions, paused, auto_review, follow_up_auto_send FROM bots ORDER BY id ASC", null).use { c ->
+            while (c.moveToNext()) out.add(SyncBotRow(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0, c.getString(7), c.getString(8), c.getString(9), c.getString(10), c.getString(11), c.getInt(12) != 0, AutoReviewRules.normalizeMode(c.getString(13)), c.getInt(14) != 0))
         }
         if (out.isEmpty()) {
             createBotTables(writableDatabase)
@@ -1172,24 +1182,24 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         return out
     }
 
-    fun syncBotAdd(name: String, job: String, color: String, archived: Boolean, at: Long, notify: Boolean = true, model: String = "", denyApps: String = "", denyVault: String = "", denyTools: String = "", instructions: String = "", paused: Boolean = false, autoReview: String = AutoReviewRules.MODE_OFF): Long {
+    fun syncBotAdd(name: String, job: String, color: String, archived: Boolean, at: Long, notify: Boolean = true, model: String = "", denyApps: String = "", denyVault: String = "", denyTools: String = "", instructions: String = "", paused: Boolean = false, autoReview: String = AutoReviewRules.MODE_OFF, followUpAutoSend: Boolean = false): Long {
         val v = ContentValues().apply {
             put("name", name); put("job", job); put("color", color); put("archived", if (archived) 1 else 0); put("created_at", at); put("notify", if (notify) 1 else 0); put("model", model.trim())
             put("deny_apps", BotPermissions.encodeDeny(BotPermissions.parseDeny(denyApps)))
             put("deny_vault", BotPermissions.encodeDeny(BotPermissions.parseDeny(denyVault)))
             put("deny_tools", BotPermissions.encodeDeny(BotPermissions.parseDeny(denyTools)))
-            put("instructions", instructions.trim()); put("paused", if (paused) 1 else 0); put("auto_review", AutoReviewRules.normalizeMode(autoReview))
+            put("instructions", instructions.trim()); put("paused", if (paused) 1 else 0); put("auto_review", AutoReviewRules.normalizeMode(autoReview)); put("follow_up_auto_send", if (followUpAutoSend) 1 else 0)
         }
         return writableDatabase.insert("bots", null, v)
     }
 
-    fun syncBotUpdate(id: Long, name: String, job: String, color: String, archived: Boolean, notify: Boolean = true, model: String = "", denyApps: String = "", denyVault: String = "", denyTools: String = "", instructions: String = "", paused: Boolean = false, autoReview: String = AutoReviewRules.MODE_OFF): Boolean {
+    fun syncBotUpdate(id: Long, name: String, job: String, color: String, archived: Boolean, notify: Boolean = true, model: String = "", denyApps: String = "", denyVault: String = "", denyTools: String = "", instructions: String = "", paused: Boolean = false, autoReview: String = AutoReviewRules.MODE_OFF, followUpAutoSend: Boolean = false): Boolean {
         val v = ContentValues().apply {
             put("name", name); put("job", job); put("color", color); put("archived", if (archived) 1 else 0); put("notify", if (notify) 1 else 0); put("model", model.trim())
             put("deny_apps", BotPermissions.encodeDeny(BotPermissions.parseDeny(denyApps)))
             put("deny_vault", BotPermissions.encodeDeny(BotPermissions.parseDeny(denyVault)))
             put("deny_tools", BotPermissions.encodeDeny(BotPermissions.parseDeny(denyTools)))
-            put("instructions", instructions.trim()); put("paused", if (paused) 1 else 0); put("auto_review", AutoReviewRules.normalizeMode(autoReview))
+            put("instructions", instructions.trim()); put("paused", if (paused) 1 else 0); put("auto_review", AutoReviewRules.normalizeMode(autoReview)); put("follow_up_auto_send", if (followUpAutoSend) 1 else 0)
         }
         return writableDatabase.update("bots", v, "id = ?", arrayOf(id.toString())) > 0
     }
@@ -1486,8 +1496,41 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         writableDatabase.delete("auto_review_rules", "id = ?", arrayOf(id.toString()))
     }
 
+    private fun createLrwEventsTable(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS lrw_events (id TEXT PRIMARY KEY, at INTEGER NOT NULL, bot TEXT NOT NULL DEFAULT 'Rook', name TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL, outcome TEXT NOT NULL DEFAULT 'ok', amount_cents INTEGER, sorter TEXT NOT NULL DEFAULT '', ref TEXT NOT NULL DEFAULT '')")
+    }
+
+    /** Mirrors the workspace event log on the phone. Abliterated never reaches this call. */
+    fun replaceLrwEvents(events: JSONArray) {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            db.delete("lrw_events", null, null)
+            for (i in 0 until events.length()) {
+                val e = events.optJSONObject(i) ?: continue
+                val v = ContentValues().apply {
+                    put("id", e.optString("id"))
+                    put("at", e.optLong("at"))
+                    put("bot", e.optString("bot", "Rook"))
+                    put("name", e.optString("name"))
+                    put("kind", e.optString("kind"))
+                    put("outcome", e.optString("outcome", "ok"))
+                    if (e.has("amountCents") && !e.isNull("amountCents")) put("amount_cents", e.optLong("amountCents")) else putNull("amount_cents")
+                    put("sorter", e.optString("sorter"))
+                    put("ref", e.optString("ref"))
+                }
+                db.insertWithOnConflict("lrw_events", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
+    fun lrwEventCount(): Int {
+        readableDatabase.rawQuery("SELECT COUNT(*) FROM lrw_events", null).use { c -> return if (c.moveToFirst()) c.getInt(0) else 0 }
+    }
+
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 18
+        private const val VERSION = 20
     }
 }

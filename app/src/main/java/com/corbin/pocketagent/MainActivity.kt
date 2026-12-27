@@ -357,8 +357,8 @@ class MainActivity : AppCompatActivity() {
         // A fresh Activity starts a fresh session: any incognito files left by a dead process go now.
         File(cacheDir, "incognito_files").deleteRecursively()
         fileStore = FileStore(docsDir, File(cacheDir, "incognito_files")) { store.isIncognito() }
-        lrwStore = LrwStore(File(filesDir, "lrw"), incognito = { store.isIncognito() })
         db = MemoryDb(this)
+        lrwStore = LrwStore(File(filesDir, "lrw"), incognito = { store.isIncognito() }, mirror = db)
         JobApp.context = applicationContext
         activeBot = BotRules.resolveActive(db.bots(), BotPrefs.active(this))
         memory = MemoryService(db, incognito = { store.isIncognito() }, botId = activeBot.id)

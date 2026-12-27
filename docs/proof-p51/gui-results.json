@@ -1,0 +1,80 @@
+{
+  "at": "2026-12-27T21:44:38.339Z",
+  "results": [
+    {
+      "name": "lead cards show loop state, last send, next time, count and auto-send off",
+      "pass": true,
+      "detail": "Follow-up loopActiveLast send: Dec 24, 21:44Next follow-up: Dec 27, 20:44 (due now)Follow-ups sent: 0 of 2Reply sort: Not sorted yetAuto-send follow-ups: Off. Each follow-up waits for your approval.Send follow-up nowPause follow-upsStop follow-ups"
+    },
+    {
+      "name": "unclear reply flagged for a person and stopped reply shown",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "paused lead shows Paused next time and Resume button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no-route draft shows phone channel route",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no-route draft send explains channel and writes no sent event",
+      "pass": true,
+      "detail": "{\"ok\":false,\"message\":\"No message route is wired for the phone channel yet. Nothing was sent. The draft stays waiting.\",\"error\":\"No message route is wired for the phone channel yet. Nothing was sent. The draft stays waiting.\"}"
+    },
+    {
+      "name": "no-route draft stays pending and no sent event was added",
+      "pass": true,
+      "detail": "status=pending sentEvents=1"
+    },
+    {
+      "name": "one-tap pause writes follow_up_stopped and pauses lead",
+      "pass": true,
+      "detail": "\"Paused follow-ups for Beta Lawn Care.\""
+    },
+    {
+      "name": "no horizontal overflow on leads/follow-up at 1280x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "follow-up actions visible at 1280x800",
+      "pass": true,
+      "detail": "cards=6 buttons=10"
+    },
+    {
+      "name": "no horizontal overflow on drafts/send at 1280x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "send draft cards show pending, sent and waiting status at 1280x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on leads/follow-up at 640x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "follow-up actions visible at 640x800",
+      "pass": true,
+      "detail": "cards=6 buttons=10"
+    },
+    {
+      "name": "no horizontal overflow on drafts/send at 640x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "send draft cards show pending, sent and waiting status at 640x800",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

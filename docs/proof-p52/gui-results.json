@@ -1,0 +1,80 @@
+{
+  "at": "2026-12-27T22:00:46.196Z",
+  "results": [
+    {
+      "name": "deal card shows lead, sold, price, date won, status and invoice",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "stored Stripe link is shown with a Copy link button",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "won deal without link shows Create Stripe payment link and plain Stripe failure reason",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "lost deal shows Lost and no actions",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "unpaid list is oldest first with age and one-tap follow-up",
+      "pass": true,
+      "detail": "[\"Beta Lawn Care\",\"Gamma Auto Repair\"]"
+    },
+    {
+      "name": "pipeline and lead cards offer one tap Mark demo won",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "one-tap won IPC creates one deal_won row and repeats do not double it",
+      "pass": true,
+      "detail": "{\"first\":\"Marked Zeta New Lead as a won deal for $349.00.\",\"again\":\"Zeta New Lead is already a deal.\"}"
+    },
+    {
+      "name": "Stripe refresh failure gives a plain reason and leaves the deal intact",
+      "pass": true,
+      "detail": "Stripe is not set in this build, so no invoice state was read."
+    },
+    {
+      "name": "dashboard picks up deal and invoice events with no extra wiring",
+      "pass": true,
+      "detail": "{\"leadsFound\":6,\"demosSent\":0,\"messagesAndEmailsSent\":1,\"replies\":0,\"interestedReplies\":0,\"calls\":0,\"visits\":0,\"dealsWon\":5,\"dealsLost\":1,\"dollarsInvoicedCents\":104700,\"dollarsPaidCents\":34900}"
+    },
+    {
+      "name": "no horizontal overflow on pipeline/lead deal at 1280x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on unpaid invoices at 1280x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on deal cards at 1280x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on pipeline/lead deal at 640x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on unpaid invoices at 640x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on deal cards at 640x800",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

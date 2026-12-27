@@ -2,6 +2,67 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.47.0 - 2026-12-27
+
+Piece 54b: close the stuck-run class in the desktop run loop. Phone 1.47.0 (versionCode 72), desktop 0.31.0.
+
+- **Root cause:** `Agent.run` awaited `tools.run(call)` and `chatImpl` without any timeout. A web search fetch or helper/delegation call that never resolved (or a model call that never answered) left the run pending forever after the step status line. The desktop main chat also has no same-chat team, and missing helpers returned dead-end errors (`helpers are not available here`, `no active bot named`) instead of telling the main bot to do the work.
+- **Timeouts and fallback:** Desktop model calls now time out at 50 s, tools at 70 s (with per-tool outer bounds for every network and helper call). Empty model replies become plain errors and switch provider without a same-provider retry. `web_search`, `open_url`, image fetches, `delegation._publish` and helper hand-offs all have real timers that abort and return plain timeout results, even when a fetch implementation ignores abort.
+- **Main-bot fallback:** `spawn_agent`, `send_message`, `read_inbox`, `delegate_to_bot` and `join_delegations` return a plain fallback result when helpers are unavailable or a named bot is missing: the main bot does that part itself, uses its own tools, and says what changed. Tool results carry `helperFallback` so the agent loop adds the same guidance. Same wording added to phone `Tools.kt`.
+- **Ending a run:** A tool timeout ends that step with its label and reason and feeds it back to the model. Two timeouts of the same step end the run with a plain message naming the step, reason, and `What I found so far`. Step-limit messages now list the last findings too.
+- **Version:** phone 1.47.0 (versionCode 72), desktop 0.31.0. Backup branch `backup-before-p54b-stuck-run` at `005846e5939974b9481e58c19caa6d2156ef11d7`.
+
+## 1.46.0 - 2026-12-27
+
+Piece 54: Local Reach Workshop follow-up and draft performance. Desktop 0.30.0 gets the same rules, words and order.
+
+- **Per draft and per step:** each draft shows sent, replies, interested replies, deals won, dollars paid, reply rate, close rate and dollars per send, from real events only. Sends come from `email_sent`, `message_sent` and `follow_up_sent` with `draft:<id>:send`; replies, `deal_won` and `invoice_paid` go to the latest send for the same lead at or before that event. Events with no earlier send stay in totals and show as not linked. The step comparison shows First send, Step 1 and Step 2, plus Invoice reminder when it has activity, and names which step brings replies and which brings money.
+- **Wording card and labels:** each Outreach draft card shows `Label: ...` with `Best so far`, `Steady`, `Weak — replace it`, or `Not enough sends yet`. The card states the thresholds: fewer than 5 sends is not enough; Best so far needs reply rate 20% or more and dollars per send $10.00 or more; Weak — replace it needs reply rate under 10% and no dollars paid; everything else is Steady. Rates use exact ratios, not rounded percentages. Copies of a wording (`fromWording`) share the root wording's numbers and show the draft count.
+- **Keep or drop:** `Keep this wording` pins the root wording so new first-outreach drafts for new leads reuse its subject and text adapted to the new lead name. With several kept, the newest kept wording wins; dropped wording is never picked. `Drop this wording` stops it being used. Neither deletes drafts or events, and all numbers stay. Invoice reminders keep their own card and do not pollute first-send or follow-up steps.
+- **Version:** phone 1.46.0 (versionCode 71), desktop 0.30.0. Backup branch `backup-before-p54-draft-performance` at `005846e5939974b9481e58c19caa6d2156ef11d7`. Proof screenshots and report in `docs/proof-p54/`.
+
+## 1.45.0 - 2026-12-27
+
+Piece 53: Local Reach Workshop lead pipeline and next-step board. Desktop 0.29.0 gets the same rules, words and order.
+
+- **Pipeline board:** one row per lead shows name, phone, address, stage, last event with its date, the next step with its date or `Due now`, and dollars when there is a deal. Rows sort by what is most due first, then oldest contact.
+- **Stages:** Found, Demo built, Outreach sent, Replied, Call booked, Visit booked, Deal won, Paid, Lost, Cold. The stage moves by itself from real events: a send moves to Outreach sent, a reply to Replied, a call or meeting to Call booked, a visit to Visit booked, a won deal to Deal won, a paid invoice to Paid, a lost deal to Lost, and a stopped lead with two follow-ups to Cold. A hand override is stored on the lead and shown as `set by you`. Paid is never set by hand; it comes only from Stripe.
+- **Next step:** worked out from the real lead, demo, outreach and deal data, not typed. No demo means `Build a demo`; a demo with nothing sent means `Send the demo`; sent with no reply means `Send follow-up` on the follow-up date; an interested reply means `Book a call`; a booked stage shows the call or visit date; a won deal with an unpaid invoice means `Chase unpaid invoice`. Each step is one tap and jumps to the matching place in Workshop.
+- **One-tap logging:** `Log call`, `Log visit`, `Log reply`, `Log meeting`, `Log deal won` and `Log deal lost`, each with an optional short note, write the real event kinds `call_made`, `visit_made`, `reply_received`, `meeting_booked`, `deal_won` and `deal_lost`. A repeated request ref or a repeated deal log does not add a second event. The notes are kept on the event.
+- **Filters:** `All`, `Due now`, `Needs a demo`, `Waiting on reply`, `Unpaid`, `Lost`, each with a count. An empty list shows `No leads here yet.`
+- **Abliterated:** desktop IPC refuses and phone keeps Workshop off, so the board reads nothing and logs nothing.
+- **Version:** phone 1.45.0 (versionCode 70), desktop 0.29.0. Backup branch `backup-before-p53-pipeline-board` at `005846e5939974b9481e58c19caa6d2156ef11d7`. Proof screenshots and report in `docs/proof-p53/`.
+
+## 1.44.0 - 2026-12-27
+
+Piece 52: Local Reach Workshop deal and Stripe invoice tracking. Desktop 0.28.0 gets the same rules, words and order.
+
+- **Deal per lead:** one tap `Mark demo won` on the lead card or in the `Pipeline` list creates one deal with lead name, what was sold, price, date won, Stripe payment link and status (`Won`, `Invoice sent`, `Paid`, `Lost`). Repeated taps do not add a deal or a second `deal_won` row. `Mark deal lost` writes `deal_lost` once and is refused after paid.
+- **Stripe payment link:** `lrw_create_payment_link` asks on the existing approval card with the exact amount and what it is for, then creates a real Payment Link with the existing restricted Stripe key. The deal stores the real link id and URL, shows the link with `Copy link`, and logs `invoice_sent` with the price once. Missing key, denied approval or a Stripe error says the real reason in plain words and leaves the deal as `Won` with no link.
+- **Invoice state from Stripe:** `lrw_refresh_deals` reads `GET /v1/payment_links/:id` (`active`) and `GET /v1/checkout/sessions?payment_link=...` (`payment_link`, `payment_status`, `amount_total`, `created`, `payment_intent`). Paid is set only when Stripe says `payment_status` is `paid`, using Stripe's `amount_total`. Repeated refresh or a duplicate webhook replay writes no second `invoice_paid` row. A failed read leaves the deal link and state intact with a plain reason.
+- **Unpaid list:** deals with an unpaid invoice are listed oldest first with `Unpaid for N days` (or `Unpaid for less than a day`). Each has one tap `Send follow-up draft`, which sends a deterministic invoice reminder draft through the piece 51 `lrw_send_follow_up` route after approval, logs one `follow_up_sent`, and leaves the sales follow-up loop count and schedule alone.
+- **Events/dashboard:** `deal_won`, `invoice_sent`, `invoice_paid` and `deal_lost` carry the real dollar amount and flow into the piece 50 dashboard through the existing `lrw-workspace` event log. Abliterated refuses and reads no Stripe data.
+- **Version:** phone 1.44.0 (versionCode 69), desktop 0.28.0. Backup branch `backup-before-p52-deal-invoices` at `005846e5939974b9481e58c19caa6d2156ef11d7`. Proof screenshots and report in `docs/proof-p52/`.
+
+## 1.43.0 - 2026-12-27
+
+Piece 51: Local Reach Workshop approved outreach and follow-up loop. Desktop 0.27.0 gets the same rules, words and order.
+
+- **Send approved drafts:** `lrw_send_draft` sends email drafts through Rook's own email path after approval. A channel with no wired send route says so plainly, leaves the draft waiting and writes no sent event. A failed send leaves the draft waiting with its error and writes no sent event. Repeated sends and retries never add a second event.
+- **Follow-up loop:** sent leads get follow-ups 3 days after the send, then 7 days after that, then stop (2 follow-ups max). Each lead card shows loop state, last send, next follow-up time, count and reply sort. Pause, resume and stop are one tap. Auto-send follow-ups is a per-bot setting, off by default, and the lead card says whether it is on. With auto-send on, due follow-ups can send without another approval; otherwise each one asks.
+- **Reply sorter:** `reply_received` accepts interested, not_now, no and unclear, stores the result on the lead, stops loops on interested and no, and keeps the loop with a person flag on unclear.
+- **Events and dashboard:** kinds add `follow_up_scheduled` and `follow_up_stopped`; existing `draft_written`, `email_sent`, `reply_received`, `follow_up_sent` flow through the same `lrw-workspace` event log. Dashboard counts `follow_up_sent` in messages and emails sent. Abliterated refuses and writes nothing.
+- **Version:** phone 1.43.0 (versionCode 68), desktop 0.27.0. Backup branch `backup-before-p51-outreach-loop` at `3ec8d4fc2625eaa71cfe266b4f2d759c7d8bd4cd`. Proof screenshots and report in `docs/proof-p51/`.
+
+## 1.42.0 - 2026-12-27
+
+Piece 50: Local Reach Workshop event log and dashboard. Desktop 0.26.0 gets the same rules, words and graphs.
+
+- **Event log:** one row per real LRW action with time, bot, lead or client name, kind, outcome and dollar value when there is one. Reply events carry the sorter result `interested`, `not_now` or `no`. Kinds: `lead_found`, `site_checked`, `demo_built`, `demo_sent`, `draft_written`, `message_sent`, `email_sent`, `reply_received`, `follow_up_sent`, `call_made`, `visit_made`, `meeting_booked`, `deal_won`, `deal_lost`, `invoice_sent`, `invoice_paid`, `run_ok`, `run_failed`.
+- **Storage and sync:** phone workspace `events` plus SQLite `lrw_events` (DB version 19); desktop workspace `events`. Both sync through the existing `lrw-workspace` record; older workspaces without events load with an empty list. Real paths write rows: save lead, make demo, save draft, approved email send, Stripe payment link, Stripe paid payment read, run finish/fail, and the `lrw_log_event` tool for other live events. Abliterated writes nothing.
+- **Dashboard:** Dashboard area row opens the metrics page with Today, 7 days, 30 days and 90 days; top numbers; reply, interested, close rates and dollars per lead; five Canvas trend graphs drawn in the app; and a plain what-changed line against the period before. Empty state says exactly `No LRW activity yet. Run something and it will show here.` Numbers come from the event log only. Abliterated keeps it off.
+- **Version:** phone 1.42.0 (versionCode 67), desktop 0.26.0. Backup branch `backup-before-p50-lrw-dashboard` at `3ec8d4fc2625eaa71cfe266b4f2d759c7d8bd4cd`. Proof screenshots and report in `docs/proof-p50/`.
+
 ## 1.40.0 - 2026-12-27
 
 Piece 41: Rook no longer shows an action claim as fact unless a matching tool result backs it in the same turn. Desktop 0.17.0 gets the same check with one plain line; desktop stays 0.17.0.

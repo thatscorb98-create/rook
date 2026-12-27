@@ -1,0 +1,69 @@
+{
+  "results": [
+    {
+      "name": "added three proof providers through real IPC",
+      "pass": true,
+      "detail": "[true,true,true]"
+    },
+    {
+      "name": "helper unavailable run ended with final answer",
+      "pass": true,
+      "detail": "elapsed=288ms"
+    },
+    {
+      "name": "helper step shows main bot does it itself",
+      "pass": true,
+      "detail": "Asking the team (failed)DetailsThat helper is not available. The main bot does this part itself.{\"tool\":\"spawn_agent\",\"args\":{\"name\":\"Scout\",\"brief\":\"find shops\"}}"
+    },
+    {
+      "name": "chat does not dead-end on helpers are not available here",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "hanging model timed out and fell back to final answer",
+      "pass": true,
+      "detail": "elapsed=45109ms"
+    },
+    {
+      "name": "model switch line says too slow to answer",
+      "pass": true,
+      "detail": "ed)DetailsThat helper is not available. The main bot does this part itself.{\"tool\":\"spawn_agent\",\"args\":{\"name\":\"Scout\",\"brief\":\"find shops\"}} | Slow did not answer (too slow to answer). Switching to Fast and trying again."
+    },
+    {
+      "name": "run ended and send button is enabled",
+      "pass": true,
+      "detail": ""
+    }
+  ],
+  "run1": {
+    "bubbles": [
+      "This build has no built-in model key, so Normal mode cannot answer. Rebuild with the repo secrets set.",
+      "This build has no built-in model key, so Normal mode cannot answer. Rebuild with the repo secrets set.",
+      "{\"tool\":\"spawn_agent\",\"args\":{\"name\":\"Scout\",\"brief\":\"find shops\"}}",
+      "I could not use a helper. I did the shop search myself and changed my approach."
+    ],
+    "steps": [
+      "Asking the team (failed)DetailsThat helper is not available. The main bot does this part itself.{\"tool\":\"spawn_agent\",\"args\":{\"name\":\"Scout\",\"brief\":\"find shops\"}}"
+    ],
+    "busy": false,
+    "input": "",
+    "elapsedMs": 288
+  },
+  "run2": {
+    "bubbles": [
+      "This build has no built-in model key, so Normal mode cannot answer. Rebuild with the repo secrets set.",
+      "This build has no built-in model key, so Normal mode cannot answer. Rebuild with the repo secrets set.",
+      "{\"tool\":\"spawn_agent\",\"args\":{\"name\":\"Scout\",\"brief\":\"find shops\"}}",
+      "I could not use a helper. I did the shop search myself and changed my approach.",
+      "I switched models after the first one was slow, and finished the answer."
+    ],
+    "steps": [
+      "Asking the team (failed)DetailsThat helper is not available. The main bot does this part itself.{\"tool\":\"spawn_agent\",\"args\":{\"name\":\"Scout\",\"brief\":\"find shops\"}}",
+      "Slow did not answer (too slow to answer). Switching to Fast and trying again."
+    ],
+    "busy": false,
+    "input": "",
+    "elapsedMs": 45109
+  }
+}

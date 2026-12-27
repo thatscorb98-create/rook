@@ -29,9 +29,14 @@ const WhatsNew = require('../lib/whats-new');
 const Fallback = require('../lib/fallback');
 const Timers = require('../lib/timers');
 const Triggers = require('../lib/triggers');
+const Outreach = require('../lib/lrw-outreach');
+const Deals = require('../lib/lrw-deals');
+const Pipeline = require('../lib/lrw-pipeline');
+const Performance = require('../lib/lrw-performance');
 const Lrw = require('../lib/lrw');
 const LrwTools = require('../lib/lrw-tools');
 const Dashboard = require('../lib/dashboard');
+const LrwMetrics = require('../lib/lrw-metrics');
 const Pages = require('../lib/pages');
 const OwnEmail = require('../lib/own-email');
 const Library = require('../lib/library');
@@ -1360,7 +1365,7 @@ function registerIpc() {
     const db = store.load();
     const facts = memory.facts().map((f) => ({ id: f.id, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const tasks = memory.openTasks().map((t) => ({ id: t.id, text: t.text, status: t.status, done: t.done, updatedAt: t.updatedAt }));
-    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused, autoReview: String(b.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off' }));
+    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused, autoReview: String(b.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!b.followUpAutoSend }));
     const botFacts = inc ? [] : (Array.isArray(db.facts) ? db.facts : []).map((f) => ({ id: f.id, botId: Number(f.botId) || 1, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const skills = inc ? [] : (db.skills || []).map((x) => ({ id: x.id, botId: x.botId, name: x.name, whenToUse: x.whenToUse, steps: x.steps, updatedAt: x.updatedAt }));
     const chats = syncService.chatsSummary();
@@ -1461,7 +1466,7 @@ function registerIpc() {
     Object.assign(bot, Nav.applyBotUpdate(bot, {
       model: payload.model != null ? String(payload.model) : '', denyApps: payload.denyApps != null ? payload.denyApps : '',
       denyVault: payload.denyVault != null ? payload.denyVault : '', denyTools: payload.denyTools != null ? payload.denyTools : '',
-      instructions, paused: false, autoReview: payload.autoReview,
+      instructions, paused: false, autoReview: payload.autoReview, followUpAutoSend: payload.followUpAutoSend === true,
     }, db.bots || []));
     db.bots = Array.isArray(db.bots) ? db.bots : [];
     db.bots.push(bot);
@@ -1789,13 +1794,16 @@ function registerIpc() {
   ipcMain.handle('rook:lrwGet', () => {
     if (mode === ABLITERATED) return { ok: true, off: true, line: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
     const ws = lrwWorkspace.load();
-    return { ok: true, off: false, workspace: ws, money: Lrw.moneyView(ws), summary: Lrw.summaryText(ws), file: lrwWorkspace.filePath };
+    const db = store.load();
+    const bot = (db.bots || []).find((b) => Number(b.id) === 1) || { followUpAutoSend: false };
+    return { ok: true, off: false, workspace: ws, money: Lrw.moneyView(ws), summary: Lrw.summaryText(ws), file: lrwWorkspace.filePath, followUpAutoSend: !!bot.followUpAutoSend };
   });
 
-  ipcMain.handle('rook:lrwDashboard', () => {
+  ipcMain.handle('rook:lrwDashboard', (e, opts = {}) => {
     if (mode === ABLITERATED) return { ok: true, off: true, line: 'Abliterated mode: the Local Reach Workshop dashboard is off. Nothing is read or written.' };
     const ws = lrwWorkspace.load();
-    return { ok: true, off: false, workspace: ws, dashboard: Dashboard.computeDashboard(ws) };
+    const period = String((opts && opts.period) || '7d');
+    return { ok: true, off: false, workspace: ws, dashboard: Dashboard.computeDashboard(ws), metrics: LrwMetrics.computeLrwMetrics(ws, period) };
   });
 
   ipcMain.handle('rook:dashboardDetail', (e, { key }) => {
@@ -1816,55 +1824,152 @@ function registerIpc() {
     return runLrwTurn('manual');
   });
 
-  ipcMain.handle('rook:lrwApproveSend', async (e, { id }) => {
-    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Mail is off. Nothing is sent or saved.' };
-    if (busy || updating) return { ok: false, error: 'Wait for the current task to finish first.' };
-    const ws = lrwWorkspace.load();
-    const draft = (ws.drafts || []).find((d) => d.id === id);
-    if (!draft) return { ok: false, error: 'That draft was not found.' };
-    let fromAddress = String(draft.from || '').trim();
-    if (!fromAddress && ownEmail) {
-      const inbox = await ownEmail.ensureInbox();
-      if (inbox.ok) fromAddress = inbox.address;
-    }
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(draft.to || ''))) {
-      const route = draft.contactRoute ? `Real contact route (${draft.contactType || 'contact'}): ${draft.contactRoute}` : 'No real contact route was found in the listing.';
-      const details = {
-        title: 'Approve draft for contact', action: 'lrw_contact',
-        asked: `Draft for ${draft.lead || 'the lead'}: ${draft.subject || '(no subject)'}`,
-        detail: `From: ${fromAddress || '(no address yet)'}\nTo: no email yet\nSubject: ${draft.subject || ''}\n\n${draft.text || ''}\n\n${route}\n\nThis email goes out as Corbin, from Rook's own address.`,
-        extra: 'Nothing is sent automatically. Approve marks this draft ready for you to call or use the real contact route. Deny leaves it pending.',
-      };
-      const yes = await askApproval(details.asked, details, { botId: 1, botName: 'Rook', chat: 'Local Reach Workshop' });
-      if (!yes) return { ok: false, error: 'Denied. Nothing was sent.' };
-      await lrwWorkspace.update((w) => {
-        const d = w.drafts.find((x) => x.id === id);
-        if (d) d.status = 'ready_to_contact';
-        Lrw.setWorkflowNode(w, 'money-loop', 'approval', 'done', draft.contactRoute ? `Approved contact route: ${draft.contactRoute}` : 'Approved by Corbin');
-      });
-      sendEvent({ type: 'lrwUpdated' });
-      return { ok: true, message: `Approved. Nothing was sent. ${route}` };
-    }
-    const runner = new Tools.ToolRunner({
+  function lrwRunner() {
+    const db = store.load();
+    const bot = (db.bots || []).find((b) => Number(b.id) === 1) || { followUpAutoSend: false };
+    return new Tools.ToolRunner({
       memory, files, readers: Readers, keys, lrw: lrwWorkspace, ownEmail,
       libraryAdd: (item) => syncService.recordLibraryItem(item),
       approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Local Reach Workshop' }),
       vault: vaultTool,
       onBlocked: logPermissionBlock,
+      autoFollowUp: () => !!bot.followUpAutoSend,
     });
-    const r = await LrwTools.run(runner, 'mail_send', { to: draft.to, subject: draft.subject, text: draft.text });
-    if (r && r.ok) {
-      await lrwWorkspace.update((w) => { const d = w.drafts.find((x) => x.id === id); if (d && !d.from && fromAddress) d.from = fromAddress; });
-      sendEvent({ type: 'lrwUpdated' });
-    }
-    if (r && r.ok) {
-      await lrwWorkspace.update((w) => {
-        const d = w.drafts.find((x) => x.id === id);
-        if (d) d.status = 'sent';
-      });
-      sendEvent({ type: 'lrwUpdated' });
-    }
+  }
+
+  ipcMain.handle('rook:lrwApproveSend', async (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is sent or saved.' };
+    if (busy || updating) return { ok: false, error: 'Wait for the current task to finish first.' };
+    const r = await LrwTools.run(lrwRunner(), 'lrw_send_draft', { id });
+    if (r && r.ok) sendEvent({ type: 'lrwUpdated' });
     return { ok: !!(r && r.ok), message: r ? r.text : 'Nothing was sent.', error: r && !r.ok ? r.text : '' };
+  });
+
+  ipcMain.handle('rook:lrwFollowUpSend', async (e, { lead } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is sent or saved.' };
+    if (busy || updating) return { ok: false, error: 'Wait for the current task to finish first.' };
+    const r = await LrwTools.run(lrwRunner(), 'lrw_send_follow_up', { lead });
+    if (r && r.ok) sendEvent({ type: 'lrwUpdated' });
+    return { ok: !!(r && r.ok), message: r ? r.text : 'Nothing was sent.', error: r && !r.ok ? r.text : '' };
+  });
+
+  ipcMain.handle('rook:lrwFollowUpAction', async (e, { lead, action } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
+    const ws = lrwWorkspace.load();
+    const l = Outreach.findLead(ws, lead);
+    if (!l) return { ok: false, error: 'That lead was not found.' };
+    const at = Date.now();
+    let event = null;
+    const r = await lrwWorkspace.update((w) => {
+      const row = Outreach.findLead(w, lead);
+      if (!row) return;
+      if (action === 'pause') event = Outreach.pause(w, row, at);
+      else if (action === 'resume') event = Outreach.resume(w, row, at);
+      else if (action === 'stop') event = Outreach.stop(w, row, at, 'stopped', 'stopped');
+    });
+    if (!r) return { ok: false, error: 'Local Reach Workshop cannot save right now.' };
+    sendEvent({ type: 'lrwUpdated' });
+    return { ok: true, message: action === 'pause' ? `Paused follow-ups for ${l.name}.` : action === 'resume' ? `Resumed follow-ups for ${l.name}.` : `Stopped follow-ups for ${l.name}.`, workspace: r };
+  });
+
+  ipcMain.handle('rook:lrwDealWon', async (e, { lead } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
+    const at = Date.now();
+    let res = null;
+    const ws = await lrwWorkspace.update((w) => { res = Deals.markWon(w, lead, at); });
+    if (!ws || !res || !res.ok) return { ok: false, error: (res && res.error) || 'Could not mark that demo won. Nothing changed.' };
+    sendEvent({ type: 'lrwUpdated' });
+    return {
+      ok: true,
+      message: res.created ? `Marked ${res.deal.lead} as a won deal for ${Deals.money(res.deal.priceCents)}.` : `${res.deal.lead} is already a deal.`,
+      workspace: ws, deal: res.deal, created: !!res.created,
+    };
+  });
+
+  ipcMain.handle('rook:lrwWordingPerformance', async () => {
+    if (mode === ABLITERATED) return { ok: false, off: true, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
+    const ws = lrwWorkspace.load();
+    return { ok: true, performance: Performance.performance(ws, Date.now()) };
+  });
+
+  ipcMain.handle('rook:lrwWordingKeep', async (e, { draft } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
+    const at = Date.now();
+    let res = null;
+    const ws = await lrwWorkspace.update((w) => { res = Performance.keepWording(w, draft, at); });
+    if (!ws || !res || !res.ok) return { ok: false, error: (res && res.error) || 'Could not keep that wording. Nothing changed.' };
+    sendEvent({ type: 'lrwUpdated' });
+    return { ok: true, message: res.message, draft: res.draft || null, workspace: ws };
+  });
+
+  ipcMain.handle('rook:lrwWordingDrop', async (e, { draft } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
+    const at = Date.now();
+    let res = null;
+    const ws = await lrwWorkspace.update((w) => { res = Performance.dropWording(w, draft, at); });
+    if (!ws || !res || !res.ok) return { ok: false, error: (res && res.error) || 'Could not drop that wording. Nothing changed.' };
+    sendEvent({ type: 'lrwUpdated' });
+    return { ok: true, message: res.message, draft: res.draft || null, workspace: ws };
+  });
+
+  ipcMain.handle('rook:lrwPipelineBoard', async (e, { filter } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, off: true, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
+    const ws = lrwWorkspace.load();
+    return { ok: true, board: Pipeline.board(ws, filter || 'all', Date.now()) };
+  });
+
+  ipcMain.handle('rook:lrwPipelineLog', async (e, { lead, action, note, ref } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
+    const at = Date.now();
+    let res = null;
+    const ws = await lrwWorkspace.update((w) => { res = Pipeline.logAction(w, lead, action, { note, ref }, at); });
+    if (!ws || !res || !res.ok) return { ok: false, error: (res && res.error) || 'Could not log that action. Nothing changed.' };
+    sendEvent({ type: 'lrwUpdated' });
+    return { ok: true, message: res.message, duplicate: !!res.duplicate, event: res.event || null, workspace: ws };
+  });
+
+  ipcMain.handle('rook:lrwPipelineStage', async (e, { lead, stage } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
+    const at = Date.now();
+    let res = null;
+    const ws = await lrwWorkspace.update((w) => { res = Pipeline.setStageOverride(w, lead, stage, at); });
+    if (!ws || !res || !res.ok) return { ok: false, error: (res && res.error) || 'Could not set that stage. Nothing changed.' };
+    sendEvent({ type: 'lrwUpdated' });
+    return { ok: true, message: res.message, stage: res.stage, workspace: ws };
+  });
+
+  ipcMain.handle('rook:lrwDealLost', async (e, { deal } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
+    const at = Date.now();
+    let res = null;
+    const ws = await lrwWorkspace.update((w) => { res = Deals.markLost(w, deal, at); });
+    if (!ws || !res || res.error) return { ok: false, error: (res && res.error) || 'Could not mark that deal lost.', workspace: ws || null };
+    sendEvent({ type: 'lrwUpdated' });
+    return { ok: true, message: `Marked ${res.deal.lead} as lost.`, workspace: ws, deal: res.deal };
+  });
+
+  ipcMain.handle('rook:lrwCreatePaymentLink', async (e, { deal } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is sent or saved.' };
+    if (busy || updating) return { ok: false, error: 'Wait for the current task to finish first.' };
+    const r = await LrwTools.run(lrwRunner(), 'lrw_create_payment_link', { deal });
+    if (r && r.ok) sendEvent({ type: 'lrwUpdated' });
+    return { ok: !!(r && r.ok), message: r ? r.text : 'No payment link was made.', error: r && !r.ok ? r.text : '', workspace: lrwWorkspace.load() };
+  });
+
+  ipcMain.handle('rook:lrwRefreshDeals', async (e, { deal } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
+    if (busy || updating) return { ok: false, error: 'Wait for the current task to finish first.' };
+    const r = await LrwTools.run(lrwRunner(), 'lrw_refresh_deals', deal ? { deal } : {});
+    if (r && r.ok) sendEvent({ type: 'lrwUpdated' });
+    return { ok: !!(r && r.ok), message: r ? r.text : 'Nothing was checked.', error: r && !r.ok ? r.text : '', workspace: lrwWorkspace.load() };
+  });
+
+  ipcMain.handle('rook:lrwInvoiceFollowUp', async (e, { deal } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is sent or saved.' };
+    if (busy || updating) return { ok: false, error: 'Wait for the current task to finish first.' };
+    const r = await LrwTools.run(lrwRunner(), 'lrw_send_follow_up', { deal });
+    if (r && r.ok) sendEvent({ type: 'lrwUpdated' });
+    return { ok: !!(r && r.ok), message: r ? r.text : 'Nothing was sent.', error: r && !r.ok ? r.text : '', workspace: lrwWorkspace.load() };
   });
 
   ipcMain.handle('rook:lrwOpenDemo', async (e, { file }) => {
@@ -2245,10 +2350,32 @@ function stopSyncTimer() {
   if (syncTimer) { clearInterval(syncTimer); syncTimer = null; }
 }
 
+let lrwFollowUpBusy = false;
+async function maybeAutoFollowUps() {
+  if (mode !== NORMAL || busy || updating || lrwFollowUpBusy || botPaused(1)) return;
+  const ws = lrwWorkspace.load();
+  if (!ws) return;
+  const db = store.load();
+  const bot = (db.bots || []).find((b) => Number(b.id) === 1) || { followUpAutoSend: false };
+  if (!bot.followUpAutoSend) return;
+  const now = Date.now();
+  const due = (ws.leads || []).filter((l) => Outreach.isDue(l, now) && Outreach.latestSentDraft(ws, l.name));
+  if (!due.length) return;
+  lrwFollowUpBusy = true;
+  try {
+    for (const l of due) {
+      if (mode !== NORMAL) break;
+      await LrwTools.run(lrwRunner(), 'lrw_send_follow_up', { lead: l.name });
+    }
+    sendEvent({ type: 'lrwUpdated' });
+  } catch (e) { /* best effort */ } finally { lrwFollowUpBusy = false; }
+}
+
 function startLrwTimer() {
   if (lrwTimer) return;
   lrwTimer = setInterval(() => {
     maybeAutoStartLrw();
+    maybeAutoFollowUps().catch(() => {});
   }, 60000);
   if (lrwTimer.unref) lrwTimer.unref();
   setTimeout(() => { maybeAutoStartLrw(); }, 1500);

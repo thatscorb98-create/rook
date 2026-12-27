@@ -9,6 +9,13 @@ const path = require('node:path');
 
 const LRW_RECORD_ID = 'lrw-workspace';
 const DEFAULT_TIME = '09:00';
+const LRW_EVENT_KINDS = [
+  'lead_found', 'site_checked', 'demo_built', 'demo_sent', 'draft_written', 'message_sent', 'email_sent',
+  'reply_received', 'follow_up_sent', 'follow_up_scheduled', 'follow_up_stopped', 'call_made', 'visit_made', 'meeting_booked', 'deal_won', 'deal_lost',
+  'invoice_sent', 'invoice_paid', 'run_ok', 'run_failed',
+];
+const LRW_SORTERS = ['interested', 'not_now', 'no', 'unclear'];
+const MAX_LRW_EVENTS = 5000;
 
 const DEFAULT_BRIEF = {
   sells: 'Cleveland web and marketing shop that builds premium demo sites for local businesses and sells them.',
@@ -228,11 +235,84 @@ function defaultWorkspace(now = Date.now()) {
     leads: [],
     demos: [],
     drafts: [],
+    deals: [],
     schedule: { enabled: true, time: DEFAULT_TIME, lastRunDay: '', lastRunAt: 0 },
     workflow: defaultWorkflow(),
     workflows: defaultWorkflows(now),
     runs: [],
+    events: [],
   };
+}
+
+function cleanAmount(v) {
+  if (v == null || v === '') return null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.round(n);
+}
+
+function normalizeEvents(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  const seen = new Set();
+  for (const x of raw) {
+    if (!x || typeof x !== 'object') continue;
+    const kind = String(x.kind || '').trim();
+    if (!LRW_EVENT_KINDS.includes(kind)) continue;
+    const at = Number(x.at) || 0;
+    if (at <= 0) continue;
+    const id = cleanText(x.id || `ev-${at}-${out.length + 1}`, 80);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    let sorter = String(x.sorter || '').trim().toLowerCase();
+    if (kind !== 'reply_received' || !LRW_SORTERS.includes(sorter)) sorter = '';
+    const event = {
+      id,
+      at,
+      bot: cleanText(x.bot || 'Rook', 60) || 'Rook',
+      name: cleanText(x.name || '', 160),
+      kind,
+      outcome: cleanText(x.outcome || (kind === 'run_failed' ? 'failed' : 'ok'), 60),
+      amountCents: cleanAmount(x.amountCents),
+      sorter,
+      ref: cleanText(x.ref || '', 200),
+      note: cleanText(x.note || '', 300),
+    };
+    out.push(event);
+  }
+  return out.slice(-MAX_LRW_EVENTS);
+}
+
+/** Adds one real LRW event to the workspace. A repeated ref is not doubled. */
+function addEvent(ws, input, now = Date.now()) {
+  if (!ws) return null;
+  const raw = input && typeof input === 'object' ? input : {};
+  const kind = String(raw.kind || '').trim();
+  if (!LRW_EVENT_KINDS.includes(kind)) return null;
+  const ref = cleanText(raw.ref || '', 200);
+  if (!Array.isArray(ws.events)) ws.events = [];
+  ws.events = normalizeEvents(ws.events);
+  if (ref) {
+    const old = ws.events.find((e) => e.ref === ref);
+    if (old) return old;
+  }
+  const at = Number(raw.at) > 0 ? Number(raw.at) : Number(now) || Date.now();
+  const sorter = kind === 'reply_received' && LRW_SORTERS.includes(String(raw.sorter || '').trim().toLowerCase()) ? String(raw.sorter).trim().toLowerCase() : '';
+  const event = {
+    id: cleanText(raw.id || `ev-${at}-${ws.events.length + 1}-${Math.floor(Math.random() * 100000)}`, 80),
+    at,
+    bot: cleanText(raw.bot || 'Rook', 60) || 'Rook',
+    name: cleanText(raw.name || '', 160),
+    kind,
+    outcome: cleanText(raw.outcome || (kind === 'run_failed' ? 'failed' : 'ok'), 60),
+    amountCents: cleanAmount(raw.amountCents),
+    sorter,
+    ref,
+    note: cleanText(raw.note || '', 300),
+  };
+  ws.events.push(event);
+  if (ws.events.length > MAX_LRW_EVENTS) ws.events = ws.events.slice(-MAX_LRW_EVENTS);
+  return event;
 }
 
 function cleanText(v, max = 400) {
@@ -279,6 +359,18 @@ function normalize(raw, now = Date.now()) {
     source: cleanText(x.source, 100),
     contactForm: cleanText(x.contactForm || '', 500),
     foundAt: Number(x.foundAt) || 0,
+    lastSendAt: Number(x.lastSendAt) || 0,
+    nextFollowUpAt: Number(x.nextFollowUpAt) || 0,
+    followUpCount: Math.max(0, Math.min(2, Number(x.followUpCount) || 0)),
+    followUpState: ['active', 'paused', 'stopped'].includes(String(x.followUpState || '').toLowerCase()) ? String(x.followUpState).toLowerCase() : '',
+    followUpStopReason: cleanText(x.followUpStopReason || '', 80),
+    sorter: LRW_SORTERS.includes(String(x.sorter || '').toLowerCase()) ? String(x.sorter).toLowerCase() : '',
+    needsPerson: !!x.needsPerson,
+    lastReplyAt: Number(x.lastReplyAt) || 0,
+    stageOverride: cleanText(x.stageOverride || '', 40).toLowerCase(),
+    stageOverrideAt: Number(x.stageOverrideAt) || 0,
+    callAt: Number(x.callAt) || 0,
+    visitAt: Number(x.visitAt) || 0,
   })).filter((x) => x.name) : [];
   ws.demos = Array.isArray(o.demos) ? o.demos.filter((x) => x && typeof x === 'object').map((x, i) => ({
     id: cleanText(x.id || `demo-${i + 1}`, 80),
@@ -299,6 +391,17 @@ function normalize(raw, now = Date.now()) {
     providerDraft: cleanText(x.providerDraft, 160),
     contactRoute: cleanText(x.contactRoute || x.phone || '', 500),
     contactType: cleanText(x.contactType || '', 40),
+    sentAt: Number(x.sentAt) || 0,
+    lastError: cleanText(x.lastError || '', 300),
+    followUp: !!x.followUp,
+    followUpIndex: Math.max(0, Math.min(2, Number(x.followUpIndex) || 0)),
+    invoiceFollowUp: !!x.invoiceFollowUp,
+    dealId: cleanText(x.dealId || '', 80),
+    kept: (!!x.kept || Number(x.keptAt) > 0) && !(!!x.dropped || Number(x.droppedAt) > 0),
+    keptAt: Number(x.keptAt) || 0,
+    dropped: !!x.dropped || Number(x.droppedAt) > 0,
+    droppedAt: Number(x.droppedAt) || 0,
+    fromWording: cleanText(x.fromWording || '', 80),
   })) : [];
   const s = o.schedule && typeof o.schedule === 'object' ? o.schedule : {};
   ws.schedule = {
@@ -331,6 +434,10 @@ function normalize(raw, now = Date.now()) {
     nodes: moneyWf.nodes.map((n) => ({ id: n.id, label: n.label, status: n.status === 'waiting' ? (n.type === 'wait_yes' ? 'blocked' : 'pending') : n.status, detail: n.detail })),
     links: moneyWf.links.map((l) => ({ from: l.from, to: l.to })),
   } : { id: 'money-loop', name: defWf.name, nodes: defWf.nodes.map((n) => ({ id: n.id, label: n.label, status: 'pending', detail: '' })), links: defWf.links };
+  // Piece 50: event log. Older workspaces have none and keep working.
+  ws.events = normalizeEvents(o.events);
+  // Piece 52: deals and Stripe invoice tracking. Older workspaces have none.
+  { const Deals = require('./lrw-deals'); ws.deals = Deals.normalizeDeals(o.deals); }
   ws.runs = Array.isArray(o.runs) ? o.runs.filter((x) => x && typeof x === 'object').slice(-30).map((x) => ({
     at: Number(x.at) || 0,
     trigger: cleanText(x.trigger || 'manual', 40),
@@ -407,6 +514,7 @@ function moneyView(ws) {
 
 function summaryText(ws) {
   const w = normalize(ws);
+  const Deals = require('./lrw-deals');
   const m = moneyView(w);
   const lines = [
     `${w.name} — ${w.brief.area}`,
@@ -417,6 +525,7 @@ function summaryText(ws) {
   if (w.leads.length) lines.push('Leads: ' + w.leads.map((l) => `${l.name} — ${l.url || l.address || 'no link'}`).join(' | '));
   if (w.demos.length) lines.push('Demos: ' + w.demos.map((d) => `${d.lead}: ${d.file}`).join(' | '));
   if (w.drafts.length) lines.push('Drafts: ' + w.drafts.map((d) => `${d.to || '(no email)'} — ${d.subject} [${d.status}]`).join(' | '));
+  if (w.deals.length) lines.push('Deals: ' + w.deals.map((d) => `${d.lead} — ${d.sold} ${Deals.money(d.priceCents)} [${Deals.statusLabel(d.status)}, invoice ${Deals.invoiceLabel(d.invoiceStatus)}]`).join(' | '));
   if (w.memory.worked.length) lines.push('Worked: ' + w.memory.worked.join(' | '));
   if (w.memory.failed.length) lines.push('Failed: ' + w.memory.failed.join(' | '));
   return lines.join('\n');
@@ -667,6 +776,8 @@ class LrwWorkspace {
         durationMs: Math.max(0, Number(durationMs) || 0), status: cleanText(status || 'done', 20),
       });
       if (ws.runs.length > 30) ws.runs = ws.runs.slice(-30);
+      const failed = String(status || '').toLowerCase() === 'failed';
+      addEvent(ws, { name: 'Rook', kind: failed ? 'run_failed' : 'run_ok', outcome: failed ? 'failed' : 'ok', bot: 'Rook' }, now);
       if (trigger === 'auto') { ws.schedule.lastAutoAt = now; ws.schedule.lastAutoResult = String(summary || '').slice(0, 300); }
       const ml = Array.isArray(ws.workflows) ? ws.workflows.find((x) => x.id === 'money-loop') : null;
       if (ml) { ml.lastRunAt = now; ml.lastResult = String(summary || '').slice(0, 400); ml.updatedAt = now; }
@@ -675,7 +786,7 @@ class LrwWorkspace {
 }
 
 module.exports = {
-  LRW_RECORD_ID, DEFAULT_TIME, DEFAULT_BRIEF, NODE_TYPES, NODE_TYPE_LABELS, meshStatus, defaultWorkspace, defaultWorkflow, defaultWorkflows, makeWorkflow, normalizeWorkflow, listWorkflows, addWorkflow, updateWorkflow, deleteWorkflow, syncLegacyWorkflow, addNode, removeNode, moveNode, toggleNode, rebuildChain, setWorkflowNode, mapToolToNode, layoutNodes, triggerLine, normalize,
+  LRW_RECORD_ID, DEFAULT_TIME, DEFAULT_BRIEF, LRW_EVENT_KINDS, LRW_SORTERS, MAX_LRW_EVENTS, normalizeEvents, addEvent, NODE_TYPES, NODE_TYPE_LABELS, meshStatus, defaultWorkspace, defaultWorkflow, defaultWorkflows, makeWorkflow, normalizeWorkflow, listWorkflows, addWorkflow, updateWorkflow, deleteWorkflow, syncLegacyWorkflow, addNode, removeNode, moveNode, toggleNode, rebuildChain, setWorkflowNode, mapToolToNode, layoutNodes, triggerLine, normalize,
   cleanText,
   localDay, localTime, isDue, autoStartLine, markNode, moneyView, summaryText, slugify,
   buildDemoHtml, LrwWorkspace,

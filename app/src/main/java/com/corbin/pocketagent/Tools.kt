@@ -344,7 +344,8 @@ class ToolRunner(
         incognito = incognito,
         locationQuery = locationQuery,
         approve = { req -> requestApproval(req) },
-        decide = { req -> decideApproval(req) }
+        decide = { req -> decideApproval(req) },
+        followUpAutoSend = { memory.permissionBot()?.followUpAutoSend == true }
     )
 
     /** Clear line for chat, plus one run log row. No silent retry. */
@@ -414,7 +415,7 @@ class ToolRunner(
                     } else if (depth >= AgentTeam.MAX_DEPTH) {
                         ToolResult("Error: helper depth limit reached (max ${AgentTeam.MAX_DEPTH} levels). A helper at this level cannot spawn more helpers.", false)
                     } else if (team == null) {
-                        ToolResult("Error: helpers are not available here.", false)
+                        helperFallback("Helpers are not available here.")
                     } else {
                         val r = team.spawn(agentName, depth, name, brief)
                         ToolResult(r, !r.startsWith("Error"))
@@ -426,7 +427,7 @@ class ToolRunner(
                     if (to.isEmpty() || text.isEmpty()) {
                         ToolResult("Error: send_message needs agent and text.", false)
                     } else if (team == null) {
-                        ToolResult("Error: helpers are not available here.", false)
+                        helperFallback("Helpers are not available here.")
                     } else {
                         val r = team.send(agentName, to, text)
                         ToolResult(r, !r.startsWith("Error"))
@@ -434,7 +435,7 @@ class ToolRunner(
                 }
                 "read_inbox" -> {
                     if (team == null) {
-                        ToolResult("Error: helpers are not available here.", false)
+                        helperFallback("Helpers are not available here.")
                     } else {
                         val wait = if (a.has("wait_ms")) a.optLong("wait_ms", 0L).coerceIn(0L, 15_000L) else 0L
                         val r = team.readInbox(agentName, wait)
@@ -445,7 +446,7 @@ class ToolRunner(
                     if (memory.isIncognito()) {
                         ToolResult("Error: delegation is off in Abliterated mode. Nothing was handed out.", false)
                     } else if (delegation == null) {
-                        ToolResult("Error: bot delegation is not available in this chat.", false)
+                        helperFallback("Bot delegation is not available here.")
                     } else {
                         val bot = a.optString("bot", a.optString("name", a.optString("agent", a.optString("to", "")))).trim()
                         val task = a.optString("task", a.optString("brief", "")).trim()
@@ -457,7 +458,10 @@ class ToolRunner(
                             val wait = if (a.has("wait")) a.optBoolean("wait", true) else true
                             val parent = a.optString("parent_id", a.optString("parentId", ""))
                             val r = delegation.delegate(bot, task, text, files, wait, parent)
-                            ToolResult(r, !r.startsWith("Error"))
+                            if (r.startsWith("Error: no active bot named")) {
+                                val who = Regex("no active bot named \"([^\"]+)\"", RegexOption.IGNORE_CASE).find(r)?.groupValues?.getOrNull(1) ?: "that bot"
+                                helperFallback("No active helper bot named \"$who\" is available.")
+                            } else ToolResult(r, !r.startsWith("Error"))
                         }
                     }
                 }
@@ -465,7 +469,7 @@ class ToolRunner(
                     if (memory.isIncognito()) {
                         ToolResult("Error: delegation is off in Abliterated mode. Nothing was joined.", false)
                     } else if (delegation == null) {
-                        ToolResult("Error: bot delegation is not available in this chat.", false)
+                        helperFallback("Bot delegation is not available here.")
                     } else {
                         val ids = mutableListOf<String>()
                         val arr = a.optJSONArray("ids")
@@ -1291,6 +1295,9 @@ class ToolRunner(
         val first = a.split(Regex("[\\s.,!]+")).firstOrNull().orEmpty()
         return first in setOf("yes", "y", "ok", "okay", "send", "confirm", "confirmed", "sure")
     }
+
+    private fun helperFallback(text: String): ToolResult =
+        ToolResult("$text The main bot does this part itself instead. Do not call that helper again; use your own tools now and say what you changed.", false)
 
     private fun webResult(text: String): ToolResult {
         val bad = text.startsWith("Error") || text.startsWith("The browser is not") || text.startsWith("Timed out")

@@ -16,10 +16,44 @@ import java.io.File
 class LrwRunEngine(private val context: Context) {
     private data class StepRec(val label: String, val state: String, val detail: String)
 
+    /** Sends due LRW follow-ups only when this bot's auto-send setting is on. Never asks in the background. */
+    suspend fun sendAutoFollowUps(): Int = withContext(Dispatchers.IO) {
+        if (ModePrefs.isAbliterated(context)) return@withContext 0
+        val db = MemoryDb(context)
+        val bot = db.bot(BotRules.ROOK_ID) ?: return@withContext 0
+        if (!bot.followUpAutoSend) return@withContext 0
+        val store = LrwStore(File(context.filesDir, "lrw"), incognito = { false }, mirror = db)
+        val docsDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS) ?: File(context.filesDir, "documents")
+        val files = FileStore(docsDir, File(context.cacheDir, "incognito_files")) { false }
+        OwnEmailRuntime.init(context)
+        val box = LrwToolbox(
+            store = store,
+            files = files,
+            incognito = { false },
+            approve = { null },
+            decide = { null },
+            ownEmail = OwnEmailRuntime.service(),
+            followUpAutoSend = { true }
+        )
+        val ws = store.load()
+        val now = System.currentTimeMillis()
+        val leads = ws.optJSONArray("leads") ?: return@withContext 0
+        var sent = 0
+        for (i in 0 until leads.length()) {
+            val l = leads.optJSONObject(i) ?: continue
+            if (!LrwOutreach.isDue(l, now)) continue
+            if (LrwOutreach.latestSentDraft(ws, l.optString("name")) == null) continue
+            val r = try { box.run(ToolCall("lrw_send_follow_up", JSONObject().put("lead", l.optString("name")))) } catch (e: Exception) { null }
+            if (r?.ok == true) sent++
+        }
+        sent
+    }
+
     suspend fun run(trigger: String, onUpdate: (String) -> Unit = {}): String = withContext(Dispatchers.IO) {
         val runStartedAt = System.currentTimeMillis()
         val dir = File(context.filesDir, "lrw")
-        val store = LrwStore(dir, incognito = { false })
+        val db = MemoryDb(context)
+        val store = LrwStore(dir, incognito = { false }, mirror = db)
         val ws = store.load()
         val wf = WorkflowRules.find(ws, WorkflowRules.LRW_ID)
         val id = WorkflowRules.LRW_ID
@@ -34,7 +68,7 @@ class LrwRunEngine(private val context: Context) {
         fun saveAll() {
             try {
                 val disk = store.load()
-                for (k in listOf("leads", "demos", "drafts", "money", "memory", "runs")) {
+                for (k in listOf("leads", "demos", "drafts", "money", "memory", "runs", "events")) {
                     val v = disk.opt(k)
                     if (v != null) ws.put(k, v)
                 }
@@ -53,7 +87,6 @@ class LrwRunEngine(private val context: Context) {
         if (ModePrefs.isAbliterated(context)) {
             return@withContext stopEarly(store, ws, id, trigger, steps, "Abliterated mode: Local Reach Workshop is off. Nothing was read or written.", onUpdate, runStartedAt)
         }
-        val db = MemoryDb(context)
         val bot = db.bot(BotRules.ROOK_ID) ?: Bot(BotRules.ROOK_ID, "Rook", "", "blue")
         val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot.model)
         if (endpoints.isEmpty()) {

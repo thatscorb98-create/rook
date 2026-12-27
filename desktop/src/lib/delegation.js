@@ -200,6 +200,7 @@ class DelegationSession {
     this.isIncognito = opts.isIncognito || (() => false);
     this.timeoutMs = Number(opts.timeoutMs || PIECE_TIMEOUT_MS);
     this.joinTimeoutMs = Number(opts.joinTimeoutMs || JOIN_TIMEOUT_MS);
+    this.publishTimeoutMs = Number(opts.publishTimeoutMs || 5000);
     this.clock = opts.clock || (() => Date.now());
     this.newId = opts.newId || (() => `${this.clock()}-${crypto.randomBytes(3).toString('hex')}`);
     this.active = new Map();
@@ -322,7 +323,16 @@ class DelegationSession {
   async _publish(piece) {
     if (!this._allowed()) return;
     const record = DelegationRules.makeRecord(piece);
-    try { await this.publish(record, piece); } catch (_) { }
+    let timer = null;
+    try {
+      const pub = Promise.resolve().then(() => this.publish(record, piece));
+      const limit = new Promise(resolve => {
+        timer = setTimeout(resolve, Math.max(1, Number(this.publishTimeoutMs) || 1));
+        if (timer.unref) timer.unref();
+      });
+      await Promise.race([pub, limit]);
+    } catch (_) { }
+    finally { if (timer) clearTimeout(timer); }
     try { this.onChange(record, piece); } catch (_) { }
   }
 

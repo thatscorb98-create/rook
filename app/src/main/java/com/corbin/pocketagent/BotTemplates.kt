@@ -96,7 +96,8 @@ object BotTemplates {
         denyTools = source.denyTools,
         instructions = source.instructions,
         paused = false,
-        autoReview = AutoReviewRules.normalizeMode(source.autoReview)
+        autoReview = AutoReviewRules.normalizeMode(source.autoReview),
+        followUpAutoSend = source.followUpAutoSend
     )
 
     fun exportFileName(name: String): String {
@@ -123,6 +124,7 @@ object BotTemplates {
             put("lead", bot.lead)
             put("paused", bot.paused)
             put("autoReview", AutoReviewRules.normalizeMode(bot.autoReview))
+            put("followUpAutoSend", bot.followUpAutoSend)
             put("permissions", perms)
         }.toString(2)
     }
@@ -166,7 +168,8 @@ object BotTemplates {
             denyTools = deny("denyTools"),
             instructions = instructions,
             paused = o.optBoolean("paused", false),
-            autoReview = AutoReviewRules.normalizeMode(o.optString("autoReview", "off"))
+            autoReview = AutoReviewRules.normalizeMode(o.optString("autoReview", "off")),
+            followUpAutoSend = o.optBoolean("followUpAutoSend", false)
         )
         return ImportResult(bot = bot)
     }

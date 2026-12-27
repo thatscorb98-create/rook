@@ -1,0 +1,85 @@
+{
+  "at": "2026-12-27T22:44:48.805Z",
+  "results": [
+    {
+      "name": "comparison names the reply step and money step",
+      "pass": true,
+      "detail": "Which step brings replies: First send (3 replies)Which step brings money: Step 1 ($449.00)First sendSent: 16 · Replies: 3 · Interested replies: 3 · Deals won: 1 · Dollars paid: $349.00Reply rate: 18.8% · Close rate: 33.3% · Dollar"
+    },
+    {
+      "name": "comparison shows First send, Step 1, Step 2 and Invoice reminder",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "comparison states thresholds, rates and totals",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "draft card labels: Best, Weak, Steady, Not enough",
+      "pass": true,
+      "detail": "{\"a\":\"Label: Best so farSent: 5 · Replies: 2 · Interested replies: 2 · Deals won: 1 · Dollars pa\",\"b\":\"Label: Weak — replace itSent: 5 · Replies: 0 · Interested replies: 0 · Deals won: 0 · Doll\",\"c\":\"Label: SteadySent: 5 · Replies: 1 · Interested replies: 1 · Deals won: 0 · Dollars paid: $\"}"
+    },
+    {
+      "name": "Best card shows exact numbers, draft count and buttons",
+      "pass": true,
+      "detail": "Label: Best so farSent: 5 · Replies: 2 · Interested replies: 2 · Deals won: 1 · Dollars paid: $349.00Reply rate: 40% · Close rate: 50% · Dollars per send: $69.80Not pinnedDrafts using this wording: 5Keep this wordingDrop this wording"
+    },
+    {
+      "name": "each card has Keep this wording then Drop this wording",
+      "pass": true,
+      "detail": "[\"Keep this wording\",\"Drop this wording\"]"
+    },
+    {
+      "name": "every draft has a performance card",
+      "pass": true,
+      "detail": "20"
+    },
+    {
+      "name": "Keep this wording pins the wording and its copies without deleting history",
+      "pass": true,
+      "detail": "{\"message\":\"Pinned \\\"Your site for Alpha\\\" so new leads use this wording first.\",\"drafts\":20,\"events\":30,\"label\":\"Best so far\"}"
+    },
+    {
+      "name": "Drop this wording stops it being used and keeps history and numbers",
+      "pass": true,
+      "detail": "{\"message\":\"Dropped \\\"Your site for Alpha\\\". Nothing was deleted; its numbers stay.\",\"drafts\":20,\"events\":30,\"label\":\"Best so far\"}"
+    },
+    {
+      "name": "dashboard agrees with performance totals",
+      "pass": true,
+      "detail": "{\"leadsFound\":0,\"demosSent\":0,\"messagesAndEmailsSent\":20,\"replies\":4,\"interestedReplies\":3,\"calls\":0,\"visits\":0,\"dealsWon\":3,\"dealsLost\":0,\"dollarsInvoicedCents\":0,\"dollarsPaidCents\":79800}"
+    },
+    {
+      "name": "no horizontal overflow on step comparison at 1280x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on Best draft card at 1280x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on Weak draft card at 1280x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on step comparison at 640x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on Best draft card at 640x800",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "no horizontal overflow on Weak draft card at 640x800",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

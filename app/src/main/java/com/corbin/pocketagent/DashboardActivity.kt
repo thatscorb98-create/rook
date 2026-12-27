@@ -1,46 +1,36 @@
 package com.corbin.pocketagent
 
 import android.content.Context
-import android.app.Dialog
-import android.content.Intent
 import android.graphics.Canvas
-import android.graphics.Color
+import android.graphics.DashPathEffect
 import android.graphics.Paint
-import android.graphics.drawable.ColorDrawable
 import android.graphics.Typeface
-import android.net.Uri
 import android.os.Bundle
-import android.text.Html
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
-import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
-import java.util.TimeZone
 
 /**
- * Piece 29: Local Reach Workshop dashboard.
- * Reads the same LrwStore workspace as the workshop. Abliterated shows it as off and reads nothing.
+ * Piece 50: Local Reach Workshop dashboard.
+ * Every number and graph comes from the event log in the saved workspace. Abliterated reads nothing.
  */
 class DashboardActivity : AppCompatActivity() {
     private lateinit var store: LrwStore
     private lateinit var palette: Palette
     private var d = 1f
     private lateinit var content: LinearLayout
-    private var ws: JSONObject = JSONObject()
     private var data: JSONObject = JSONObject()
+    private var period = "7d"
 
     private fun mode(): Mode =
         if (intent.getStringExtra("mode") == Mode.ABLITERATED.name) Mode.ABLITERATED else Mode.NORMAL
@@ -51,7 +41,7 @@ class DashboardActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         palette = Palettes.forMode(mode())
         d = resources.displayMetrics.density
-        store = LrwStore(File(filesDir, "lrw"), incognito = { mode() == Mode.ABLITERATED })
+        store = LrwStore(File(filesDir, "lrw"), incognito = { mode() == Mode.ABLITERATED }, mirror = if (mode() == Mode.ABLITERATED) null else MemoryDb(this))
 
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         Ui.applyEdgeToEdge(this, root, root)
@@ -84,7 +74,6 @@ class DashboardActivity : AppCompatActivity() {
         refresh.setOnClickListener {
             if (mode() == Mode.ABLITERATED) return@setOnClickListener
             refreshData()
-            Toast.makeText(this, "Refreshed from the saved workspace.", Toast.LENGTH_SHORT).show()
         }
         top.addView(refresh, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
         root.addView(top)
@@ -110,8 +99,8 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun refreshData() {
-        ws = store.load()
-        data = DashboardRules.build(ws)
+        val ws = store.load()
+        data = LrwMetricsRules.compute(ws, period)
         buildContent()
     }
 
@@ -125,10 +114,10 @@ class DashboardActivity : AppCompatActivity() {
         if (title != null) {
             b.addView(TextView(this).apply {
                 text = title
-                textSize = 13f
-                setTextColor(palette.textSecondary)
-                letterSpacing = 0.04f
-                setPadding(0, 0, 0, dp(4))
+                textSize = 14f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(palette.textPrimary)
+                setPadding(0, 0, 0, dp(6))
             })
         }
         return b
@@ -142,293 +131,201 @@ class DashboardActivity : AppCompatActivity() {
         setPadding(0, dp(4), 0, dp(2))
     }
 
-    private fun metricRow(parent: LinearLayout, label: String, value: String, key: String, reason: String = "", sub: String = "") {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            minimumHeight = dp(48)
-            gravity = Gravity.CENTER_VERTICAL
-            isClickable = true
-            contentDescription = "$label: $value"
-            setPadding(dp(2), dp(6), dp(2), dp(6))
-            setOnClickListener { showDetail(key) }
-        }
-        val line = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        line.addView(TextView(this).apply {
-            text = label
-            textSize = 14.5f
-            setTextColor(palette.textOnCard)
-            setLineSpacing(dp(2).toFloat(), 1f)
-        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        line.addView(TextView(this).apply {
-            text = value
-            textSize = 15.5f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(palette.accentTop)
-            gravity = Gravity.END
-            setPadding(dp(10), 0, dp(6), 0)
-        })
-        line.addView(TextView(this).apply {
-            text = "›"
-            textSize = 18f
-            setTextColor(palette.textSecondary)
-        })
-        row.addView(line, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        if (reason.isNotBlank()) row.addView(note(reason))
-        if (sub.isNotBlank()) row.addView(note(sub))
-        val divider = View(this).apply { setBackgroundColor(palette.divider) }
-        parent.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        parent.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
-    }
-
-    private fun tile(title: String, value: String, key: String): LinearLayout {
+    private fun metricTile(title: String, value: String, sub: String = ""): LinearLayout {
         val t = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(8), dp(12), dp(8))
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            minimumHeight = dp(76)
             background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 14f)
-            isClickable = true
-            contentDescription = "$title: $value"
-            setOnClickListener { showDetail(key) }
         }
         t.addView(TextView(this).apply {
             text = title
-            textSize = 13f
+            textSize = 12.5f
             setTextColor(palette.textSecondary)
+            setLineSpacing(dp(1).toFloat(), 1f)
         })
         t.addView(TextView(this).apply {
             text = value
-            textSize = 17f
+            textSize = 18f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(palette.textPrimary)
             maxLines = 1
+            setPadding(0, dp(2), 0, 0)
+        })
+        if (sub.isNotBlank()) t.addView(TextView(this).apply {
+            text = sub
+            textSize = 11.5f
+            setTextColor(palette.textSecondary)
+            setLineSpacing(dp(1).toFloat(), 1f)
+            setPadding(0, dp(2), 0, 0)
         })
         return t
     }
 
+    private fun metricGrid(items: List<Triple<String, String, String>>) {
+        var i = 0
+        while (i < items.size) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
+            }
+            for (col in 0..1) {
+                val it = items.getOrNull(i + col)
+                if (it == null) {
+                    row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginEnd = dp(8) })
+                } else {
+                    val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    if (col == 0) params.marginEnd = dp(8)
+                    row.addView(metricTile(it.first, it.second, it.third), params)
+                }
+            }
+            content.addView(row)
+            i += 2
+        }
+    }
+
+    private fun pctText(obj: JSONObject?, fallback: String): Pair<String, String> {
+        if (obj == null || obj.isNull("pct")) return Pair("—", obj?.optString("reason").orEmpty())
+        return Pair(obj.optInt("pct").toString() + "%", fallback)
+    }
+
     private fun buildContent() {
         content.removeAllViews()
-        val money = data.optJSONObject("money") ?: JSONObject()
-        val funnel = data.optJSONObject("funnel") ?: JSONObject()
-        val runs = data.optJSONObject("runs") ?: JSONObject()
-        val work = data.optJSONObject("work") ?: JSONObject()
-        val chart = data.optJSONObject("chart") ?: JSONObject()
+        content.addView(note("Local Reach Workshop dashboard. Every number comes from the activity log. Real events only."))
 
-        content.addView(note("Local Reach Workshop · real numbers from the same saved workspace as the workshop."))
-
-        // Short summary row at the top. Each tile is tappable.
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, dp(2)) }
-        val summary = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false }
-        summary.addView(row)
-        fun addTile(title: String, value: String, key: String) {
-            val t = tile(title, value, key)
-            row.addView(t, LinearLayout.LayoutParams(dp(116), dp(68)).apply { marginEnd = dp(8) })
+        // Period switcher, same order as desktop.
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, dp(2))
         }
-        addTile("Earned", LrwRules.dollars(money.optLong("earnedCents")), "earned")
-        addTile("Pending", LrwRules.dollars(money.optLong("pendingCents")), "pending")
-        addTile("Leads", funnel.optInt("leads").toString(), "leads")
-        addTile("Waiting yes", work.optInt("waitingYes").toString(), "waiting_yes")
-        content.addView(summary, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        // Money
-        val mBox = box("Money")
-        metricRow(mBox, "Earned to date", LrwRules.dollars(money.optLong("earnedCents")), "earned")
-        metricRow(mBox, "Pending (unpaid links)", LrwRules.dollars(money.optLong("pendingCents")), "pending")
-        metricRow(mBox, "This month", DashboardRules.moneyText(if (money.isNull("thisMonthCents")) null else money.optLong("thisMonthCents")), "this_month",
-            if (money.isNull("thisMonthCents")) money.optString("thisMonthReason") else "")
-        metricRow(mBox, "Last month", DashboardRules.moneyText(if (money.isNull("lastMonthCents")) null else money.optLong("lastMonthCents")), "last_month",
-            if (money.isNull("lastMonthCents")) money.optString("lastMonthReason") else "")
-        metricRow(mBox, "Average per deal", DashboardRules.moneyText(if (money.isNull("avgPerDealCents")) null else money.optLong("avgPerDealCents")), "avg_deal",
-            if (money.isNull("avgPerDealCents")) money.optString("avgPerDealReason") else money.optString("avgPerDealReason"))
-        if (money.optString("note").isNotBlank()) mBox.addView(note(money.optString("note")))
-        content.addView(mBox)
-
-        // Funnel
-        val fBox = box("Funnel")
-        metricRow(fBox, "Leads found", funnel.optInt("leads").toString(), "leads")
-        metricRow(fBox, "Demos built", funnel.optInt("demos").toString(), "demos")
-        metricRow(fBox, "Drafts written", funnel.optInt("drafts").toString(), "drafts")
-        metricRow(fBox, "Messages sent", funnel.optInt("sent").toString(), "sent")
-        metricRow(fBox, "Replies received", if (funnel.isNull("replies")) "—" else funnel.optInt("replies").toString(), "replies",
-            funnel.optString("repliesReason"))
-        metricRow(fBox, "Deals closed", if (funnel.isNull("deals")) "—" else funnel.optInt("deals").toString(), "deals",
-            funnel.optString("dealsReason"))
-        val conv = funnel.optJSONArray("conversions") ?: JSONArray()
-        val keys = mapOf("Leads" to "demos", "Demos" to "drafts", "Drafts" to "sent", "Sent" to "replies", "Replies" to "deals")
-        for (i in 0 until conv.length()) {
-            val c = conv.optJSONObject(i) ?: continue
-            val from = c.optString("from")
-            val to = c.optString("to")
-            val pctText = if (c.isNull("pct")) "—" else c.optInt("pct").toString() + "%"
-            val why = if (c.isNull("pct")) c.optString("reason") else ""
-            metricRow(fBox, "$from → $to", pctText, keys[from] ?: "leads", why)
-        }
-        content.addView(fBox)
-
-        // Runs
-        val rBox = box("Runs")
-        metricRow(rBox, "Runs done", runs.optInt("done").toString(), "runs_done")
-        metricRow(rBox, "Runs failed", runs.optInt("failed").toString(), "runs_failed",
-            if (runs.optInt("failed") == 0) "No failed runs are stored." else "")
-        val lastAt = runs.optLong("lastAt")
-        val lastTime = if (lastAt > 0L) SimpleDateFormat("MMM d, HH:mm", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date(lastAt)) else "—"
-        val lastSub = if (lastAt > 0L) runs.optString("lastResult").lineSequence().firstOrNull().orEmpty().take(120) else "No runs yet."
-        metricRow(rBox, "Last run", lastTime, "last_run", sub = lastSub)
-        metricRow(rBox, "Average run length", if (runs.isNull("avgMs")) "—" else DashboardRules.durationText(runs.optLong("avgMs")), "avg_run",
-            runs.optString("avgReason"))
-        metricRow(rBox, "Automatic runs", runs.optInt("auto").toString(), "auto_runs")
-        metricRow(rBox, "Manual runs", runs.optInt("manual").toString(), "manual_runs")
-        content.addView(rBox)
-
-        // Work
-        val wBox = box("Work")
-        val topNiche = if (work.isNull("topNiche")) null else work.optJSONObject("topNiche")
-        val topSource = if (work.isNull("topSource")) null else work.optJSONObject("topSource")
-        metricRow(wBox, "Top niche or service", if (topNiche == null) "—" else "${topNiche.optString("label")} (${topNiche.optInt("count")})", "top_niche",
-            if (topNiche == null) work.optString("topNicheReason") else "")
-        metricRow(wBox, "Top lead source", if (topSource == null) "—" else "${topSource.optString("label")} (${topSource.optInt("count")})", "top_source",
-            if (topSource == null) work.optString("topSourceReason") else "")
-        metricRow(wBox, "Leads waiting on your yes", work.optInt("waitingYes").toString(), "waiting_yes")
-        content.addView(wBox)
-
-        // Money over time chart (drawn in the app, no chart library)
-        val cBox = box("Money over time")
-        val months = chart.optJSONArray("months") ?: JSONArray()
-        var allKnown = months.length() > 0
-        for (i in 0 until months.length()) {
-            val m = months.optJSONObject(i) ?: continue
-            if (m.isNull("earnedCents") || m.isNull("pendingCents")) allKnown = false
-        }
-        val reason = chart.optString("reason")
-        if (months.length() == 0 || !allKnown) {
-            cBox.addView(note(if (reason.isNotBlank()) reason else "No monthly money data is stored yet."))
-        } else {
-            cBox.addView(DashboardChartView(this, palette, months), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(172)))
-            if (chart.optBoolean("zeroReal")) cBox.addView(note("No Stripe payments yet. The $0.00 line is real."))
-            for (i in 0 until months.length()) {
-                val m = months.optJSONObject(i) ?: continue
-                val e = m.optLong("earnedCents")
-                val p = m.optLong("pendingCents")
-                metricRow(cBox, "${m.optString("label")} · ${m.optInt("runs")} runs", "${LrwRules.dollars(e)} earned",
-                    "month:${m.optString("key")}", "Pending ${LrwRules.dollars(p)}")
+        val periods = data.optJSONArray("periods") ?: JSONArray()
+        for (i in 0 until periods.length()) {
+            val p = periods.optJSONObject(i) ?: continue
+            val key = p.optString("key")
+            val b = Button(this).apply {
+                text = p.optString("label")
+                isAllCaps = false
+                textSize = 12.5f
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(0, 0, 0, 0)
+                setOnClickListener { period = key; refreshData() }
             }
+            if (key == data.optString("period")) Ui.primaryButton(b, palette, d, 12f) else Ui.quietButton(b, palette, d, 12f)
+            tabs.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply { if (i < periods.length() - 1) marginEnd = dp(6) })
         }
-        content.addView(cBox)
-    }
+        content.addView(tabs)
 
-    private fun showDetail(key: String) {
-        val det = DashboardRules.detail(ws, key, data)
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 16f)
-            setPadding(dp(18), dp(14), dp(18), dp(10))
-        }
-        col.addView(TextView(this).apply {
-            text = det.optString("title")
-            textSize = 17f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(palette.textOnCard)
-            setPadding(0, 0, 0, dp(8))
-        })
-        val items = det.optJSONArray("items") ?: JSONArray()
-        for (i in 0 until items.length()) {
-            val it = items.optJSONObject(i) ?: continue
-            val url = it.optString("url")
-            val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, dp(6), 0, dp(10))
-            }
-            item.addView(TextView(this).apply {
-                text = it.optString("title")
+        if (data.optBoolean("empty")) {
+            val empty = box(null)
+            empty.addView(TextView(this).apply {
+                text = data.optString("emptyLine", LrwEvents.EMPTY_LINE)
                 textSize = 15f
-                setTypeface(typeface, Typeface.BOLD)
                 setTextColor(palette.textOnCard)
+                setLineSpacing(dp(3).toFloat(), 1f)
+                setPadding(0, dp(4), 0, dp(4))
             })
-            val body = it.optString("body")
-            if (body.isNotBlank()) {
-                val bodyView = TextView(this).apply {
-                    text = body
-                    textSize = 14f
-                    setTextColor(if (url.isNotBlank()) palette.accentTop else palette.textSecondary)
-                    setLineSpacing(dp(2).toFloat(), 1f)
-                    if (url.isNotBlank()) {
-                        paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
-                        isClickable = true
-                        setOnClickListener { openUrl(url) }
-                    }
-                }
-                item.addView(bodyView)
-            }
-            if (url.isNotBlank()) item.setOnClickListener { openUrl(url) }
-            col.addView(item)
-            col.addView(View(this).apply { setBackgroundColor(palette.divider) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)))
+            content.addView(empty)
+            return
         }
-        if (items.length() == 0) {
-            col.addView(TextView(this).apply {
-                text = det.optString("emptyReason").ifBlank { "No items are stored for this number." }
-                textSize = 14.5f
-                setTextColor(palette.textSecondary)
-                setLineSpacing(dp(2).toFloat(), 1f)
-            })
-        }
-        var dialog: Dialog? = null
-        val close = TextView(this).apply {
-            text = "CLOSE"
-            textSize = 14f
-            setTypeface(typeface, Typeface.BOLD)
-            setTextColor(palette.accentTop)
-            gravity = Gravity.END
-            setPadding(dp(12), dp(14), dp(4), dp(8))
-            isClickable = true
-            setOnClickListener { dialog?.dismiss() }
-        }
-        col.addView(close, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        val scroll = ScrollView(this).apply { addView(col) }
-        val dlg = Dialog(this)
-        dialog = dlg
-        dlg.setContentView(scroll)
-        dlg.window?.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
-        dlg.show()
-        val w = (resources.displayMetrics.widthPixels * 0.94f).toInt()
-        dlg.window?.setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT)
-        dlg.setCanceledOnTouchOutside(true)
-    }
 
-    private fun openUrl(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (e: Exception) {
-            Toast.makeText(this, "No app can open this link.", Toast.LENGTH_SHORT).show()
+        val top = data.optJSONObject("top") ?: JSONObject()
+        val rates = data.optJSONObject("rates") ?: JSONObject()
+        content.addView(TextView(this).apply {
+            text = "This period"
+            textSize = 12f
+            setTextColor(palette.textSecondary)
+            letterSpacing = 0.04f
+            setPadding(0, dp(14), 0, 0)
+        })
+        metricGrid(listOf(
+            Triple("Leads found", top.optInt("leadsFound").toString(), ""),
+            Triple("Demos sent", top.optInt("demosSent").toString(), ""),
+            Triple("Messages and emails sent", top.optInt("messagesAndEmailsSent").toString(), ""),
+            Triple("Replies", top.optInt("replies").toString(), ""),
+            Triple("Interested replies", top.optInt("interestedReplies").toString(), ""),
+            Triple("Calls", top.optInt("calls").toString(), ""),
+            Triple("Visits", top.optInt("visits").toString(), ""),
+            Triple("Deals won", top.optInt("dealsWon").toString(), ""),
+            Triple("Dollars invoiced", LrwMetricsRules.moneyText(top.optLong("dollarsInvoicedCents")), ""),
+            Triple("Dollars paid", LrwMetricsRules.moneyText(top.optLong("dollarsPaidCents")), "")
+        ))
+
+        content.addView(TextView(this).apply {
+            text = "Rates"
+            textSize = 12f
+            setTextColor(palette.textSecondary)
+            letterSpacing = 0.04f
+            setPadding(0, dp(16), 0, 0)
+        })
+        val reply = pctText(rates.optJSONObject("replyRate"), "Replies ÷ messages and emails sent")
+        val interested = pctText(rates.optJSONObject("interestedRate"), "Interested replies ÷ replies")
+        val close = pctText(rates.optJSONObject("closeRate"), "Deals won ÷ demos sent")
+        val dpl = if (rates.isNull("dollarsPerLeadCents")) "—" else LrwMetricsRules.moneyText(rates.optLong("dollarsPerLeadCents"))
+        val dplSub = if (rates.isNull("dollarsPerLeadCents")) rates.optString("dollarsPerLeadReason") else "Dollars paid ÷ leads found"
+        metricGrid(listOf(
+            Triple("Reply rate", reply.first, reply.second),
+            Triple("Interested rate", interested.first, interested.second),
+            Triple("Close rate", close.first, close.second),
+            Triple("Dollars per lead", dpl, dplSub)
+        ))
+
+        val change = box("What changed")
+        change.addView(TextView(this).apply {
+            text = data.optString("change")
+            textSize = 15f
+            setTextColor(palette.textOnCard)
+            setLineSpacing(dp(2).toFloat(), 1f)
+        })
+        content.addView(change)
+
+        val graphs = data.optJSONArray("graphs") ?: JSONArray()
+        for (i in 0 until graphs.length()) {
+            val g = graphs.optJSONObject(i) ?: continue
+            val card = box(g.optString("title"))
+            card.addView(LrwTrendGraphView(this, palette, g), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(178)))
+            val legend = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(0, dp(4), 0, 0)
+            }
+            val series = g.optJSONArray("series") ?: JSONArray()
+            for (s in 0 until series.length()) {
+                val o = series.optJSONObject(s) ?: continue
+                val total = if (o.optBoolean("money")) LrwMetricsRules.moneyText(o.optLong("total")) else o.optLong("total").toString()
+                legend.addView(TextView(this).apply {
+                    text = "• ${o.optString("label")}: $total"
+                    textSize = 12.5f
+                    setTextColor(palette.textSecondary)
+                    setPadding(0, dp(2), 0, 0)
+                })
+            }
+            card.addView(legend)
+            content.addView(card)
         }
     }
 }
 
-/** Small canvas line/bar chart for confirmed money by month. No chart library. */
-private class DashboardChartView(context: Context, private val palette: Palette, private val months: JSONArray) : View(context) {
+/** Small canvas line chart for the event-log trends. No chart library. */
+private class LrwTrendGraphView(context: Context, private val palette: Palette, private val graph: JSONObject) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val secondColor = 0xFFF59E0B.toInt()
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        val labels = graph.optJSONArray("labels") ?: return
+        val series = graph.optJSONArray("series") ?: return
+        val n = labels.length()
+        if (n <= 0) return
         val w = width.toFloat()
         val h = height.toFloat()
-        val n = months.length()
-        if (n <= 0) return
-        val left = 14f * density
+        val left = 12f * density
         val right = w - 10f * density
-        val top = 28f * density
-        val base = h - 34f * density
-        val plotW = (right - left).coerceAtLeast(1f)
-        val slot = plotW / n
+        val top = 16f * density
+        val base = h - 28f * density
+        val slot = (right - left) / n
 
-        var maxValue = 0L
-        for (i in 0 until n) {
-            val m = months.optJSONObject(i) ?: continue
-            maxValue = maxOf(maxValue, m.optLong("earnedCents") + m.optLong("pendingCents"))
-        }
-        // Baseline and two light grid lines.
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1f * density
         paint.color = palette.divider
@@ -436,51 +333,49 @@ private class DashboardChartView(context: Context, private val palette: Palette,
         canvas.drawLine(left, top, right, top, paint)
         canvas.drawLine(left, (top + base) / 2f, right, (top + base) / 2f, paint)
 
-        paint.style = Paint.Style.FILL
-        paint.textAlign = Paint.Align.CENTER
-        paint.textSize = 13f * density
-        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-
-        if (maxValue <= 0L) {
-            // Real zero line across every saved month. No fake height.
+        for (s in 0 until series.length()) {
+            val o = series.optJSONObject(s) ?: continue
+            val vals = o.optJSONArray("values") ?: continue
+            var maxVal = 0.0
+            for (i in 0 until vals.length()) maxVal = maxOf(maxVal, vals.optDouble(i, 0.0))
+            val color = if (s % 2 == 0) palette.accentTop else secondColor
+            paint.color = color
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 3f * density
-            paint.color = palette.accentTop
-            canvas.drawLine(left + slot / 2f, base, right - slot / 2f, base, paint)
-            paint.style = Paint.Style.FILL
-            for (i in 0 until n) {
-                val m = months.optJSONObject(i) ?: continue
+            paint.strokeWidth = 2.4f * density
+            paint.strokeJoin = Paint.Join.ROUND
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.pathEffect = if (s % 2 == 1) DashPathEffect(floatArrayOf(6f * density, 4f * density), 0f) else null
+            var prevX = 0f
+            var prevY = 0f
+            for (i in 0 until vals.length()) {
                 val cx = left + slot * i + slot / 2f
-                canvas.drawCircle(cx, base, 4f * density, paint)
+                val v = vals.optDouble(i, 0.0)
+                val cy = if (maxVal > 0.0) (base - (base - top) * (v / maxVal)).toFloat() else base
+                if (i > 0) canvas.drawLine(prevX, prevY, cx, cy, paint)
+                prevX = cx; prevY = cy
+            }
+            paint.pathEffect = null
+            paint.style = Paint.Style.FILL
+            val r = if (n > 30) 1.8f * density else 3.2f * density
+            for (i in 0 until vals.length()) {
+                val cx = left + slot * i + slot / 2f
+                val v = vals.optDouble(i, 0.0)
+                val cy = if (maxVal > 0.0) (base - (base - top) * (v / maxVal)).toFloat() else base
+                canvas.drawCircle(cx, cy.coerceIn(top, base), r, paint)
             }
         }
+
+        paint.style = Paint.Style.FILL
         paint.color = palette.textSecondary
-        val valuePaint = Paint(paint)
-        valuePaint.textSize = 13f * density
-        valuePaint.color = palette.textOnCard
-        for (i in 0 until n) {
-            val m = months.optJSONObject(i) ?: continue
-            val earned = m.optLong("earnedCents")
-            val pending = m.optLong("pendingCents")
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = 11f * density
+        paint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        val step = maxOf(1, Math.ceil(n / 6.0).toInt())
+        var i = 0
+        while (i < n) {
             val cx = left + slot * i + slot / 2f
-            if (maxValue > 0L) {
-                val barW = (slot * 0.22f).coerceAtMost(15f * density).coerceAtLeast(4f * density)
-                val maxH = base - top
-                val eH = (maxH * earned.toFloat() / maxValue.toFloat()).coerceAtLeast(if (earned > 0L) 2f * density else 0f)
-                val pH = (maxH * pending.toFloat() / maxValue.toFloat()).coerceAtLeast(if (pending > 0L) 2f * density else 0f)
-                paint.color = palette.accentTop
-                if (eH > 0f) canvas.drawRoundRect(cx - barW - 2f * density, base - eH, cx - 2f * density, base, 4f * density, 4f * density, paint)
-                paint.color = palette.textSecondary
-                if (pH > 0f) canvas.drawRoundRect(cx + 2f * density, base - pH, cx + barW + 2f * density, base, 4f * density, 4f * density, paint)
-                val total = earned + pending
-                val label = if (total > 0L) LrwRules.dollars(total) else "$0.00"
-                canvas.drawText(label, cx, base - maxH * total.toFloat() / maxValue.toFloat() - 8f * density, valuePaint)
-            } else {
-                val label = "$0.00"
-                canvas.drawText(label, cx, base - 10f * density, valuePaint)
-            }
-            paint.color = palette.textSecondary
-            canvas.drawText(m.optString("label"), cx, base + 22f * density, paint)
+            canvas.drawText(labels.optString(i), cx, base + 18f * density, paint)
+            i += step
         }
     }
 }

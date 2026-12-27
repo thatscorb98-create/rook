@@ -71,22 +71,46 @@ function stripHtml(html) {
   return { title, text };
 }
 
+/** Runs one fetch and its body read with a real timeout, even when fetchImpl ignores the abort signal. */
+async function fetchWithTimeout(fetchImpl, url, options, timeoutMs, label, mode = 'text') {
+  const ctl = new AbortController();
+  const ms = Math.max(1, Number(timeoutMs) || 30000);
+  let timer = null;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      try { ctl.abort(); } catch (e) { /* already aborted */ }
+      const err = new Error(`${label} timed out after ${Math.max(1, Math.round(ms / 1000))} s.`);
+      err.name = 'TimeoutError';
+      err.timedOut = true;
+      reject(err);
+    }, ms);
+    if (timer.unref) timer.unref();
+  });
+  try {
+    const work = (async () => {
+      const res = await fetchImpl(url, { ...(options || {}), signal: ctl.signal });
+      if (mode === 'buffer') return { res, bytes: Buffer.from(await res.arrayBuffer()) };
+      return { res, raw: await res.text() };
+    })();
+    return await Promise.race([work, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 // Pollinations Free API Classic: no key, one image per 45 s, sana model, 768x768 max (live checked).
 async function fetchImage(prompt, { seed = Date.now() % 1000000, width = 768, height = 768, fetchImpl = fetch } = {}) {
   const clean = String(prompt || '').trim();
   if (!clean) throw new Error('make_image needs a prompt that describes the picture.');
-  let res;
+  let out;
   try {
-    res = await fetchImpl(Endpoints.pollinationsImageUrl(clean, seed, width, height), { headers: { 'User-Agent': 'Rook/0.6.0' } });
+    out = await fetchWithTimeout(fetchImpl, Endpoints.pollinationsImageUrl(clean, seed, width, height), { headers: { 'User-Agent': 'Rook/0.6.0' } }, 90000, 'The free image service', 'buffer');
   } catch (e) {
+    if (e && e.timedOut) throw new Error(e.message);
     throw new Error('Could not reach the free image service: ' + (e.message || 'network error'));
   }
-  if (!res.ok) {
-    const retry = Number(res.headers.get('retry-after')) || 45;
-    if (res.status === 402 || res.status === 429) throw new Error(`The free image service is busy. It allows one image per 45 seconds. Try again in ${retry} seconds.`);
-    throw new Error(`The free image service returned HTTP ${res.status}. Try again in a moment.`);
-  }
-  const bytes = Buffer.from(await res.arrayBuffer());
+  const res = out.res;
+  const bytes = out.bytes;
   if (bytes.length === 0) throw new Error('The image service returned an empty image.');
   if (bytes.length > 8 * 1024 * 1024) throw new Error('That image is too large to save (over 8 MB).');
   if (!looksLikeImage(bytes)) throw new Error('The image service did not return an image. Try again in a moment.');
@@ -104,11 +128,12 @@ async function rewriteEditPrompt(instruction, sourceBytes, mime, { keys = null, 
 }
 
 class ToolRunner {
-  constructor({ memory, files, readers, fetchImpl = fetch, imageBytes = null, imageEditBytes = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, lrw = null, approve = null, ownEmail = null, vault = null, onBlocked = null }) {
+  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, lrw = null, approve = null, ownEmail = null, vault = null, onBlocked = null, autoFollowUp = null }) {
     this.memory = memory;
     this.files = files;
     this.readers = readers;
     this.fetchImpl = fetchImpl;
+    this.networkTimeoutMs = networkTimeoutMs;
     this.imageBytes = imageBytes;
     this.imageEditBytes = imageEditBytes;
     this.keys = keys;
@@ -129,12 +154,22 @@ class ToolRunner {
     this.openDemo = openDemo;
     this.vault = vault;
     this.onBlocked = onBlocked;
+    this.autoFollowUp = autoFollowUp;
   }
 
   /** Clear line for chat and run log. No silent retry. */
   blocked(line) {
     if (this.onBlocked) { try { this.onBlocked(line); } catch (e) { /* logging must not hide the block line */ } }
     return { text: line, ok: false };
+  }
+
+  /** Helper is missing or not available: the main bot does that part itself instead of dead-ending. */
+  helperFallback(text) {
+    return {
+      text: `${text} The main bot does this part itself instead. Do not call that helper again; use your own tools now and say what you changed.`,
+      ok: false,
+      helperFallback: true,
+    };
   }
 
   async run(call) {
@@ -183,7 +218,7 @@ class ToolRunner {
           const brief = String(a.brief || '').trim();
           if (!name || !brief) return { text: 'Error: spawn_agent needs name and brief.', ok: false };
           if (this.depth >= 2) return { text: 'Error: helper depth limit reached (max 2 levels). A helper at this level cannot spawn more helpers.', ok: false };
-          if (!this.team) return { text: 'Error: helpers are not available here.', ok: false };
+          if (!this.team) return this.helperFallback('Helpers are not available here.');
           const r = await this.team.spawn(this.agentName, this.depth, name, brief);
           return { text: String(r), ok: !String(r).startsWith('Error') };
         }
@@ -191,12 +226,12 @@ class ToolRunner {
           const to = String(a.agent != null ? a.agent : (a.to != null ? a.to : '')).trim();
           const text = String(a.text || '').trim();
           if (!to || !text) return { text: 'Error: send_message needs agent and text.', ok: false };
-          if (!this.team) return { text: 'Error: helpers are not available here.', ok: false };
+          if (!this.team) return this.helperFallback('Helpers are not available here.');
           const r = await this.team.send(this.agentName, to, text);
           return { text: String(r), ok: !String(r).startsWith('Error') };
         }
         case 'read_inbox': {
-          if (!this.team) return { text: 'Error: helpers are not available here.', ok: false };
+          if (!this.team) return this.helperFallback('Helpers are not available here.');
           const wait = a.wait_ms != null ? Math.max(0, Math.min(15000, Number(a.wait_ms) || 0)) : 0;
           const r = await this.team.readInbox(this.agentName, wait);
           return { text: String(r), ok: !String(r).startsWith('Error') };
@@ -281,7 +316,7 @@ class ToolRunner {
           if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) {
             return { text: 'Error: delegation is off in Abliterated mode. Nothing was handed out.', ok: false };
           }
-          if (!this.delegation) return { text: 'Error: bot delegation is not available in this chat.', ok: false };
+          if (!this.delegation) return this.helperFallback('Bot delegation is not available here.');
           const bot = String(a.bot || a.name || a.agent || a.to || '').trim();
           const task = String(a.task || a.brief || '').trim();
           if (!bot) return { text: 'Error: say which bot should take the piece (bot name or id).', ok: false };
@@ -290,13 +325,19 @@ class ToolRunner {
           const files = Array.isArray(a.files) ? a.files : (a.files ? [a.files] : []);
           const wait = a.wait === undefined ? true : a.wait !== false;
           const out = await this.delegation.delegate({ target: bot, task, text: inputText, files, wait, parentId: String(a.parent_id || a.parentId || '') });
-          return { text: String(out), ok: !String(out).startsWith('Error') };
+          const textOut = String(out);
+          if (/^Error: no active bot named/i.test(textOut)) {
+            const m = /no active bot named "([^"]+)"/i.exec(textOut);
+            const who = m && m[1] ? m[1] : 'that bot';
+            return this.helperFallback(`No active helper bot named "${who}" is available.`);
+          }
+          return { text: textOut, ok: !textOut.startsWith('Error') };
         }
         case 'join_delegations': {
           if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) {
             return { text: 'Error: delegation is off in Abliterated mode. Nothing was joined.', ok: false };
           }
-          if (!this.delegation) return { text: 'Error: bot delegation is not available in this chat.', ok: false };
+          if (!this.delegation) return this.helperFallback('Bot delegation is not available here.');
           const ids = Array.isArray(a.ids) ? a.ids : (a.ids ? [a.ids] : []);
           const waitMs = a.wait_ms != null ? Number(a.wait_ms) : undefined;
           const out = await this.delegation.join({ ids, waitMs });
@@ -307,12 +348,14 @@ class ToolRunner {
           if (!url) return { text: 'Error: open_url needs a url argument.', ok: false };
           const full = /^https?:\/\//i.test(url) ? url : 'https://' + url;
           let res;
+          let raw;
           try {
-            res = await this.fetchImpl(full, { headers: { 'User-Agent': 'Rook/0.6.0' }, signal: AbortSignal.timeout(30000) });
+            const got = await fetchWithTimeout(this.fetchImpl, full, { headers: { 'User-Agent': 'Rook/0.6.0' } }, 30000, 'The page fetch');
+            res = got.res;
+            raw = got.raw;
           } catch (e) {
-            return { text: `Error: could not fetch ${full}: ${e.message || 'network error'}`, ok: false };
+            return { text: `Error: could not fetch ${full}: ${e && e.message ? e.message : 'network error'}`, ok: false };
           }
-          const raw = await res.text();
           if (!res.ok) return { text: `Error: the page returned HTTP ${res.status}.`, ok: false };
           const { title, text } = stripHtml(raw);
           return { text: `URL: ${res.url || full}\nTitle: ${title}\nVisible text:\n${text.slice(0, 3000)}`, ok: true };

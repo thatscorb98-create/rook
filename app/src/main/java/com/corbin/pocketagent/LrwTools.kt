@@ -28,7 +28,8 @@ class LrwToolbox(
     private val preview: suspend (String, String) -> PageInfo = { display, html -> BrowserBridge.openHtml(display, html) },
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val locationQuery: (String) -> String = { it },
-    private val ownEmail: OwnEmailService? = null
+    private val ownEmail: OwnEmailService? = null,
+    private val followUpAutoSend: () -> Boolean = { false }
 ) {
     private fun mask(s: String): String = BuiltInKeys.mask(s)
     private fun emailService(): OwnEmailService = ownEmail ?: OwnEmailRuntime.service()
@@ -60,7 +61,12 @@ class LrwToolbox(
                 "lrw_make_demo" -> lrwMakeDemo(a)
                 "lrw_open_demo" -> lrwOpenDemo(a)
                 "lrw_save_draft" -> lrwSaveDraft(a)
+                "lrw_send_draft" -> lrwSendDraft(a)
+                "lrw_send_follow_up" -> lrwSendFollowUp(a)
                 "lrw_note" -> lrwNote(a)
+                "lrw_log_event" -> lrwLogEvent(a)
+                "lrw_create_payment_link" -> lrwCreatePaymentLink(call)
+                "lrw_refresh_deals" -> lrwRefreshDeals(a)
                 else -> null
             }
         } catch (e: Exception) {
@@ -154,6 +160,12 @@ class LrwToolbox(
         val o = JSONObject(res.body)
         val url = o.optString("url")
         if (url.isBlank()) return fail("Stripe made a payment link but returned no URL.")
+        try {
+            val ws = store.load()
+            val ref = if (o.optString("id").isNotBlank()) "stripe-link:" + o.optString("id") else "stripe-link-url:$url"
+            LrwEvents.add(ws, desc, "invoice_sent", "ok", cents, ref = ref, now = clock())
+            store.save(ws)
+        } catch (e: Exception) { }
         return ToolResult("Payment link created for ${usd(cents)}: $url", true)
     }
 
@@ -170,6 +182,7 @@ class LrwToolbox(
         val out = StringBuilder("Recent payments (${data.length()}):\n")
         for (i in 0 until data.length()) {
             val p = data.optJSONObject(i) ?: continue
+            logStripePaid(p)
             out.append(formatPayment(p)).append("\n")
         }
         return ToolResult(out.toString().trim(), true)
@@ -184,7 +197,27 @@ class LrwToolbox(
         val res = httpIo("GET", "https://api.stripe.com/v1/payment_intents/" + URLEncoder.encode(id, "UTF-8"),
             mapOf("Authorization" to stripeAuth(key)), null, 25_000)
         if (res.code !in 200..299) return fail("Stripe could not read payment $id (HTTP ${res.code}). ${mask(extractError(res.body)).take(240)}")
-        return try { ToolResult(formatPayment(JSONObject(res.body)), true) } catch (e: Exception) { fail("Stripe returned an unreadable answer.") }
+        return try {
+            val p = JSONObject(res.body)
+            logStripePaid(p)
+            ToolResult(formatPayment(p), true)
+        } catch (e: Exception) { fail("Stripe returned an unreadable answer.") }
+    }
+
+    /** Logs one real paid Stripe payment, keyed by payment id so a repeat check never doubles. */
+    private fun logStripePaid(p: JSONObject) {
+        try {
+            if (p.optString("status") != "succeeded") return
+            val id = p.optString("id").trim()
+            if (id.isEmpty()) return
+            val ws = store.load()
+            val ref = "stripe:$id"
+            if (LrwEvents.hasRef(ws, ref)) return
+            val cents = if (p.optLong("amount_received", 0L) > 0L) p.optLong("amount_received") else p.optLong("amount")
+            val name = p.optString("description").trim().ifBlank { id }
+            LrwEvents.add(ws, name, "invoice_paid", "paid", cents.coerceAtLeast(0L), ref = ref, now = clock())
+            store.save(ws)
+        } catch (e: Exception) { }
     }
 
     private fun formatPayment(p: JSONObject): String {
@@ -351,6 +384,17 @@ class LrwToolbox(
             emailService().keepDraft("tool-" + clock(), to, subject, text)
             return fail(outcome.line)
         }
+        try {
+            val ws = store.load()
+            val drafts = ws.optJSONArray("drafts") ?: JSONArray()
+            var leadName = to
+            for (i in drafts.length() - 1 downTo 0) {
+                val d = drafts.optJSONObject(i) ?: continue
+                if (d.optString("to").trim().equals(to, ignoreCase = true)) { leadName = d.optString("lead").ifBlank { to }; break }
+            }
+            LrwEvents.add(ws, leadName, "email_sent", "ok", now = clock())
+            store.save(ws)
+        } catch (e: Exception) { }
         return ToolResult("Email sent to $to from ${inbox.address} · Subject: $subject", true)
     }
 
@@ -428,7 +472,9 @@ class LrwToolbox(
             .put("niche", niche)
             .put("service", service)
             .put("source", a.optString("source", "Tavily web search").trim())
+        val before = ws.optJSONArray("leads")?.length() ?: 0
         LrwRules.addLead(ws, lead, clock())
+        if ((ws.optJSONArray("leads")?.length() ?: 0) > before) LrwEvents.add(ws, name, "lead_found", "ok", now = clock())
         LrwRules.setNode(ws, LrwRules.NODE_PICK, "done", "${service.ifBlank { "Website" }} · ${niche.ifBlank { "Cleveland" }}")
         LrwRules.setNode(ws, LrwRules.NODE_SEARCH, "done", "Real local leads found")
         store.save(ws)
@@ -465,6 +511,7 @@ class LrwToolbox(
             .put("service", service)
             .put("madeAt", now)
         demos.put(demo)
+        LrwEvents.add(ws, lead, "demo_built", "ok", now = now)
         LrwRules.setNode(ws, LrwRules.NODE_DEMO, "done", "Built $fileName")
         LrwRules.setNode(ws, LrwRules.NODE_PICK, "done", "${service.ifBlank { "Website" }} · ${city.ifBlank { "Cleveland" }}")
         store.save(ws)
@@ -500,15 +547,35 @@ class LrwToolbox(
         if (incognito()) return lrwBlocked()
         val lead = a.optString("lead", a.optString("business", "")).trim()
         val to = a.optString("to", a.optString("recipient", "")).trim()
-        val subject = a.optString("subject", "").trim()
+        var subject = a.optString("subject", "").trim()
         val rawText = a.optString("text", a.optString("body", a.optString("message", "")))
-        val text = rawText.replace("\\n", "\n").trim()
+        var text = rawText.replace("\\n", "\n").trim()
         if (subject.isEmpty() || text.isEmpty()) return fail("lrw_save_draft needs subject and full text.")
         if (to.isNotEmpty() && !validEmail(to)) return fail("The recipient address is not a valid email: $to")
         val words = text.split(Regex("\\s+")).filter { it.isNotBlank() }.size
         if (words > 160) return fail("The outreach message is $words words. Keep it to 150 words or less.")
         if (subject.length > 70) return fail("The subject is ${subject.length} characters. Keep it to 70 or less.")
         val ws = store.load()
+        // Piece 54: a kept wording is used first for a brand new lead. Dropped wording is never picked.
+        var fromWording = ""
+        if (lead.isNotBlank()) {
+            val prev = ws.optJSONArray("drafts") ?: JSONArray()
+            var existing = false
+            for (i in 0 until prev.length()) {
+                val d = prev.optJSONObject(i) ?: continue
+                if (!d.optBoolean("followUp", false) && !d.optBoolean("invoiceFollowUp", false) && d.optString("lead").equals(lead, ignoreCase = true)) { existing = true; break }
+            }
+            if (!existing) {
+                val pick = LrwPerformance.wordingForLead(ws, lead)
+                if (pick != null) {
+                    val ps = pick.optString("subject").trim()
+                    val pt = pick.optString("text").trim()
+                    if (ps.isNotEmpty()) subject = ps
+                    if (pt.isNotEmpty()) text = pt
+                    fromWording = pick.optString("draftId")
+                }
+            }
+        }
         var route = a.optString("contact_route", a.optString("contactRoute", "")).trim()
         var ctype = a.optString("contact_type", a.optString("contactType", "")).trim()
         if (route.isBlank()) {
@@ -547,7 +614,13 @@ class LrwToolbox(
             .put("contactRoute", route)
             .put("contactType", ctype)
             .put("createdAt", clock())
+            .put("kept", false)
+            .put("keptAt", 0L)
+            .put("dropped", false)
+            .put("droppedAt", 0L)
+            .put("fromWording", fromWording)
         drafts.put(draft)
+        LrwEvents.add(ws, lead.ifBlank { to }, "draft_written", "ok", now = clock())
         LrwRules.setNode(ws, LrwRules.NODE_DRAFT, "done", "Draft ready: $subject")
         val storedRoute = draft.optString("contactRoute")
         val approvalDetail = if (to.isBlank()) {
@@ -570,6 +643,349 @@ class LrwToolbox(
         return ToolResult("Saved draft ${draft.optString("id")} for ${lead.ifBlank { "lead" }} · To: ${to.ifBlank { "no email yet" }}$routeNote · Subject: $subject · $words words. $mailNote", true)
     }
 
+    private suspend fun lrwSendDraft(a: JSONObject): ToolResult {
+        if (incognito()) return lrwBlocked()
+        val id = a.optString("id", a.optString("draft_id", "")).trim()
+        val ws0 = store.load()
+        val draft0 = LrwOutreach.findDraft(ws0, id) ?: return fail("That draft was not found. Nothing was sent.")
+        val ref = "draft:${draft0.optString("id")}:send"
+        if (draft0.optString("status") == "sent" || LrwEvents.hasRef(ws0, ref)) return ToolResult(LrwOutreach.ALREADY_SENT, true)
+        val to = draft0.optString("to").trim()
+        if (!LrwOutreach.validEmail(to)) return ToolResult(LrwOutreach.noRouteLine(draft0.optString("contactType")), false)
+        val subject = draft0.optString("subject")
+        val text = draft0.optString("text")
+        val inbox = emailService().ensureInbox() ?: return fail(OwnEmailRules.unavailableLine())
+        emailService().sendLimitMessage()?.let { return fail(it) }
+        val req = ApprovalRequest(
+            tool = "lrw_send_draft",
+            action = "Send approved outreach draft to $to",
+            target = "Rook's own email",
+            detail = OwnEmailRules.approvalDetail(inbox.address, to, subject, text),
+            argsJson = JSONObject().put("id", draft0.optString("id")).toString()
+        )
+        val decision = decide(req)
+        val yes = decision?.allowed ?: approve(req)
+        if (yes == null) return fail("Approval is not ready, so the draft was not sent. It stays waiting.")
+        if (!yes) return ToolResult("Denied: the draft was not sent. It stays waiting.", false)
+        val outcome = emailService().send(to, subject, text)
+        if (!outcome.ok) {
+            val wsFail = store.load()
+            LrwOutreach.findDraft(wsFail, id)?.let { d ->
+                d.put("status", "pending")
+                d.put("lastError", outcome.line.take(300))
+                store.save(wsFail)
+            }
+            return fail(outcome.line)
+        }
+        val at = clock()
+        val ws = store.load()
+        val draft = LrwOutreach.findDraft(ws, id) ?: draft0
+        LrwOutreach.recordInitialSend(ws, draft, inbox.address, at)
+        store.save(ws)
+        return ToolResult("Email sent to $to from ${inbox.address}. Subject: $subject.", true)
+    }
+
+    private suspend fun lrwSendFollowUp(a: JSONObject): ToolResult {
+        if (incognito()) return lrwBlocked()
+        val dealRef = a.optString("deal", a.optString("deal_id", "")).trim()
+        if (dealRef.isNotEmpty()) return lrwSendInvoiceFollowUp(dealRef)
+        val leadRef = a.optString("lead", a.optString("name", a.optString("id", ""))).trim()
+        val ws0 = store.load()
+        val lead0 = LrwOutreach.findLead(ws0, leadRef) ?: return fail("That lead was not found. Nothing was sent.")
+        val now = clock()
+        if (!LrwOutreach.isDue(lead0, now)) return ToolResult("No follow-up is due for ${lead0.optString("name")} yet.", false)
+        val original = LrwOutreach.latestSentDraft(ws0, lead0.optString("name")) ?: return ToolResult(LrwOutreach.NO_ROUTE, false)
+        val stage = ((lead0.optInt("followUpCount", 0) + 1)).coerceAtMost(LrwOutreach.MAX_FOLLOW_UPS)
+        val draft0 = LrwOutreach.ensureFollowUpDraft(ws0, lead0, original, stage, now)
+        val ref = "draft:${draft0.optString("id")}:send"
+        if (draft0.optString("status") == "sent" || LrwEvents.hasRef(ws0, ref)) return ToolResult(LrwOutreach.ALREADY_SENT, true)
+        val to = draft0.optString("to").trim()
+        if (!LrwOutreach.validEmail(to)) return ToolResult(LrwOutreach.noRouteLine(draft0.optString("contactType")), false)
+        val subject = draft0.optString("subject")
+        val text = draft0.optString("text")
+        val inbox = emailService().ensureInbox() ?: return fail(OwnEmailRules.unavailableLine())
+        emailService().sendLimitMessage()?.let { return fail(it) }
+        store.save(ws0)
+        if (!followUpAutoSend()) {
+            val req = ApprovalRequest(
+                tool = "lrw_send_follow_up",
+                action = "Send follow-up to $to for ${lead0.optString("name")}",
+                target = "Rook's own email",
+                detail = OwnEmailRules.approvalDetail(inbox.address, to, subject, text),
+                argsJson = JSONObject().put("lead", lead0.optString("name")).toString()
+            )
+            val decision = decide(req)
+            val yes = decision?.allowed ?: approve(req)
+            if (yes == null) return fail("Approval is not ready, so the follow-up was not sent. It stays scheduled.")
+            if (!yes) return ToolResult("Denied: the follow-up was not sent. It stays scheduled.", false)
+        }
+        val outcome = emailService().send(to, subject, text)
+        if (!outcome.ok) {
+            val wsFail = store.load()
+            LrwOutreach.findDraft(wsFail, draft0.optString("id"))?.let { d ->
+                d.put("status", "pending")
+                d.put("lastError", outcome.line.take(300))
+                store.save(wsFail)
+            }
+            return fail(outcome.line)
+        }
+        val at = clock()
+        val ws = store.load()
+        val lead = LrwOutreach.findLead(ws, lead0.optString("name")) ?: return fail("That lead was not found.")
+        val draft = LrwOutreach.findDraft(ws, draft0.optString("id")) ?: draft0
+        LrwOutreach.recordFollowUpSent(ws, lead, draft, inbox.address, at)
+        store.save(ws)
+        return ToolResult("Follow-up sent to $to from ${inbox.address}. Subject: $subject.", true)
+    }
+
+    private suspend fun lrwSendInvoiceFollowUp(dealRef: String): ToolResult {
+        val wsD = store.load()
+        val deal0 = LrwDeals.findDeal(wsD, dealRef) ?: return fail("Error: that deal was not found. Nothing was sent.")
+        if (deal0.optString("status") == LrwDeals.STATUS_PAID || deal0.optString("invoiceStatus") == LrwDeals.INVOICE_PAID) return ToolResult("This invoice is already paid. Nothing was sent.", false)
+        if (deal0.optString("invoiceStatus") == LrwDeals.INVOICE_EXPIRED) return ToolResult("This payment link is expired. Nothing was sent.", false)
+        if (deal0.optString("invoiceStatus") != LrwDeals.INVOICE_UNPAID || deal0.optString("paymentLink").isBlank()) return ToolResult("This deal has no unpaid Stripe payment link. Nothing was sent.", false)
+        val lead0 = LrwDeals.findLead(wsD, deal0.optString("leadId").ifBlank { deal0.optString("lead") }) ?: return fail("That lead was not found. Nothing was sent.")
+        val original = LrwOutreach.latestSentDraft(wsD, lead0.optString("name")) ?: return ToolResult("No sent email draft was found for this lead, so no invoice follow-up was sent.", false)
+        val now = clock()
+        val draft0 = LrwDeals.ensureInvoiceFollowUpDraft(wsD, deal0, original, now)
+        store.save(wsD)
+        val ref = "draft:${draft0.optString("id")}:send"
+        if (draft0.optString("status") == "sent" || LrwEvents.hasRef(wsD, ref)) return ToolResult(LrwOutreach.ALREADY_SENT, true)
+        val to = draft0.optString("to").trim()
+        if (!LrwOutreach.validEmail(to)) return ToolResult(LrwOutreach.noRouteLine(draft0.optString("contactType")), false)
+        val subject = draft0.optString("subject")
+        val text = draft0.optString("text")
+        val inbox = emailService().ensureInbox() ?: return fail(OwnEmailRules.unavailableLine())
+        emailService().sendLimitMessage()?.let { return fail(it) }
+        if (!followUpAutoSend()) {
+            val req = ApprovalRequest(
+                tool = "lrw_send_follow_up",
+                action = "Send invoice follow-up to $to for ${deal0.optString("lead")}",
+                target = "Rook's own email",
+                detail = OwnEmailRules.approvalDetail(inbox.address, to, subject, text),
+                argsJson = JSONObject().put("deal", deal0.optString("id")).toString()
+            )
+            val decision = decide(req)
+            val yes = decision?.allowed ?: approve(req)
+            if (yes == null) return fail("Approval is not ready, so the invoice follow-up was not sent. The draft stays waiting.")
+            if (!yes) return ToolResult("Denied: the invoice follow-up was not sent. The draft stays waiting.", false)
+        }
+        val outcome = emailService().send(to, subject, text)
+        if (!outcome.ok) {
+            val wsFail = store.load()
+            LrwOutreach.findDraft(wsFail, draft0.optString("id"))?.let { d ->
+                d.put("status", "pending")
+                d.put("lastError", outcome.line.take(300))
+                store.save(wsFail)
+            }
+            return fail(outcome.line)
+        }
+        val at = clock()
+        val ws = store.load()
+        val d = LrwDeals.findDeal(ws, deal0.optString("id"))
+        val dr = LrwOutreach.findDraft(ws, draft0.optString("id"))
+        if (d != null && dr != null) LrwDeals.recordInvoiceFollowUpSent(ws, d, dr, inbox.address, at)
+        store.save(ws)
+        return ToolResult("Invoice follow-up sent to $to from ${inbox.address}. Subject: $subject.", true)
+    }
+
+    private suspend fun lrwCreatePaymentLink(call: ToolCall): ToolResult {
+        if (incognito()) return fail("Abliterated mode: Stripe is off. Nothing is created or saved.")
+        val a = call.args
+        val dealRef = a.optString("deal", a.optString("lead", a.optString("id", ""))).trim()
+        val ws0 = store.load()
+        val deal0 = LrwDeals.findDeal(ws0, dealRef) ?: return fail("Error: that deal was not found. No payment link was made.")
+        if (deal0.optString("paymentLink").isNotBlank() && deal0.optString("paymentLinkId").isNotBlank()) return ToolResult("This deal already has a Stripe payment link: ${deal0.optString("paymentLink")}", true)
+        if (deal0.optString("status") == LrwDeals.STATUS_PAID) return ToolResult("This deal is already paid. No new payment link was made.", false)
+        if (deal0.optString("status") == LrwDeals.STATUS_LOST) return ToolResult("This deal is marked lost, so no payment link was made.", false)
+        val sold = deal0.optString("sold").ifBlank { "Website" }.take(100)
+        val desc = "$sold for ${deal0.optString("lead")}".take(200)
+        val cents = deal0.optLong("priceCents", 0L).takeIf { it > 0L } ?: LrwDeals.priceCentsForService(ws0, sold)
+        val price = usd(cents)
+        val key = keys.stripe
+        if (key.isEmpty()) {
+            val line = "Stripe is not set in this build, so no payment link was made. The deal stays won with no link."
+            LrwDeals.findDeal(ws0, deal0.optString("id"))?.let { d -> d.put("lastError", line); d.put("lastCheckedAt", clock()) }
+            store.save(ws0)
+            return ToolResult(line, false)
+        }
+        val req = ApprovalRequest(
+            tool = "lrw_create_payment_link",
+            action = "Create payment link for $price for deal: ${deal0.optString("lead")}",
+            target = "Stripe",
+            detail = "Amount: $price USD\nWhat it is for: $desc\nNo link is created until you choose Approve.",
+            argsJson = JSONObject().put("deal", deal0.optString("id")).toString()
+        )
+        val decision = decide(req)
+        val yes = decision?.allowed ?: approve(req)
+        if (yes == null) return fail("Approval is not ready, so no payment link was made. The deal stays won with no link.")
+        if (!yes) return ToolResult(
+            if (decision?.rule?.isNotBlank() == true) AutoReviewRules.denyLine(decision.rule, "no payment link was made. The deal stays won with no link.")
+            else "Denied: no payment link was made. The deal stays won with no link.", false
+        )
+        fun saveErr(line: String) {
+            val ws = store.load()
+            LrwDeals.findDeal(ws, deal0.optString("id"))?.let { d -> d.put("lastError", line.take(300)); d.put("lastCheckedAt", clock()) }
+            store.save(ws)
+        }
+        val form = listOf(
+            "line_items[0][price_data][product_data][name]" to desc.take(120),
+            "line_items[0][price_data][product_data][description]" to desc.take(300),
+            "line_items[0][price_data][currency]" to "usd",
+            "line_items[0][price_data][unit_amount]" to cents.toString(),
+            "line_items[0][quantity]" to "1"
+        ).joinToString("&") { URLEncoder.encode(it.first, "UTF-8") + "=" + URLEncoder.encode(it.second, "UTF-8") }
+        val res = try {
+            httpIo("POST", "https://api.stripe.com/v1/payment_links",
+                mapOf("Authorization" to stripeAuth(key), "Content-Type" to "application/x-www-form-urlencoded"), form, 30_000)
+        } catch (e: Exception) {
+            val line = "Stripe could not make the payment link: ${mask(e.message ?: "network error").take(240)} The deal stays won with no link."
+            saveErr(line)
+            return fail(line)
+        }
+        if (res.code !in 200..299) {
+            val line = "Stripe could not make the payment link: Stripe refused the payment link (HTTP ${res.code}). ${mask(extractError(res.body)).take(240)} The deal stays won with no link."
+            saveErr(line)
+            return fail(line)
+        }
+        val o = try { JSONObject(res.body) } catch (e: Exception) {
+            val line = "Stripe returned an unreadable payment link answer. The deal stays won with no link."
+            saveErr(line)
+            return ToolResult(line, false)
+        }
+        val linkId = o.optString("id").trim()
+        val url = o.optString("url").trim()
+        val active = if (o.has("active") && !o.isNull("active")) o.optBoolean("active", true) else true
+        if (linkId.isEmpty() || url.isEmpty()) {
+            val line = "Stripe did not return a payment link URL. The deal stays won with no link."
+            saveErr(line)
+            return ToolResult(line, false)
+        }
+        val at = clock()
+        val ws = store.load()
+        val (saved, err) = LrwDeals.applyPaymentLink(ws, deal0.optString("id"), linkId, url, active, at)
+        if (err.isNotBlank()) return fail(err)
+        store.save(ws)
+        return ToolResult("Stripe payment link saved for ${saved?.optString("lead") ?: deal0.optString("lead")}: $url ($price).", true)
+    }
+
+    private suspend fun lrwRefreshDeals(a: JSONObject): ToolResult {
+        if (incognito()) return fail("Abliterated mode: Stripe is off. Nothing is read or saved.")
+        val key = keys.stripe
+        if (key.isEmpty()) return fail("Stripe is not set in this build, so no invoice state was read.")
+        val dealRef = a.optString("deal", "").trim()
+        val ws0 = store.load()
+        val all = LrwDeals.normalizeDeals(ws0.optJSONArray("deals"))
+        val targets = mutableListOf<JSONObject>()
+        val one = if (dealRef.isNotBlank()) LrwDeals.findDeal(ws0, dealRef) else null
+        for (i in 0 until all.length()) {
+            val d = all.optJSONObject(i) ?: continue
+            if (d.optString("paymentLinkId").isBlank()) continue
+            if (d.optString("status") == LrwDeals.STATUS_PAID || d.optString("status") == LrwDeals.STATUS_LOST) continue
+            if (dealRef.isNotBlank() && !d.optString("id").equals(dealRef, true) && !d.optString("lead").equals(dealRef, true)) continue
+            targets.add(d)
+        }
+        if (dealRef.isNotBlank() && targets.isEmpty()) {
+            if (one != null && one.optString("status") == LrwDeals.STATUS_PAID) return ToolResult("${one.optString("lead")}: invoice already paid.", true)
+            if (one != null && one.optString("paymentLinkId").isBlank()) return ToolResult("This deal has no Stripe payment link yet.", false)
+            return ToolResult("That deal was not found. Nothing was checked.", false)
+        }
+        if (targets.isEmpty()) return ToolResult("No deals have a Stripe payment link yet.", true)
+        val lines = mutableListOf<String>()
+        var failed = 0
+        for (t in targets) {
+            val id = t.optString("paymentLinkId")
+            val lead = t.optString("lead")
+            fun failLine(line: String) {
+                lines.add("$lead: $line")
+                val ws = store.load()
+                LrwDeals.findDeal(ws, t.optString("id"))?.let { d -> d.put("lastError", line.take(300)) }
+                store.save(ws)
+            }
+            try {
+                val linkRes = httpIo("GET", "https://api.stripe.com/v1/payment_links/${URLEncoder.encode(id, "UTF-8")}", mapOf("Authorization" to stripeAuth(key)), null, 25_000)
+                if (linkRes.code !in 200..299) {
+                    failed++
+                    failLine("Stripe refused the payment link check (HTTP ${linkRes.code}). ${mask(extractError(linkRes.body)).take(240)}")
+                    continue
+                }
+                val linkObj = try { JSONObject(linkRes.body) } catch (e: Exception) {
+                    failed++
+                    failLine("Stripe returned an unreadable payment link answer.")
+                    continue
+                }
+                val sessRes = httpIo("GET", "https://api.stripe.com/v1/checkout/sessions?payment_link=${URLEncoder.encode(id, "UTF-8")}&limit=100", mapOf("Authorization" to stripeAuth(key)), null, 25_000)
+                if (sessRes.code !in 200..299) {
+                    failed++
+                    failLine("Stripe refused the checkout session check (HTTP ${sessRes.code}). ${mask(extractError(sessRes.body)).take(240)}")
+                    continue
+                }
+                val root = try { JSONObject(sessRes.body) } catch (e: Exception) {
+                    failed++
+                    failLine("Stripe returned an unreadable checkout session list.")
+                    continue
+                }
+                val sessions = root.optJSONArray("data")
+                if (sessions == null) {
+                    failed++
+                    failLine("Stripe returned an unreadable checkout session list.")
+                    continue
+                }
+                val at = clock()
+                val ws = store.load()
+                val read = LrwDeals.applyStripeRead(ws, t.optString("id"), linkObj, sessions, at)
+                if (!read.ok) {
+                    failed++
+                    failLine(read.error.ifBlank { "Stripe answer could not be used." })
+                } else if (read.alreadyPaid) {
+                    lines.add("$lead: invoice already paid.")
+                } else if (read.paid) {
+                    lines.add("$lead: paid ${LrwDeals.money(read.deal?.optLong("paidCents", 0L) ?: 0L)}.")
+                    store.save(ws)
+                } else {
+                    lines.add("$lead: ${LrwDeals.invoiceLabel(read.invoiceStatus)}.")
+                    store.save(ws)
+                }
+            } catch (e: Exception) {
+                failed++
+                failLine(mask(e.message ?: "Stripe call failed").take(260))
+            }
+        }
+        return ToolResult("Stripe invoice check: ${lines.joinToString(" ")}", failed == 0)
+    }
+
+    private fun lrwLogEvent(a: JSONObject): ToolResult {
+        if (incognito()) return lrwBlocked()
+        val kind = a.optString("kind").trim()
+        if (kind !in LrwEvents.KINDS) return fail("lrw_log_event needs a real LRW kind like lead_found, reply_received, deal_won, invoice_sent or invoice_paid.")
+        val leadName = a.optString("name", a.optString("lead", a.optString("client", ""))).trim()
+        if (leadName.isEmpty()) return fail("lrw_log_event needs the lead or client name.")
+        var sorter = ""
+        if (kind == "reply_received") {
+            sorter = a.optString("sorter", a.optString("result", "")).trim().lowercase(Locale.US)
+            if (sorter !in LrwEvents.SORTERS) return fail("reply_received needs sorter: interested, not_now, no or unclear.")
+        }
+        var amountCents: Long? = null
+        if (a.has("amount_cents") && !a.isNull("amount_cents") && a.optString("amount_cents").isNotBlank()) {
+            val c = a.optString("amount_cents").toDoubleOrNull()
+            if (c != null && c >= 0.0) amountCents = Math.round(c)
+        } else if (a.has("amount") && !a.isNull("amount") && a.optString("amount").isNotBlank()) {
+            val d = a.optString("amount").toDoubleOrNull()
+            if (d != null && d >= 0.0) amountCents = Math.round(d * 100.0)
+        }
+        val ws = store.load()
+        val outcome = a.optString("outcome").trim().ifBlank { if (kind == "reply_received") sorter else "ok" }
+        val saved = if (kind == "reply_received") {
+            LrwOutreach.recordReply(ws, leadName, sorter, clock(), a.optString("ref").trim())
+        } else {
+            LrwEvents.add(ws, leadName, kind, outcome, amountCents, sorter, a.optString("bot", "Rook").trim().ifBlank { "Rook" }, a.optString("ref").trim(), clock())
+        } ?: return fail("Could not log that LRW event.")
+        store.save(ws)
+        val amountLine = if (saved.isNull("amountCents")) "" else " · ${usd(saved.optLong("amountCents"))}"
+        val sorterLine = saved.optString("sorter").takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""
+        return ToolResult("Logged ${saved.optString("kind")} for ${saved.optString("name")}$sorterLine$amountLine.", true)
+    }
+
     private fun lrwNote(a: JSONObject): ToolResult {
         if (incognito()) return lrwBlocked()
         val ws = store.load()
@@ -590,8 +1006,9 @@ class LrwToolbox(
         val LRW_TOOL_NAMES = setOf(
             "web_search",
             "stripe_payment_link", "stripe_list_payments", "stripe_get_payment", "stripe_refund",
+            "lrw_create_payment_link", "lrw_refresh_deals",
             "mail_inbox", "mail_read", "mail_draft", "mail_send",
-            "lrw_workspace_read", "lrw_save_lead", "lrw_make_demo", "lrw_open_demo", "lrw_save_draft", "lrw_note"
+            "lrw_workspace_read", "lrw_save_lead", "lrw_make_demo", "lrw_open_demo", "lrw_save_draft", "lrw_send_draft", "lrw_send_follow_up", "lrw_note", "lrw_log_event"
         )
     }
 }

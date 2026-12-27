@@ -527,6 +527,31 @@ pre.path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; c
 .dash-off { color: var(--text-on-card); font-size: 15px; line-height: 1.45; }
 @media (max-width: 760px) { .dash-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dash-grid { grid-template-columns: 1fr; } }
 
+/* Piece 50: LRW event-log dashboard and trend graphs */
+.lrw-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 2px 0 10px; }
+.lrw-tab { min-height: 42px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--card-stroke); background: var(--card-bottom); color: var(--text-secondary); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.lrw-tab:hover { border-color: var(--accent-top); color: var(--text-primary); }
+.lrw-tab.active { background: var(--accent-top); border-color: var(--accent-top); color: #06111F; }
+.lrw-summary, .lrw-rates { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.lrw-rates { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.lrw-metric { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 78px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--card-stroke); background: linear-gradient(180deg, var(--card-top), var(--card-bottom)); color: var(--text-primary); min-width: 0; }
+.lrw-metric-title { font-size: 13px; color: var(--text-secondary); line-height: 1.3; }
+.lrw-metric-value { font-size: 20px; font-weight: 700; color: var(--text-primary); line-height: 1.2; overflow-wrap: anywhere; }
+.lrw-metric-sub { font-size: 12px; color: var(--text-secondary); line-height: 1.35; overflow-wrap: anywhere; }
+.lrw-change { padding: 12px 16px; margin-bottom: 10px; }
+.lrw-change-label { display: block; font-size: 12px; letter-spacing: 0.04em; color: var(--text-secondary); margin-bottom: 3px; }
+.lrw-change-line { font-size: 15px; color: var(--text-on-card); line-height: 1.45; }
+.lrw-graph-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.lrw-graph-card { padding: 14px 16px; min-width: 0; }
+.lrw-graph-card h3 { margin: 0 0 6px; font-size: 15px; color: var(--text-primary); line-height: 1.35; }
+.lrw-graph { width: 100%; height: 176px; display: block; margin: 4px 0 6px; }
+.lrw-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; color: var(--text-secondary); line-height: 1.4; }
+.lrw-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.lrw-legend-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent-top); flex: none; }
+.lrw-legend-dot.s1 { background: #F59E0B; }
+.lrw-empty { color: var(--text-on-card); font-size: 15px; line-height: 1.5; padding: 18px 16px; }
+@media (max-width: 760px) { .lrw-graph-grid { grid-template-columns: 1fr; } .lrw-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lrw-rates { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
 /* Piece 30: triggers */
 .trg-fields { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .trg-label { display: block; margin-top: 8px; font-size: 12px; color: var(--text-secondary); }
@@ -679,3 +704,49 @@ pre.path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; c
 .p49-radio-row { margin-top: 8px; }
 .p49-radio-row input { border-radius: 50%; }
 .p49-review-help { margin: 8px 0 0; line-height: 1.45; }
+
+/* Piece 51: follow-up loop card lines */
+.lrw-followup { margin-top: 10px; padding-top: 10px; border-top: 1px solid #1B2A44; }
+.lrw-follow-title { font-weight: 700; margin-bottom: 4px; }
+.lrw-follow-actions { margin-top: 8px; flex-wrap: wrap; }
+
+/* Piece 52: deal and Stripe invoice cards */
+.lrw-deal-block { margin-top: 10px; padding-top: 10px; border-top: 1px solid #1B2A44; }
+.lrw-pipeline { padding: 6px 14px; }
+.lrw-pipeline-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; padding: 8px 0; border-bottom: 1px solid #1B2A44; min-width: 0; }
+.lrw-pipeline-row:last-child { border-bottom: 0; }
+.lrw-pipeline-name { font-weight: 600; overflow-wrap: anywhere; }
+.lrw-deal-link-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 6px; min-width: 0; }
+.lrw-deal-link { font-size: 12.5px; color: var(--text-secondary); overflow-wrap: anywhere; word-break: break-all; flex: 1 1 200px; min-width: 0; }
+.lrw-deal-actions { margin-top: 8px; flex-wrap: wrap; }
+.lrw-deal-error { overflow-wrap: anywhere; }
+
+/* Piece 53: pipeline board */
+.lrw-board { padding: 12px 14px; }
+.lrw-board-filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.lrw-board-filter.active { border-color: #4DA3FF; color: var(--text-primary); background: rgba(77, 163, 255, 0.16); }
+.lrw-board-row { padding: 12px 0; border-bottom: 1px solid #1B2A44; min-width: 0; }
+.lrw-board-row:last-child { border-bottom: 0; }
+.lrw-board-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.lrw-board-head h3 { margin: 0; overflow-wrap: anywhere; }
+.lrw-board-dollars { font-weight: 600; color: var(--text-primary); }
+.lrw-board-contact, .lrw-board-stage, .lrw-board-last { overflow-wrap: anywhere; margin-top: 2px; }
+.lrw-board-next { overflow-wrap: anywhere; margin-top: 6px; font-weight: 600; }
+.lrw-next-step { margin-top: 6px; }
+.lrw-board-stage-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.lrw-stage-select { background: #0F1B30; color: var(--text-primary); border: 1px solid #2A4068; border-radius: 8px; padding: 6px 8px; max-width: 100%; font: inherit; }
+.lrw-board-note { width: 100%; box-sizing: border-box; margin-top: 8px; background: #0F1B30; color: var(--text-primary); border: 1px solid #2A4068; border-radius: 8px; padding: 8px 10px; font: inherit; }
+.lrw-board-log-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.lrw-jump-hit { outline: 2px solid #4DA3FF; outline-offset: 3px; border-radius: 10px; }
+
+/* Piece 54: follow-up step comparison and wording performance */
+.lrw-step-comparison { display: flex; flex-direction: column; gap: 10px; }
+.lrw-step-top { font-weight: 600; }
+.lrw-step-row { padding: 8px 0; border-top: 1px solid rgba(255,255,255,.08); display: flex; flex-direction: column; gap: 3px; }
+.lrw-step-name { font-size: 14px; }
+.lrw-perf-total { padding-top: 4px; }
+.lrw-perf-rule { font-size: 12px; line-height: 1.45; }
+.lrw-perf { margin: 8px 0 10px; padding: 10px 12px; border: 1px solid rgba(255,255,255,.12); border-radius: 10px; display: flex; flex-direction: column; gap: 4px; }
+.lrw-perf-label { font-weight: 700; }
+.lrw-perf-state { font-weight: 600; }
+.lrw-perf-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }

@@ -100,6 +100,7 @@ Abliterated mode rules (these come first):
 const DESKTOP_NOTE = String.raw`
 Desktop rules (Rook for Windows, these come first):
 - You are running on Corbin's Windows laptop. You have no phone, no screen control, no SMS, no Gmail, no Calendar and no same-chat helper agents (spawn_agent/send_message) here. Ignore the phone and helper tool sections above. Bot delegation (delegate_to_bot and join_delegations) IS available in Normal mode.
+- If Corbin asks you to split work across helpers and a helper tool or named bot is not available, do not stop. The main bot does that part itself with its own tools and says plainly what it changed. Never end on "helpers are not available here" or "no active bot named". A failed helper is not the end of the run.
 - Desktop tools you can call (one JSON object per reply, same format as above):
   - open_url: {"url": "https://..."} Fetches the page text and returns URL, title and visible text. There is no separate read_page on the desktop.
   - remember: {"text": "one short line"} Saves one durable fact in Rook's memory on this laptop (Normal mode only).
@@ -136,7 +137,7 @@ const DELEGATION_NOTE = String.raw`
 Bot delegation (Normal mode only):
 - delegate_to_bot: {"bot": "Researcher", "task": "Find the exact page title", "text": "any text it needs", "files": ["notes.txt"], "wait": false} Hands a piece of the job to another bot. That bot runs in its own chat with its own memory and tools; only the task, the text and the file names cross, never your chat. Use "wait": false to hand out pieces for a split, then join_delegations. Without "wait" it waits and returns that bot's result as text.
 - join_delegations: {"ids": ["piece-id"], "wait_ms": 65000} Waits for handed-out pieces and joins their results as text. Omit ids to join all waiting pieces.
-Rules: at most 3 handed-out pieces at once (join them to free slots). Depth is 2: a bot handed a piece cannot hand that same piece onward twice. Do not hand a piece back to a bot already in its chain. Each piece has a 60 second timeout, reported as text; nothing hangs. A bot's memory stays its own. Never use delegation in Abliterated mode.
+Rules: at most 3 handed-out pieces at once (join them to free slots). Depth is 2: a bot handed a piece cannot hand that same piece onward twice. Do not hand a piece back to a bot already in its chain. Each piece has a 60 second timeout, reported as text; nothing hangs. If the named bot is missing or a helper fails, the main bot does that part itself with its own tools and says what it changed. A bot's memory stays its own. Never use delegation in Abliterated mode.
 `.trim();
 
 const LIBRARY_NOTE = String.raw`Library (Normal mode only):

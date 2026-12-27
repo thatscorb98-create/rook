@@ -9,6 +9,38 @@ const BotModel = require('./bot-model');
 const Steps = require('./steps');
 const Honest = require('./honest');
 
+const DEFAULT_MODEL_TIMEOUT_MS = 50000;
+const DEFAULT_TOOL_TIMEOUT_MS = 70000;
+
+function withTimeout(work, timeoutMs, message, onTimeout = null) {
+  let timer = null;
+  const ms = Math.max(1, Number(timeoutMs) || 1);
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      try { if (onTimeout) onTimeout(); } catch (e) { /* timeout still wins */ }
+      const err = new Error(message);
+      err.name = 'TimeoutError';
+      err.timedOut = true;
+      err.noRetry = true;
+      reject(err);
+    }, ms);
+    if (timer.unref) timer.unref();
+  });
+  return Promise.race([Promise.resolve().then(() => work()), timeout]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+function secondsText(ms) { return Math.max(1, Math.round((Number(ms) || 0) / 1000)); }
+
+function findingsText(found) {
+  const list = (Array.isArray(found) ? found : [])
+    .filter((f) => f && String(f.text || '').trim())
+    .slice(-4)
+    .map((f) => `- ${f.label}: ${String(f.text).replace(/\s+/g, ' ').trim().slice(0, 420)}`);
+  return list.length ? `What I found so far:\n${list.join('\n')}` : 'No results came back before the step limit.';
+}
+
 function matchingBrace(text, start) {
   let depth = 0, inString = false, escaped = false;
   for (let i = start; i < text.length; i++) {
@@ -124,11 +156,13 @@ function describe(call) {
 async function run({
   endpoints, system, history, tools, maxSteps = 12, chatImpl, signal, purpose = 'Chat',
   onDelta, onStepStart, onStepEnd, onModelSwitch, onOfferSkill, onActionRetry,
-  retryDelayMs = 1200, sleepImpl = null,
+  retryDelayMs = 1200, sleepImpl = null, modelTimeoutMs = DEFAULT_MODEL_TIMEOUT_MS, toolTimeoutMs = DEFAULT_TOOL_TIMEOUT_MS,
 }) {
   const messages = history.map((m) => ({ role: m.role, content: m.content, attachments: m.attachments || [] }));
   const requestText = ([...history].reverse().find((m) => m.role === 'user') || {}).content || '';
   const successfulTools = [];
+  const found = [];
+  const toolTimeoutCounts = new Map();
   let actionNudgeUsed = false;
   let pendingExpected = null;
   let stepCount = 0;
@@ -148,12 +182,29 @@ async function run({
       if (!triedAll.some((t) => Fallback.endpointKey(t) === Fallback.endpointKey(ep))) triedAll.push(ep);
       let epError = null;
       for (let attempt = 0; attempt < 2; attempt++) {
+        let callCtl = new AbortController();
+        const forwardAbort = () => { try { callCtl.abort(); } catch (e) { /* already stopped */ } };
+        if (signal) {
+          if (signal.aborted) forwardAbort();
+          else signal.addEventListener('abort', forwardAbort, { once: true });
+        }
         try {
-          const reply = await chatImpl(ep, system, messages, { onDelta, signal, purpose: purposeNow });
+          const who = (ep && ep.displayName) || 'The model';
+          const reply = await withTimeout(
+            () => chatImpl(ep, system, messages, { onDelta, signal: callCtl.signal, purpose: purposeNow }),
+            modelTimeoutMs,
+            `${who} timed out after ${secondsText(modelTimeoutMs)} s.`,
+            forwardAbort
+          );
+          if (!String(reply == null ? '' : reply).trim()) {
+            const empty = new Error(`${who} gave an empty reply.`);
+            empty.noRetry = true;
+            throw empty;
+          }
           active = ep;
           return reply;
         } catch (e) {
-          if (Fallback.isAbortError(e)) throw e;
+          if (Fallback.isAbortError(e) && signal && signal.aborted) throw e;
           epError = e;
           lastError = e;
           if (attempt === 0 && Fallback.shouldRetrySame(e)) {
@@ -161,6 +212,8 @@ async function run({
             continue;
           }
           break;
+        } finally {
+          if (signal) signal.removeEventListener('abort', forwardAbort);
         }
       }
       failed.add(Fallback.endpointKey(ep));
@@ -203,27 +256,60 @@ async function run({
     const thinking = Steps.thinkingOf(call);
     const rawCall = JSON.stringify({ tool: call.name, args: call.args || {} });
     if (stepCount > maxSteps) {
-      return `I stopped after ${maxSteps} steps so I would not run forever. Last step: ${label}`;
+      return `I stopped after ${maxSteps} steps so I would not run forever. Last step: ${label}.\n\n${findingsText(found)}`;
     }
     if (onStepStart) onStepStart(label, { thinking, raw: rawCall, tool: call.name });
-    const result = await tools.run(call);
+    let result = null;
+    let timedOut = false;
+    try {
+      result = await withTimeout(
+        () => tools.run(call),
+        toolTimeoutMs,
+        `The step "${label}" (${call.name}) timed out after ${secondsText(toolTimeoutMs)} s and did not finish.`
+      );
+    } catch (e) {
+      timedOut = !!(e && e.timedOut);
+      const reason = timedOut
+        ? e.message
+        : `The step "${label}" (${call.name}) failed: ${e && e.message ? e.message : 'unknown error'}`;
+      result = { text: reason, ok: false, timedOut };
+    }
+    if (!result || typeof result !== 'object') {
+      result = { text: `The step "${label}" (${call.name}) returned no result.`, ok: false };
+    } else {
+      result = { ...result, text: String(result.text == null ? '' : result.text) };
+      if (!result.text.trim()) result = { ...result, ok: false, text: `The step "${label}" (${call.name}) returned an empty reply.` };
+    }
+    if (timedOut) {
+      const n = (toolTimeoutCounts.get(call.name) || 0) + 1;
+      toolTimeoutCounts.set(call.name, n);
+      if (n >= 2) {
+        return `I stopped because the step "${label}" (${call.name}) timed out after ${secondsText(toolTimeoutMs)} s and did not finish.\n\n${findingsText(found)}`;
+      }
+    }
     const ok = !!result.ok;
     if (ok) {
       successfulTools.push(call.name);
+      found.push({ label, text: result.text });
       if (pendingExpected && (pendingExpected.includes('*') || pendingExpected.includes(call.name))) pendingExpected = null;
     }
-    const shortLine = Steps.resultLine(call.name, ok, result.text);
+    const shortLine = result.helperFallback
+      ? `That helper is not available. The main bot does this part itself.`
+      : Steps.resultLine(call.name, ok, result.text);
     if (onStepEnd) onStepEnd(label, ok, result.text, result.file || null, {
       thinking, raw: rawCall, tool: call.name, resultLine: shortLine,
       rawResult: String(result.text || '').slice(0, 600),
     });
+    const guidance = result.helperFallback
+      ? '\n\nThat helper is not available. Do that part yourself now with your own tools. Do not call that helper again. Say what you changed.'
+      : '';
     messages.push({ role: 'assistant', content: reply, attachments: [] });
     messages.push({
       role: 'user',
-      content: `TOOL RESULT (${describe(call)}):\n${result.text}\n\nIf the task is done, reply with your plain-text final answer. If not, reply with the next tool call as JSON.`,
+      content: `TOOL RESULT (${describe(call)}):\n${result.text}${guidance}\n\nIf the task is done, reply with your plain-text final answer. If not, reply with the next tool call as JSON.`,
       attachments: result.attachments || [],
     });
   }
 }
 
-module.exports = { run, parseReply, describe, matchingBrace, splitOffer, thinkingFrom, Honest };
+module.exports = { run, parseReply, describe, matchingBrace, splitOffer, thinkingFrom, Honest, withTimeout, DEFAULT_MODEL_TIMEOUT_MS, DEFAULT_TOOL_TIMEOUT_MS };

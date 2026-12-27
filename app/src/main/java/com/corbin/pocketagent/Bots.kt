@@ -34,7 +34,8 @@ data class Bot(
     val denyTools: String = "",
     val instructions: String = "",
     val paused: Boolean = false,
-    val autoReview: String = "off"
+    val autoReview: String = "off",
+    val followUpAutoSend: Boolean = false
 )
 
 data class Skill(

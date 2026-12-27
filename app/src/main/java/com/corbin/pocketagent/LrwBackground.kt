@@ -231,7 +231,7 @@ class LrwRunService : Service() {
         }
         // Claim today before the model call so the alarm cannot start a second run.
         try {
-            val store = LrwStore(File(filesDir, "lrw"))
+            val store = LrwStore(File(filesDir, "lrw"), mirror = MemoryDb(applicationContext))
             val ws = store.load()
             val sched = ws.optJSONObject("schedule") ?: JSONObject().also { ws.put("schedule", it) }
             sched.put("lastRunDay", LrwRules.dayKey(System.currentTimeMillis()))
@@ -252,9 +252,10 @@ class LrwRunService : Service() {
                 "Local Reach Workshop run stopped: " + BuiltInKeys.mask(e.message ?: "unknown error")
             }
             try { wake?.release() } catch (e: Exception) { }
+            try { LrwRunEngine(applicationContext).sendAutoFollowUps() } catch (e: Exception) { }
             notifyResult("Local Reach Workshop finished", summary)
             try {
-                val store = LrwStore(File(applicationContext.filesDir, "lrw"))
+                val store = LrwStore(File(applicationContext.filesDir, "lrw"), mirror = MemoryDb(applicationContext))
                 val ws = store.load()
                 // If the cap hit before the engine could record it, record the stop now.
                 val runs = ws.optJSONArray("runs")
@@ -271,7 +272,7 @@ class LrwRunService : Service() {
 
     private fun recordStopped() {
         try {
-            val store = LrwStore(File(filesDir, "lrw"))
+            val store = LrwStore(File(filesDir, "lrw"), mirror = MemoryDb(applicationContext))
             val ws = store.load()
             store.markRun("manual", "Local Reach Workshop was stopped by Corbin. Nothing was sent.", ws, System.currentTimeMillis(), 0L, "failed")
             LrwAlarmScheduler.schedule(applicationContext, ws)
