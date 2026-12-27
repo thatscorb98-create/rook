@@ -4,6 +4,13 @@ Date: 2026-12-27
 Backup branch: `backup-before-p49-bot-auto-review` at `edb2a1284fb2f7f46f05d0e7d02dbd43675ec1f4`.
 Versions: phone `1.41.5` / versionCode `66`; desktop `0.25.0`, tag `desktop-v0.25.0`.
 
+## Releases and commits
+
+- Main source commit: `7e9326b6e0d5f042f284f4971f5af70daa4ca798` (pushed through temporary workflow `tmp-p49.yml`, temp commit `86d1826a75c8d1b3b37f0f723f62843acfb16023`; the stray Android build started on that temp commit, run `52170809575`, was cancelled).
+- CI: Android build run `52170892092` completed **success** on `7e9326b6e0`; Desktop build run `52170892066` completed **success** on `7e9326b6e0`.
+- Android release `v1.41.5`: `pocket-agent.apk` sha256 `77ba6a19af7227c30fa297884dca9b2e4abbab685b0c2581c96ca5af3f3cb4dd` (5.2 MB).
+- Desktop release `desktop-v0.25.0`: `Rook-Setup-0.25.0.exe` sha256 `40e66280c4c3f2ae4cd9c71a8451a0770f85c793f6a00e40dc79d398f5b44e50` (84 MB); `Rook-0.25.0-win.zip` sha256 `a0ea50a6794f3349fea915c8d6e6cc40718d31ece7b20efb93fcc9100c04cf7d` (117 MB).
+
 ## What shipped
 
 - Bot Settings on phone and desktop has a new **Auto Review** card with **Off** and **Reviewer for this bot**.
