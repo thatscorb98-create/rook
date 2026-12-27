@@ -190,6 +190,10 @@ class Agent(private val client: ModelClient) {
     var lastOfferSkill: Boolean = false
         private set
 
+    /** True when the last reply was an unbacked action claim and no tool ran after one retry. */
+    var lastTryAgain: Boolean = false
+        private set
+
     suspend fun run(
         endpoints: List<Endpoint>,
         maxSteps: Int,
@@ -211,6 +215,7 @@ class Agent(private val client: ModelClient) {
     ): String {
         val startedAt = System.currentTimeMillis()
         val messages = history.toMutableList()
+        val requestText = history.lastOrNull { it.role == "user" }?.content.orEmpty()
         var stepCount = 0
         var active: Endpoint? = null
         val seen = HashMap<String, String>()
@@ -220,6 +225,10 @@ class Agent(private val client: ModelClient) {
         var webNudges = 0
         var teamWaitUsed = false
         var helperNudges = 0
+        lastTryAgain = false
+        val successfulTools = mutableListOf<String>()
+        var actionNudgeUsed = false
+        var pendingExpectedTools: List<String>? = null
         val realPages = mutableListOf<Pair<String, String>>()
         val navigationTools = setOf("open_url", "click", "go_back", "type_into", "upload_file")
         val webTools = setOf("open_url", "read_page", "click", "type_into", "scroll", "go_back", "describe_screen")
@@ -319,6 +328,11 @@ class Agent(private val client: ModelClient) {
                 askModel()
             } catch (e: ModelException) {
                 if (requireWeb) throw e
+                if (pendingExpectedTools != null) {
+                    lastTryAgain = true
+                    Log.i("RookHonest", "retry_error provider=${active?.provider ?: lastProvider ?: "unknown"} line=${HonestActions.PLAIN_LINE}")
+                    return HonestActions.PLAIN_LINE
+                }
                 val plainLine = FallbackRules.finalLine(lastProvider, lastMessage ?: e.message)
                 val helperFacts = messages.lastOrNull { it.content.startsWith("TOOL RESULT") && it.content.contains("Helper '") }
                 if (helperFacts != null) {
@@ -326,7 +340,13 @@ class Agent(private val client: ModelClient) {
                 }
                 return plainLine
             }
-            when (val parsed = parseReply(reply)) {
+            val parsed = parseReply(reply)
+            val turnProvider = active?.provider ?: lastProvider ?: "unknown"
+            when (parsed) {
+                is ParsedReply.Final -> turnLog("final provider=$turnProvider text=" + reply.replace("\n", " | ").take(500))
+                is ParsedReply.Tool -> turnLog("tool provider=$turnProvider tool=${parsed.call.name}")
+            }
+            when (parsed) {
                 is ParsedReply.Final -> {
                     val badTag = parsed.text.contains("<function=") || parsed.text.contains("<parameter=")
                     if (badTag && helperNudges < 2) {
@@ -346,6 +366,25 @@ class Agent(private val client: ModelClient) {
                         lastOfferSkill = parsed.offerSkill
                         return "UNSOURCED HELPER RESULT (no real page quote): " + plainAnswer(parsed.text)
                     }
+                    val unbacked = HonestActions.firstUnbacked(HonestActions.claims(parsed.text, requestText), successfulTools)
+                    if (unbacked != null) {
+                        if (!actionNudgeUsed) {
+                            actionNudgeUsed = true
+                            pendingExpectedTools = unbacked.expectedTools
+                            active?.let { ModelHealth.recordActionRetry(it, purpose, tracking) }
+                            val nudge = HonestActions.nudge(unbacked)
+                            Log.i("RookHonest", "unbacked provider=$turnProvider word=${unbacked.word} expected=${unbacked.expectedTools.joinToString(",")} tools_ok=${successfulTools.joinToString(",")} text=" + parsed.text.replace("\n", " | ").take(300))
+                            Log.i("RookHonest", "nudge provider=$turnProvider tools=${unbacked.expectedTools.joinToString(",")} text=$nudge")
+                            Log.i("RookHonest", "retry_logged provider=$turnProvider tracking=$tracking recent=${ModelHealth.tracksUsage(tracking)}")
+                            messages.add(ChatMessage("assistant", reply))
+                            messages.add(ChatMessage("user", nudge))
+                            continue
+                        }
+                        lastTryAgain = true
+                        Log.i("RookHonest", "no_tool_after_retry provider=$turnProvider word=${unbacked.word} line=${HonestActions.PLAIN_LINE}")
+                        return HonestActions.PLAIN_LINE
+                    }
+                    pendingExpectedTools = null
                     lastOfferSkill = parsed.offerSkill
                     var out = plainAnswer(parsed.text)
                     if (requireWeb && realPages.isNotEmpty()) {
@@ -394,6 +433,13 @@ class Agent(private val client: ModelClient) {
                         if (parsed.call.name in webTools) usedWeb = true
                         onToolStart(parsed.call)
                         val r = tools.run(parsed.call)
+                        if (r.ok) {
+                            successfulTools.add(parsed.call.name)
+                            val expected = pendingExpectedTools
+                            if (expected != null && (expected.contains("*") || parsed.call.name in expected)) {
+                                pendingExpectedTools = null
+                            }
+                        }
                         if (!freeWait) {
                             onStepResult(label, StepRules.resultLine(parsed.call.name, r.ok, r.text), r.ok)
                             onStepEnd(label, r.ok, r.text)
@@ -428,6 +474,13 @@ class Agent(private val client: ModelClient) {
     private fun safeLog(msg: String) {
         try {
             Log.i("FixerModel", msg)
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun turnLog(msg: String) {
+        try {
+            Log.i("RookTurn", msg)
         } catch (e: Exception) {
         }
     }

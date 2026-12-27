@@ -6,6 +6,7 @@
 const { ModelException } = require('./models');
 const Fallback = require('./fallback');
 const Steps = require('./steps');
+const Honest = require('./honest');
 
 function matchingBrace(text, start) {
   let depth = 0, inString = false, escaped = false;
@@ -125,6 +126,10 @@ async function run({
   retryDelayMs = 1200, sleepImpl = null,
 }) {
   const messages = history.map((m) => ({ role: m.role, content: m.content, attachments: m.attachments || [] }));
+  const requestText = ([...history].reverse().find((m) => m.role === 'user') || {}).content || '';
+  const successfulTools = [];
+  let actionNudgeUsed = false;
+  let pendingExpected = null;
   let stepCount = 0;
   let active = null;
   const failed = new Set();
@@ -169,6 +174,19 @@ async function run({
     const reply = await askModel();
     const parsed = parseReply(reply);
     if (parsed.type === 'final') {
+      const unbacked = Honest.firstUnbacked(Honest.claims(parsed.text, requestText), successfulTools);
+      if (unbacked) {
+        if (!actionNudgeUsed) {
+          actionNudgeUsed = true;
+          pendingExpected = unbacked.expectedTools;
+          const nudge = Honest.nudge(unbacked);
+          messages.push({ role: 'assistant', content: reply, attachments: [] });
+          messages.push({ role: 'user', content: nudge, attachments: [] });
+          continue;
+        }
+        return Honest.PLAIN_LINE;
+      }
+      pendingExpected = null;
       if (onOfferSkill) onOfferSkill(parsed.offerSkill === true);
       return parsed.text;
     }
@@ -183,6 +201,10 @@ async function run({
     if (onStepStart) onStepStart(label, { thinking, raw: rawCall, tool: call.name });
     const result = await tools.run(call);
     const ok = !!result.ok;
+    if (ok) {
+      successfulTools.push(call.name);
+      if (pendingExpected && (pendingExpected.includes('*') || pendingExpected.includes(call.name))) pendingExpected = null;
+    }
     const shortLine = Steps.resultLine(call.name, ok, result.text);
     if (onStepEnd) onStepEnd(label, ok, result.text, result.file || null, {
       thinking, raw: rawCall, tool: call.name, resultLine: shortLine,
@@ -197,4 +219,4 @@ async function run({
   }
 }
 
-module.exports = { run, parseReply, describe, matchingBrace, splitOffer, thinkingFrom };
+module.exports = { run, parseReply, describe, matchingBrace, splitOffer, thinkingFrom, Honest };

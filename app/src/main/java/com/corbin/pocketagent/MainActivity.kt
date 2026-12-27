@@ -3702,7 +3702,7 @@ class MainActivity : AppCompatActivity() {
                 val shownAnswer = lrwFinal + SkillRules.feedbackLine(usedSkills)
                 if (store.mode == activeMode) {
                     store.history().add(ChatMessage("assistant", shownAnswer))
-                    store.items().add(UiItem.Agent(shownAnswer, offerSkill = isNormal && agent.lastOfferSkill))
+                    store.items().add(UiItem.Agent(shownAnswer, offerSkill = isNormal && agent.lastOfferSkill, tryAgain = agent.lastTryAgain))
                     notifyBotEvent(BotNotifyRules.RESULT, "${activeBot.name} answered", shownAnswer)
                     speakFinalAnswer(finalText)
                 }

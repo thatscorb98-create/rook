@@ -341,6 +341,14 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 tv.setTextColor(if (item.isError) palette.errorText else palette.textOnCard)
                 tv.setTextIsSelectable(false)
                 attachLongPress(card, item, holder)
+                val tryAgain = holder.itemView.findViewById<Button>(R.id.agentTryAgain)
+                tryAgain.visibility = if (item.tryAgain) View.VISIBLE else View.GONE
+                if (item.tryAgain) {
+                    tryAgain.text = "Try again"
+                    Ui.quietButton(tryAgain, palette, density, 12f)
+                    tryAgain.setTextColor(palette.accentTop)
+                    tryAgain.setOnClickListener { onRetryItem?.invoke(position) }
+                }
                 val offerRow = holder.itemView.findViewById<LinearLayout>(R.id.agentOfferRow)
                 val show = BubbleRules.shouldOfferSkill(items, position, !palette.showIncognitoBadge)
                 offerRow.visibility = if (show) View.VISIBLE else View.GONE

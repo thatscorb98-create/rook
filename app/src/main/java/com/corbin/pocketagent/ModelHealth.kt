@@ -217,6 +217,23 @@ object ModelHealth {
             .apply()
     }
 
+    /** Records the one-time action-claim retry in the Normal recent calls list. No prompt text or keys. */
+    @Synchronized
+    fun recordActionRetry(ep: Endpoint, purpose: String, tracking: ModelTracking = ModelTracking.NORMAL) {
+        if (!tracksUsage(tracking)) return
+        val p = prefs(tracking) ?: return
+        val now = System.currentTimeMillis()
+        p.edit()
+            .putString(
+                K_RECENT,
+                appendRecent(
+                    p,
+                    RecentCall(now, ep.displayName, cleanPurpose(purpose), 0L, "action retry: no tool call")
+                )
+            )
+            .apply()
+    }
+
     /** Recent calls for Normal mode, newest first, at most 20. */
     @Synchronized
     fun recent(limit: Int = MAX_RECENT): List<RecentCall> {
