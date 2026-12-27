@@ -1,0 +1,170 @@
+{
+  "results": [
+    {
+      "name": "clean inbox has no waiting items and no history",
+      "pass": true,
+      "detail": "{\"waiting\":0,\"history\":0}"
+    },
+    {
+      "name": "inbox-clean 1280x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+    },
+    {
+      "name": "inbox-clean viewport is 1280x800",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800}"
+    },
+    {
+      "name": "inbox-clean 640x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+    },
+    {
+      "name": "inbox-clean viewport is 640x800",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800}"
+    },
+    {
+      "name": "inbox has 2 waiting items and 2 auto history rows",
+      "pass": true,
+      "detail": "{\"waiting\":2,\"history\":2}"
+    },
+    {
+      "name": "inbox history shows both source labels",
+      "pass": true,
+      "detail": "[\"Approved · Auto Review (global) · Bot: Scout · Chat: Scout chat · Dec 27, 20:56\",\"Approved · Auto Review (this bot) · Bot: Scout · Chat: Scout chat · Dec 27, 20:56\"]"
+    },
+    {
+      "name": "inbox-with-items 1280x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+    },
+    {
+      "name": "inbox-with-items viewport is 1280x800",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800}"
+    },
+    {
+      "name": "inbox-with-items 640x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+    },
+    {
+      "name": "inbox-with-items viewport is 640x800",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800}"
+    },
+    {
+      "name": "new bot form shows six template chips",
+      "pass": true,
+      "detail": "[\"Blank\",\"Researcher\",\"Writer\",\"Coder\",\"Planner\",\"Errand runner\",\"blue\"]"
+    },
+    {
+      "name": "bot-template-chips 1280x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+    },
+    {
+      "name": "bot-template-chips viewport is 1280x800",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800}"
+    },
+    {
+      "name": "bot-template-chips 640x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+    },
+    {
+      "name": "bot-template-chips viewport is 640x800",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800}"
+    },
+    {
+      "name": "created Scout with autoReview reviewer",
+      "pass": true,
+      "detail": "{\"id\":2,\"name\":\"Scout\",\"job\":\"Runs errands and plans the week\",\"color\":\"green\",\"archived\":false,\"createdAt\":1798405008686,\"notify\":true,\"lead\":false,\"model\":\"\",\"denyApps\":\"\",\"denyVault\":\"\",\"denyTools\":\"\",\"instructions\":\"Handle everyday errands. Check exact details first. Nothing is sent or paid without approval.\",\"paused\":false,\"autoReview\":\"reviewer\"}"
+    },
+    {
+      "name": "paused Scout",
+      "pass": true,
+      "detail": "{\"ok\":true,\"bot\":{\"id\":2,\"name\":\"Scout\",\"job\":\"Runs errands and plans the week\",\"color\":\"green\",\"archived\":false,\"createdAt\":1798405008686,\"notify\":true,\"lead\":false,\"model\":\"\",\"denyApps\":\"\",\"denyVault\":\"\",\"denyTools\":\"\",\"instructions\":\"Handle everyday errands. Check exact details first. Nothing is sent or paid without approval.\",\"paused\":true,\"autoReview\":\"reviewer\"},\"message\":\"Paused Scout. Its automations will not start until you resume it.\"}"
+    },
+    {
+      "name": "Auto Review card has exact title, both options, reviewer selected and source help",
+      "pass": true,
+      "detail": "{\"title\":\"Auto Review\",\"off\":false,\"on\":true}"
+    },
+    {
+      "name": "auto-review-section 1280x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+    },
+    {
+      "name": "auto-review-section viewport is 1280x800",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800}"
+    },
+    {
+      "name": "auto-review-section 640x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+    },
+    {
+      "name": "auto-review-section viewport is 640x800",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800}"
+    },
+    {
+      "name": "Bot actions card shows pause, duplicate, export, import and paused state",
+      "pass": true,
+      "detail": "Bot actions This bot is paused. Paused. Its schedules, triggers, workflows and lead check-ins do not start until you resume it. Resume Duplicate bot Export bot Import bot No keys, "
+    },
+    {
+      "name": "bot-actions-card 1280x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+    },
+    {
+      "name": "bot-actions-card viewport is 1280x800",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800}"
+    },
+    {
+      "name": "bot-actions-card 640x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+    },
+    {
+      "name": "bot-actions-card viewport is 640x800",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800}"
+    },
+    {
+      "name": "paused bot chat shows Scout and the paused card",
+      "pass": true,
+      "detail": "{\"card\":\"This bot is paused.\\nResume\",\"head\":\"← Back to Rook\\nScout — own chat\\nRuns errands and plans the week\\nThis bot has its own memory and chat. Only the handed-out task, the text and the result cross between bots, never the whole chat.\\nThis bot is paused.\\nResume\"}"
+    },
+    {
+      "name": "paused-bot-chat 1280x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+    },
+    {
+      "name": "paused-bot-chat viewport is 1280x800",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800}"
+    },
+    {
+      "name": "paused-bot-chat 640x800 has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+    },
+    {
+      "name": "paused-bot-chat viewport is 640x800",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800}"
+    }
+  ],
+  "generatedAt": "2026-12-27T20:56:57.518Z"
+}

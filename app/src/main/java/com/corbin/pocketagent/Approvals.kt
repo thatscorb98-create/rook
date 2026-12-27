@@ -62,7 +62,8 @@ data class ApprovalHistoryEntry(
     val risk: String,
     val action: String,
     val at: Long,
-    val snoozeUntil: Long = 0L
+    val snoozeUntil: Long = 0L,
+    val source: String = ""
 )
 
 /** Storage contract for approvals. MemoryDb implements it; tests use a fake. */
@@ -102,25 +103,53 @@ class ApprovalGate(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val ruleStore: AutoRuleStore? = null,
     private val onAuto: ((String, String) -> Unit)? = null,
+    private val reviewer: (suspend (ApprovalRequest) -> String?)? = null,
+    private val reviewTimeoutMs: Long = AutoReviewRules.REVIEW_TIMEOUT_MS,
     private val show: suspend (ApprovalRequest, ApprovalRecord) -> Boolean
 ) {
-    /** Auto Review first, then the approval card as before. Abliterated mode skips rules and always asks. */
+    /** Records an automatic decision in the Approval Inbox history with its source label. */
+    private fun recordAutoHistory(req: ApprovalRequest, risk: String, outcome: String, source: String, now: Long) {
+        if (store == null) return
+        try {
+            val status = if (outcome == AutoReviewRules.APPROVE) ApprovalInboxRules.STATUS_APPROVED else ApprovalInboxRules.STATUS_DENIED
+            val botId = if (req.botId > 0L) req.botId else 1L
+            store.addApprovalHistory(ApprovalHistoryEntry(0L, 0L, req.action, req.target, botId, req.botName.ifBlank { "Rook" }, req.chat.ifBlank { "Chat" }, risk, status, now, 0L, source))
+        } catch (e: Exception) { }
+    }
+
+    /** Global Auto Review first, then this bot's reviewer for low-risk actions only. Anything else asks on the card as before. */
     suspend fun decide(req: ApprovalRequest): ApprovalDecision {
         val now = clock()
         val inc = incognito()
+        val risk = ApprovalInboxRules.riskFor(req.tool, req.action)
+        val botId = if (req.botId > 0L) req.botId else 1L
         if (!inc && ruleStore != null) {
             val hit = try { AutoReviewRules.evaluate(ruleStore.autoRules(), req) } catch (e: Exception) { null }
             if (hit != null) {
                 val outcome = if (hit.outcome == AutoReviewRules.APPROVE) AutoReviewRules.APPROVE else AutoReviewRules.DENY
-                try { ruleStore.addAutoRunLog(now, hit.name, req.action, AutoReviewRules.logOutcome(outcome)) } catch (e: Exception) { }
+                try { ruleStore.addAutoRunLog(now, AutoReviewRules.GLOBAL_SOURCE, hit.name, req.action, AutoReviewRules.logOutcome(outcome)) } catch (e: Exception) { }
+                recordAutoHistory(req, risk, outcome, AutoReviewRules.GLOBAL_SOURCE, now)
                 val line = AutoReviewRules.stepLine(hit.name, outcome)
                 try { onAuto?.invoke(line, outcome) } catch (e: Exception) { }
-                return ApprovalDecision(outcome == AutoReviewRules.APPROVE, hit.name, true)
+                return ApprovalDecision(outcome == AutoReviewRules.APPROVE, hit.name, true, AutoReviewRules.GLOBAL_SOURCE)
+            }
+            // Piece 49: per-bot reviewer. Only low-risk actions; failure, timeout, missing model or unclear reply means wait.
+            val mode = try { AutoReviewRules.normalizeMode(ruleStore.autoReviewMode(botId)) } catch (e: Exception) { AutoReviewRules.MODE_OFF }
+            if (mode == AutoReviewRules.MODE_REVIEWER && AutoReviewRules.reviewerEligible(risk) && reviewer != null) {
+                val reply = try {
+                    kotlinx.coroutines.withTimeoutOrNull(reviewTimeoutMs.coerceAtLeast(1L)) { reviewer.invoke(req) }
+                } catch (e: Exception) { null }
+                val outcome = AutoReviewRules.parseReviewerReply(reply)
+                if (outcome.isNotEmpty()) {
+                    try { ruleStore.addAutoRunLog(now, AutoReviewRules.BOT_SOURCE, AutoReviewRules.REVIEWER_RULE_NAME, req.action, AutoReviewRules.logOutcome(outcome)) } catch (e: Exception) { }
+                    recordAutoHistory(req, risk, outcome, AutoReviewRules.BOT_SOURCE, now)
+                    val line = AutoReviewRules.reviewerLine(outcome)
+                    try { onAuto?.invoke(line, outcome) } catch (e: Exception) { }
+                    return ApprovalDecision(outcome == AutoReviewRules.APPROVE, AutoReviewRules.REVIEWER_RULE_NAME, true, AutoReviewRules.BOT_SOURCE)
+                }
             }
         }
         val payload = req.payloadJson()
-        val risk = ApprovalInboxRules.riskFor(req.tool, req.action)
-        val botId = if (req.botId > 0L) req.botId else 1L
         val botName = req.botName.ifBlank { "Rook" }
         val chat = req.chat.ifBlank { "Chat" }
         val id = if (!inc && store != null) store.addApprovalFull(req.oneLine(), req.target, payload, now, botId, botName, chat, risk) else 0L

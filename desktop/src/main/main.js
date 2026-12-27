@@ -375,12 +375,13 @@ approvalInbox = new ApprovalInbox.ApprovalInboxService({
   onChange: () => sendEvent({ type: 'approvalsUpdated' }),
 });
 
-function askApproval(order, details, ctx) {
-  if (mode === ABLITERATED) return Promise.resolve(false);
+async function askApproval(order, details, ctx) {
+  if (mode === ABLITERATED) return false;
+  const c = ctx || { botId: 1, botName: 'Rook', chat: 'Chat' };
   // Auto Review decides simple actions before the card. Deny always wins; restricted actions can only deny.
-  const auto = autoReviewDecision(details, order);
-  if (auto) return Promise.resolve(!!auto.allowed);
-  return approvalInbox.ask(details || {}, ctx || { botId: 1, botName: 'Rook', chat: 'Chat' });
+  const auto = await autoReviewDecision(details, order, c);
+  if (auto) return !!auto.allowed;
+  return approvalInbox.ask(details || {}, c);
 }
 
 const controlService = new Control.ControlService({
@@ -688,11 +689,39 @@ function rulesState() {
     checkin: gs.checkin, checkinThreads: gs.eligibleThreads, leadName: gs.leadName,
   };
 }
-function autoReviewDecision(details, order) {
+/** Piece 49: one reviewer model call for a low-risk action. Null on any doubt, so the action waits. */
+async function reviewerReply(req, bot) {
+  try {
+    if (!bot || !AutoReview.AutoReviewRules.isReviewer(bot)) return null;
+    const eps = endpointsFor(false, bot.model || '');
+    const ep = eps && eps[0];
+    if (!ep) return null;
+    const ac = new AbortController();
+    const timer = setTimeout(() => { try { ac.abort(); } catch (e) { /* ignore */ } }, AutoReview.AutoReviewRules.REVIEW_TIMEOUT_MS);
+    try {
+      return await modelChatHealth(ep, AutoReview.AutoReviewRules.reviewerSystem(), [{ role: 'user', content: AutoReview.AutoReviewRules.reviewerPrompt(req) }], { purpose: 'Auto Review', signal: ac.signal });
+    } finally { clearTimeout(timer); }
+  } catch (e) {
+    return null;
+  }
+}
+
+async function autoReviewDecision(details, order, ctx) {
   if (mode !== NORMAL) return null;
+  const c = ctx || { botId: 1, botName: 'Rook', chat: 'Chat' };
   const req = AutoReview.requestFromDetails(details, order);
-  const decision = ruleStore.decide(req);
+  const bots = activeBots();
+  const bot = bots.find((b) => Number(b.id) === Number(c.botId)) || bots.find((b) => Number(b.id) === 1) || null;
+  const d = details && typeof details === 'object' ? details : {};
+  const tool = String(d.action || d.tool || '').trim();
+  const what = String(d.asked || d.title || d.action || 'Action').trim();
+  const risk = ApprovalInbox.ApprovalInboxRules.riskFor(tool, what);
+  const decision = await AutoReview.AutoReviewGate.decide({
+    ruleStore, bot, req, risk,
+    reviewer: (r) => reviewerReply(r, bot),
+  });
   if (!decision) return null;
+  try { approvalInbox.recordAutoDecision(details, c, !!decision.allowed, decision.source); } catch (e) { /* history is best effort */ }
   if (win && !win.isDestroyed()) sendEvent({ type: 'toast', text: decision.line });
   return decision;
 }
@@ -1331,7 +1360,7 @@ function registerIpc() {
     const db = store.load();
     const facts = memory.facts().map((f) => ({ id: f.id, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const tasks = memory.openTasks().map((t) => ({ id: t.id, text: t.text, status: t.status, done: t.done, updatedAt: t.updatedAt }));
-    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused }));
+    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused, autoReview: String(b.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off' }));
     const botFacts = inc ? [] : (Array.isArray(db.facts) ? db.facts : []).map((f) => ({ id: f.id, botId: Number(f.botId) || 1, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const skills = inc ? [] : (db.skills || []).map((x) => ({ id: x.id, botId: x.botId, name: x.name, whenToUse: x.whenToUse, steps: x.steps, updatedAt: x.updatedAt }));
     const chats = syncService.chatsSummary();
@@ -1432,7 +1461,7 @@ function registerIpc() {
     Object.assign(bot, Nav.applyBotUpdate(bot, {
       model: payload.model != null ? String(payload.model) : '', denyApps: payload.denyApps != null ? payload.denyApps : '',
       denyVault: payload.denyVault != null ? payload.denyVault : '', denyTools: payload.denyTools != null ? payload.denyTools : '',
-      instructions, paused: false,
+      instructions, paused: false, autoReview: payload.autoReview,
     }, db.bots || []));
     db.bots = Array.isArray(db.bots) ? db.bots : [];
     db.bots.push(bot);
@@ -1461,7 +1490,7 @@ function registerIpc() {
   });
   ipcMain.handle('rook:botTemplates', () => {
     if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.', templates: [] };
-    return { ok: true, templates: BotTemplates.ALL, noSecrets: BotTemplates.NO_SECRETS_LINE, maxInstructions: BotTemplates.MAX_INSTRUCTIONS, pauseRules: BotTemplates.PauseRules };
+    return { ok: true, templates: BotTemplates.ALL, noSecrets: BotTemplates.NO_SECRETS_LINE, maxInstructions: BotTemplates.MAX_INSTRUCTIONS, pauseRules: BotTemplates.publicPauseRules() };
   });
   ipcMain.handle('rook:botDuplicate', (e, { id } = {}) => {
     if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.' };

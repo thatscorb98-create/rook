@@ -21,20 +21,27 @@ data class AutoRunEntry(
     val at: Long,
     val rule: String,
     val action: String,
-    val outcome: String
+    val outcome: String,
+    val source: String = AutoReviewRules.GLOBAL_SOURCE
 )
 
 /** Storage contract for rules and the run log. MemoryDb implements it; tests use a fake. */
 interface AutoRuleStore {
     fun autoRules(): List<AutoRule>
     fun addAutoRunLog(at: Long, rule: String, action: String, outcome: String): Long
+    /** Piece 49: records which Auto Review decided. Old test stores keep the 4-argument method. */
+    fun addAutoRunLog(at: Long, source: String, rule: String, action: String, outcome: String): Long =
+        addAutoRunLog(at, rule, action, outcome)
+    /** Per-bot Auto Review mode: off (default) or reviewer. */
+    fun autoReviewMode(botId: Long): String = AutoReviewRules.MODE_OFF
 }
 
 /** What the approval gate decided, including the rule name when a rule decided it. */
 data class ApprovalDecision(
     val allowed: Boolean,
     val rule: String = "",
-    val auto: Boolean = false
+    val auto: Boolean = false,
+    val source: String = ""
 )
 
 /** Pure Auto Review rules: matching, precedence, restricted actions, labels and the step line. */
@@ -57,6 +64,49 @@ object AutoReviewRules {
     const val OFF_LINE = "Rules: off"
     const val OFF_BODY = "Abliterated mode: no rules and no auto-approval. Everything asks."
     const val NO_RULES_LINE = "No rules yet. With no rules, every action asks as today."
+
+    // Piece 49: per-bot Auto Review that fails closed.
+    const val MODE_OFF = "off"
+    const val MODE_REVIEWER = "reviewer"
+    const val GLOBAL_SOURCE = "Auto Review (global)"
+    const val BOT_SOURCE = "Auto Review (this bot)"
+    const val REVIEW_TITLE = "Auto Review"
+    const val REVIEW_OPTION_OFF = "Off"
+    const val REVIEW_OPTION_ON = "Reviewer for this bot"
+    const val REVIEW_OFF_HELP = "Off means this bot asks as today. Global Auto Review rules still apply."
+    const val REVIEW_ON_HELP = "Low-risk actions from this bot can be approved by the reviewer. Medium and high risk actions still wait for you. If the reviewer model is missing, fails, times out or gives an unclear answer, the action waits for you."
+    const val REVIEW_SOURCE_HELP = "Decisions show as Auto Review (global) or Auto Review (this bot) in the run log and the Approval Inbox history."
+    const val REVIEW_TIMEOUT_MS = 12_000L
+    const val REVIEWER_RULE_NAME = "Reviewer"
+    const val REVIEW_APPROVED_LINE = "Auto-approved by Auto Review (this bot)"
+    const val REVIEW_DENIED_LINE = "Auto-denied by Auto Review (this bot)"
+
+    fun normalizeMode(value: String?): String = if (value?.trim()?.lowercase(Locale.US) == MODE_REVIEWER) MODE_REVIEWER else MODE_OFF
+    fun isReviewer(bot: Bot?): Boolean = normalizeMode(bot?.autoReview) == MODE_REVIEWER
+    fun sourceLabel(source: String): String = when (source) {
+        BOT_SOURCE -> BOT_SOURCE
+        GLOBAL_SOURCE -> GLOBAL_SOURCE
+        else -> ""
+    }
+    /** Only low-risk actions are eligible. Medium and high risk always wait for Corbin. */
+    fun reviewerEligible(risk: String): Boolean = risk.trim().lowercase(Locale.US) == "low"
+    fun reviewerSystem(): String =
+        "You are the Auto Review reviewer for one bot. Decide only whether the listed low-risk action may run without asking Corbin. " +
+        "Reply with exactly one word: APPROVE or DENY. If you are unsure, reply DENY."
+    fun reviewerPrompt(req: ApprovalRequest): String {
+        val detail = req.detail.replace(Regex("\\s+"), " ").trim().take(1200)
+        return "Bot: ${req.botName.ifBlank { "Rook" }}\nAction: ${req.action}\nTool: ${req.tool}\nTarget: ${req.target}\nDetail: $detail\nApprove this low-risk action? Reply APPROVE or DENY."
+    }
+    /** Exact single word only. Anything else is unclear and fails closed (returns empty). */
+    fun parseReviewerReply(reply: String?): String {
+        val clean = reply?.trim()?.trimEnd('.')?.trim()?.uppercase(Locale.US) ?: return ""
+        return when (clean) {
+            "APPROVE" -> APPROVE
+            "DENY" -> DENY
+            else -> ""
+        }
+    }
+    fun reviewerLine(outcome: String): String = if (outcome == APPROVE) REVIEW_APPROVED_LINE else REVIEW_DENIED_LINE
 
     val ACTION_TYPES: List<Pair<String, String>> = listOf(
         SEND_EMAIL to "Send email",

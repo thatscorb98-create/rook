@@ -121,7 +121,7 @@ test('approval request mapping and desktop wiring for Rules', () => {
   const preload = fs.readFileSync(path.join(root, 'src/main/preload.js'), 'utf8');
   const html = fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8');
   const app = fs.readFileSync(path.join(root, 'src/renderer/app.js'), 'utf8');
-  assert.ok(main.includes('const auto = autoReviewDecision(details, order);'));
+  assert.ok(main.includes('const auto = await autoReviewDecision(details, order, c);'));
   assert.ok(main.includes('evaluatePublicPage(ruleStore.rules())'));
   assert.ok(preload.includes('rulesGet:'));
   assert.ok(app.includes('showView(row.target)'));

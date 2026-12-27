@@ -105,7 +105,9 @@ const ApprovalInboxRules = {
   historyLine(e) {
     const whenText = this.formatTime(e.at);
     const snooze = e.action === this.STATUS_SNOOZED && Number(e.snoozeUntil) > 0 ? ` until ${this.formatTime(e.snoozeUntil)}` : '';
-    return `${this.historyTitle(e.action)}${snooze} · ${this.BOT_PREFIX}${e.botName || 'Rook'} · ${this.CHAT_PREFIX}${e.chat || 'Chat'} · ${whenText}`;
+    const src = String(e.source || '');
+    const auto = (src === 'Auto Review (global)' || src === 'Auto Review (this bot)') ? ` · ${src}` : '';
+    return `${this.historyTitle(e.action)}${snooze}${auto} · ${this.BOT_PREFIX}${e.botName || 'Rook'} · ${this.CHAT_PREFIX}${e.chat || 'Chat'} · ${whenText}`;
   },
 };
 
@@ -201,7 +203,7 @@ class ApprovalInboxStore {
     this.memoryFile.save();
     return true;
   }
-  addHistory(rec, action, at, snoozeUntil = 0) {
+  addHistory(rec, action, at, snoozeUntil = 0, source = '') {
     const db = this._db();
     const id = this.memoryFile.nextId(db.approvalHistory, 'approvalHistory');
     const entry = {
@@ -216,6 +218,7 @@ class ApprovalInboxStore {
       action,
       at,
       snoozeUntil,
+      source: String(source || ''),
     };
     db.approvalHistory.push(entry);
     this.memoryFile.save();
@@ -244,6 +247,26 @@ class ApprovalInboxService {
   }
   _changed() { try { if (this.onChange) this.onChange(this.state()); } catch (e) { /* UI refresh is best effort */ } }
   isOff() { return !!this.incognito(); }
+  /** Piece 49: records an automatic decision in history with its source label. No waiting card is made. */
+  recordAutoDecision(details, ctx = {}, approved = false, source = '') {
+    if (this.isOff()) return null;
+    const d = details && typeof details === 'object' ? details : {};
+    const c = ctx && typeof ctx === 'object' ? ctx : {};
+    const tool = cleanText(d.action || d.tool || '', 80);
+    const what = cleanText(d.asked || d.title || d.action || 'Action', 300);
+    const rec = {
+      what,
+      target: cleanText(d.title || '', 160),
+      botId: Number(c.botId) || 1,
+      botName: cleanText(c.botName || c.name || 'Rook', 60) || 'Rook',
+      chat: cleanText(c.chat || 'Chat', 80) || 'Chat',
+      risk: ApprovalInboxRules.riskFor(tool, what),
+    };
+    const action = approved ? ApprovalInboxRules.STATUS_APPROVED : ApprovalInboxRules.STATUS_DENIED;
+    const entry = this.store.addHistory(rec, action, this.clock(), 0, source);
+    this._changed();
+    return entry;
+  }
   ask(details, ctx = {}) {
     if (this.isOff()) return Promise.resolve(false);
     const rec = this.store.add(details, ctx, this.clock());

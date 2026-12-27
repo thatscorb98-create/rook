@@ -397,7 +397,8 @@ class MainActivity : AppCompatActivity() {
         val gate = ApprovalGate(
             db, { store.isIncognito() },
             ruleStore = db,
-            onAuto = { line, outcome -> onAutoReview(line, outcome) }
+            onAuto = { line, outcome -> onAutoReview(line, outcome) },
+            reviewer = { req -> reviewerReply(req) }
         ) { req, rec -> showApproval(req, rec) }
         approvalGate = gate
         ApprovalBridge.gate = gate
@@ -1238,6 +1239,20 @@ class MainActivity : AppCompatActivity() {
     /** Built-in free Kitani model; an optional custom endpoint overrides it. */
     private fun abliteratedEndpoint(): Endpoint? =
         CustomEndpointStore.endpoint(this) ?: BuiltInKeys.abliteratedEndpoint()
+
+    /** Piece 49: one reviewer model call for a low-risk action. Null on any doubt, so the action waits. */
+    private suspend fun reviewerReply(req: ApprovalRequest): String? {
+        return try {
+            val bot = db.bot(req.botId) ?: return null
+            if (!AutoReviewRules.isReviewer(bot)) return null
+            val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot.model, false)
+            val ep = endpoints.firstOrNull() ?: return null
+            val reply = client.chat(ep, AutoReviewRules.reviewerSystem(), listOf(ChatMessage("user", AutoReviewRules.reviewerPrompt(req))))
+            reply
+        } catch (e: Exception) {
+            null
+        }
+    }
 
     /** Switches the launcher icon between the blue Normal rook and the red Abliterated rook. */
     private fun setLauncherIcon(mode: Mode) {

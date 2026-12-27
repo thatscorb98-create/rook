@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.41.5" to listOf(
+            "Per-bot Auto Review: each bot's Settings page now has Auto Review with Off (default) or Reviewer for this bot. Reviewer can approve only this bot's low-risk actions; medium and high risk actions still wait in the Approval Inbox and chat card.",
+            "It fails closed: if the reviewer model is missing, fails, times out or gives an unclear answer, the action waits for you. Global Auto Review rules stay and still apply first.",
+            "The run log and Approval Inbox history show plainly which one decided: Auto Review (global) or Auto Review (this bot). Abliterated keeps it off and approves nothing by itself."
+        ),
         "1.41.4" to listOf(
             "Bot templates: New bot starts from Blank, Researcher, Writer, Coder, Planner or Errand runner. Each one fills the name, job, instructions, colour, model and tool choices, and you can change anything before saving.",
             "Duplicate copies a bot's instructions, job, colour, model, permissions and notify setting, with a clear name like Scout copy. Chats, memory, library items and run history are not copied.",

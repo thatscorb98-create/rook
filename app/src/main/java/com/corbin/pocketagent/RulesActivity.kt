@@ -131,7 +131,8 @@ class RulesActivity : RookScreen("Rules") {
             val fmt = SimpleDateFormat("MM-dd HH:mm", Locale.US)
             for (i in log.indices) {
                 val e = log[i]
-                val line = "${fmt.format(Date(e.at))} · ${e.rule} · ${e.action} · ${e.outcome}"
+                val src = AutoReviewRules.sourceLabel(e.source).ifEmpty { AutoReviewRules.GLOBAL_SOURCE }
+                val line = "${fmt.format(Date(e.at))} · $src · ${e.rule} · ${e.action} · ${e.outcome}"
                 lc.addView(label(line, 13f, palette.textSecondary).apply { if (i > 0) layoutParams = gapTop(6) })
             }
         }

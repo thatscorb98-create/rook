@@ -120,7 +120,9 @@ object ApprovalInboxRules {
     fun historyLine(e: ApprovalHistoryEntry): String {
         val whenText = formatTime(e.at)
         val snooze = if (e.action == STATUS_SNOOZED && e.snoozeUntil > 0L) " until ${formatTime(e.snoozeUntil)}" else ""
-        return "${historyTitle(e.action)}$snooze · ${BOT_PREFIX}${e.botName} · ${CHAT_PREFIX}${e.chat} · $whenText"
+        val src = AutoReviewRules.sourceLabel(e.source)
+        val auto = if (src.isNotEmpty()) " · $src" else ""
+        return "${historyTitle(e.action)}$snooze$auto · ${BOT_PREFIX}${e.botName} · ${CHAT_PREFIX}${e.chat} · $whenText"
     }
 }
 

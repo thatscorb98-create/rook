@@ -67,6 +67,7 @@ function duplicate(source, existing, now = Date.now()) {
     createdAt: now, notify: source.notify !== false, lead: false, model: String(source.model || ''),
     denyApps: String(source.denyApps || ''), denyVault: String(source.denyVault || ''), denyTools: String(source.denyTools || ''),
     instructions: String(source.instructions || ''), paused: false,
+    autoReview: String(source.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
   };
 }
 
@@ -80,6 +81,7 @@ function exportObject(bot) {
     format: FORMAT, version: VERSION, name: String(bot.name || ''), job: String(bot.job || ''),
     instructions: String(bot.instructions || ''), color: String(bot.color || 'blue'), model: String(bot.model || ''),
     notify: bot.notify !== false, lead: !!bot.lead, paused: !!bot.paused,
+    autoReview: String(bot.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
     permissions: {
       denyApps: [...Permissions.parseDeny(bot.denyApps)].sort(),
       denyVault: [...Permissions.parseDeny(bot.denyVault)].sort(),
@@ -118,6 +120,7 @@ function importBot(text, existing, now = Date.now()) {
       name, job, color, archived: false, createdAt: now, notify: o.notify !== false, lead: false,
       model: String(o.model || '').trim(), denyApps: denyField(p.denyApps), denyVault: denyField(p.denyVault), denyTools: denyField(p.denyTools),
       instructions, paused: !!o.paused,
+      autoReview: String(o.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
     },
   };
 }
@@ -135,4 +138,9 @@ const PauseRules = {
   resumeLine: (name) => `Resumed ${name}. Its automations can start again.`,
 };
 
-module.exports = { FORMAT, VERSION, EXTENSION, MAX_INSTRUCTIONS, NO_SECRETS_LINE, ALL, byKey, uniqueCopyName, duplicate, exportFileName, exportObject, exportJson, importBot, exportLine, importedLine, PauseRules };
+/** Plain strings only: Electron IPC cannot clone functions across the bridge. */
+function publicPauseRules() {
+  return { CHAT_LINE: PauseRules.CHAT_LINE, PAUSE: PauseRules.PAUSE, RESUME: PauseRules.RESUME, TAG: PauseRules.TAG, LINE: PauseRules.LINE };
+}
+
+module.exports = { FORMAT, VERSION, EXTENSION, MAX_INSTRUCTIONS, NO_SECRETS_LINE, ALL, byKey, uniqueCopyName, duplicate, exportFileName, exportObject, exportJson, importBot, exportLine, importedLine, PauseRules, publicPauseRules };

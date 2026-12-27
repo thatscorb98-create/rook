@@ -673,3 +673,9 @@ pre.path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; c
   #approvalsView .page-column { padding: 10px 12px 22px; }
   .approval-actions button { flex: 1 1 auto; }
 }
+
+
+/* Piece 49: per-bot Auto Review radio rows and help text. */
+.p49-radio-row { margin-top: 8px; }
+.p49-radio-row input { border-radius: 50%; }
+.p49-review-help { margin: 8px 0 0; line-height: 1.45; }

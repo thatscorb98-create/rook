@@ -167,6 +167,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
     private var notifyOn: Boolean = true
     private var leadOn: Boolean = false
     private var modelChoice: String = ""
+    private var autoReviewChoice: String = AutoReviewRules.MODE_OFF
     private var denyApps: Set<String> = emptySet()
     private var denyVault: Set<String> = emptySet()
     private var denyTools: Set<String> = emptySet()
@@ -194,6 +195,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             notifyOn = bot.notify
             leadOn = bot.lead
             modelChoice = bot.model
+            autoReviewChoice = AutoReviewRules.normalizeMode(bot.autoReview)
             denyApps = BotPermissions.parseDeny(bot.denyApps)
             denyVault = BotPermissions.parseDeny(bot.denyVault)
             denyTools = BotPermissions.parseDeny(bot.denyTools)
@@ -222,7 +224,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         if (b == null) {
             message = res.error
         } else {
-            db.addBot(b.name, b.job, b.color, System.currentTimeMillis(), b.notify, b.model, b.denyApps, b.denyVault, b.denyTools, b.instructions, b.paused)
+            db.addBot(b.name, b.job, b.color, System.currentTimeMillis(), b.notify, b.model, b.denyApps, b.denyVault, b.denyTools, b.instructions, b.paused, b.autoReview)
             db.ensureLead()
             SyncHooks.saved()
             message = BotTemplates.importedLine(b)
@@ -368,7 +370,8 @@ class BotSettingsActivity : RookScreen("Bot settings") {
                         denyApps = BotPermissions.encodeDeny(denyApps),
                         denyVault = BotPermissions.encodeDeny(denyVault),
                         denyTools = BotPermissions.encodeDeny(denyTools),
-                        instructions = instructions
+                        instructions = instructions,
+                        autoReview = autoReviewChoice
                     )
                     modelChoice = chosenModel
                     if (leadOn) db.setLead(bot.id) else db.ensureLead()
@@ -381,6 +384,46 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         }
         edit.addView(save, gapTop(12))
         addCard(edit)
+
+        // Piece 49: per-bot Auto Review. Off by default; reviewer fails closed.
+        val review = card()
+        review.tag = "bot_auto_review"
+        review.addView(label(AutoReviewRules.REVIEW_TITLE, 16f, palette.textPrimary, true))
+        val reviewGroup = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+            tag = "bot_auto_review_group"
+        }
+        val modeOff = AutoReviewRules.MODE_OFF
+        val modeOn = AutoReviewRules.MODE_REVIEWER
+        val offBtn = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = AutoReviewRules.REVIEW_OPTION_OFF
+            textSize = 14.5f
+            setTextColor(palette.textPrimary)
+            isChecked = autoReviewChoice == modeOff
+            tag = "bot_auto_review_off"
+            setOnCheckedChangeListener { _, on -> if (on) autoReviewChoice = modeOff }
+        }
+        val onBtn = RadioButton(this).apply {
+            id = View.generateViewId()
+            text = AutoReviewRules.REVIEW_OPTION_ON
+            textSize = 14.5f
+            setTextColor(palette.textPrimary)
+            isChecked = autoReviewChoice == modeOn
+            tag = "bot_auto_review_on"
+            setOnCheckedChangeListener { _, on -> if (on) autoReviewChoice = modeOn }
+        }
+        reviewGroup.addView(offBtn)
+        reviewGroup.addView(onBtn)
+        review.addView(reviewGroup, gapTop(4))
+        val reviewHelp = label(if (autoReviewChoice == modeOn) AutoReviewRules.REVIEW_ON_HELP else AutoReviewRules.REVIEW_OFF_HELP, 12.5f, palette.textSecondary).apply {
+            setLineSpacing(2f * d, 1f)
+            tag = "bot_auto_review_help"
+        }
+        review.addView(reviewHelp, gapTop(4))
+        review.addView(label(AutoReviewRules.REVIEW_SOURCE_HELP, 12f, palette.textSecondary).apply { setLineSpacing(2f * d, 1f) }, gapTop(6))
+        review.addView(label("Saved when you tap Save bot above.", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+        addCard(review)
 
         // Piece 48: pause, duplicate and .rookbot export/import on this bot's page.
         val actions = card()
@@ -406,7 +449,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         dup.setOnClickListener {
             captureDraft()
             val copy = BotTemplates.duplicate(bot, db.bots(), System.currentTimeMillis())
-            val newId = db.addBot(copy.name, copy.job, copy.color, System.currentTimeMillis(), copy.notify, copy.model, copy.denyApps, copy.denyVault, copy.denyTools, copy.instructions, copy.paused)
+            val newId = db.addBot(copy.name, copy.job, copy.color, System.currentTimeMillis(), copy.notify, copy.model, copy.denyApps, copy.denyVault, copy.denyTools, copy.instructions, copy.paused, copy.autoReview)
             SyncHooks.saved()
             draftName = null; draftJob = null; draftInstructions = null
             if (newId > 0) {

@@ -33,7 +33,8 @@ data class Bot(
     val denyVault: String = "",
     val denyTools: String = "",
     val instructions: String = "",
-    val paused: Boolean = false
+    val paused: Boolean = false,
+    val autoReview: String = "off"
 )
 
 data class Skill(

@@ -21,6 +21,44 @@ const AutoReviewRules = {
   OFF_LINE: 'Rules: off',
   OFF_BODY: 'Abliterated mode: no rules and no auto-approval. Everything asks.',
   NO_RULES_LINE: 'No rules yet. With no rules, every action asks as today.',
+  MODE_OFF: 'off',
+  MODE_REVIEWER: 'reviewer',
+  GLOBAL_SOURCE: 'Auto Review (global)',
+  BOT_SOURCE: 'Auto Review (this bot)',
+  REVIEW_TITLE: 'Auto Review',
+  REVIEW_OPTION_OFF: 'Off',
+  REVIEW_OPTION_ON: 'Reviewer for this bot',
+  REVIEW_OFF_HELP: 'Off means this bot asks as today. Global Auto Review rules still apply.',
+  REVIEW_ON_HELP: 'Low-risk actions from this bot can be approved by the reviewer. Medium and high risk actions still wait for you. If the reviewer model is missing, fails, times out or gives an unclear answer, the action waits for you.',
+  REVIEW_SOURCE_HELP: 'Decisions show as Auto Review (global) or Auto Review (this bot) in the run log and the Approval Inbox history.',
+  REVIEW_TIMEOUT_MS: 12000,
+  REVIEWER_RULE_NAME: 'Reviewer',
+  REVIEW_APPROVED_LINE: 'Auto-approved by Auto Review (this bot)',
+  REVIEW_DENIED_LINE: 'Auto-denied by Auto Review (this bot)',
+  normalizeMode(value) { return String(value == null ? '' : value).trim().toLowerCase() === 'reviewer' ? 'reviewer' : 'off'; },
+  isReviewer(bot) { return this.normalizeMode(bot && bot.autoReview) === 'reviewer'; },
+  sourceLabel(source) {
+    const s = String(source || '');
+    return s === this.BOT_SOURCE || s === this.GLOBAL_SOURCE ? s : '';
+  },
+  reviewerEligible(risk) { return String(risk || '').trim().toLowerCase() === 'low'; },
+  reviewerSystem() {
+    return 'You are the Auto Review reviewer for one bot. Decide only whether the listed low-risk action may run without asking Corbin. ' +
+      'Reply with exactly one word: APPROVE or DENY. If you are unsure, reply DENY.';
+  },
+  reviewerPrompt(req) {
+    const r = req || {};
+    const detail = String(r.detail == null ? '' : r.detail).replace(/\s+/g, ' ').trim().slice(0, 1200);
+    return `Bot: ${String(r.botName || 'Rook').trim() || 'Rook'}\nAction: ${String(r.action || '')}\nTool: ${String(r.tool || '')}\nTarget: ${String(r.target || '')}\nDetail: ${detail}\nApprove this low-risk action? Reply APPROVE or DENY.`;
+  },
+  /** Exact single word only. Anything else is unclear and fails closed (returns empty). */
+  parseReviewerReply(reply) {
+    const clean = String(reply == null ? '' : reply).trim().replace(/\.+$/, '').trim().toUpperCase();
+    if (clean === 'APPROVE') return 'approve';
+    if (clean === 'DENY') return 'deny';
+    return '';
+  },
+  reviewerLine(outcome) { return outcome === 'approve' ? this.REVIEW_APPROVED_LINE : this.REVIEW_DENIED_LINE; },
   ACTION_TYPES: [
     ['send_email', 'Send email'],
     ['send_sms', 'Send SMS'],
@@ -233,9 +271,10 @@ class AutoRuleStore {
       return rows.slice(0, AutoReviewRules.MAX_LOG);
     } catch (e) { return []; }
   }
-  addRunLog(at, rule, action, outcome) {
+  addRunLog(at, rule, action, outcome, source = AutoReviewRules.GLOBAL_SOURCE) {
     const rows = this.runLog();
-    const entry = { id: (rows[0] ? Number(rows[0].id) || 0 : 0) + 1, at: Number(at) || this.clock(), rule: String(rule || ''), action: String(action || ''), outcome: String(outcome || '') };
+    const label = AutoReviewRules.sourceLabel(source) || AutoReviewRules.GLOBAL_SOURCE;
+    const entry = { id: (rows[0] ? Number(rows[0].id) || 0 : 0) + 1, at: Number(at) || this.clock(), rule: String(rule || ''), action: String(action || ''), outcome: String(outcome || ''), source: label };
     const next = [entry, ...rows].slice(0, AutoReviewRules.MAX_LOG);
     fs.mkdirSync(path.dirname(this.logFile), { recursive: true });
     const tmp = this.logFile + '.tmp';
@@ -254,9 +293,40 @@ class AutoRuleStore {
       allowed: outcome === 'approve',
       rule: rule.name,
       outcome,
+      source: AutoReviewRules.GLOBAL_SOURCE,
       line: AutoReviewRules.stepLine(rule.name, outcome),
     };
   }
 }
 
-module.exports = { AutoReviewRules, AutoRuleStore, requestFromDetails };
+/** Piece 49: global rules first, then this bot's reviewer for low-risk actions only. Any doubt returns null so the action waits. */
+const AutoReviewGate = {
+  async decide({ ruleStore, bot, req, risk, reviewer, timeoutMs = AutoReviewRules.REVIEW_TIMEOUT_MS, clock = () => Date.now() } = {}) {
+    if (!ruleStore || !req) return null;
+    const global = ruleStore.decide(req);
+    if (global) return global;
+    if (!bot || !AutoReviewRules.isReviewer(bot)) return null;
+    if (!AutoReviewRules.reviewerEligible(risk)) return null;
+    if (typeof reviewer !== 'function') return null;
+    let reply = null;
+    let timer = null;
+    try {
+      const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Reviewer timed out.')), Math.max(1, Number(timeoutMs) || 1)); });
+      reply = await Promise.race([Promise.resolve().then(() => reviewer(req)), timeout]);
+    } catch (e) { reply = null; }
+    finally { if (timer) clearTimeout(timer); }
+    const outcome = AutoReviewRules.parseReviewerReply(reply);
+    if (!outcome) return null;
+    try { ruleStore.addRunLog(clock(), AutoReviewRules.REVIEWER_RULE_NAME, req.action, AutoReviewRules.logOutcome(outcome), AutoReviewRules.BOT_SOURCE); } catch (e) { /* run log never blocks a decision */ }
+    return {
+      auto: true,
+      allowed: outcome === 'approve',
+      rule: AutoReviewRules.REVIEWER_RULE_NAME,
+      outcome,
+      source: AutoReviewRules.BOT_SOURCE,
+      line: AutoReviewRules.reviewerLine(outcome),
+    };
+  },
+};
+
+module.exports = { AutoReviewRules, AutoRuleStore, AutoReviewGate, requestFromDetails };

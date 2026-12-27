@@ -480,7 +480,7 @@ class DesktopMirror {
           present.add(localId);
           const recId = num(r.id) === ROOK_ID ? SyncRules.rookBotRecordId() : (ids.recordFor(kind, localId) || SyncRules.recordId(deviceId, kind, localId));
           ids.set(kind, localId, recId);
-          this.upsert(records, kind, recId, { name: String(r.name || 'Rook'), job: String(r.job || ''), color: String(r.color || 'blue'), archived: !!r.archived, createdAt: num(r.createdAt), model: String(r.model || ''), denyApps: String(r.denyApps || ''), denyVault: String(r.denyVault || ''), denyTools: String(r.denyTools || ''), instructions: String(r.instructions || ''), paused: !!r.paused }, r.createdAt, now);
+          this.upsert(records, kind, recId, { name: String(r.name || 'Rook'), job: String(r.job || ''), color: String(r.color || 'blue'), archived: !!r.archived, createdAt: num(r.createdAt), model: String(r.model || ''), denyApps: String(r.denyApps || ''), denyVault: String(r.denyVault || ''), denyTools: String(r.denyTools || ''), instructions: String(r.instructions || ''), paused: !!r.paused, autoReview: String(r.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off' }, r.createdAt, now);
         }
         this.sweep(records, kind, ids, present, now);
       } else if (kind === 'skills') {
@@ -569,7 +569,7 @@ class DesktopMirror {
             recordKind: 'approval_history', approvalId: num(h.approvalId) || 0, what: String(h.what || ''),
             target: String(h.target || ''), botId: num(h.botId) || 1, botName: String(h.botName || 'Rook'),
             chat: String(h.chat || 'Chat'), risk: String(h.risk || 'medium'), action: String(h.action || ''),
-            at: num(h.at) || 0, snoozeUntil: num(h.snoozeUntil) || 0,
+            at: num(h.at) || 0, snoozeUntil: num(h.snoozeUntil) || 0, source: String(h.source || ''),
           };
           this.upsert(records, kind, recId, data, Math.max(data.at, 1), now);
         }
@@ -710,9 +710,10 @@ class DesktopMirror {
           const denyTools = String(d.denyTools || '');
           const instructions = String(d.instructions || '').trim();
           const paused = !!d.paused;
+          const autoReview = String(d.autoReview || '').trim().toLowerCase() === 'reviewer' ? 'reviewer' : 'off';
           const cur = old != null ? db.bots.find((b) => b.id === old) : null;
-          if (cur) { cur.name = name; cur.job = job; cur.color = color; cur.archived = archived; cur.createdAt = at; cur.model = model; cur.denyApps = denyApps; cur.denyVault = denyVault; cur.denyTools = denyTools; cur.instructions = instructions; cur.paused = paused; changed = true; ids.set(kind, String(old), rec.id); }
-          else { const id = this.memory.nextId(db.bots, 'bots'); db.bots.push({ id, name, job, color, archived, createdAt: at, model, denyApps, denyVault, denyTools, instructions, paused }); ids.set(kind, String(id), rec.id); changed = true; }
+          if (cur) { cur.name = name; cur.job = job; cur.color = color; cur.archived = archived; cur.createdAt = at; cur.model = model; cur.denyApps = denyApps; cur.denyVault = denyVault; cur.denyTools = denyTools; cur.instructions = instructions; cur.paused = paused; cur.autoReview = autoReview; changed = true; ids.set(kind, String(old), rec.id); }
+          else { const id = this.memory.nextId(db.bots, 'bots'); db.bots.push({ id, name, job, color, archived, createdAt: at, model, denyApps, denyVault, denyTools, instructions, paused, autoReview }); ids.set(kind, String(id), rec.id); changed = true; }
         }
       }
     } else if (kind === 'skills') {
@@ -796,7 +797,7 @@ class DesktopMirror {
               id: this.memory.nextId(db.approvalHistory, 'approvalHistory'),
               approvalId, what: String(d.what || ''), target: String(d.target || ''),
               botId: num(d.botId) || ROOK_ID, botName: String(d.botName || 'Rook'), chat: String(d.chat || 'Chat'),
-              risk: String(d.risk || 'medium'), action, at, snoozeUntil: num(d.snoozeUntil) || 0,
+              risk: String(d.risk || 'medium'), action, at, snoozeUntil: num(d.snoozeUntil) || 0, source: String(d.source || ''),
             };
             db.approvalHistory.push(entry);
             if (localId != null) ids.set(kind, localId, rec.id);

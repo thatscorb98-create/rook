@@ -841,6 +841,7 @@ async function openBotSettings(botId) {
     models, permissions,
     draftColor: bot.color || 'blue', draftModel: bot.model || '',
     draftDenyApps: parsePermList(bot.denyApps), draftDenyVault: parsePermList(bot.denyVault), draftDenyTools: parsePermList(bot.denyTools),
+    draftAutoReview: String(bot.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
     message: '', error: '',
   };
   showView('botSettings');
@@ -925,6 +926,7 @@ function renderBotSettings() {
     const payload = {
       name: nameIn.value, job: jobIn.value, instructions: insIn.value, color: st.draftColor, notify: notify.checked, lead: lead.checked,
       denyApps: encodePermList(st.draftDenyApps), denyVault: encodePermList(st.draftDenyVault), denyTools: encodePermList(st.draftDenyTools),
+      autoReview: st.draftAutoReview === 'reviewer' ? 'reviewer' : 'off',
     };
     if (!models.off) payload.model = keepModel;
     const r = await window.rook.botUpdate(bot.id, payload);
@@ -935,6 +937,33 @@ function renderBotSettings() {
   };
   edit.appendChild(save);
   body.appendChild(edit);
+
+  // Piece 49: per-bot Auto Review. Off by default; reviewer fails closed.
+  const reviewCard = el('div', 'card'); reviewCard.id = 'botSetAutoReview';
+  reviewCard.appendChild(el('h3', null, 'Auto Review'));
+  const reviewState = { mode: st.draftAutoReview === 'reviewer' ? 'reviewer' : 'off' };
+  const reviewOptions = [
+    ['off', 'Off'],
+    ['reviewer', 'Reviewer for this bot'],
+  ];
+  const reviewHelp = el('p', 'muted p49-review-help', '');
+  const syncReviewHelp = () => {
+    reviewHelp.textContent = reviewState.mode === 'reviewer'
+      ? 'Low-risk actions from this bot can be approved by the reviewer. Medium and high risk actions still wait for you. If the reviewer model is missing, fails, times out or gives an unclear answer, the action waits for you.'
+      : 'Off means this bot asks as today. Global Auto Review rules still apply.';
+  };
+  for (const [value, text] of reviewOptions) {
+    const row = el('label', 'switch-row p49-radio-row');
+    const input = document.createElement('input'); input.type = 'radio'; input.name = 'botSetAutoReviewMode'; input.value = value;
+    input.id = 'botSetAutoReview_' + value; input.checked = reviewState.mode === value;
+    input.onchange = () => { if (input.checked) { reviewState.mode = value; st.draftAutoReview = value; syncReviewHelp(); } };
+    row.appendChild(input); row.appendChild(el('span', null, text)); reviewCard.appendChild(row);
+  }
+  syncReviewHelp();
+  reviewCard.appendChild(reviewHelp);
+  reviewCard.appendChild(el('p', 'muted p49-review-help', 'Decisions show as Auto Review (global) or Auto Review (this bot) in the run log and the Approval Inbox history.'));
+  reviewCard.appendChild(el('p', 'muted p49-review-help', 'Saved when you tap Save bot above.'));
+  body.appendChild(reviewCard);
 
   // Piece 48: pause, duplicate and .rookbot export/import on this bot's page.
   const actionsCard = el('div', 'card'); actionsCard.id = 'botSetActions';
@@ -3114,7 +3143,8 @@ async function renderRules() {
   const log = st.log || [];
   if (!log.length) logCard.appendChild(el('p', 'muted', 'No automatic decisions yet.'));
   for (const e of log) {
-    logCard.appendChild(el('div', 'p42-log', `${fmtDate(e.at)} · ${e.rule} · ${e.action} · ${e.outcome}`));
+    const src = (e.source === 'Auto Review (this bot)' || e.source === 'Auto Review (global)') ? e.source : 'Auto Review (global)';
+    logCard.appendChild(el('div', 'p42-log', `${fmtDate(e.at)} · ${src} · ${e.rule} · ${e.action} · ${e.outcome}`));
   }
   body.appendChild(logCard);
   renderRulesCheckin(body, st);
