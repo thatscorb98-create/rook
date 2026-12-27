@@ -345,7 +345,8 @@ class AndroidClockLauncher(context: Context) : ClockLauncher {
         val before = lastNextAlarmBefore
         // An earlier alarm exists, so nextAlarmClock cannot show whether this one landed. Do not guess.
         if (before != null && before < expected - 60_000L) return true
-        val deadline = System.currentTimeMillis() + 1_500L
+        // A cold Clock app start can take several seconds before AlarmManager shows the alarm.
+        val deadline = System.currentTimeMillis() + 8_000L
         while (System.currentTimeMillis() < deadline) {
             val now = nextAlarmTime()
             if (now != null && kotlin.math.abs(now - expected) <= 90_000L) return true

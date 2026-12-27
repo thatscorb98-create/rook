@@ -526,6 +526,7 @@ class MainActivity : AppCompatActivity() {
                 withContext(Dispatchers.Main) {
                     store.items().add(UiItem.ClockCard(outcome.cardText))
                     notifyAndScroll()
+                    Log.i("RookClock", "card added index=${store.items().lastIndex} size=${store.items().size} mode=${store.mode}")
                 }
             }
             ClockSetResult(outcome.toolText, outcome.ok, outcome.cardText)
@@ -709,9 +710,11 @@ class MainActivity : AppCompatActivity() {
             maybeShowPendingUpdate()
         }
         if (!store.isIncognito() && store.mode == Mode.NORMAL && !busy) {
-            // Pick up routine turns and trigger lines that ran in the background.
-            loadActiveChat()
-            adapter.bind(store.items())
+            // Keep a clock card and its step visible after returning from the Clock app.
+            if (store.items().none { it is UiItem.ClockCard }) {
+                loadActiveChat()
+                adapter.bind(store.items())
+            }
         }
         refreshOpenTasks()
         val target = openResultId
@@ -2794,6 +2797,7 @@ class MainActivity : AppCompatActivity() {
     /** Loads the active bot's history and welcome line. Never called in Abliterated mode. */
     private fun loadActiveChat() {
         closeInChatBrowser()
+        val keepClockCards = store.items().filterIsInstance<UiItem.ClockCard>()
         store.history().clear()
         store.items().clear()
         val saved = memory.recentMessages(40)
@@ -2835,6 +2839,7 @@ class MainActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) { }
         }
+        for (card in keepClockCards) store.items().add(card)
         loggedMessageCount = store.history().size
         try { db.markRoutineRunsShownForBot(activeBot.id) } catch (e: Exception) { }
     }
