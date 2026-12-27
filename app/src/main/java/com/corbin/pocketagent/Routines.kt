@@ -93,6 +93,7 @@ interface RoutineStore {
     fun botName(id: Long): String
     fun addBotMessage(botId: Long, role: String, content: String, at: Long)
     fun recentMessagesForBot(botId: Long, limit: Int): List<ChatMessage>
+    fun isBotPaused(botId: Long): Boolean = false
 }
 
 /** Pure rules: intervals, next-run maths, limits and the trigger guard. */
@@ -275,8 +276,10 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
         JobApp.context = context.applicationContext
         val id = intent.getLongExtra("routine_id", -1L)
         if (id <= 0) return
-        val r = MemoryDb(context).routine(id) ?: return
+        val db = MemoryDb(context)
+        val r = db.routine(id) ?: return
         if (!r.enabled) return
+        if (db.isBotPaused(r.botId)) return
         val delay = (r.nextRunAt - System.currentTimeMillis()).coerceAtLeast(0L)
         try {
             val req = OneTimeWorkRequestBuilder<RoutineWorker>()
@@ -328,7 +331,7 @@ class RoutineScheduler(
         if (clean.id <= 0) {
             val id = store.addRoutine(clean)
             val saved = clean.copy(id = id)
-            work.enqueueOnce("routine_$id", id, next - now)
+            if (!store.isBotPaused(clean.botId)) work.enqueueOnce("routine_$id", id, next - now)
             val active = store.routines().count { it.enabled }
             val warn = RoutineRules.lateWarning(active)
             return "Saved routine \"${saved.name}\". Next run: ${RoutineRules.formatTime(next)}." + (if (warn.isBlank()) "" else " $warn")
@@ -336,7 +339,7 @@ class RoutineScheduler(
         val old = store.routine(clean.id) ?: return "Error: that routine no longer exists."
         store.updateRoutine(clean)
         work.cancel("routine_${clean.id}")
-        work.enqueueOnce("routine_${clean.id}", clean.id, next - now)
+        if (!store.isBotPaused(clean.botId)) work.enqueueOnce("routine_${clean.id}", clean.id, next - now)
         val active = store.routines().count { it.enabled }
         val warn = RoutineRules.lateWarning(active)
         return "Updated routine \"${clean.name}\". Next run: ${RoutineRules.formatTime(next)}." + (if (warn.isBlank()) "" else " $warn")
@@ -370,8 +373,44 @@ class RoutineScheduler(
 
     fun runNow(r: Routine): String {
         if (abliterated()) return "Abliterated mode: routines do not run."
+        if (store.isBotPaused(r.botId)) return "This bot is paused. Resume it before running a routine."
         work.enqueueOnce("routine_now_${r.id}", r.id, 0L, force = true)
         return "Running \"${r.name}\" now. It will show in its chat and in the run history."
+    }
+}
+
+/** Piece 48: stops or re-arms every automation owned by one bot without deleting anything. */
+object BotAutomationOps {
+    fun applyPause(context: Context, db: MemoryDb, botId: Long, paused: Boolean) {
+        val now = System.currentTimeMillis()
+        for (r in db.routines().filter { it.botId == botId && it.enabled }) {
+            if (paused) {
+                RoutineWorkManagerOps.cancel("routine_${r.id}")
+            } else {
+                val next = RoutineRules.nextRun(r.trigger, now, r.everyMinutes, r.atHour, r.atMinute)
+                db.updateRoutineNext(r.id, next)
+                RoutineWorkManagerOps.enqueueOnce("routine_${r.id}", r.id, (next - now).coerceAtLeast(0L))
+            }
+        }
+        if (botId == BotRules.ROOK_ID) {
+            for (job in db.activeJobs()) {
+                if (paused) {
+                    RoutineWorkManagerOps.cancel(job.uniqueName)
+                } else {
+                    try {
+                        if (job.periodic) {
+                            val req = androidx.work.PeriodicWorkRequestBuilder<JobWorker>(job.intervalMinutes, TimeUnit.MINUTES).build()
+                            WorkManager.getInstance(context).enqueueUniquePeriodicWork(job.uniqueName, androidx.work.ExistingPeriodicWorkPolicy.REPLACE, req)
+                        } else {
+                            val req = OneTimeWorkRequestBuilder<JobWorker>().setInitialDelay((job.nextRunAt - now).coerceAtLeast(0L), TimeUnit.MILLISECONDS).build()
+                            WorkManager.getInstance(context).enqueueUniqueWork(job.uniqueName, ExistingWorkPolicy.REPLACE, req)
+                        }
+                    } catch (e: Exception) { }
+                }
+            }
+            if (paused) LrwAlarmScheduler.cancel(context) else LrwAlarmScheduler.schedule(context)
+        }
+        LeadCheckinScheduler.apply(context)
     }
 }
 
@@ -394,6 +433,8 @@ class RoutineEngine(
     suspend fun execute(routineId: Long, force: Boolean = false, now: Long = clock()): Outcome {
         val r = store.routine(routineId) ?: return Outcome.Done(false, "missing")
         if (!r.enabled && !force) return Outcome.Done(false, "off")
+        // Piece 48: a paused bot does not start runs. Nothing is deleted; resume re-arms it.
+        if (store.isBotPaused(r.botId)) return Outcome.Done(false, "paused")
         // Abliterated: nothing runs and nothing is saved. The routine waits and runs later in Normal.
         if (abliterated()) {
             work.enqueueOnce("routine_${r.id}", r.id, RoutineRules.WAIT_ABLITERATED_MS)

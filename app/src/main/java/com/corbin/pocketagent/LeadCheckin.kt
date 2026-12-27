@@ -133,6 +133,7 @@ object LeadCheckinRunner {
         val db = MemoryDb(context)
         val bots = db.bots()
         val lead = BotRules.leadOf(bots) ?: return "No lead bot is set."
+        if (lead.paused) return BotPauseRules.blockedLine(lead.name) + " The lead check-in did not run."
         val threads = db.threads().filter { it.botIds.contains(lead.id) && it.botIds.size >= GroupRules.MIN_BOTS }
         val thread = threads.firstOrNull { it.id == config.threadId } ?: threads.firstOrNull()
             ?: return "No group chat with ${lead.name} and another bot. Create one in Bots first."
@@ -174,9 +175,17 @@ class LeadCheckinWorker(appContext: Context, params: WorkerParameters) : Corouti
 
 object LeadCheckinScheduler {
     /** Schedules or cancels the check-in from the saved setting. */
+    fun leadPaused(context: Context): Boolean {
+        return try {
+            val db = MemoryDb(context)
+            val lead = BotRules.leadOf(db.bots()) ?: return false
+            lead.paused
+        } catch (e: Exception) { false }
+    }
+
     fun apply(context: Context) {
         val cfg = LeadCheckinPrefs.load(context)
-        if (!LeadCheckinRules.canRun(ModePrefs.isAbliterated(context), cfg.enabled)) cancel(context) else scheduleNext(context)
+        if (!LeadCheckinRules.canRun(ModePrefs.isAbliterated(context), cfg.enabled) || leadPaused(context)) cancel(context) else scheduleNext(context)
     }
 
     fun cancel(context: Context) {
@@ -187,7 +196,7 @@ object LeadCheckinScheduler {
 
     fun scheduleNext(context: Context) {
         val cfg = LeadCheckinPrefs.load(context)
-        if (!LeadCheckinRules.canRun(ModePrefs.isAbliterated(context), cfg.enabled)) {
+        if (!LeadCheckinRules.canRun(ModePrefs.isAbliterated(context), cfg.enabled) || leadPaused(context)) {
             cancel(context)
             return
         }

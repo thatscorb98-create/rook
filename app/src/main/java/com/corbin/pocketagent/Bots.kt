@@ -31,7 +31,9 @@ data class Bot(
     val model: String = "",
     val denyApps: String = "",
     val denyVault: String = "",
-    val denyTools: String = ""
+    val denyTools: String = "",
+    val instructions: String = "",
+    val paused: Boolean = false
 )
 
 data class Skill(
@@ -425,6 +427,7 @@ object BotPrompt {
         if (bot.id != BotRules.ROOK_ID) {
             sb.append("\n\nYou are \"").append(bot.name).append("\", a bot inside Rook on Corbin's phone.")
             if (bot.job.isNotBlank()) sb.append(" Your one-line job: ").append(bot.job.trim())
+            if (bot.instructions.isNotBlank()) sb.append("\nYour instructions:\n").append(bot.instructions.trim())
             sb.append("\nRules for this bot:")
             sb.append("\n- You only see your own memory shelf and this bot's own chat. You never see another bot's memory.")
             sb.append("\n- You have the same tools as Rook. Act as ").append(bot.name).append(" in your replies.")
@@ -444,6 +447,7 @@ object BotPrompt {
         if (memoryBlock.isNotBlank()) sb.append("\n\n").append(memoryBlock.trim())
         sb.append("\n\nYou are \"").append(bot.name).append("\", a bot inside Rook on Corbin's phone.")
         if (bot.job.isNotBlank()) sb.append(" Your one-line job: ").append(bot.job.trim())
+        if (bot.instructions.isNotBlank()) sb.append("\nYour instructions:\n").append(bot.instructions.trim())
         sb.append("\nYou were handed this piece by ").append(callerName.ifBlank { "another bot" })
             .append(". Only the task, the text and the file names crossed to you. You do not see the caller's chat. Your own memory is yours alone.")
         sb.append("\nYou are at hand-off depth ").append(depth).append(" of ").append(DelegationRules.MAX_DEPTH).append(". ")
@@ -467,6 +471,7 @@ object BotPrompt {
         sb.append("\n- You are \"").append(bot.name).append("\" in a group chat with Corbin and these bots: ")
             .append(others.joinToString(", ") { it.name }).append(".")
         if (bot.job.isNotBlank()) sb.append(" Your one-line job: ").append(bot.job.trim()).append(".")
+        if (bot.instructions.isNotBlank()) sb.append("\nYour instructions:\n").append(bot.instructions.trim()).append("\nEnd of your instructions.")
         sb.append("\n- You only see your own memory shelf. You do not see another bot's memory unless a message from that bot is handed to you.")
         sb.append("\n- To hand work to another bot, call send_message with that bot's exact name and the piece as a short noun phrase, for example {\"tool\": \"send_message\", \"args\": {\"agent\": \"Ledger\", \"text\": \"the page check\"}}.")
         sb.append("\n- The group shows \"<you> passed <piece> to <target>\" when you hand off. Keep the text a short piece name.\n- At most ").append(GroupRules.MAX_HANDOFFS).append(" hand-offs are allowed per message from Corbin. ")

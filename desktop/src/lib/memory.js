@@ -10,7 +10,7 @@ const path = require('node:path');
 
 const SCHEMA_VERSION = 4;
 const ROOK_ID = 1;
-const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '' };
+const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false };
 
 function emptyStore(now = Date.now()) {
   return {
@@ -48,6 +48,8 @@ function normalize(store, now = Date.now()) {
       denyApps: typeof (b && b.denyApps) === 'string' ? b.denyApps : '',
       denyVault: typeof (b && b.denyVault) === 'string' ? b.denyVault : '',
       denyTools: typeof (b && b.denyTools) === 'string' ? b.denyTools : '',
+      instructions: typeof (b && b.instructions) === 'string' ? b.instructions : '',
+      paused: !!(b && b.paused),
     })),
     facts: Array.isArray(out.facts) ? out.facts : [],
     tasks: Array.isArray(out.tasks) ? out.tasks : [],

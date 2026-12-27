@@ -2,6 +2,7 @@ package com.corbin.pocketagent
 
 import android.content.Intent
 import android.content.res.ColorStateList
+import androidx.activity.result.contract.ActivityResultContracts
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
@@ -172,9 +173,14 @@ class BotSettingsActivity : RookScreen("Bot settings") {
     private var permSummary: android.widget.TextView? = null
     private var draftName: String? = null
     private var draftJob: String? = null
+    private var draftInstructions: String? = null
     private var nameIn: android.widget.EditText? = null
     private var jobIn: android.widget.EditText? = null
+    private var instructionsIn: android.widget.EditText? = null
     private var notifyBox: CheckBox? = null
+    private var exportName: String = "bot.rookbot"
+    private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> writeExport(uri) }
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> readImport(uri) }
     private var nameInputId: Int = View.generateViewId()
     private var jobInputId: Int = View.generateViewId()
     private var notifyInputId: Int = View.generateViewId()
@@ -191,6 +197,35 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             denyApps = BotPermissions.parseDeny(bot.denyApps)
             denyVault = BotPermissions.parseDeny(bot.denyVault)
             denyTools = BotPermissions.parseDeny(bot.denyTools)
+            draftInstructions = bot.instructions
+        }
+        renderBotSettings()
+    }
+
+    private fun writeExport(uri: android.net.Uri?) {
+        if (uri == null) return
+        val bot = db.bot(botId) ?: return
+        message = try {
+            contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(BotTemplates.exportJson(bot)) }
+            BotTemplates.exportLine(bot.name, exportName)
+        } catch (e: Exception) { "Could not write that file." }
+        renderBotSettings()
+    }
+
+    private fun readImport(uri: android.net.Uri?) {
+        if (uri == null) return
+        val text = try {
+            contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        } catch (e: Exception) { "" }
+        val res = BotTemplates.importBot(text, db.bots(), System.currentTimeMillis())
+        val b = res.bot
+        if (b == null) {
+            message = res.error
+        } else {
+            db.addBot(b.name, b.job, b.color, System.currentTimeMillis(), b.notify, b.model, b.denyApps, b.denyVault, b.denyTools, b.instructions, b.paused)
+            db.ensureLead()
+            SyncHooks.saved()
+            message = BotTemplates.importedLine(b)
         }
         renderBotSettings()
     }
@@ -207,6 +242,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
     private fun captureDraft() {
         nameIn?.text?.toString()?.let { draftName = it }
         jobIn?.text?.toString()?.let { draftJob = it }
+        instructionsIn?.text?.toString()?.let { draftInstructions = it }
         notifyBox?.isChecked?.let { notifyOn = it }
     }
 
@@ -242,9 +278,12 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         val edit = card()
         edit.addView(label("Instructions", 16f, palette.textPrimary, true))
         nameIn = field("Name", draftName ?: bot.name).apply { id = nameInputId }
-        jobIn = field("One-line job (instructions)", draftJob ?: bot.job).apply { id = jobInputId }
+        jobIn = field("One-line job", draftJob ?: bot.job).apply { id = jobInputId }
+        instructionsIn = field("Instructions (how should this bot work?)", draftInstructions ?: bot.instructions, multiline = true)
         edit.addView(nameIn, gapTop(8))
         edit.addView(jobIn, gapTop(8))
+        edit.addView(label("Instructions", 13f, palette.textSecondary).apply { layoutParams = gapTop(8) })
+        edit.addView(instructionsIn, gapTop(4))
         leadOn = bot.lead
         val leadCheck = CheckBox(this).apply {
             text = "Lead bot (opens check-ins and coordinates)"
@@ -319,22 +358,78 @@ class BotSettingsActivity : RookScreen("Bot settings") {
                 message = err
             } else {
                 val chosenModel = if (modelChoice.isNotBlank() && !BotModelRules.available(sharedModelEndpoints, modelChoice)) "" else modelChoice
-                db.updateBot(
-                    bot.id, name, job, color, notifyBox?.isChecked ?: true, model = chosenModel,
-                    denyApps = BotPermissions.encodeDeny(denyApps),
-                    denyVault = BotPermissions.encodeDeny(denyVault),
-                    denyTools = BotPermissions.encodeDeny(denyTools)
-                )
-                modelChoice = chosenModel
-                if (leadOn) db.setLead(bot.id) else db.ensureLead()
-                SyncHooks.saved()
-                draftName = null; draftJob = null
-                message = "Saved $name."
+                val instructions = instructionsIn?.text?.toString().orEmpty().trim()
+                if (instructions.length > BotTemplates.MAX_INSTRUCTIONS) {
+                    captureDraft()
+                    message = "Keep the instructions to ${BotTemplates.MAX_INSTRUCTIONS} letters or less."
+                } else {
+                    db.updateBot(
+                        bot.id, name, job, color, notifyBox?.isChecked ?: true, model = chosenModel,
+                        denyApps = BotPermissions.encodeDeny(denyApps),
+                        denyVault = BotPermissions.encodeDeny(denyVault),
+                        denyTools = BotPermissions.encodeDeny(denyTools),
+                        instructions = instructions
+                    )
+                    modelChoice = chosenModel
+                    if (leadOn) db.setLead(bot.id) else db.ensureLead()
+                    SyncHooks.saved()
+                    draftName = null; draftJob = null; draftInstructions = null
+                    message = "Saved $name."
+                }
             }
             renderBotSettings()
         }
         edit.addView(save, gapTop(12))
         addCard(edit)
+
+        // Piece 48: pause, duplicate and .rookbot export/import on this bot's page.
+        val actions = card()
+        actions.tag = "bot_actions"
+        actions.addView(label("Bot actions", 16f, palette.textPrimary, true))
+        if (bot.paused) actions.addView(label(BotPauseRules.CHAT_LINE, 13.5f, palette.warningText).apply { layoutParams = gapTop(4) })
+        actions.addView(label(if (bot.paused) BotPauseRules.LINE else "Pause this bot to stop its schedules, triggers, workflows and lead check-ins. Nothing is deleted.", 12.5f, palette.textSecondary).apply { layoutParams = gapTop(2) })
+        val pauseBtn = button(if (bot.paused) BotPauseRules.RESUME else BotPauseRules.PAUSE, false)
+        pauseBtn.tag = "bot_pause_toggle"
+        pauseBtn.setOnClickListener {
+            captureDraft()
+            val next = !bot.paused
+            db.setBotPaused(bot.id, next)
+            BotAutomationOps.applyPause(this@BotSettingsActivity, db, bot.id, next)
+            SyncHooks.saved()
+            message = if (next) BotPauseRules.pauseLine(bot.name) else BotPauseRules.resumeLine(bot.name)
+            draftName = null; draftJob = null; draftInstructions = null
+            renderBotSettings()
+        }
+        actions.addView(pauseBtn, gapTop(10))
+        val dup = button("Duplicate bot", false)
+        dup.tag = "bot_duplicate"
+        dup.setOnClickListener {
+            captureDraft()
+            val copy = BotTemplates.duplicate(bot, db.bots(), System.currentTimeMillis())
+            val newId = db.addBot(copy.name, copy.job, copy.color, System.currentTimeMillis(), copy.notify, copy.model, copy.denyApps, copy.denyVault, copy.denyTools, copy.instructions, copy.paused)
+            SyncHooks.saved()
+            draftName = null; draftJob = null; draftInstructions = null
+            if (newId > 0) {
+                startActivity(Intent(this@BotSettingsActivity, BotSettingsActivity::class.java).putExtra("mode", mode.name).putExtra("bot_id", newId))
+                message = "Made ${copy.name}. It has no chats or memory."
+            } else message = "Could not duplicate that bot."
+            renderBotSettings()
+        }
+        actions.addView(dup, gapTop(8))
+        val exportBtn = button("Export bot", false)
+        exportBtn.tag = "bot_export"
+        exportBtn.setOnClickListener {
+            captureDraft()
+            exportName = BotTemplates.exportFileName(bot.name)
+            exportLauncher.launch(exportName)
+        }
+        actions.addView(exportBtn, gapTop(8))
+        val importBtn = button("Import bot", false)
+        importBtn.tag = "bot_import"
+        importBtn.setOnClickListener { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+        actions.addView(importBtn, gapTop(8))
+        actions.addView(label(BotTemplates.NO_SECRETS_LINE, 12f, palette.textSecondary).apply { layoutParams = gapTop(6) })
+        addCard(actions)
 
         // Piece 46: per-bot Apps, Vault entries and tool switches.
         val perms = card()

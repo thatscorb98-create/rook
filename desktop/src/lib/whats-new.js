@@ -6,6 +6,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.24.0': [
+    'Bot templates: New bot starts from Blank, Researcher, Writer, Coder, Planner or Errand runner. Each one fills the job, instructions, colour, model and tool choices, and you can change anything before saving.',
+    'Duplicate copies a bot\'s instructions, job, colour, model, permissions and notify setting, with a clear name like Scout copy. Chats, memory, library items and run history are not copied.',
+    'Pause stops a bot\'s schedules, triggers, workflows and lead check-ins without deleting anything. Its chat says This bot is paused. with a Resume button, and Resume brings the automations back on.',
+    'Export bot writes one .rookbot file with its settings, permissions and instructions, and Import bot reads it back on phone or desktop. No keys, no chats, no memory and no Vault values are in the file.',
+  ],
   '0.23.0': [
     'Approval Inbox across bots: one waiting list for every bot\'s approval cards and questions. Each row shows what the bot wants to do, which bot and chat asked, when, and the risk in plain words.',
     'Approve, Deny, Snooze 15 min / 1 hour / Tomorrow, or Dismiss. Approve and Deny act on the real approval, snoozed items return when their time passes, and history stays after the card is gone.',

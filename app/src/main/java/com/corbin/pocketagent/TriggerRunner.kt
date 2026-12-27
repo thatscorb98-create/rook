@@ -12,6 +12,7 @@ class TriggerRunner(private val context: Context) {
         if (ModePrefs.isAbliterated(context)) return@withContext "Abliterated mode: trigger did not run."
         val db = MemoryDb(context)
         val bot = db.bot(BotRules.ROOK_ID) ?: Bot(BotRules.ROOK_ID, "Rook", "", "blue")
+        if (bot.paused) return@withContext BotPauseRules.blockedLine(bot.name)
         val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot.model)
         if (endpoints.isEmpty()) return@withContext "Error: this build has no built-in model key."
         val overrideOn = endpoints.firstOrNull()?.botOverride == true
@@ -37,6 +38,8 @@ class TriggerRunner(private val context: Context) {
     }
 
     suspend fun runWorkflow(workflowId: String, eventText: String, trigger: TriggerItem): String {
+        val pauseBot = MemoryDb(context).bot(BotRules.ROOK_ID)
+        if (pauseBot?.paused == true) return BotPauseRules.blockedLine(pauseBot.name)
         if (workflowId == WorkflowRules.LRW_ID) {
             return LrwRunEngine(context).run("trigger")
         }

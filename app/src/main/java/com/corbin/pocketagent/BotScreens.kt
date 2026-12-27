@@ -2,6 +2,7 @@ package com.corbin.pocketagent
 
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
@@ -18,9 +19,12 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +98,14 @@ class BotsActivity : RookScreen("Bots") {
     private var editId = -1L
     private var nameIn: EditText? = null
     private var jobIn: EditText? = null
+    private var instructionsIn: EditText? = null
+    private var formNameDraft: String? = null
+    private var formJobDraft: String? = null
+    private var formInstructions: String = ""
+    private var formModel: String = ""
+    private var formDenyApps: MutableSet<String> = mutableSetOf()
+    private var formDenyTools: MutableSet<String> = mutableSetOf()
+    private var templateKey: String = "blank"
     private var notifyOn: Boolean = true
     private var color: String = "blue"
     private var groupFormOpen = false
@@ -103,14 +115,63 @@ class BotsActivity : RookScreen("Bots") {
     private var groupNameIn: EditText? = null
     private var groupPick = mutableSetOf<Long>()
     private var leadChecked = false
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> handleImport(uri) }
+
+    private fun applyTemplate(key: String) {
+        val t = BotTemplates.byKey(key)
+        templateKey = t.key
+        formNameDraft = if (t.key == "blank") "" else t.label
+        formJobDraft = t.job
+        formInstructions = t.instructions
+        formModel = t.model
+        formDenyApps = t.denyApps.toMutableSet()
+        formDenyTools = t.denyTools.toMutableSet()
+        notifyOn = t.notify
+        color = t.color
+        nameIn = null; jobIn = null; instructionsIn = null
+    }
+
+    private fun resetForm() {
+        formOpen = false
+        editId = -1L
+        leadChecked = false
+        applyTemplate("blank")
+    }
+
+    private fun captureForm() {
+        nameIn?.text?.toString()?.let { formNameDraft = it }
+        jobIn?.text?.toString()?.let { formJobDraft = it }
+        instructionsIn?.text?.toString()?.let { formInstructions = it }
+    }
+
+    private fun addBotRecord(b: Bot): Long = db.addBot(
+        b.name, b.job, b.color, System.currentTimeMillis(), b.notify, b.model, b.denyApps, b.denyVault, b.denyTools, b.instructions, b.paused
+    )
+
+    private fun handleImport(uri: android.net.Uri?) {
+        if (uri == null) return
+        val text = try {
+            contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        } catch (e: Exception) { "" }
+        val res = BotTemplates.importBot(text, db.bots(), System.currentTimeMillis())
+        val b = res.bot
+        if (b == null) {
+            message = res.error
+        } else {
+            addBotRecord(b)
+            db.ensureLead()
+            SyncHooks.saved()
+            message = BotTemplates.importedLine(b)
+        }
+        renderNow()
+    }
 
     override fun onCreateScreen() {
         db = MemoryDb(this)
+        applyTemplate("blank")
         if (mode == Mode.NORMAL && intent.getBooleanExtra("new_bot", false)) {
-            val bots = db.bots()
             formOpen = true
             editId = -1L
-            color = BotColors.keys[(bots.size) % BotColors.keys.size]
         }
         renderNow()
     }
@@ -147,22 +208,47 @@ class BotsActivity : RookScreen("Bots") {
         if (!incognito) {
             val newBtn = button(if (formOpen) "Close form" else "New bot", !formOpen)
             newBtn.setOnClickListener {
-                formOpen = !formOpen
-                if (formOpen) { editId = -1L; nameIn = null; jobIn = null; notifyOn = true; color = BotColors.keys[(bots.size) % BotColors.keys.size] }
+                if (formOpen) resetForm() else { resetForm(); formOpen = true }
                 renderNow()
             }
             column.addView(newBtn, gapTop(12))
+            val importBtn = button("Import bot", false)
+            importBtn.tag = "import_bot"
+            importBtn.setOnClickListener { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+            column.addView(importBtn, gapTop(8))
         }
 
         if (formOpen && !incognito) {
+            captureForm()
             val c = card()
             val editBot = if (editId > 0) db.bot(editId) else null
             c.addView(label(if (editId > 0) "Edit bot" else "Create a bot", 16f, palette.textPrimary, true))
-            nameIn = field("Name", nameIn?.text?.toString() ?: editBot?.name.orEmpty())
-            jobIn = field("One-line job (what is this bot for?)", jobIn?.text?.toString() ?: editBot?.job.orEmpty())
-            if (editBot != null) notifyOn = editBot.notify
+            if (editId <= 0) {
+                c.addView(label("Start from a template", 13f, palette.textSecondary).apply { layoutParams = gapTop(10) })
+                for (chunk in BotTemplates.ALL.chunked(2)) {
+                    val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                    for (t in chunk) {
+                        val chip = BotUi.chip(this@BotsActivity, palette, t.label, templateKey == t.key)
+                        chip.tag = "template_${t.key}"
+                        chip.setOnClickListener {
+                            captureForm()
+                            applyTemplate(t.key)
+                            renderNow()
+                        }
+                        line.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+                    }
+                    c.addView(line, gapTop(4))
+                }
+                val chosen = BotTemplates.byKey(templateKey)
+                if (chosen.job.isNotBlank()) c.addView(label(chosen.job, 12.5f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+            }
+            nameIn = field("Name", nameIn?.text?.toString() ?: formNameDraft ?: editBot?.name.orEmpty())
+            jobIn = field("One-line job (what is this bot for?)", jobIn?.text?.toString() ?: formJobDraft ?: editBot?.job.orEmpty())
+            instructionsIn = field("Instructions (how should this bot work?)", instructionsIn?.text?.toString() ?: formInstructions.ifBlank { editBot?.instructions.orEmpty() }, multiline = true)
             c.addView(nameIn, gapTop(8))
             c.addView(jobIn, gapTop(8))
+            c.addView(label("Instructions", 13f, palette.textSecondary).apply { layoutParams = gapTop(8) })
+            c.addView(instructionsIn, gapTop(4))
             if (editBot != null) {
                 leadChecked = editBot.lead
                 val leadCheck = CheckBox(this).apply {
@@ -174,6 +260,7 @@ class BotsActivity : RookScreen("Bots") {
                 }
                 c.addView(leadCheck, gapTop(8))
                 c.addView(label("Only one bot is the lead. Rook is the lead by default.", 12f, palette.textSecondary))
+                notifyOn = editBot.notify
             }
             val notifyCheck = CheckBox(this).apply {
                 text = "Notify me"
@@ -190,38 +277,96 @@ class BotsActivity : RookScreen("Bots") {
                 val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 for (k in chunk) {
                     val chip = BotUi.chip(this@BotsActivity, palette, BotColors.label(k), color == k)
-                    chip.setOnClickListener { color = k; renderNow() }
+                    chip.setOnClickListener { captureForm(); color = k; renderNow() }
                     line.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
                 }
                 colorRow.addView(line, gapTop(4))
             }
             c.addView(colorRow, gapTop(6))
+
+            val sharedModelEndpoints = BuiltInKeys.normalEndpoints()
+            val missingModel = formModel.isNotBlank() && !BotModelRules.available(sharedModelEndpoints, formModel)
+            c.addView(label("Model", 14.5f, palette.textPrimary, true).apply { layoutParams = gapTop(12) })
+            val modelGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL; layoutParams = gapTop(2) }
+            fun modelRadio(value: String, text: String) {
+                val checked = if (value.isEmpty()) (formModel.isBlank() || missingModel)
+                    else (!missingModel && BotModelRules.keyOfChoice(formModel) == BotModelRules.keyOfChoice(value))
+                val rb = RadioButton(this).apply {
+                    id = View.generateViewId()
+                    this.text = text
+                    textSize = 14f
+                    setTextColor(palette.textPrimary)
+                    isChecked = checked
+                    buttonTintList = ColorStateList.valueOf(palette.accentTop)
+                    setOnCheckedChangeListener { _, on -> if (on) formModel = value }
+                }
+                modelGroup.addView(rb)
+            }
+            modelRadio("", BotModelRules.SHARED_LABEL)
+            for (ep in sharedModelEndpoints) modelRadio(BotModelRules.key(ep), BotModelRules.optionLabel(ep))
+            c.addView(modelGroup)
+            if (missingModel) c.addView(label(BotModelRules.MISSING_LINE, 12f, palette.warningText).apply { layoutParams = gapTop(2) })
+
+            c.addView(label("Permissions", 14.5f, palette.textPrimary, true).apply { layoutParams = gapTop(12) })
+            val permLine = if (formDenyApps.isEmpty() && formDenyTools.isEmpty()) BotPermissions.DEFAULT_LINE else BotPermissions.OFF_LINE
+            c.addView(label(permLine, 12.5f, palette.textSecondary))
+            c.addView(label("Apps", 13f, palette.textSecondary).apply { layoutParams = gapTop(8) })
+            for (app in BotPermissions.APPS) {
+                val cb = CheckBox(this).apply {
+                    text = "${app.label} — ${app.help}"
+                    textSize = 13f
+                    setTextColor(palette.textPrimary)
+                    isChecked = app.key !in formDenyApps
+                    tag = "new_perm_app_${app.key}"
+                    setOnCheckedChangeListener { _, on -> formDenyApps = if (on) (formDenyApps - app.key).toMutableSet() else (formDenyApps + app.key).toMutableSet() }
+                }
+                c.addView(cb)
+            }
+            c.addView(label("Tools", 13f, palette.textSecondary).apply { layoutParams = gapTop(8) })
+            for (tool in BotPermissions.TOOL_NAMES) {
+                val cb = CheckBox(this).apply {
+                    text = tool
+                    textSize = 13f
+                    setTextColor(palette.textPrimary)
+                    isChecked = tool !in formDenyTools
+                    tag = "new_perm_tool_$tool"
+                    setOnCheckedChangeListener { _, on -> formDenyTools = if (on) (formDenyTools - tool).toMutableSet() else (formDenyTools + tool).toMutableSet() }
+                }
+                c.addView(cb)
+            }
+            c.addView(label("Vault access starts with every saved login allowed. Change it in this bot's Settings after saving.", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+
             val save = button(if (editId > 0) "Save changes" else "Create bot")
+            save.tag = "save_bot"
             save.setOnClickListener {
                 closeKeyboard()
                 val name = nameIn?.text?.toString().orEmpty().trim()
                 val job = jobIn?.text?.toString().orEmpty().trim()
-                val err = BotRules.validate(name, job, bots, editId)
+                val instructions = instructionsIn?.text?.toString().orEmpty().trim()
+                val err = BotRules.validate(name, job, bots, editId) ?: if (instructions.length > BotTemplates.MAX_INSTRUCTIONS) "Keep the instructions to ${BotTemplates.MAX_INSTRUCTIONS} letters or less." else null
                 if (err != null) {
+                    captureForm()
                     message = err
-                } else if (editId > 0) {
-                    db.updateBot(editId, name, job, color, notifyOn)
-                    if (leadChecked) db.setLead(editId) else db.ensureLead()
-                    SyncHooks.saved()
-                    message = if (leadChecked) "Saved $name. It is the lead bot." else "Saved $name."
-                    formOpen = false; editId = -1L; nameIn = null; jobIn = null; notifyOn = true; leadChecked = false
                 } else {
-                    val id = db.addBot(name, job, color, System.currentTimeMillis(), notifyOn)
-                    db.ensureLead()
-                    SyncHooks.saved()
-                    message = "Created $name. Tap Switch to chat with it."
-                    formOpen = false; nameIn = null; jobIn = null; notifyOn = true; leadChecked = false
-                    if (id > 0) BotPrefs.setActive(this, BotPrefs.active(this)) // active bot stays until Corbin taps Switch
+                    val chosenModel = if (formModel.isNotBlank() && !BotModelRules.available(sharedModelEndpoints, formModel)) "" else formModel
+                    if (editId > 0) {
+                        db.updateBot(editId, name, job, color, notifyOn, model = chosenModel, denyApps = BotPermissions.encodeDeny(formDenyApps), denyTools = BotPermissions.encodeDeny(formDenyTools), instructions = instructions)
+                        if (leadChecked) db.setLead(editId) else db.ensureLead()
+                        SyncHooks.saved()
+                        message = if (leadChecked) "Saved $name. It is the lead bot." else "Saved $name."
+                    } else {
+                        val id = db.addBot(name, job, color, System.currentTimeMillis(), notifyOn, chosenModel, BotPermissions.encodeDeny(formDenyApps), "", BotPermissions.encodeDeny(formDenyTools), instructions)
+                        db.ensureLead()
+                        SyncHooks.saved()
+                        message = "Created $name. Tap Switch to chat with it."
+                        if (id > 0) BotPrefs.setActive(this, BotPrefs.active(this))
+                    }
+                    resetForm()
                 }
                 renderNow()
             }
             val cancel = button("Cancel", false)
-            cancel.setOnClickListener { formOpen = false; editId = -1L; nameIn = null; jobIn = null; notifyOn = true; leadChecked = false; renderNow() }
+            cancel.setOnClickListener { resetForm(); renderNow() }
             c.addView(buttonRow(save, cancel))
             addCard(c)
         }
@@ -238,6 +383,7 @@ class BotsActivity : RookScreen("Bots") {
                 b.lead && !b.archived -> "Lead"
                 b.id == BotRules.ROOK_ID -> "Primary"
                 b.archived -> "Archived"
+                b.paused -> "Paused"
                 b.id == activeId && !incognito -> "Active"
                 else -> ""
             }
@@ -252,6 +398,7 @@ class BotsActivity : RookScreen("Bots") {
             val msgs = db.recentMessagesFor(b.id, 1000).size
             c.addView(label("$facts memory fact(s) · $skillCount skill(s) · $msgs chat message(s)", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
             if (!b.notify) c.addView(label("Notify me: off", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+            if (b.paused) c.addView(label(BotPauseRules.LINE, 12f, palette.warningText).apply { layoutParams = gapTop(4) })
             if (incognito) {
                 c.addView(label("Switching and editing are off in Abliterated mode.", 12.5f, palette.textSecondary).apply { layoutParams = gapTop(6) })
                 addCard(c)

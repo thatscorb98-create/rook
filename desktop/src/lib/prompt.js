@@ -153,6 +153,7 @@ function delegatedSystem(bot, memoryBlock = '', callerName = 'another bot', dept
   const head = [
     `You are "${name}", a named bot inside Rook on Corbin's Windows laptop.`,
     job ? `Your job: ${job}` : '',
+    (bot && bot.instructions && String(bot.instructions).trim()) ? `Your instructions:\n${String(bot.instructions).trim()}` : '',
     `You were handed this piece by ${callerName}. Only the task, the text and the file names crossed to you. You do not see the caller's chat. Your own memory is yours alone.`,
     `You are at hand-off depth ${depth} of 2. You may hand a piece to another bot only if depth is below 2, using delegate_to_bot, and you must not hand work back to a bot already in this chain.`,
     'Complete this piece with your own tools and reply with the result as plain text. Do not ask Corbin for permission to start.',
@@ -204,6 +205,7 @@ function groupSystem(bot, memoryBlock = '', skills = [], others = [], handoffsLe
   sb += '\n\nGroup chat rules (these come first):';
   sb += `\n- You are "${name}" in a group chat with Corbin and these bots: ${(others || []).map((b) => b.name).join(', ')}.`;
   if (job) sb += ` Your one-line job: ${job}.`;
+  if (bot && bot.instructions && String(bot.instructions).trim()) sb += `\nYour instructions:\n${String(bot.instructions).trim()}\nEnd of your instructions.`;
   sb += '\n- You only see your own memory shelf. You do not see another bot\'s memory unless a message from that bot is handed to you.';
   sb += '\n- To hand work to another bot, call send_message with that bot\'s exact name and the piece as a short noun phrase, for example {"tool": "send_message", "args": {"agent": "Ledger", "text": "the page check"}}.';
   sb += `\n- The group shows "<you> passed <piece> to <target>" when you hand off. Keep the text a short piece name.\n- At most ${maxHandoffs} hand-offs are allowed per message from Corbin. ${handoffsLeft > 0 ? `${handoffsLeft} left now.` : 'None are left; answer Corbin yourself.'}`;

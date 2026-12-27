@@ -338,6 +338,7 @@ class JobWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
         val db = MemoryDb(applicationContext)
         val job = db.job(jobId) ?: return Result.success()
         if (!job.active) return Result.success()
+        if (db.isBotPaused(BotRules.ROOK_ID)) return Result.success()
         Log.i(TAG, "JOB START id=${job.id} what=${job.what.take(80)} periodic=${job.periodic}")
         val resultText = try {
             JobRunner().run { steps ->
@@ -366,6 +367,7 @@ class JobWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
 
     private suspend fun runJobModel(context: Context, db: MemoryDb, job: ScheduledJob, steps: Int): String {
         val bot = db.bot(BotRules.ROOK_ID) ?: Bot(BotRules.ROOK_ID, "Rook", "", "blue")
+        if (bot.paused) return BotPauseRules.blockedLine(bot.name)
         val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot.model)
         if (endpoints.isEmpty()) return "This build has no built-in model key, so the scheduled job could not run."
         val overrideOn = endpoints.firstOrNull()?.botOverride == true

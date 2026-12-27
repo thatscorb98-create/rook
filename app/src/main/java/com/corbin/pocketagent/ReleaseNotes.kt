@@ -6,6 +6,12 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.41.4" to listOf(
+            "Bot templates: New bot starts from Blank, Researcher, Writer, Coder, Planner or Errand runner. Each one fills the name, job, instructions, colour, model and tool choices, and you can change anything before saving.",
+            "Duplicate copies a bot's instructions, job, colour, model, permissions and notify setting, with a clear name like Scout copy. Chats, memory, library items and run history are not copied.",
+            "Pause stops a bot's schedules, triggers, workflows and lead check-ins without deleting anything. Its chat says This bot is paused. with a Resume button, and Resume brings the automations back on.",
+            "Export bot writes one .rookbot file with its settings, permissions and instructions, and Import bot reads it back on phone or desktop. No keys, no chats, no memory and no Vault values are in the file."
+        ),
         "1.41.3" to listOf(
             "Approval Inbox: one list of everything waiting on you from every bot. Each row says what the bot wants to do, which bot and chat it came from, when it asked and the risk in plain words.",
             "Approve, Deny, Snooze 15 min / 1 hour / Tomorrow, or Dismiss. Approve and Deny act on the real approval card, snoozed items come back when their time passes, and history is kept after the card is gone.",

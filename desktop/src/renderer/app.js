@@ -49,7 +49,13 @@ let hubArea = '';
 let approvalInboxState = null;
 let approvalsRenderSeq = 0;
 let botSettings = null;
-let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null };
+let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null, template: 'blank', instructions: '', model: '', denyApps: new Set(), denyTools: new Set() };
+function applyBotTemplate(t) {
+  const tpl = t || { key: 'blank', label: 'Blank', job: '', instructions: '', color: 'blue', model: '', denyApps: [], denyTools: [], notify: true };
+  botsUi.template = tpl.key; botsUi.name = tpl.key === 'blank' ? '' : tpl.label; botsUi.job = tpl.job || '';
+  botsUi.instructions = tpl.instructions || ''; botsUi.model = tpl.model || ''; botsUi.color = tpl.color || 'blue';
+  botsUi.notify = tpl.notify !== false; botsUi.denyApps = new Set(tpl.denyApps || []); botsUi.denyTools = new Set(tpl.denyTools || []);
+}
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -675,30 +681,52 @@ async function renderApprovals(message) {
 }
 
 async function renderBotsHub(body) {
-  const m = await window.rook.memory();
+  const [m, tplRes, models, perms] = await Promise.all([window.rook.memory(), window.rook.botTemplates(), window.rook.modelsGet(), window.rook.botPermissionOptions()]);
   if (m.incognito) {
     body.appendChild(el('div', 'card', 'Bots are off in Abliterated mode. Nothing is read or written.'));
     return;
   }
   const bots = Array.isArray(m.bots) ? m.bots : [];
+  const templates = (tplRes && tplRes.templates) || [];
   const newBtn = el('button', 'primary-btn hub-new-bot', botsUi.formOpen ? 'Close form' : 'New bot');
   newBtn.type = 'button';
   newBtn.onclick = () => {
     botsUi.formOpen = !botsUi.formOpen;
     botsUi.error = '';
-    if (botsUi.formOpen) { botsUi.editId = null; botsUi.name = ''; botsUi.job = ''; botsUi.color = 'blue'; botsUi.notify = true; }
+    if (botsUi.formOpen) { botsUi.editId = null; applyBotTemplate(templates[0]); }
     renderHub('bots');
   };
   body.appendChild(newBtn);
+  const importBtn = el('button', 'mini-btn hub-import-bot', 'Import bot');
+  importBtn.type = 'button'; importBtn.id = 'hubImportBot';
+  importBtn.onclick = async () => {
+    const r = await window.rook.botImport();
+    if (r && r.ok) { botsUi.message = r.message; botsUi.error = ''; } else if (!r || !r.canceled) { botsUi.error = (r && r.error) || 'Could not import that bot.'; botsUi.message = ''; }
+    renderHub('bots');
+  };
+  body.appendChild(importBtn);
   if (botsUi.message) body.appendChild(el('p', 'status-ok', botsUi.message));
   if (botsUi.error) body.appendChild(el('p', 'status-bad', botsUi.error));
   if (botsUi.formOpen) {
     const form = el('div', 'card p43-form');
     form.appendChild(el('h3', null, 'New bot'));
+    form.appendChild(el('label', null, 'Start from a template'));
+    const tplRow = el('div', 'bot-color-row');
+    for (const t of templates) {
+      const chip = el('button', 'bot-color-chip' + (botsUi.template === t.key ? ' active' : ''), t.label);
+      chip.type = 'button'; chip.id = 'template_' + t.key;
+      chip.onclick = () => { applyBotTemplate(t); botsUi.error = ''; renderHub('bots'); };
+      tplRow.appendChild(chip);
+    }
+    form.appendChild(tplRow);
+    const chosenTpl = templates.find((t) => t.key === botsUi.template);
+    if (chosenTpl && chosenTpl.job) form.appendChild(el('p', 'muted', chosenTpl.job));
     const nameLabel = el('label', null, 'Name'); nameLabel.htmlFor = 'newBotName'; form.appendChild(nameLabel);
     const nameIn = document.createElement('input'); nameIn.type = 'text'; nameIn.id = 'newBotName'; nameIn.value = botsUi.name; nameIn.placeholder = 'Bot name'; nameIn.maxLength = 24; form.appendChild(nameIn);
-    const jobLabel = el('label', null, 'Instructions (one-line job)'); jobLabel.htmlFor = 'newBotJob'; form.appendChild(jobLabel);
+    const jobLabel = el('label', null, 'One-line job (what is this bot for?)'); jobLabel.htmlFor = 'newBotJob'; form.appendChild(jobLabel);
     const jobIn = document.createElement('input'); jobIn.type = 'text'; jobIn.id = 'newBotJob'; jobIn.value = botsUi.job; jobIn.placeholder = 'What is this bot for?'; jobIn.maxLength = 80; form.appendChild(jobIn);
+    const insLabel = el('label', null, 'Instructions (how should this bot work?)'); insLabel.htmlFor = 'newBotInstructions'; form.appendChild(insLabel);
+    const insIn = document.createElement('textarea'); insIn.id = 'newBotInstructions'; insIn.rows = 4; insIn.maxLength = (tplRes && tplRes.maxInstructions) || 2000; insIn.value = botsUi.instructions || ''; insIn.placeholder = 'How should this bot work?'; form.appendChild(insIn);
     form.appendChild(el('label', null, 'Colour'));
     const colorRow = el('div', 'bot-color-row');
     for (const c of (window.rook.botColors || ['blue'])) {
@@ -708,16 +736,59 @@ async function renderBotsHub(body) {
       colorRow.appendChild(chip);
     }
     form.appendChild(colorRow);
+    const modelItems = ((models && models.items) || []).filter((i) => i.enabled);
+    const hasChoice = (v) => !!v && modelItems.some((i) => String(i.provider).toLowerCase() === String(v).toLowerCase());
+    const modelLabel = el('label', null, 'Model'); modelLabel.htmlFor = 'newBotModel'; form.appendChild(modelLabel);
+    if (models && models.off) {
+      form.appendChild(el('div', 'muted', 'Models: off'));
+    } else {
+      const sel = document.createElement('select'); sel.className = 'p42-input'; sel.id = 'newBotModel';
+      const def = el('option', null, 'Use the shared chain'); def.value = ''; def.selected = !hasChoice(botsUi.model); sel.appendChild(def);
+      for (const item of modelItems) {
+        const opt = el('option', null, `${item.displayName} — ${item.model}`);
+        opt.value = item.provider; opt.selected = String(botsUi.model).toLowerCase() === String(item.provider).toLowerCase();
+        sel.appendChild(opt);
+      }
+      form.appendChild(sel);
+      if (botsUi.model && !hasChoice(botsUi.model)) form.appendChild(el('p', 'p42-warn', 'Saved model is not available on this device. Using the shared chain.'));
+    }
     const notifyRow = el('label', 'switch-row'); notifyRow.htmlFor = 'newBotNotify';
     const notify = document.createElement('input'); notify.type = 'checkbox'; notify.id = 'newBotNotify'; notify.checked = botsUi.notify;
     notifyRow.appendChild(notify); notifyRow.appendChild(el('span', null, 'Notify me')); form.appendChild(notifyRow);
+    if (perms && !perms.off) {
+      const det = document.createElement('details'); det.className = 'new-bot-perms';
+      det.appendChild(el('summary', null, 'Permissions (change anything before saving)'));
+      det.appendChild(el('div', 'muted', 'Everything starts allowed except the template choices below. Vault access starts with every saved login allowed; change it in Settings after saving.'));
+      det.appendChild(el('h4', null, 'Apps'));
+      for (const app of (perms.apps || [])) {
+        const row = el('label', 'switch-row'); row.htmlFor = 'newPermApp_' + app.key;
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = 'newPermApp_' + app.key; cb.checked = !botsUi.denyApps.has(app.key);
+        cb.onchange = () => { if (cb.checked) botsUi.denyApps.delete(app.key); else botsUi.denyApps.add(app.key); };
+        row.appendChild(cb); row.appendChild(el('span', null, `${app.label} — ${app.help}`)); det.appendChild(row);
+      }
+      det.appendChild(el('h4', null, 'Tools'));
+      for (const tool of (perms.tools || [])) {
+        const row = el('label', 'switch-row'); row.htmlFor = 'newPermTool_' + tool;
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = 'newPermTool_' + tool; cb.checked = !botsUi.denyTools.has(tool);
+        cb.onchange = () => { if (cb.checked) botsUi.denyTools.delete(tool); else botsUi.denyTools.add(tool); };
+        row.appendChild(cb); row.appendChild(el('span', null, tool)); det.appendChild(row);
+      }
+      form.appendChild(det);
+    }
     const actions = el('div', 'card-actions');
-    const save = el('button', 'primary-btn', 'Create bot'); save.type = 'button';
+    const save = el('button', 'primary-btn', 'Create bot'); save.type = 'button'; save.id = 'createBotSave';
     save.onclick = async () => {
-      botsUi.name = nameIn.value; botsUi.job = jobIn.value; botsUi.notify = notify.checked;
-      const r = await window.rook.botCreate({ name: botsUi.name, job: botsUi.job, color: botsUi.color, notify: botsUi.notify });
+      botsUi.name = nameIn.value; botsUi.job = jobIn.value; botsUi.instructions = insIn.value; botsUi.notify = notify.checked;
+      const sel = document.getElementById('newBotModel');
+      const chosen = sel ? sel.value : '';
+      const payload = {
+        name: botsUi.name, job: botsUi.job, instructions: botsUi.instructions, color: botsUi.color, notify: botsUi.notify,
+        model: hasChoice(chosen) ? chosen : '', denyApps: encodePermList(botsUi.denyApps), denyVault: '', denyTools: encodePermList(botsUi.denyTools),
+      };
+      const r = await window.rook.botCreate(payload);
       if (!r || !r.ok) { botsUi.error = (r && r.error) || 'Could not create that bot.'; renderHub('bots'); return; }
-      botsUi.formOpen = false; botsUi.error = ''; botsUi.message = `Created ${r.bot.name}. Open Settings on its card to change it.`; botsUi.name = ''; botsUi.job = '';
+      botsUi.formOpen = false; botsUi.error = ''; botsUi.message = `Created ${r.bot.name}. Tap Settings on its card to change it.`;
+      applyBotTemplate(templates[0]);
       renderHub('bots');
     };
     const cancel = el('button', 'mini-btn', 'Cancel'); cancel.type = 'button'; cancel.onclick = () => { botsUi.formOpen = false; botsUi.error = ''; renderHub('bots'); };
@@ -733,9 +804,11 @@ async function renderBotsHub(body) {
     head.appendChild(el('h3', null, b.name));
     if (b.lead) head.appendChild(el('span', 'hub-tag', 'Lead'));
     if (b.archived) head.appendChild(el('span', 'hub-tag', 'Archived'));
+    if (b.paused) head.appendChild(el('span', 'hub-tag hub-tag-paused', 'Paused'));
     c.appendChild(head);
     if (b.job && b.job.trim()) c.appendChild(el('div', 'muted', b.job));
     c.appendChild(el('div', 'muted', b.notify === false ? 'Notify me: off' : 'Notify me: on'));
+    if (b.paused) c.appendChild(el('div', 'muted', 'Paused. Its schedules, triggers, workflows and lead check-ins do not start until you resume it.'));
     const row = el('div', 'card-actions');
     const chat = el('button', 'primary-btn', 'Open chat'); chat.type = 'button'; chat.onclick = () => openBotChat(b.id);
     const settings = el('button', 'mini-btn', 'Settings'); settings.type = 'button'; settings.dataset.botSettings = String(b.id); settings.onclick = () => openBotSettings(b.id);
@@ -790,8 +863,10 @@ function renderBotSettings() {
   const dot = el('span', 'p43-dot'); dot.style.background = botColor(bot.color); head.appendChild(dot);
   head.appendChild(el('h2', 'hub-title', bot.name));
   if (bot.lead) head.appendChild(el('span', 'hub-tag', 'Lead'));
+  if (bot.paused) head.appendChild(el('span', 'hub-tag hub-tag-paused', 'Paused'));
   body.appendChild(head);
   body.appendChild(el('div', 'page-lead', bot.job && bot.job.trim() ? bot.job : 'One bot. Its own chat, memory and skills.'));
+  if (bot.paused) body.appendChild(el('div', 'card p48-paused-card', 'This bot is paused.'));
   if (st.message) body.appendChild(el('p', 'status-ok', st.message));
   if (st.error) body.appendChild(el('p', 'status-bad', st.error));
 
@@ -801,6 +876,8 @@ function renderBotSettings() {
   const nameIn = document.createElement('input'); nameIn.type = 'text'; nameIn.id = 'botSetName'; nameIn.value = bot.name; nameIn.maxLength = 24; edit.appendChild(nameIn);
   const jobLabel = el('label', null, 'One-line job'); jobLabel.htmlFor = 'botSetJob'; edit.appendChild(jobLabel);
   const jobIn = document.createElement('input'); jobIn.type = 'text'; jobIn.id = 'botSetJob'; jobIn.value = bot.job || ''; jobIn.maxLength = 80; edit.appendChild(jobIn);
+  const insLabel = el('label', null, 'Instructions'); insLabel.htmlFor = 'botSetInstructions'; edit.appendChild(insLabel);
+  const insIn = document.createElement('textarea'); insIn.id = 'botSetInstructions'; insIn.rows = 4; insIn.maxLength = 2000; insIn.value = bot.instructions || ''; edit.appendChild(insIn);
   edit.appendChild(el('label', null, 'Colour'));
   const colorRow = el('div', 'bot-color-row');
   for (const c of (window.rook.botColors || ['blue'])) {
@@ -846,7 +923,7 @@ function renderBotSettings() {
     const draft = st.draftModel != null ? st.draftModel : (bot.model || '');
     const keepModel = hasChoice(draft) ? draft : '';
     const payload = {
-      name: nameIn.value, job: jobIn.value, color: st.draftColor, notify: notify.checked, lead: lead.checked,
+      name: nameIn.value, job: jobIn.value, instructions: insIn.value, color: st.draftColor, notify: notify.checked, lead: lead.checked,
       denyApps: encodePermList(st.draftDenyApps), denyVault: encodePermList(st.draftDenyVault), denyTools: encodePermList(st.draftDenyTools),
     };
     if (!models.off) payload.model = keepModel;
@@ -858,6 +935,43 @@ function renderBotSettings() {
   };
   edit.appendChild(save);
   body.appendChild(edit);
+
+  // Piece 48: pause, duplicate and .rookbot export/import on this bot's page.
+  const actionsCard = el('div', 'card'); actionsCard.id = 'botSetActions';
+  actionsCard.appendChild(el('h3', null, 'Bot actions'));
+  if (bot.paused) actionsCard.appendChild(el('div', 'p48-paused-line', 'This bot is paused.'));
+  actionsCard.appendChild(el('p', 'muted', bot.paused ? 'Paused. Its schedules, triggers, workflows and lead check-ins do not start until you resume it.' : 'Pause this bot to stop its schedules, triggers, workflows and lead check-ins. Nothing is deleted.'));
+  const actRow = el('div', 'card-actions');
+  const pauseBtn = el('button', 'mini-btn', bot.paused ? 'Resume' : 'Pause bot'); pauseBtn.type = 'button'; pauseBtn.id = 'botSetPause';
+  pauseBtn.onclick = async () => {
+    const r = await window.rook.botSetPaused(bot.id, !bot.paused);
+    if (!r || !r.ok) { st.error = (r && r.error) || 'Could not change that bot.'; renderBotSettings(); return; }
+    await reloadBotSettings(bot.id);
+    if (botSettings) { botSettings.message = r.message || ''; botSettings.error = ''; renderBotSettings(); }
+  };
+  const dup = el('button', 'mini-btn', 'Duplicate bot'); dup.type = 'button'; dup.id = 'botSetDuplicate';
+  dup.onclick = async () => {
+    const r = await window.rook.botDuplicate(bot.id);
+    if (!r || !r.ok) { st.error = (r && r.error) || 'Could not duplicate that bot.'; renderBotSettings(); return; }
+    await openBotSettings(r.bot.id);
+    if (botSettings) { botSettings.message = r.message || `Made ${r.bot.name}. It has no chats or memory.`; renderBotSettings(); }
+  };
+  const exp = el('button', 'mini-btn', 'Export bot'); exp.type = 'button'; exp.id = 'botSetExport';
+  exp.onclick = async () => {
+    const r = await window.rook.botExport(bot.id);
+    if (!r || !r.ok) { if (!r || !r.canceled) toast((r && r.error) || 'Could not export that bot.'); return; }
+    st.message = r.message; st.error = ''; renderBotSettings();
+  };
+  const imp = el('button', 'mini-btn', 'Import bot'); imp.type = 'button'; imp.id = 'botSetImport';
+  imp.onclick = async () => {
+    const r = await window.rook.botImport();
+    if (!r || !r.ok) { if (!r || !r.canceled) toast((r && r.error) || 'Could not import that bot.'); return; }
+    st.message = r.message; st.error = ''; renderBotSettings();
+  };
+  actRow.appendChild(pauseBtn); actRow.appendChild(dup); actRow.appendChild(exp); actRow.appendChild(imp);
+  actionsCard.appendChild(actRow);
+  actionsCard.appendChild(el('p', 'muted', 'No keys, no chats, no memory and no Vault values are in the file.'));
+  body.appendChild(actionsCard);
 
   // Piece 46: per-bot Apps, Vault entries and tool switches, same words as the phone.
   const perms = st.permissions || {};
@@ -969,6 +1083,18 @@ function renderBotChat(r) {
   head.appendChild(top);
   if (r.bot.job && r.bot.job.trim()) head.appendChild(el('div', 'muted', r.bot.job));
   head.appendChild(el('div', 'page-lead', 'This bot has its own memory and chat. Only the handed-out task, the text and the result cross between bots, never the whole chat.'));
+  if (r.bot.paused) {
+    const card = el('div', 'card p48-paused-card'); card.id = 'botChatPaused';
+    card.appendChild(el('div', null, 'This bot is paused.'));
+    const resume = el('button', 'primary-btn', 'Resume'); resume.type = 'button'; resume.id = 'botChatResume';
+    resume.onclick = async () => {
+      const out = await window.rook.botSetPaused(r.bot.id, false);
+      if (!out || !out.ok) { toast((out && out.error) || 'Could not resume that bot.'); return; }
+      toast(out.message || `Resumed ${r.bot.name}. Its automations can start again.`);
+      openBotChat(r.bot.id);
+    };
+    card.appendChild(resume); head.appendChild(card);
+  }
   const box = $('botChatMessages');
   box.innerHTML = '';
   if (!r.messages || r.messages.length === 0) {

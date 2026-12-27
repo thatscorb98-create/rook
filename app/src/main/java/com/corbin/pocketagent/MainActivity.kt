@@ -96,6 +96,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var modePill: TextView
     private lateinit var incognitoBadge: TextView
     private lateinit var titleText: TextView
+    private lateinit var pausedBanner: LinearLayout
+    private lateinit var pausedText: TextView
+    private lateinit var pausedResume: Button
     private lateinit var noticeText: TextView
     private lateinit var divider: View
     private lateinit var openTaskBar: LinearLayout
@@ -323,6 +326,9 @@ class MainActivity : AppCompatActivity() {
         modePill = findViewById(R.id.modePill)
         incognitoBadge = findViewById(R.id.incognitoBadge)
         titleText = findViewById(R.id.titleText)
+        pausedBanner = findViewById(R.id.pausedBanner)
+        pausedText = findViewById(R.id.pausedText)
+        pausedResume = findViewById(R.id.pausedResume)
         noticeText = findViewById(R.id.noticeText)
         divider = findViewById(R.id.divider)
         openTaskBar = findViewById(R.id.openTaskBar)
@@ -561,6 +567,18 @@ class MainActivity : AppCompatActivity() {
         updateSkipButton.setOnClickListener { skipPendingUpdate() }
         whatsNewClose.setOnClickListener { whatsNewCard.visibility = View.GONE }
         titleText.setOnClickListener { openSideMenu() }
+        pausedResume.setOnClickListener {
+            if (busy) { Toast.makeText(this, "Wait for the current task to finish first.", Toast.LENGTH_SHORT).show() }
+            else {
+                val b = activeBot
+                db.setBotPaused(b.id, false)
+                BotAutomationOps.applyPause(this, db, b.id, false)
+                SyncHooks.saved()
+                activeBot = db.bot(b.id) ?: b.copy(paused = false)
+                updateBotTitle()
+                Toast.makeText(this, BotPauseRules.resumeLine(activeBot.name), Toast.LENGTH_SHORT).show()
+            }
+        }
         titleText.contentDescription = "Menu. Tap for bots, past chats, Automations and Library."
         scheduledButton.setOnClickListener { openTools() }
         filesButton.setOnClickListener { openFiles() }
@@ -2944,6 +2962,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateBotTitle() {
         titleText.text = if (store.isIncognito()) "Rook" else activeBot.name
+        if (::pausedBanner.isInitialized) {
+            val show = !store.isIncognito() && activeBot.paused && !ModePrefs.isAbliterated(this)
+            pausedBanner.visibility = if (show) View.VISIBLE else View.GONE
+            if (show) {
+                pausedText.text = BotPauseRules.CHAT_LINE
+                pausedResume.text = BotPauseRules.RESUME
+            }
+        }
     }
 
     private fun copyBubbleText(text: String) {
@@ -3270,6 +3296,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun send() {
+        if (!store.isIncognito() && !ModePrefs.isAbliterated(this) && activeBot.paused) {
+            Toast.makeText(this, BotPauseRules.CHAT_LINE + " Tap Resume in this chat.", Toast.LENGTH_SHORT).show()
+            return
+        }
         val typed = input.text.toString().trim()
         val pending = PendingLocationSend(typed, pendingAttachments, pendingPrompt)
         val effective = listOf(typed, pendingPrompt).filter { it.isNotBlank() }.joinToString("\n\n")

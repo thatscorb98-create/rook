@@ -37,6 +37,7 @@ const OwnEmail = require('../lib/own-email');
 const Library = require('../lib/library');
 const Vault = require('../lib/vault');
 const Nav = require('../lib/nav');
+const BotTemplates = require('../lib/bot-templates');
 const AutoReview = require('../lib/auto-review');
 const ApprovalInbox = require('../lib/approval-inbox');
 const ModelCenter = require('../lib/models-center');
@@ -254,6 +255,7 @@ const triggerService = new Triggers.TriggerService({
   },
   runInstruction: async (instruction, eventText) => {
     if (mode !== NORMAL) return { ok: false, error: Triggers.ABL_REFUSAL };
+    if (botPaused(1)) return pausedReply(1);
     if (busy || updating) return { ok: false, busy: true, error: 'Rook is busy with another task.' };
     const prompt = `Trigger instruction:\n${instruction}\n\nEvent details:\n${eventText}`;
     const r = await runTurn(prompt, [], false, {});
@@ -261,6 +263,7 @@ const triggerService = new Triggers.TriggerService({
   },
   runWorkflow: async (workflowId, eventText) => {
     if (mode !== NORMAL) return { ok: false, error: Triggers.ABL_REFUSAL };
+    if (botPaused(1)) return pausedReply(1);
     if (busy || updating) return { ok: false, busy: true, error: 'Rook is busy with another task.' };
     const ws = lrwWorkspace.load();
     const wf = Lrw.listWorkflows(ws).find((x) => x.id === workflowId);
@@ -699,6 +702,22 @@ function activeBots() {
   return Array.isArray(db.bots) && db.bots.length ? db.bots : [{ id: 1, name: 'Rook', job: 'Primary bot.', archived: false, model: '' }];
 }
 
+/** Piece 48: a paused bot does not start automation runs. */
+function botPaused(id) {
+  const bot = activeBots().find((b) => Number(b.id) === Number(id));
+  return !!(bot && bot.paused);
+}
+function pausedReply(id) {
+  if (!botPaused(id)) return null;
+  const b = activeBots().find((x) => Number(x.id) === Number(id)) || { name: 'Rook' };
+  return { ok: false, error: BotTemplates.PauseRules.blockedLine(b.name || 'Rook') };
+}
+function leadBotPaused() {
+  const bots = activeBots();
+  const lead = bots.find((b) => b.lead) || bots.find((b) => Number(b.id) === 1) || bots[0];
+  return !!(lead && lead.paused);
+}
+
 /** A changed or removed custom provider sends any bot using it back to the shared chain. */
 function clearBotsUsingModel(providerKey) {
   const db = store.load();
@@ -969,6 +988,7 @@ function lrwNetworkOnline() {
 /** Starts one LRW run through the same step list as any other turn. */
 async function runLrwTurn(trigger) {
   if (mode !== NORMAL) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
+  if (botPaused(1)) return pausedReply(1);
   if (busy || updating) return { ok: false, error: 'Wait for the current task to finish first.' };
   const ws = lrwWorkspace.load();
   const notice = trigger === 'auto' ? Lrw.autoStartLine(ws) : 'Local Reach Workshop run started.';
@@ -978,6 +998,7 @@ async function runLrwTurn(trigger) {
 /** Schedule check: due, Normal, idle and online only. Never on a cold start without network. */
 function maybeAutoStartLrw() {
   if (mode !== NORMAL || busy || updating || abort) return false;
+  if (botPaused(1)) return false;
   if (!lrwNetworkOnline()) return false;
   const ws = lrwWorkspace.load();
   if (!Lrw.isDue(ws)) return false;
@@ -987,6 +1008,7 @@ function maybeAutoStartLrw() {
 
 /** Runs a custom workflow's plain steps where a real tool exists. No send or charge without approval. */
 async function runCustomWorkflow(id) {
+  if (botPaused(1)) return pausedReply(1);
   const ws0 = lrwWorkspace.load();
   const wf0 = Lrw.listWorkflows(ws0).find((x) => x.id === id);
   if (!wf0) return { ok: false, error: 'That workflow was not found.' };
@@ -1228,6 +1250,7 @@ async function runGroupTurn(threadId, text) {
 
 async function runScheduledCheckin() {
   if (mode !== NORMAL || busy || updating) return;
+  if (leadBotPaused()) return;
   const cfg = syncService.checkinGet();
   if (!Groups.LeadCheckinRules.canRun(false, cfg.enabled)) return;
   const now = Date.now();
@@ -1308,7 +1331,7 @@ function registerIpc() {
     const db = store.load();
     const facts = memory.facts().map((f) => ({ id: f.id, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const tasks = memory.openTasks().map((t) => ({ id: t.id, text: t.text, status: t.status, done: t.done, updatedAt: t.updatedAt }));
-    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || '') }));
+    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused }));
     const botFacts = inc ? [] : (Array.isArray(db.facts) ? db.facts : []).map((f) => ({ id: f.id, botId: Number(f.botId) || 1, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const skills = inc ? [] : (db.skills || []).map((x) => ({ id: x.id, botId: x.botId, name: x.name, whenToUse: x.whenToUse, steps: x.steps, updatedAt: x.updatedAt }));
     const chats = syncService.chatsSummary();
@@ -1403,7 +1426,14 @@ function registerIpc() {
     const db = store.load();
     const err = Nav.validateBot(payload.name, payload.job, db.bots || []);
     if (err) return { ok: false, error: err };
+    const instructions = String(payload.instructions || '').trim();
+    if (instructions.length > BotTemplates.MAX_INSTRUCTIONS) return { ok: false, error: `Keep the instructions to ${BotTemplates.MAX_INSTRUCTIONS} letters or less.` };
     const bot = Nav.newBotRecord(db.bots || [], payload.name, payload.job, payload.color, payload.notify !== false, Date.now());
+    Object.assign(bot, Nav.applyBotUpdate(bot, {
+      model: payload.model != null ? String(payload.model) : '', denyApps: payload.denyApps != null ? payload.denyApps : '',
+      denyVault: payload.denyVault != null ? payload.denyVault : '', denyTools: payload.denyTools != null ? payload.denyTools : '',
+      instructions, paused: false,
+    }, db.bots || []));
     db.bots = Array.isArray(db.bots) ? db.bots : [];
     db.bots.push(bot);
     store.save();
@@ -1421,12 +1451,78 @@ function registerIpc() {
     const nextJob = payload.job != null ? payload.job : cur.job;
     const err = Nav.validateBot(nextName, nextJob, list, cur.id);
     if (err) return { ok: false, error: err };
+    if (payload.instructions != null && String(payload.instructions).trim().length > BotTemplates.MAX_INSTRUCTIONS) return { ok: false, error: `Keep the instructions to ${BotTemplates.MAX_INSTRUCTIONS} letters or less.` };
     const next = Nav.applyBotUpdate(cur, { ...payload, name: nextName, job: nextJob }, list);
     Object.assign(cur, next);
     store.save();
     syncService.requestSync();
     sendEvent({ type: 'botsUpdated' });
     return { ok: true, bot: cur };
+  });
+  ipcMain.handle('rook:botTemplates', () => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.', templates: [] };
+    return { ok: true, templates: BotTemplates.ALL, noSecrets: BotTemplates.NO_SECRETS_LINE, maxInstructions: BotTemplates.MAX_INSTRUCTIONS, pauseRules: BotTemplates.PauseRules };
+  });
+  ipcMain.handle('rook:botDuplicate', (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.' };
+    const db = store.load();
+    db.bots = Array.isArray(db.bots) ? db.bots : [];
+    const src = db.bots.find((b) => Number(b.id) === Number(id));
+    if (!src) return { ok: false, error: 'That bot no longer exists.' };
+    if (Number(src.id) === 1) { /* Rook can be copied as a new bot */ }
+    const rec = BotTemplates.duplicate(src, db.bots, Date.now());
+    const newId = db.bots.reduce((m, b) => Math.max(m, Number(b.id) || 0), 0) + 1;
+    const copy = { id: newId, ...rec };
+    db.bots.push(copy);
+    store.save();
+    syncService.requestSync();
+    sendEvent({ type: 'botsUpdated' });
+    return { ok: true, bot: copy, message: `Made ${copy.name}. It has no chats or memory.`, line: `It has no chats or memory.` };
+  });
+  ipcMain.handle('rook:botSetPaused', (e, { id, paused } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.' };
+    const db = store.load();
+    const bot = (db.bots || []).find((b) => Number(b.id) === Number(id));
+    if (!bot) return { ok: false, error: 'That bot no longer exists.' };
+    bot.paused = !!paused;
+    store.save();
+    syncService.requestSync();
+    sendEvent({ type: 'botsUpdated' });
+    return { ok: true, bot, message: bot.paused ? BotTemplates.PauseRules.pauseLine(bot.name) : BotTemplates.PauseRules.resumeLine(bot.name) };
+  });
+  ipcMain.handle('rook:botExport', async (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.' };
+    const db = store.load();
+    const bot = (db.bots || []).find((b) => Number(b.id) === Number(id));
+    if (!bot) return { ok: false, error: 'That bot no longer exists.' };
+    const defaultName = BotTemplates.exportFileName(bot.name);
+    try {
+      const out = await dialog.showSaveDialog(win, { title: 'Export bot', defaultPath: defaultName, filters: [{ name: 'Rook bot', extensions: ['rookbot'] }] });
+      if (out.canceled || !out.filePath) return { ok: false, canceled: true, error: 'Export canceled.' };
+      const name = path.basename(out.filePath).endsWith(BotTemplates.EXTENSION) ? path.basename(out.filePath) : path.basename(out.filePath) + BotTemplates.EXTENSION;
+      const target = path.join(path.dirname(out.filePath), name);
+      fs.writeFileSync(target, BotTemplates.exportJson(bot), 'utf8');
+      return { ok: true, filePath: target, fileName: name, message: BotTemplates.exportLine(bot.name, name) };
+    } catch (err) { return { ok: false, error: 'Could not write that file.' }; }
+  });
+  ipcMain.handle('rook:botImport', async () => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.' };
+    try {
+      const picked = await dialog.showOpenDialog(win, { title: 'Import bot', properties: ['openFile'], filters: [{ name: 'Rook bot', extensions: ['rookbot', 'json'] }] });
+      if (picked.canceled || !picked.filePaths || !picked.filePaths[0]) return { ok: false, canceled: true, error: 'Import canceled.' };
+      const text = fs.readFileSync(picked.filePaths[0], 'utf8');
+      const db = store.load();
+      db.bots = Array.isArray(db.bots) ? db.bots : [];
+      const res = BotTemplates.importBot(text, db.bots, Date.now());
+      if (!res.ok) return { ok: false, error: res.error };
+      const newId = db.bots.reduce((m, b) => Math.max(m, Number(b.id) || 0), 0) + 1;
+      const bot = { id: newId, ...res.bot };
+      db.bots.push(bot);
+      store.save();
+      syncService.requestSync();
+      sendEvent({ type: 'botsUpdated' });
+      return { ok: true, bot, message: BotTemplates.importedLine(bot) };
+    } catch (err) { return { ok: false, error: 'Could not read that file.' }; }
   });
   ipcMain.handle('rook:botChat', (e, { botId }) => {
     if (mode === ABLITERATED) return { ok: false, error: 'Bot chats are off in Abliterated mode.' };
@@ -1435,7 +1531,7 @@ function registerIpc() {
     const botMemory = new Memory.MemoryService(store, { incognito: () => false, botId: Number(bot.id) });
     const messages = botMemory.recentMessages(100).map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt }));
     const handoffs = syncService.delegationRecords().filter((h) => Number(h.callerBotId) === Number(bot.id) || Number(h.targetBotId) === Number(bot.id));
-    return { ok: true, bot: { id: Number(bot.id), name: bot.name || 'Bot', job: bot.job || '' }, messages, handoffs };
+    return { ok: true, bot: { id: Number(bot.id), name: bot.name || 'Bot', job: bot.job || '', paused: !!bot.paused }, messages, handoffs };
   });
 
   ipcMain.handle('rook:saveSkill', (e, { name, steps, whenToUse }) => {
@@ -1795,6 +1891,7 @@ function registerIpc() {
     const wf = Lrw.listWorkflows(ws).find((x) => x.id === id);
     if (!wf) return { ok: false, error: 'That workflow was not found.' };
     if (!wf.enabled) return { ok: false, error: 'Turn this workflow on first.' };
+    if (botPaused(1)) return pausedReply(1);
     if (id === 'money-loop') return runLrwTurn('manual');
     return runCustomWorkflow(id);
   });
@@ -2085,7 +2182,7 @@ let triggersStarting = false;
 function startTriggersTimer() {
   if (triggersTimer) return;
   const tick = () => {
-    if (mode !== NORMAL || triggersStarting) return;
+    if (mode !== NORMAL || triggersStarting || botPaused(1)) return;
     triggersStarting = true;
     triggerService.poll().catch(() => {}).finally(() => { triggersStarting = false; });
   };

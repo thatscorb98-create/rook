@@ -232,6 +232,11 @@ class WorkflowsActivity : AppCompatActivity() {
             Toast.makeText(this, "No network. A run needs the internet to find real facts.", Toast.LENGTH_LONG).show()
             return
         }
+        val pauseBot = try { MemoryDb(this).bot(BotRules.ROOK_ID) } catch (e: Exception) { null }
+        if (pauseBot?.paused == true) {
+            Toast.makeText(this, "This bot is paused. Resume it in Bots to run workflows.", Toast.LENGTH_LONG).show()
+            return
+        }
         if (id == WorkflowRules.LRW_ID) {
             val i = Intent(this, LrwRunService::class.java)
                 .putExtra("trigger", "manual")

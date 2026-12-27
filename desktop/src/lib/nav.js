@@ -114,7 +114,7 @@ function newBotRecord(existing, name, job, color, notify = true, now = Date.now(
   const list = Array.isArray(existing) ? existing : [];
   const id = list.reduce((m, b) => Math.max(m, Number(b.id) || 0), 0) + 1;
   const cleanColor = BOT_COLORS.includes(String(color)) ? String(color) : BOT_COLORS[0];
-  return { id, name: String(name || '').trim(), job: String(job || '').trim(), color: cleanColor, archived: false, createdAt: now, notify: !!notify, lead: false, model: '', denyApps: '', denyVault: '', denyTools: '' };
+  return { id, name: String(name || '').trim(), job: String(job || '').trim(), color: cleanColor, archived: false, createdAt: now, notify: !!notify, lead: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false };
 }
 
 function applyBotUpdate(bot, patch, allBots) {
@@ -129,6 +129,8 @@ function applyBotUpdate(bot, patch, allBots) {
   if (patch.denyApps != null) next.denyApps = require('./bot-permissions').encodeDeny(require('./bot-permissions').parseDeny(patch.denyApps));
   if (patch.denyVault != null) next.denyVault = require('./bot-permissions').encodeDeny(require('./bot-permissions').parseDeny(patch.denyVault));
   if (patch.denyTools != null) next.denyTools = require('./bot-permissions').encodeDeny(require('./bot-permissions').parseDeny(patch.denyTools));
+  if (patch.instructions != null) next.instructions = String(patch.instructions).trim();
+  if (patch.paused != null) next.paused = !!patch.paused;
   if (next.lead) {
     const list = Array.isArray(allBots) ? allBots : [];
     for (const b of list) if (Number(b.id) !== Number(bot.id)) b.lead = false;
