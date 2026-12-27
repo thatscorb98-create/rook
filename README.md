@@ -13,6 +13,13 @@ Built and signed in the cloud by GitHub Actions. No desktop needed.
 
 The APK contains the built-in model keys, so keep the APK link to yourself.
 
+## What is in version 1.39.0
+
+- **Real Clock alarms and timers**: "set an alarm for 7am" or "set a 10 minute timer" puts a real alarm or timer in the phone's own Clock app with `set_clock_alarm`, not only a Rook reminder. Alarms use `ACTION_SET_ALARM` with hour, minute, label and `SKIP_UI=true`; timers use `ACTION_SET_TIMER` with seconds, message and `SKIP_UI=true`. If skip-UI is refused, Rook retries once without it so the Clock app opens pre-filled.
+- **Plain step and card**: the step reads like `Setting a 7:00 am alarm in the Clock app`, and a chat card shows `Alarm set for 7:00 am, 'wake up'` or `Timer set for 10 minutes, 'tea'`. Missing or wrong time asks one short question instead of guessing.
+- **No Clock app and reading back**: if nothing handles the intent, Rook says one plain line that the phone has no Clock app and offers a Rook reminder instead. Android gives no public way to list alarms or timers, so Rook says plainly that the phone does not let an app list them and never fakes a list.
+- **Abliterated**: the alarm tool works and writes nothing to memory, files or sync; the card is shown in the unsaved chat only. Desktop stays at 0.17.0; if asked from desktop, Rook says this is a phone feature and offers a Rook reminder.
+
 ## What is in version 1.38.0
 
 - **Add your own provider**: Models has **Add provider** with only Name, Base URL (https only), Model name and API key. Rook speaks plain OpenAI-compatible `POST <base>/chat/completions` with `model`, `messages` and `stream:false`. If the base URL does not end in `/v1`, Rook keeps exactly what was typed and only appends `/chat/completions`; it never adds `/v1`.

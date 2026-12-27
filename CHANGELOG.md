@@ -2,6 +2,18 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.39.0 - 2026-12-27
+
+Piece 40: real alarms and timers in the phone's own Clock app. Desktop was left at 0.17.0 because Windows has no shared alarm store; the desktop prompt now says plainly that this is a phone feature and offers a Rook reminder.
+
+- **Real Clock alarm**: "set an alarm for 7am" calls `set_clock_alarm` with type `alarm`, hour, minute and a short label. It launches `ACTION_SET_ALARM` with `EXTRA_HOUR`, `EXTRA_MINUTES`, `EXTRA_MESSAGE` and `EXTRA_SKIP_UI=true`. If the Clock app refuses or the alarm is not confirmed in `AlarmManager.nextAlarmClock`, Rook retries once with `SKIP_UI=false`, which opens the Clock app pre-filled. A cold Clock start gets up to 8 seconds to confirm so a slow start is not mistaken for a refusal.
+- **Real Clock timer**: "set a 10 minute timer" calls `set_clock_alarm` with type `timer` and a duration (`10 minutes`, `1 hour 30 minutes`, seconds, or minutes). It launches `ACTION_SET_TIMER` with `EXTRA_LENGTH`, `EXTRA_MESSAGE` and `EXTRA_SKIP_UI=true`, with the same one-time retry without `SKIP_UI` when refused. No public API lists timers.
+- **Plain chat and step**: the step reads like `Setting a 7:00 am alarm in the Clock app`, and a chat card shows the user's wording such as `Alarm set for 7:00 am, 'wake up'` or `Timer set for 10 minutes, 'tea'`. Missing or wrong time asks one short question instead of guessing.
+- **No Clock app**: `resolveActivity` is checked first. If nothing handles the intent, Rook does not crash and says one plain line offering a Rook reminder instead; in Abliterated it says reminders are off there.
+- **Reading alarms back**: Android gives no public way to list alarms or timers. When asked to show them, Rook says plainly `The phone does not let an app list the alarms in your Clock app.` and never fakes a list or uses screen control for it.
+- **Abliterated**: `set_clock_alarm` works the same in Abliterated and writes nothing to memory, files or sync. The card appears in the unsaved incognito chat only. Desktop stays 0.17.0.
+- **Version**: phone 1.39.0 (versionCode 58), desktop unchanged at 0.17.0. Backup branch `backup-before-p40-clock-alarms` at `321e48bdbbca72e4b8eb5c466da9cf35b2878815`. Live proof, screenshots (`docs/proof-p40/`) and APK details are in `docs/PROOF-v1390-clock.md`.
+
 ## 1.38.0 - 2026-12-26
 
 Piece 39: add your own OpenAI-compatible model provider with a free key so two out-of-quota providers can never leave Rook mute again. Desktop was left untouched at 0.17.0.

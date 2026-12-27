@@ -99,13 +99,17 @@ Rook status below is based on `README.md`, `PROGRESS.md`, `CHANGELOG.md` and the
 
 1. **Bring-your-own OpenAI-compatible provider** — added on phone so more fallback destinations can be added with a free key: **Add provider** on Models takes only Name, Base URL (https only), Model name and API key, speaks plain `POST <base>/chat/completions` with `stream:false` (keeps typed URL unless it ends `/v1`, then appends only `/chat/completions`), encrypts the key with the Vault's Android Keystore key in the existing SQLite DB (version 12, `custom_providers`), masks it, lets it be replaced or deleted, and keeps it out of chat, steps, logs, recent calls and sync. Add-form **Test** sends one real prompt before save. Custom providers join the Normal chain after built-ins by default and can be reordered Up/Down through the full chain; retry, 45 s budget, cooldown, health, switch lines and recent calls apply the same way; Turn off/on and Delete with confirm are included. Abliterated stays on its own endpoint only and shows `Models: off`. Live proof in `docs/PROOF-v1390.md` and `docs/proof-p39/` used a local HTTPS OpenAI-compatible stub because no free third-party key was reachable; no real third-party provider was added. Desktop was left untouched at 0.17.0.
 
+## What piece 40 changed from this audit
+
+1. **Clock-app alarms and timers (gap 6, phone done)** — added `ClockAlarms.kt` and the `set_clock_alarm` tool for Normal and Abliterated: real `ACTION_SET_ALARM` (hour/minute/message/`SKIP_UI=true`) and `ACTION_SET_TIMER` (length seconds/message/`SKIP_UI=true`) intents into the phone's Clock app, with one retry without `SKIP_UI` when refused or when an alarm is not confirmed (up to 8 s for a cold start). `resolveActivity` is checked first; no handler returns one plain line offering a Rook reminder instead. The chat shows a plain step and a Clock card (`Alarm set for 7:00 am, 'wake up'`, `Timer set for 10 minutes, 'tea'`); missing/wrong time asks one short question. Reading alarms back is refused plainly because Android has no public list API; list questions are answered directly without screen control. Abliterated works with no memory/file/sync writes. Live proof in `docs/PROOF-v1390-clock.md` and `docs/proof-p40/`. Desktop stays 0.17.0 with a phone-feature prompt line.
+
 ## What is still missing for Grok Bot parity, in order
 
 1. Voice that really works (mic talk + spoken replies) — stopped on request; needs a fresh piece.
 2. Reliable team jobs proven live on the phone, then desktop parity for routines/timers list where absent.
 4. Event triggers beyond schedule/Gmail/watch: GitHub, Slack, webhooks (needs accounts/sign-in).
 5. Google connection (blocked until Corbin turns on Google 2-step verification).
-6. Clock-app alarms. (Rook's own location-aware answers were added in piece 31.)
+6. Clock-app alarms — phone done in piece 40 (set real alarms/timers; Android has no public API to list them back); desktop is a phone-feature prompt only. (Rook's own location-aware answers were added in piece 31.)
 7. Per-Bot Library with filters/pinning — done in piece 34 on phone and desktop (desktop runtime unverified here). Videos/apps are still not in the Library.
 8. Vault / secure sign-in and 1Password-style handoff — phone Vault and in-chat browser fill done in piece 35; 1Password handoff, desktop Vault and legacy link-browser fill still missing.
 9. Video generation (no free service built; audio/video reading also missing).
