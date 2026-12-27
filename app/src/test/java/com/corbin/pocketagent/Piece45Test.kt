@@ -1,6 +1,5 @@
 package com.corbin.pocketagent
 
-import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
 import org.json.JSONObject
@@ -9,7 +8,8 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.net.InetSocketAddress
+import java.net.InetAddress
+import java.net.ServerSocket
 
 class Piece45Test {
     private fun endpoint(provider: String, name: String, model: String) =
@@ -81,46 +81,78 @@ class Piece45Test {
         assertEquals("", SyncBotRow(1, "Rook", "", "blue", false, 0L).model)
     }
 
-    private fun startFakeOpenAi(): Triple<HttpServer, String, MutableList<String>> {
+    /** Minimal local OpenAI-compatible HTTP server using only java.net, so it runs in Android unit tests. */
+    private class FakeOpenAi {
         val calls = mutableListOf<String>()
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/v1/chat/completions") { ex ->
-            val body = ex.requestBody.readBytes().toString(Charsets.UTF_8)
-            val json = JSONObject(body)
-            val model = json.optString("model")
-            calls.add(model)
-            val messages = json.optJSONArray("messages") ?: JSONArray()
-            var hasToolResult = false
-            for (i in 0 until messages.length()) {
-                val m = messages.optJSONObject(i) ?: continue
-                val c = m.opt("content") as? String ?: continue
-                if (c.startsWith("TOOL RESULT")) hasToolResult = true
-            }
-            val out: String
-            val code: Int
-            if (model == "fail-model") {
-                code = 503
-                out = JSONObject().put("error", JSONObject().put("message", "busy")).toString()
-            } else {
-                val content = when {
-                    model == "tool-model" && !hasToolResult ->
-                        JSONObject().put("tool", "remember").put("args", JSONObject().put("text", "bot fact")).toString()
-                    model == "tool-model" -> "Tool reply from tool-model"
-                    else -> "Reply from $model"
+        private val server = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+        val base = "http://127.0.0.1:${server.localPort}/v1"
+        private val thread = Thread {
+            try {
+                while (!server.isClosed) {
+                    val socket = try { server.accept() } catch (e: Exception) { break }
+                    socket.use { s ->
+                        val input = s.getInputStream().buffered()
+                        val headers = StringBuilder()
+                        while (true) {
+                            val b = input.read()
+                            if (b < 0) break
+                            headers.append(b.toChar())
+                            if (headers.endsWith("\r\n\r\n")) break
+                        }
+                        val head = headers.toString()
+                        val len = Regex("(?i)content-length:\\s*(\\d+)").find(head)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+                        val buf = ByteArray(len)
+                        var off = 0
+                        while (off < len) {
+                            val n = input.read(buf, off, len - off)
+                            if (n < 0) break
+                            off += n
+                        }
+                        val json = JSONObject(String(buf, 0, off, Charsets.UTF_8))
+                        val model = json.optString("model")
+                        calls.add(model)
+                        val messages = json.optJSONArray("messages") ?: JSONArray()
+                        var hasToolResult = false
+                        for (i in 0 until messages.length()) {
+                            val m = messages.optJSONObject(i) ?: continue
+                            val c = m.opt("content") as? String ?: continue
+                            if (c.startsWith("TOOL RESULT")) hasToolResult = true
+                        }
+                        val out: String
+                        val code: Int
+                        if (model == "fail-model") {
+                            code = 503
+                            out = JSONObject().put("error", JSONObject().put("message", "busy")).toString()
+                        } else {
+                            val content = when {
+                                model == "tool-model" && !hasToolResult ->
+                                    JSONObject().put("tool", "remember").put("args", JSONObject().put("text", "bot fact")).toString()
+                                model == "tool-model" -> "Tool reply from tool-model"
+                                else -> "Reply from $model"
+                            }
+                            code = 200
+                            out = JSONObject().put(
+                                "choices", JSONArray().put(JSONObject().put("message", JSONObject().put("content", content)))
+                            ).toString()
+                        }
+                        val bytes = out.toByteArray(Charsets.UTF_8)
+                        val reason = if (code == 200) "OK" else "Service Unavailable"
+                        val resp = "HTTP/1.1 $code $reason\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                        val os = s.getOutputStream()
+                        os.write(resp.toByteArray(Charsets.US_ASCII))
+                        os.write(bytes)
+                        os.flush()
+                    }
                 }
-                code = 200
-                out = JSONObject().put(
-                    "choices", JSONArray().put(JSONObject().put("message", JSONObject().put("content", content)))
-                ).toString()
+            } catch (_: Exception) {
+                // Server is closing.
             }
-            val bytes = out.toByteArray(Charsets.UTF_8)
-            ex.responseHeaders.add("Content-Type", "application/json")
-            ex.sendResponseHeaders(code, bytes.size.toLong())
-            ex.responseBody.use { it.write(bytes) }
+        }.apply { isDaemon = true; start() }
+
+        fun stop() {
+            try { server.close() } catch (_: Exception) { }
+            thread.interrupt()
         }
-        server.start()
-        val base = "http://127.0.0.1:${server.address.port}/v1"
-        return Triple(server, base, calls)
     }
 
     private suspend fun ask(endpoints: List<Endpoint>, tools: ToolRunner, purpose: String, switches: MutableList<String> = mutableListOf(), retryDelayMs: Long = 0L): String {
@@ -140,8 +172,9 @@ class Piece45Test {
 
     @Test
     fun localFakeOpenAiServerOwnModelSharedChainAndToolCall() = runBlocking {
-        val (server, base, calls) = startFakeOpenAi()
+        val fake = FakeOpenAi()
         try {
+            val base = fake.base
             val sharedEp = Endpoint("nvidia", "Shared Model", base, "k", "shared-model", supportsImages = false)
             val ownEp = Endpoint("custom:1", "Fake Bot Model", base, "k", "fake-model", supportsImages = false)
             val toolEp = Endpoint("custom:3", "Tool Bot Model", base, "k", "tool-model", supportsImages = false)
@@ -150,29 +183,30 @@ class Piece45Test {
             val own = ask(BotModelRules.resolve(listOf(sharedEp, ownEp), "custom:1"), runner(), BotModelRules.purpose("Chat", "Scout", "custom:1"))
             assertEquals("Reply from fake-model", own)
 
-            calls.clear()
+            fake.calls.clear()
             val other = ask(BotModelRules.resolve(sharedChain, ""), runner(), "Chat")
             assertEquals("Reply from shared-model", other)
-            assertEquals(listOf("shared-model"), calls)
+            assertEquals(listOf("shared-model"), fake.calls)
 
             // Tool call and the final reply both stay on the bot's own model.
-            calls.clear()
+            fake.calls.clear()
             val memory = MemoryService(InMemoryBackend())
             val dir = java.nio.file.Files.createTempDirectory("p45tool").toFile()
             val toolRunner = ToolRunner(memory, FileStore(dir, dir))
             val toolOut = ask(BotModelRules.resolve(listOf(sharedEp, toolEp), "custom:3"), toolRunner, BotModelRules.purpose("Chat", "Writer", "custom:3"))
             assertEquals("Tool reply from tool-model", toolOut)
-            assertEquals(listOf("tool-model", "tool-model"), calls)
+            assertEquals(listOf("tool-model", "tool-model"), fake.calls)
             assertTrue(memory.facts().any { it.text == "bot fact" })
         } finally {
-            server.stop(0)
+            fake.stop()
         }
     }
 
     @Test
     fun failingOverrideRetriesThenFallsBackToSharedChainWithPlainLine() = runBlocking {
-        val (server, base, calls) = startFakeOpenAi()
+        val fake = FakeOpenAi()
         try {
+            val base = fake.base
             val sharedEp = Endpoint("nvidia", "Shared Model", base, "k", "shared-model", supportsImages = false)
             val brokenEp = Endpoint("custom:2", "Broken Model", base, "k", "fail-model", supportsImages = false)
             val switches = mutableListOf<String>()
@@ -183,13 +217,13 @@ class Piece45Test {
                 switches
             )
             assertEquals("Reply from shared-model", out)
-            assertEquals(listOf("fail-model", "fail-model", "shared-model"), calls)
+            assertEquals(listOf("fail-model", "fail-model", "shared-model"), fake.calls)
             assertEquals(
                 listOf("This bot's model Broken Model did not answer (busy right now). Falling back to the shared chain: Shared Model."),
                 switches
             )
         } finally {
-            server.stop(0)
+            fake.stop()
         }
     }
 }
