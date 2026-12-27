@@ -35,7 +35,11 @@ Screenshots: `bots`, `ai`, `computer`, `apps`, `automations`, `approvals`, `sett
 - **No real model replies**: GUI used canned local text; prompt/model/network paths were not re-tested here.
 - **Phone UI is not verified on this VM**: there is no Android SDK or emulator here. Kotlin compilation/tests and APK build are verified by Android CI only.
 
-## Versions and tags
-- Phone: `1.41.0` / versionCode `61` -> tag `v1.41.0`, APK `pocket-agent.apk` (Android workflow).
-- Desktop: `0.20.0` -> tag `desktop-v0.20.0`, assets `Rook-Setup-0.20.0.exe` and `Rook-0.20.0-win.zip` (desktop workflow).
-- The Windows installer itself was not run on this Linux VM; CI builds and attaches it from the tagged version.
+## CI, versions and tags
+- Source pushed to `main` at commit `f7bef6db8b792dd8b7a67a06e981935a0bb7fba5` (backup branch `backup-before-p44-options` was created first from `5cd453c8`).
+- Desktop workflow (`desktop.yml`, run 52144685334 on `f7bef6db`): **success**. Release `desktop-v0.20.0` published at `f7bef6db` with:
+  - `Rook-Setup-0.20.0.exe` — 88,010,438 bytes — sha256 `8b76c1313d9d179f48f5b322a19ae3d6cf4b1f0a3019824a1f006de77db0c0b2`
+  - `Rook-0.20.0-win.zip` — 121,884,381 bytes — sha256 `9b16dacbb4866726aae68f3966aad6b82de999f908ebe8f1d59dfee33ea6a8a0`
+- Android workflow (`android.yml`, run 52145318251 on `f7bef6db`): **success** (unit tests including `Piece44Test`, release APK build and release attach). An earlier dispatch 52144685274 failed in the unrelated existing `Piece30Test.reportBlockShowsEveryFindingLinksAndSourceCount` (timing-sensitive team test, untouched by piece 44); the rerun passed. Release `v1.41.0` published at `f7bef6db` with:
+  - `pocket-agent.apk` — 5,342,625 bytes — sha256 `6768ecaa1a2f16a315d9084d39d5043b294b657f18b72d8725bd1bf1f1e19dfd`
+- Phone: `1.41.0` / versionCode `61`. Desktop: `0.20.0`. The Windows installer itself was not run on this Linux VM; CI built and attached it from the tagged version.
