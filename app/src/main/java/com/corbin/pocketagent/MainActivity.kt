@@ -81,6 +81,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var attachButton: ImageButton
     private lateinit var attachStatus: TextView
     private lateinit var settingsButton: ImageButton
+    private lateinit var approvalsButton: ImageButton
+    private lateinit var approvalsBadge: TextView
     private lateinit var speakerButton: ImageButton
     private lateinit var micButton: ImageButton
     private lateinit var voiceStatus: TextView
@@ -306,6 +308,8 @@ class MainActivity : AppCompatActivity() {
         attachButton = findViewById(R.id.attachButton)
         attachStatus = findViewById(R.id.attachStatus)
         settingsButton = findViewById(R.id.settingsButton)
+        approvalsButton = findViewById(R.id.approvalsButton)
+        approvalsBadge = findViewById(R.id.approvalsBadge)
         speakerButton = findViewById(R.id.speakerButton)
         micButton = findViewById(R.id.micButton)
         voiceStatus = findViewById(R.id.voiceStatus)
@@ -383,6 +387,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         approvalRegistry = ApprovalRegistry()
+        ApprovalBridge.registry = approvalRegistry
         val gate = ApprovalGate(
             db, { store.isIncognito() },
             ruleStore = db,
@@ -551,6 +556,7 @@ class MainActivity : AppCompatActivity() {
         AttachBridge.pick = { pickAttachments()?.attachments?.firstOrNull() }
 
         settingsButton.setOnClickListener { openSettings() }
+        approvalsButton.setOnClickListener { openApprovalInbox() }
         updateButton.setOnClickListener { startUpdate() }
         updateSkipButton.setOnClickListener { skipPendingUpdate() }
         whatsNewClose.setOnClickListener { whatsNewCard.visibility = View.GONE }
@@ -702,6 +708,7 @@ class MainActivity : AppCompatActivity() {
         // A chat task may have finished while Settings or the browser was open.
         syncActiveBot()
         applyMode(animate = false)
+        refreshApprovalUi()
         maybeShowWhatsNewCard()
         val nowResume = System.currentTimeMillis()
         if (UpdateRules.shouldCheck(nowResume, UpdatePrefs.lastCheck(this), leftAtMs, busy, updateBusy || updateCheckRunning)) {
@@ -883,11 +890,55 @@ class MainActivity : AppCompatActivity() {
         runOnUiThread {
             store.items().add(UiItem.Approval(uiId, req.action, req.target, req.detail, "waiting", rec.payload, restored = false))
             notifyAndScroll()
+            refreshApprovalUi()
         }
         return try {
             d.await()
         } finally {
             approvalRegistry.decide(uiId, false)
+        }
+    }
+
+    private fun openApprovalInbox() {
+        internalNavigation = true
+        startActivity(Intent(this, ApprovalInboxActivity::class.java).putExtra("mode", store.mode.name))
+    }
+
+    private fun approvalWaitingCount(): Int = try {
+        if (store.isIncognito() || store.mode != Mode.NORMAL) 0 else db.waitingApprovalsAt(System.currentTimeMillis()).size
+    } catch (e: Exception) { 0 }
+
+    private fun refreshApprovalBadge() {
+        val count = approvalWaitingCount()
+        val visible = store.mode == Mode.NORMAL && count > 0
+        if (!::approvalsButton.isInitialized) return
+        approvalsButton.visibility = if (visible) View.VISIBLE else View.GONE
+        approvalsBadge.visibility = if (visible) View.VISIBLE else View.GONE
+        approvalsBadge.text = ApprovalsBadgeText(count)
+        approvalsButton.contentDescription = if (visible) "Approvals, $count waiting" else "Approvals"
+    }
+
+    private fun ApprovalsBadgeText(count: Int): String = if (count > 99) "99+" else count.toString()
+
+    /** Updates the top bar badge, side menu count and the approval card heading. */
+    private fun refreshApprovalUi() {
+        refreshApprovalBadge()
+        if (!::adapter.isInitialized) return
+        val count = approvalWaitingCount()
+        val items = store.items()
+        val byId = try { db.approvals().associateBy { it.id } } catch (e: Exception) { emptyMap() }
+        for (i in items.indices) {
+            val it = items[i]
+            if (it is UiItem.Approval) {
+                var notify = false
+                val heading = if (count > 0) "Approval needed" + ApprovalInboxRules.badgeSuffix(count) else "Approval needed"
+                if (it.waitingText != heading) { it.waitingText = heading; notify = true }
+                if (it.id > 0) {
+                    val dbStatus = byId[it.id]?.status
+                    if (dbStatus != null && dbStatus != it.status) { it.status = dbStatus; notify = true }
+                }
+                if (notify) adapter.notifyItemChanged(i)
+            }
         }
     }
 
@@ -901,8 +952,17 @@ class MainActivity : AppCompatActivity() {
         item.status = if (approve) "approved" else "denied"
         adapter.notifyItemChanged(idx)
         if (id > 0) {
-            try { db.setApprovalStatus(id, item.status, System.currentTimeMillis()) } catch (e: Exception) { }
+            try {
+                val rec = db.approvals().firstOrNull { it.id == id }
+                val now = System.currentTimeMillis()
+                val status = if (approve) ApprovalInboxRules.STATUS_APPROVED else ApprovalInboxRules.STATUS_DENIED
+                if (rec == null || rec.status == ApprovalInboxRules.STATUS_WAITING) db.setApprovalStatus(id, status, now)
+                if (rec != null && rec.status == ApprovalInboxRules.STATUS_WAITING) {
+                    db.addApprovalHistory(ApprovalHistoryEntry(0L, id, ApprovalPayload.action(item.payload), item.target, rec.botId, rec.botName, rec.chat, rec.risk, status, now))
+                }
+            } catch (e: Exception) { }
         }
+        refreshApprovalUi()
         val live = approvalRegistry.decide(id, approve)
         if (!live) {
             // Card restored after a restart: nothing is waiting in memory, so run or cancel it here.
@@ -1354,6 +1414,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Cross-fades a snapshot of the old colours into the new mode's colours. */
     private fun applyMode(animate: Boolean) {
+        refreshApprovalBadge()
         if (!animate || root.width == 0 || root.height == 0) {
             applyModeNow()
             return
@@ -2071,7 +2132,8 @@ class MainActivity : AppCompatActivity() {
             closeSideMenu()
             openMenuActivity(OptionsActivity::class.java, area = OptionsMap.AREA_AUTOMATIONS)
         }
-        menuRow(R.drawable.ic_check, "Approvals") {
+        val approvalCount = approvalWaitingCount()
+        menuRow(R.drawable.ic_check, "Approvals" + ApprovalInboxRules.badgeSuffix(approvalCount)) {
             closeSideMenu()
             openMenuActivity(OptionsActivity::class.java, area = OptionsMap.AREA_APPROVALS)
         }
@@ -2844,6 +2906,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { }
             try {
                 for (rec in approvalGate?.restoreWaiting().orEmpty()) {
+                    if (rec.botId != activeBot.id) continue
                     val payload = rec.payload
                     store.items().add(
                         UiItem.Approval(
@@ -2860,6 +2923,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { }
         }
         for (card in keepClockCards) store.items().add(card)
+        refreshApprovalBadge()
         loggedMessageCount = store.history().size
         try { db.markRoutineRunsShownForBot(activeBot.id) } catch (e: Exception) { }
     }
@@ -3452,6 +3516,7 @@ class MainActivity : AppCompatActivity() {
                                 delegation = targetOps,
                                 agentName = target.name,
                                 depth = depth,
+                                chatLabel = "Handed-out task",
                                 onFileMade = { file -> offerMadeFile(file, target.id) },
                                 libraryAdd = { b, k, t, r, p, at -> db.addLibrary(b, k, t, r, p, at).also { SyncHooks.saved() } },
                                 onSkillUsed = { name -> usedSkills.add(name) },
@@ -3522,6 +3587,7 @@ class MainActivity : AppCompatActivity() {
                             web = BackgroundWeb(),
                             agentName = helperName,
                             depth = depth,
+                            chatLabel = "Helper bot",
                             onFileMade = { file -> offerMadeFile(file) },
                             libraryAdd = { b, k, t, r, p, at -> db.addLibrary(b, k, t, r, p, at).also { SyncHooks.saved() } },
                             onSkillUsed = { name -> usedSkills.add(name) },

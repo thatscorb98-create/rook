@@ -543,6 +543,36 @@ class DesktopMirror {
           };
           this.upsert(records, kind, recId, data, Math.max(data.updatedAt, data.createdAt, 1), now);
         }
+        // Piece 47: approvals and kept history ride in the existing rules kind so older clients stay compatible.
+        for (const r of (Array.isArray(db.approvals) ? db.approvals : [])) {
+          if (!r || r.id == null) continue;
+          const localId = 'approval:' + r.id;
+          present.add(localId);
+          const recId = ids.recordFor(kind, localId) || SyncRules.recordId(deviceId, kind, localId);
+          ids.set(kind, localId, recId);
+          const data = {
+            recordKind: 'approval', id: num(r.id), what: String(r.what || ''), target: String(r.target || ''),
+            detail: String(r.detail || ''), extra: String(r.extra || ''), tool: String(r.tool || ''),
+            status: String(r.status || 'waiting'), made: num(r.made) || num(r.decided) || 0, decided: num(r.decided) || 0,
+            botId: num(r.botId) || 1, botName: String(r.botName || 'Rook'), chat: String(r.chat || 'Chat'),
+            risk: String(r.risk || 'medium'), snoozeUntil: num(r.snoozeUntil) || 0,
+          };
+          this.upsert(records, kind, recId, data, Math.max(data.made, data.decided, data.snoozeUntil, 1), now);
+        }
+        for (const h of (Array.isArray(db.approvalHistory) ? db.approvalHistory : [])) {
+          if (!h || h.at == null) continue;
+          const localId = 'history:' + (num(h.approvalId) || 0) + ':' + String(h.action || '') + ':' + num(h.at);
+          present.add(localId);
+          const recId = ids.recordFor(kind, localId) || SyncRules.recordId(deviceId, kind, localId);
+          ids.set(kind, localId, recId);
+          const data = {
+            recordKind: 'approval_history', approvalId: num(h.approvalId) || 0, what: String(h.what || ''),
+            target: String(h.target || ''), botId: num(h.botId) || 1, botName: String(h.botName || 'Rook'),
+            chat: String(h.chat || 'Chat'), risk: String(h.risk || 'medium'), action: String(h.action || ''),
+            at: num(h.at) || 0, snoozeUntil: num(h.snoozeUntil) || 0,
+          };
+          this.upsert(records, kind, recId, data, Math.max(data.at, 1), now);
+        }
         this.sweep(records, kind, ids, present, now);
       } else if (kind === 'providers') {
         // Provider metadata shares with the phone/laptop. The API key stays local (keyEnc is never exported).
@@ -729,6 +759,49 @@ class DesktopMirror {
       }
     } else if (kind === 'rules') {
       if (!Array.isArray(db.rules)) db.rules = [];
+      if (!Array.isArray(db.approvals)) db.approvals = [];
+      if (!Array.isArray(db.approvalHistory)) db.approvalHistory = [];
+      const recordKind = String(d.recordKind || '');
+      if (recordKind === 'approval') {
+        const mappedId = localId != null && localId.startsWith('approval:') ? num(localId.slice(9)) : null;
+        const old = mappedId != null && mappedId > 0 ? mappedId : (num(d.id) || null);
+        const oldIdx = old != null ? db.approvals.findIndex((r) => Number(r.id) === old) : -1;
+        if (rec.deleted) {
+          if (oldIdx >= 0) { db.approvals.splice(oldIdx, 1); changed = true; }
+        } else {
+          const what = String(d.what || '').trim();
+          if (what) {
+            const row = {
+              id: oldIdx >= 0 ? db.approvals[oldIdx].id : this.memory.nextId(db.approvals, 'approvals'),
+              tool: String(d.tool || ''), what, target: String(d.target || ''), detail: String(d.detail || ''),
+              extra: String(d.extra || ''), status: String(d.status || 'waiting'),
+              made: num(d.made) || rec.updatedAt, decided: num(d.decided) || 0,
+              botId: num(d.botId) || ROOK_ID, botName: String(d.botName || 'Rook'), chat: String(d.chat || 'Chat'),
+              risk: String(d.risk || 'medium'), snoozeUntil: num(d.snoozeUntil) || 0,
+            };
+            if (oldIdx >= 0) db.approvals[oldIdx] = row; else db.approvals.push(row);
+            ids.set(kind, 'approval:' + row.id, rec.id);
+            changed = true;
+          }
+        }
+      } else if (recordKind === 'approval_history') {
+        if (!rec.deleted) {
+          const approvalId = num(d.approvalId) || 0;
+          const action = String(d.action || '');
+          const at = num(d.at) || rec.updatedAt;
+          if (action && !db.approvalHistory.some((h) => Number(h.approvalId) === approvalId && String(h.action) === action && Number(h.at) === at)) {
+            const entry = {
+              id: this.memory.nextId(db.approvalHistory, 'approvalHistory'),
+              approvalId, what: String(d.what || ''), target: String(d.target || ''),
+              botId: num(d.botId) || ROOK_ID, botName: String(d.botName || 'Rook'), chat: String(d.chat || 'Chat'),
+              risk: String(d.risk || 'medium'), action, at, snoozeUntil: num(d.snoozeUntil) || 0,
+            };
+            db.approvalHistory.push(entry);
+            if (localId != null) ids.set(kind, localId, rec.id);
+            changed = true;
+          }
+        }
+      } else {
       const old = localId != null ? num(localId) : null;
       const oldIdx = old != null ? db.rules.findIndex((r) => Number(r.id) === old) : -1;
       if (rec.deleted) {
@@ -752,6 +825,7 @@ class DesktopMirror {
           ids.set(kind, String(rule.id), rec.id);
           changed = true;
         }
+      }
       }
     } else if (kind === 'providers') {
       if (!Array.isArray(db.providers)) db.providers = [];

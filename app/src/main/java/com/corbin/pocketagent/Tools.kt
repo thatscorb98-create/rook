@@ -319,16 +319,32 @@ class ToolRunner(
     private val libraryAdd: ((Long, String, String, String, String, Long) -> Long)? = null,
     private val cloudOps: CloudOps? = null,
     private val lrwStore: LrwStore? = null,
+    private val chatLabel: String = "Chat",
     private val incognito: () -> Boolean = { false },
     private val locationQuery: (String) -> String = { it },
     private val vaultOps: VaultToolOps = RealVaultToolOps,
     private val onBlocked: ((String) -> Unit)? = null
 ) {
+    /** Tags every approval with the bot and chat it came from (piece 47). */
+    private fun tagApproval(req: ApprovalRequest): ApprovalRequest {
+        val bot = memory.permissionBot()
+        return req.copy(
+            botId = bot?.id ?: BotRules.ROOK_ID,
+            botName = bot?.name?.ifBlank { "Rook" } ?: "Rook",
+            chat = chatLabel.ifBlank { "Chat" }
+        )
+    }
+
+    private suspend fun requestApproval(req: ApprovalRequest): Boolean? = ApprovalBridge.request(tagApproval(req))
+    private suspend fun decideApproval(req: ApprovalRequest): ApprovalDecision? = ApprovalBridge.decide(tagApproval(req))
+
     private val lrwTools: LrwToolbox = LrwToolbox(
         store = lrwStore ?: LrwStore(java.io.File(files.docsDir.parentFile ?: files.docsDir, "lrw"), incognito),
         files = files,
         incognito = incognito,
-        locationQuery = locationQuery
+        locationQuery = locationQuery,
+        approve = { req -> requestApproval(req) },
+        decide = { req -> decideApproval(req) }
     )
 
     /** Clear line for chat, plus one run log row. No silent retry. */
@@ -817,7 +833,7 @@ class ToolRunner(
                         if (bytes.size > 25 * 1024 * 1024) ToolResult("Error: that file is too large to upload (over 25 MB).", false)
                         else {
                             val req = ApprovalRequest("drive_upload", "Upload a file to Google Drive", file.name, "${bytes.size} bytes", a.toString())
-                            val gate = ApprovalBridge.request(req)
+                            val gate = requestApproval(req)
                             val allowed = if (gate != null) gate else isConfirmed(asker("Upload ${file.name} to Google Drive? Reply YES to upload, or NO to cancel."))
                             if (!allowed) ToolResult("Denied: file not uploaded to Google Drive.", false)
                             else {
@@ -833,7 +849,7 @@ class ToolRunner(
                     else if (memory.isIncognito()) ToolResult("Not created: Abliterated mode never writes to Google Drive.", false)
                     else {
                         val req = ApprovalRequest("drive_create_folder", "Create a Google Drive folder", name, "New folder in My Drive", a.toString())
-                        val gate = ApprovalBridge.request(req)
+                        val gate = requestApproval(req)
                         val allowed = if (gate != null) gate else isConfirmed(asker("Create the Google Drive folder \"$name\"? Reply YES to create, or NO to cancel."))
                         if (!allowed) ToolResult("Denied: Google Drive folder not created.", false)
                         else {
@@ -871,7 +887,7 @@ class ToolRunner(
                     else {
                         val preview = GmailRules.draftPreview(to, subject, body)
                         val req = ApprovalTexts.email(to, subject, body, a.toString())
-                        val decision = ApprovalBridge.decide(req)
+                        val decision = decideApproval(req)
                         val gate = decision?.allowed
                         val allowed = if (gate != null) gate else isConfirmed(asker("Send this email? Reply YES to send, or NO to cancel.\n\n$preview"))
                         if (!allowed) {
@@ -911,7 +927,7 @@ class ToolRunner(
                     val err = CalendarRules.validate(title, startMs, endMs, startRaw, endRaw)
                     if (err != null) ToolResult("Error: $err", false)
                     else {
-                        val gate = ApprovalBridge.request(ApprovalTexts.calendarEvent("calendar_create", "Create calendar event: $title", title, "$startRaw to $endRaw", a.toString()))
+                        val gate = requestApproval(ApprovalTexts.calendarEvent("calendar_create", "Create calendar event: $title", title, "$startRaw to $endRaw", a.toString()))
                         if (gate == false) ToolResult("Denied: calendar event not created.", false)
                         else {
                             val r = calendarOps.phoneCreate(title, startMs!!, endMs!!, a.optString("location", ""), a.optString("description", ""))
@@ -930,7 +946,7 @@ class ToolRunner(
                     if (id <= 0) ToolResult("Error: calendar_update needs the phone event id (a number) from calendar_list.", false)
                     else if (err != null) ToolResult("Error: $err", false)
                     else {
-                        val gate = ApprovalBridge.request(ApprovalTexts.calendarEvent("calendar_update", "Update calendar event #$id: $title", title, "$startRaw to $endRaw", a.toString()))
+                        val gate = requestApproval(ApprovalTexts.calendarEvent("calendar_update", "Update calendar event #$id: $title", title, "$startRaw to $endRaw", a.toString()))
                         if (gate == false) ToolResult("Denied: calendar event not updated.", false)
                         else {
                             val r = calendarOps.phoneUpdate(id, title, startMs!!, endMs!!, a.optString("location", ""), a.optString("description", ""))
@@ -942,7 +958,7 @@ class ToolRunner(
                     val id = a.optLong("id", -1L)
                     if (id <= 0) ToolResult("Error: calendar_delete needs the phone event id (a number) from calendar_list.", false)
                     else {
-                        val decision = ApprovalBridge.decide(ApprovalTexts.calendarEvent("calendar_delete", "Delete calendar event #$id", "Event #$id", "The event will be removed from the phone calendar.", a.toString()))
+                        val decision = decideApproval(ApprovalTexts.calendarEvent("calendar_delete", "Delete calendar event #$id", "Event #$id", "The event will be removed from the phone calendar.", a.toString()))
                         val gate = decision?.allowed
                         if (gate == false) ToolResult(if (decision?.rule?.isNotBlank() == true) AutoReviewRules.denyLine(decision.rule, "calendar event not deleted.") else "Denied: calendar event not deleted.", false)
                         else {
@@ -964,7 +980,7 @@ class ToolRunner(
                     val err = CalendarRules.validate(title, startMs, endMs, startRaw, endRaw)
                     if (err != null) ToolResult("Error: $err", false)
                     else {
-                        val gate = ApprovalBridge.request(ApprovalTexts.calendarEvent("gcal_create", "Create Google Calendar event: $title", title, "$startRaw to $endRaw", a.toString()))
+                        val gate = requestApproval(ApprovalTexts.calendarEvent("gcal_create", "Create Google Calendar event: $title", title, "$startRaw to $endRaw", a.toString()))
                         if (gate == false) ToolResult("Denied: Google Calendar event not created.", false)
                         else {
                             val r = calendarOps.googleCreate(title, startMs!!, endMs!!, a.optString("location", ""), a.optString("description", ""))
@@ -983,7 +999,7 @@ class ToolRunner(
                     if (id.isEmpty()) ToolResult("Error: gcal_update needs the Google event id from gcal_list.", false)
                     else if (err != null) ToolResult("Error: $err", false)
                     else {
-                        val gate = ApprovalBridge.request(ApprovalTexts.calendarEvent("gcal_update", "Update Google Calendar event: $title", title, "$startRaw to $endRaw", a.toString()))
+                        val gate = requestApproval(ApprovalTexts.calendarEvent("gcal_update", "Update Google Calendar event: $title", title, "$startRaw to $endRaw", a.toString()))
                         if (gate == false) ToolResult("Denied: Google Calendar event not updated.", false)
                         else {
                             val r = calendarOps.googleUpdate(id, title, startMs!!, endMs!!, a.optString("location", ""), a.optString("description", ""))
@@ -995,7 +1011,7 @@ class ToolRunner(
                     val id = a.optString("id", "").trim()
                     if (id.isEmpty()) ToolResult("Error: gcal_delete needs the Google event id from gcal_list.", false)
                     else {
-                        val decision = ApprovalBridge.decide(ApprovalTexts.calendarEvent("gcal_delete", "Delete Google Calendar event", "Event $id", "The event will be removed from Google Calendar.", a.toString()))
+                        val decision = decideApproval(ApprovalTexts.calendarEvent("gcal_delete", "Delete Google Calendar event", "Event $id", "The event will be removed from Google Calendar.", a.toString()))
                         val gate = decision?.allowed
                         if (gate == false) ToolResult(if (decision?.rule?.isNotBlank() == true) AutoReviewRules.denyLine(decision.rule, "Google Calendar event not deleted.") else "Denied: Google Calendar event not deleted.", false)
                         else {
@@ -1014,7 +1030,7 @@ class ToolRunner(
                     val bad = ContactsRules.validateMessage(to, message)
                     if (bad != null) ToolResult("Error: $bad", false)
                     else {
-                        val decision = ApprovalBridge.decide(ApprovalTexts.sms(to, message, a.toString()))
+                        val decision = decideApproval(ApprovalTexts.sms(to, message, a.toString()))
                         val gate = decision?.allowed
                         val allowed = if (gate != null) gate else isConfirmed(asker("Send this SMS? Reply YES to send, or NO to cancel.\n\n" + ContactsRules.confirmationText("", to, message)))
                         if (!allowed) {
@@ -1036,7 +1052,7 @@ class ToolRunner(
                     val bad = ContactsRules.validateMessage(to, message)
                     if (bad != null) ToolResult("Error: $bad", false)
                     else {
-                        val gate = ApprovalBridge.request(ApprovalTexts.smsDraft(to, message, a.toString()))
+                        val gate = requestApproval(ApprovalTexts.smsDraft(to, message, a.toString()))
                         if (gate == false) ToolResult("Denied: SMS draft not opened.", false)
                         else ToolResult(contactOps.openSmsDraft(to, message), true)
                     }
@@ -1045,7 +1061,7 @@ class ToolRunner(
                     val text = a.optString("text", "").trim()
                     if (text.isEmpty()) ToolResult("Error: share_message needs text.", false)
                     else {
-                        val gate = ApprovalBridge.request(ApprovalTexts.share(text, a.toString()))
+                        val gate = requestApproval(ApprovalTexts.share(text, a.toString()))
                         if (gate == false) ToolResult("Denied: text not shared.", false)
                         else ToolResult(contactOps.shareText(text), true)
                     }
@@ -1078,7 +1094,7 @@ class ToolRunner(
                     if (id <= 0) ToolResult("Error: ${call.name} needs a task id (a number) from list_tasks.", false)
                     else {
                         if (call.name == "delete_task") {
-                            val decision = ApprovalBridge.decide(ApprovalTexts.deleteTask("task #$id", a.toString()))
+                            val decision = decideApproval(ApprovalTexts.deleteTask("task #$id", a.toString()))
                             if (decision?.allowed == false) return ToolResult(
                                 if (decision.rule.isNotBlank()) AutoReviewRules.denyLine(decision.rule, "task #$id was not deleted.")
                                 else "Denied: task #$id was not deleted.", false
@@ -1115,7 +1131,7 @@ class ToolRunner(
                     if (owner.isEmpty() || repo.isEmpty() || title.isEmpty()) ToolResult("Error: github_create_issue needs owner, repo and title.", false)
                     else {
                         val req = ApprovalTexts.github("github_create_issue", "Create issue in $owner/$repo: $title", "$owner/$repo", "Title: $title\n$body", a.toString())
-                        val gate = ApprovalBridge.request(req)
+                        val gate = requestApproval(req)
                         if (gate == null) ToolResult("Error: the approval card is not ready. Go back to the chat and try again.", false)
                         else if (!gate) ToolResult("Denied: issue not created.", false)
                         else withGitHub { c -> c.createIssue(owner, repo, title, body) }
@@ -1129,7 +1145,7 @@ class ToolRunner(
                     if (owner.isEmpty() || repo.isEmpty() || number <= 0 || body.isEmpty()) ToolResult("Error: github_comment needs owner, repo, number and body.", false)
                     else {
                         val req = ApprovalTexts.github("github_comment", "Comment on #$number in $owner/$repo", "$owner/$repo", body, a.toString())
-                        val gate = ApprovalBridge.request(req)
+                        val gate = requestApproval(req)
                         if (gate == null) ToolResult("Error: the approval card is not ready. Go back to the chat and try again.", false)
                         else if (!gate) ToolResult("Denied: comment not posted.", false)
                         else withGitHub { c -> c.comment(owner, repo, number, body) }
@@ -1142,7 +1158,7 @@ class ToolRunner(
                     if (owner.isEmpty() || repo.isEmpty() || number <= 0) ToolResult("Error: github_close_issue needs owner, repo and number.", false)
                     else {
                         val req = ApprovalTexts.github("github_close_issue", "Close issue #$number in $owner/$repo", "$owner/$repo", "The issue state changes to closed.", a.toString())
-                        val gate = ApprovalBridge.request(req)
+                        val gate = requestApproval(req)
                         if (gate == null) ToolResult("Error: the approval card is not ready. Go back to the chat and try again.", false)
                         else if (!gate) ToolResult("Denied: issue not closed.", false)
                         else withGitHub { c -> c.closeIssue(owner, repo, number) }
@@ -1166,7 +1182,7 @@ class ToolRunner(
                         var mcpDecision: ApprovalDecision? = null
                         val callOk = if (McpRules.isWrite(toolName)) {
                             val req = ApprovalTexts.mcp(toolName, "Arguments: " + arguments.toString().take(400), a.toString())
-                            mcpDecision = ApprovalBridge.decide(req)
+                            mcpDecision = decideApproval(req)
                             mcpDecision?.allowed == true
                         } else true
                         if (!callOk) {
@@ -1194,7 +1210,7 @@ class ToolRunner(
                             detail = task,
                             argsJson = a.toString()
                         )
-                        val decision = ApprovalBridge.decide(req)
+                        val decision = decideApproval(req)
                         if (decision == null) ToolResult("Error: the approval card is not ready. Go back to the chat and try again.", false)
                         else if (!decision.allowed) ToolResult(if (decision.rule.isNotBlank()) AutoReviewRules.denyLine(decision.rule, "the cloud task was not sent.") else "Denied: the cloud task was not sent.", false)
                         else {
@@ -1236,7 +1252,7 @@ class ToolRunner(
                         ToolResult("Error: request_payment needs what, amount and an http(s) url.", false)
                     } else {
                         val req = ApprovalTexts.payment(what, amount, url, a.toString())
-                        val decision = ApprovalBridge.decide(req)
+                        val decision = decideApproval(req)
                         if (decision == null) ToolResult("Error: the approval card is not ready. Go back to the chat and try again.", false)
                         else if (!decision.allowed) ToolResult(if (decision.rule.isNotBlank()) AutoReviewRules.denyLine(decision.rule, "payment cancelled. Nothing was opened and no money moved.") else "Denied: payment cancelled. Nothing was opened and no money moved.", false)
                         else {

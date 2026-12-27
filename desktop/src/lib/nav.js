@@ -9,7 +9,7 @@ const AREAS = [
   { key: 'computer', title: 'Computer', subtitle: 'Where a bot works: browser card, vault, email, library and files.' },
   { key: 'apps', title: 'Apps', subtitle: 'Connected apps and MCP server.' },
   { key: 'automations', title: 'Automations', subtitle: 'Schedules, triggers, workflows and group lead check-in.' },
-  { key: 'approvals', title: 'Approvals', subtitle: 'Approval cards, Auto Review rules and the run log.' },
+  { key: 'approvals', title: 'Approvals', subtitle: 'Approval Inbox, Approval cards, Auto Review rules and the run log.' },
   { key: 'settings', title: 'Settings', subtitle: 'Look, abliterated, updates, sync, data and wipe.' },
 ];
 
@@ -44,6 +44,7 @@ const AREA_ROWS = {
     { key: 'workshop', title: 'Local Reach Workshop', subtitle: 'Daily workspace run.', target: 'workshop' },
   ],
   approvals: [
+    { key: 'approval-inbox', title: 'Approval Inbox', subtitle: 'Everything waiting on you from every bot, plus kept history.', target: 'approvals' },
     { key: 'approval-cards', title: 'Approval cards', subtitle: 'When a bot stops to ask, the card opens and waits for your yes.', target: 'chat' },
     { key: 'auto-review', title: 'Auto Review rules', subtitle: 'Simple exact-match rules that decide before a card appears.', target: 'rules' },
     { key: 'run-log', title: 'Run log', subtitle: 'The last automatic decisions.', target: 'rules' },
@@ -140,7 +141,7 @@ function tabForView(view) {
   const map = {
     chat: 'chat', botChat: 'chat', groupChat: 'hub-bots', groups: 'hub-bots',
     bots: 'hub-bots', botSettings: 'hub-bots', memory: 'hub-bots',
-    models: 'hub-ai', vault: 'hub-computer', library: 'hub-computer', workshop: 'hub-computer', dashboard: 'hub-computer', timers: 'hub-automations', triggers: 'hub-automations', workflows: 'hub-automations', rules: 'hub-approvals', settings: 'hub-settings',
+    models: 'hub-ai', vault: 'hub-computer', library: 'hub-computer', workshop: 'hub-computer', dashboard: 'hub-computer', timers: 'hub-automations', triggers: 'hub-automations', workflows: 'hub-automations', approvals: 'hub-approvals', rules: 'hub-approvals', settings: 'hub-settings',
   };
   return map[view] || view;
 }
@@ -150,7 +151,7 @@ function oldHome(view) {
     chat: 'Chat', groups: 'Bots > Group chats', memory: 'Bots > Memory / Computer > Files', timers: 'Automations > Schedules and timers',
     library: 'Computer > Library', workshop: 'Computer / Automations > Local Reach Workshop', dashboard: 'Computer > Dashboard',
     workflows: 'Automations > Workflows', triggers: 'Automations > Triggers', vault: 'Computer > Vault', models: 'AI > Models',
-    rules: 'Approvals > Auto Review rules and run log / Automations > Group lead check-in', settings: 'Settings',
+    approvals: 'Approvals > Approval Inbox', rules: 'Approvals > Auto Review rules and run log / Automations > Group lead check-in', settings: 'Settings',
   };
   return map[view] || '';
 }

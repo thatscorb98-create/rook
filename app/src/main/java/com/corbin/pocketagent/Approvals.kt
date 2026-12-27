@@ -11,7 +11,10 @@ data class ApprovalRequest(
     val action: String,
     val target: String,
     val detail: String,
-    val argsJson: String
+    val argsJson: String,
+    val botId: Long = 1L,
+    val botName: String = "Rook",
+    val chat: String = "Chat"
 ) {
     fun payloadJson(): String = JSONObject().apply {
         put("tool", tool)
@@ -19,6 +22,9 @@ data class ApprovalRequest(
         put("action", action)
         put("target", target)
         put("detail", detail)
+        put("botId", botId)
+        put("botName", botName)
+        put("chat", chat)
     }.toString()
 
     /** Plain one-line record saved in the approvals table. */
@@ -29,7 +35,7 @@ data class ApprovalRequest(
     }
 }
 
-/** One row of the approvals table. status is waiting, approved or denied. */
+/** One row of the approvals table. status is waiting, snoozed, approved, denied or dismissed. */
 data class ApprovalRecord(
     val id: Long,
     val what: String,
@@ -37,15 +43,40 @@ data class ApprovalRecord(
     val payload: String,
     val status: String,
     val made: Long,
-    val decided: Long
+    val decided: Long,
+    val botId: Long = 1L,
+    val botName: String = "Rook",
+    val chat: String = "Chat",
+    val risk: String = "medium",
+    val snoozeUntil: Long = 0L
+)
+
+data class ApprovalHistoryEntry(
+    val id: Long,
+    val approvalId: Long,
+    val what: String,
+    val target: String,
+    val botId: Long,
+    val botName: String,
+    val chat: String,
+    val risk: String,
+    val action: String,
+    val at: Long,
+    val snoozeUntil: Long = 0L
 )
 
 /** Storage contract for approvals. MemoryDb implements it; tests use a fake. */
 interface ApprovalStore {
     fun addApproval(what: String, target: String, payload: String, made: Long): Long
+    fun addApprovalFull(what: String, target: String, payload: String, made: Long, botId: Long, botName: String, chat: String, risk: String): Long =
+        addApproval(what, target, payload, made)
     fun setApprovalStatus(id: Long, status: String, decided: Long)
+    fun setApprovalSnooze(id: Long, until: Long, decided: Long) = setApprovalStatus(id, "snoozed", decided)
     fun waitingApprovals(): List<ApprovalRecord>
+    fun waitingApprovalsAt(now: Long): List<ApprovalRecord> = waitingApprovals()
     fun approvals(): List<ApprovalRecord>
+    fun approvalHistory(): List<ApprovalHistoryEntry> = emptyList()
+    fun addApprovalHistory(entry: ApprovalHistoryEntry): Long = 0L
 }
 
 /** Helpers to read a saved payload back after a restart. */
@@ -55,6 +86,9 @@ object ApprovalPayload {
     fun detail(payload: String): String = try { JSONObject(payload).optString("detail", "") } catch (e: Exception) { "" }
     fun tool(payload: String): String = try { JSONObject(payload).optString("tool", "") } catch (e: Exception) { "" }
     fun args(payload: String): JSONObject = try { JSONObject(payload).optJSONObject("args") ?: JSONObject() } catch (e: Exception) { JSONObject() }
+    fun botId(payload: String): Long = try { JSONObject(payload).optLong("botId", 1L) } catch (e: Exception) { 1L }
+    fun botName(payload: String): String = try { JSONObject(payload).optString("botName", "Rook") } catch (e: Exception) { "Rook" }
+    fun chat(payload: String): String = try { JSONObject(payload).optString("chat", "Chat") } catch (e: Exception) { "Chat" }
 }
 
 /**
@@ -85,11 +119,22 @@ class ApprovalGate(
             }
         }
         val payload = req.payloadJson()
-        val id = if (!inc && store != null) store.addApproval(req.oneLine(), req.target, payload, now) else 0L
-        val rec = ApprovalRecord(id, req.oneLine(), req.target, payload, "waiting", now, 0L)
+        val risk = ApprovalInboxRules.riskFor(req.tool, req.action)
+        val botId = if (req.botId > 0L) req.botId else 1L
+        val botName = req.botName.ifBlank { "Rook" }
+        val chat = req.chat.ifBlank { "Chat" }
+        val id = if (!inc && store != null) store.addApprovalFull(req.oneLine(), req.target, payload, now, botId, botName, chat, risk) else 0L
+        val rec = ApprovalRecord(id, req.oneLine(), req.target, payload, "waiting", now, 0L, botId, botName, chat, risk, 0L)
         val ok = show(req, rec)
         if (!inc && id > 0 && store != null) {
-            store.setApprovalStatus(id, if (ok) "approved" else "denied", clock())
+            // Inbox actions already set posted status and history. Do not overwrite snooze, dismiss or a decision.
+            val current = try { store.approvals().firstOrNull { it.id == id }?.status } catch (e: Exception) { null }
+            if (current == null || current == ApprovalInboxRules.STATUS_WAITING) {
+                val at = clock()
+                val status = if (ok) ApprovalInboxRules.STATUS_APPROVED else ApprovalInboxRules.STATUS_DENIED
+                store.setApprovalStatus(id, status, at)
+                store.addApprovalHistory(ApprovalHistoryEntry(0L, id, req.action, req.target, botId, botName, chat, risk, status, at))
+            }
         }
         return ApprovalDecision(ok)
     }
@@ -108,8 +153,16 @@ class ApprovalGate(
     /** Marks a restored approval approved or denied. */
     fun decideRestored(rec: ApprovalRecord, approve: Boolean): ApprovalRecord {
         val now = clock()
-        if (rec.id > 0 && store != null) store.setApprovalStatus(rec.id, if (approve) "approved" else "denied", now)
-        return rec.copy(status = if (approve) "approved" else "denied", decided = now)
+        if (rec.id > 0 && store != null) {
+            val status = if (approve) ApprovalInboxRules.STATUS_APPROVED else ApprovalInboxRules.STATUS_DENIED
+            val current = try { store.approvals().firstOrNull { it.id == rec.id }?.status } catch (e: Exception) { null }
+            if (current == null || current == ApprovalInboxRules.STATUS_WAITING) {
+                store.setApprovalStatus(rec.id, status, now)
+                store.addApprovalHistory(ApprovalHistoryEntry(0L, rec.id, ApprovalPayload.action(rec.payload), rec.target, rec.botId, rec.botName, rec.chat, rec.risk, status, now))
+            }
+            return rec.copy(status = store.approvals().firstOrNull { it.id == rec.id }?.status ?: status, decided = now)
+        }
+        return rec.copy(status = if (approve) ApprovalInboxRules.STATUS_APPROVED else ApprovalInboxRules.STATUS_DENIED, decided = now)
     }
 }
 
@@ -194,6 +247,10 @@ object ApprovalRules {
 object ApprovalBridge {
     @Volatile
     var gate: ApprovalGate? = null
+
+    /** Live cards waiting in the open chat. The Approval Inbox uses this to drive the real gate. */
+    @Volatile
+    var registry: ApprovalRegistry? = null
 
     @Volatile
     var autoApprove: Boolean = false

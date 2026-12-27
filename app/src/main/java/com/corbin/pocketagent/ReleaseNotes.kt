@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.41.3" to listOf(
+            "Approval Inbox: one list of everything waiting on you from every bot. Each row says what the bot wants to do, which bot and chat it came from, when it asked and the risk in plain words.",
+            "Approve, Deny, Snooze 15 min / 1 hour / Tomorrow, or Dismiss. Approve and Deny act on the real approval card, snoozed items come back when their time passes, and history is kept after the card is gone.",
+            "Count badges show on the Approvals hub row, side menu, chat top bar and approval card. Empty state: Nothing is waiting on you. Abliterated shows Approvals: off; the chat Approve path still works."
+        ),
         "1.27.0" to listOf(
             "Workflows screen: make and edit your own workflows from plain steps. Pick a trigger (daily at a time, every N hours, on open, or manual), add, remove, reorder and turn steps on or off. The Local Reach Workshop flow is the default and edits the same way.",
             "Mesh view: a real canvas draws each workflow as rounded nodes and curved links with arrows. Nodes show waiting, running, done, failed or skipped, with one line of what happened last time.",

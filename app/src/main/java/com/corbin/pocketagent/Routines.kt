@@ -529,6 +529,7 @@ class RoutineWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
             memory = memory,
             files = files,
             web = BackgroundWeb(),
+            chatLabel = "Routine",
             jobs = object : JobOps {
                 override suspend fun schedule(whenText: String, what: String): String = "Error: a routine cannot create another routine."
             },

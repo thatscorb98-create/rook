@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.23.0': [
+    'Approval Inbox across bots: one waiting list for every bot\'s approval cards and questions. Each row shows what the bot wants to do, which bot and chat asked, when, and the risk in plain words.',
+    'Approve, Deny, Snooze 15 min / 1 hour / Tomorrow, or Dismiss. Approve and Deny act on the real approval, snoozed items return when their time passes, and history stays after the card is gone.',
+    'Count badges show in the Approvals hub, tab, chat top bar and approval card. Abliterated shows Approvals: off while the chat Approve path still works.',
+  ],
   '0.22.0': [
     'Per-bot permissions: each bot\'s Settings page now has a Permissions section with Apps, Vault entries and Tools switches. Everything is allowed by default for existing bots; turn off anything a bot should not use.',
     'Chats, group chats, helpers, schedules, triggers and workflows follow these switches. A blocked call shows one clear line naming what was blocked and which bot, adds a row to the run log, and is not retried. Bots can read saved Vault login details through vault_get without ever seeing the password.',

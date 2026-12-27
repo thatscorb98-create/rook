@@ -29,7 +29,9 @@ sealed class UiItem {
     data class Approval(
         val id: Long, val action: String, val target: String, val detail: String,
         var status: String = "waiting", val payload: String = "", val restored: Boolean = false
-    ) : UiItem()
+    ) : UiItem() {
+        var waitingText: String = "Approval needed"
+    }
     data class Handoff(
         val pieceId: String,
         val callerBotId: Long,

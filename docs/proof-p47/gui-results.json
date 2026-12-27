@@ -1,0 +1,105 @@
+{
+  "results": [
+    {
+      "name": "Approvals hub row shows the waiting count badge",
+      "pass": true,
+      "detail": "Approval Inbox · 2 waiting Everything waiting on you from every bot, plus kept history. ›"
+    },
+    {
+      "name": "Chat top bar shows Approvals when something is waiting",
+      "pass": true,
+      "detail": "{\"text\":\"Approvals · 2 waiting\",\"hidden\":false}"
+    },
+    {
+      "name": "Approvals tab shows the same count",
+      "pass": true,
+      "detail": "Approvals · 2 waiting"
+    },
+    {
+      "name": "Inbox lists every bot waiting item with bot, chat, asked time and plain risk",
+      "pass": true,
+      "detail": "[\"Bot: Scout · Chat: Scout chat · Asked: Dec 27, 19:52 · Medium risk\",\"Bot: Rook · Chat: Chat · Asked: Dec 27, 19:52 · High risk\"]"
+    },
+    {
+      "name": "Inbox buttons are in the same order as phone",
+      "pass": true,
+      "detail": "[\"Approve\",\"Deny\",\"Snooze 15 min\",\"Snooze 1 hour\",\"Snooze Tomorrow\",\"Dismiss\"]"
+    },
+    {
+      "name": "Inbox heading shows waiting count",
+      "pass": true,
+      "detail": "Waiting on you · 2 waiting"
+    },
+    {
+      "name": "1280x800 inbox has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+    },
+    {
+      "name": "Approve from the inbox runs the real action",
+      "pass": true,
+      "detail": "{\"ran\":1,\"last\":true,\"windows\":0}"
+    },
+    {
+      "name": "Approved item leaves waiting and appears in history",
+      "pass": true,
+      "detail": "[\"Approved · Bot: Scout · Chat: Scout chat · Dec 27, 19:52\"]"
+    },
+    {
+      "name": "Deny from the inbox stops the action",
+      "pass": true,
+      "detail": "{\"ran\":2,\"last\":false,\"windows\":0}"
+    },
+    {
+      "name": "Denied item leaves waiting and appears in history",
+      "pass": true,
+      "detail": "[\"Denied · Bot: Rook · Chat: Chat · Dec 27, 19:52\",\"Approved · Bot: Scout · Chat: Scout chat · Dec 27, 19:52\"]"
+    },
+    {
+      "name": "Empty state uses the exact plain line",
+      "pass": true,
+      "detail": "Nothing is waiting on you."
+    },
+    {
+      "name": "Snooze removes the item from waiting and keeps Snoozed in history",
+      "pass": true,
+      "detail": "{\"id\":3,\"approvalId\":3,\"what\":\"Send email to lee@example.com\",\"target\":\"Send email to lee@example.com\",\"botId\":2,\"botName\":\"Scout\",\"chat\":\"Scout chat\",\"risk\":\"medium\",\"action\":\"snoozed\",\"at\":1798401152698,\"snoozeUntil\":1798402052698,\"title\":\"Snoozed\",\"line\":\"Snoozed until Dec 27, 20:07 · Bot: Scout · Chat: Scout chat · Dec 27, 19:52\",\"riskLabel\":\"Medium risk\"}"
+    },
+    {
+      "name": "Snoozed item comes back to waiting when it expires",
+      "pass": true,
+      "detail": "[\"Send email to lee@example.com\"]"
+    },
+    {
+      "name": "Dismiss cancels the action and stays in history",
+      "pass": true,
+      "detail": "{\"ran\":3,\"last\":false,\"windows\":0} {\"id\":4,\"approvalId\":3,\"what\":\"Send email to lee@example.com\",\"target\":\"Send email to lee@example.com\",\"botId\":2,\"botName\":\"Scout\",\"chat\":\"Scout chat\",\"risk\":\"medium\",\"action\":\"dismissed\",\"at\":1798401155300,\"snoozeUntil\":0,\"title\":\"Dismissed\",\"line\":\"Dismissed · Bot: Scout · Chat: Scout chat · Dec 27, 19:52\",\"riskLabel\":\"Medium risk\"}"
+    },
+    {
+      "name": "640x800 inbox has no horizontal overflow",
+      "pass": true,
+      "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+    },
+    {
+      "name": "Approval card window opens for a live ask",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Chat approval card carries the waiting count badge",
+      "pass": true,
+      "detail": "{\"heading\":\"Rook needs your approval 1 waiting\",\"badge\":\"1 waiting\",\"hidden\":false,\"approve\":\"Approve\",\"deny\":\"Deny\"}"
+    },
+    {
+      "name": "Deny on the card records history too",
+      "pass": true,
+      "detail": "{\"id\":6,\"approvalId\":5,\"what\":\"Open Calculator\",\"target\":\"Open app\",\"botId\":1,\"botName\":\"Rook\",\"chat\":\"Chat\",\"risk\":\"medium\",\"action\":\"denied\",\"at\":1798401161036,\"snoozeUntil\":0,\"title\":\"Denied\",\"line\":\"Denied · Bot: Rook · Chat: Chat · Dec 27, 19:52\",\"riskLabel\":\"Medium risk\"}"
+    },
+    {
+      "name": "Abliterated inbox shows Approvals: off",
+      "pass": true,
+      "detail": "{\"title\":\"Approvals\",\"card\":\"Approvals: off Abliterated mode: approvals list is off. The Approve button in chat still works.\",\"topHidden\":true,\"tab\":\"Approvals\"}"
+    }
+  ],
+  "checkedAt": "2026-12-27T19:52:45.938Z"
+}

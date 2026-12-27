@@ -579,7 +579,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
                 Ui.elevate(card, density, 1f, null)
                 val heading = holder.itemView.findViewById<TextView>(R.id.approvalHeading)
-                heading.text = "Approval needed"
+                heading.text = item.waitingText.ifBlank { "Approval needed" }
                 heading.setTextColor(palette.accentTop)
                 val what = holder.itemView.findViewById<TextView>(R.id.approvalWhat)
                 what.text = item.action
@@ -612,9 +612,17 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 } else {
                     row.visibility = View.GONE
                     status.visibility = View.VISIBLE
-                    val approved = item.status == "approved"
-                    status.text = if (approved) "Approved" else "Denied. Cancelled."
-                    status.setTextColor(if (approved) palette.successText else palette.errorText)
+                    status.text = when (item.status) {
+                        "approved" -> "Approved"
+                        "snoozed" -> "Snoozed. In Approvals until it returns."
+                        "dismissed" -> "Dismissed. Cancelled."
+                        else -> "Denied. Cancelled."
+                    }
+                    status.setTextColor(when (item.status) {
+                        "approved" -> palette.successText
+                        "snoozed" -> palette.textSecondary
+                        else -> palette.errorText
+                    })
                 }
             }
             is UiItem.Browser -> bindBrowser(holder, item, true)

@@ -68,6 +68,7 @@ class LrwRunEngine(private val context: Context) {
             files = files,
             web = BackgroundWeb(),
             background = false,
+            chatLabel = "Local Reach Workshop",
             lrwStore = store,
             incognito = { false }
         )

@@ -46,6 +46,8 @@ let groupsUi = { formOpen: false, editId: null, message: '', error: '', form: { 
 let groupChatUi = { threadId: null, state: null, messages: [], busy: false, thinking: null, loading: false };
 // Piece 44: option hubs and one settings page per bot.
 let hubArea = '';
+let approvalInboxState = null;
+let approvalsRenderSeq = 0;
 let botSettings = null;
 let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null };
 
@@ -91,6 +93,8 @@ function applyMode(modeName) {
     if (tab) tab.classList.toggle('hidden', abl);
     if (abl && currentView === name) showView('chat');
   }
+  if (typeof refreshApprovalBadges === 'function') refreshApprovalBadges();
+  if (currentView === 'approvals') renderApprovals();
   $('attachStatus').classList.toggle('hidden', pendingAttachments.length === 0);
   renderAttachStatus();
 }
@@ -568,11 +572,105 @@ async function renderHub(areaKey) {
     body.appendChild(el('div', 'card', 'Nothing in this area yet.'));
     return;
   }
+  let inboxCount = 0;
+  if (areaKey === 'approvals') {
+    try { const st = await window.rook.inboxGet(); inboxCount = st && !st.off ? Number(st.waitingCount) || 0 : 0; } catch (e) { inboxCount = 0; }
+  }
   for (const row of rows) {
-    body.appendChild(hubRow(row, () => {
+    const shown = row.key === 'approval-inbox' && inboxCount > 0 ? { ...row, title: row.title + ` · ${inboxCount} waiting` } : row;
+    body.appendChild(hubRow(shown, () => {
       if (row.target) showView(row.target);
       else toast('Nothing to open here on this build.');
     }));
+  }
+}
+
+// ---- Piece 47: Approval Inbox across bots ----
+async function refreshApprovalBadges() {
+  let st = null;
+  try { st = await window.rook.inboxGet(); } catch (e) { st = null; }
+  approvalInboxState = st;
+  const count = st && !st.off ? Number(st.waitingCount) || 0 : 0;
+  const suffix = count > 0 ? ` · ${count} waiting` : '';
+  const btn = $('approvalsBtn');
+  if (btn) {
+    btn.textContent = 'Approvals' + suffix;
+    btn.title = count > 0 ? `Approval Inbox: ${count} waiting` : 'Approval Inbox';
+    btn.classList.toggle('hidden', !(mode === 'NORMAL' && count > 0));
+  }
+  const tab = document.querySelector('.tab-btn[data-view="hub-approvals"]');
+  if (tab) tab.textContent = 'Approvals' + suffix;
+  return st;
+}
+
+async function renderApprovals(message) {
+  const body = $('approvalsBody');
+  if (!body) return;
+  const seq = ++approvalsRenderSeq;
+  let st = null;
+  try { st = await window.rook.inboxGet(); } catch (e) { st = null; }
+  if (seq !== approvalsRenderSeq) return;
+  body.innerHTML = '';
+  approvalInboxState = st;
+  if (!st) {
+    body.appendChild(el('h2', 'hub-title', 'Approval Inbox'));
+    body.appendChild(el('div', 'card', 'Could not read approvals.'));
+    return;
+  }
+  if (st.off) {
+    body.appendChild(el('h2', 'hub-title', st.title || 'Approvals'));
+    const c = el('div', 'card p42-card');
+    c.appendChild(el('h3', null, st.line || 'Approvals: off'));
+    c.appendChild(el('p', 'muted', st.body || ''));
+    body.appendChild(c);
+    return;
+  }
+  body.appendChild(el('h2', 'hub-title', st.inboxTitle || 'Approval Inbox'));
+  body.appendChild(el('div', 'page-lead', st.lead || ''));
+  if (message) body.appendChild(el('p', 'status-ok', message));
+  body.appendChild(el('h3', 'section-title', st.waitingTitle || 'Waiting on you'));
+  if (!st.waiting || !st.waiting.length) {
+    body.appendChild(el('div', 'card', st.empty || 'Nothing is waiting on you.'));
+  }
+  const runAction = async (fn) => {
+    let r = null;
+    try { r = await fn(); } catch (e) { r = { ok: false, error: 'Could not update the approval.' }; }
+    await refreshApprovalBadges();
+    await renderApprovals(r && (r.text || r.error) ? (r.text || r.error) : '');
+  };
+  for (const rec of (st.waiting || [])) {
+    const card = el('div', 'card p42-card approval-item');
+    card.appendChild(el('h3', null, rec.what || rec.target || 'Action'));
+    if (rec.target && rec.target !== rec.what) card.appendChild(el('div', 'muted', 'Where: ' + rec.target));
+    if (rec.detail) { const pre = el('pre', 'approval-detail', rec.detail); card.appendChild(pre); }
+    const meta = `Bot: ${rec.botName || 'Rook'} · Chat: ${rec.chat || 'Chat'} · Asked: ${rec.askedText || ''} · ${rec.riskLabel || ''}`;
+    card.appendChild(el('div', 'muted approval-meta', meta));
+    const actions = el('div', 'approval-actions');
+    const add = (label, fn, primary) => {
+      const b = el('button', primary ? 'primary-btn' : 'mini-btn', label);
+      b.type = 'button';
+      b.onclick = () => runAction(fn);
+      actions.appendChild(b);
+    };
+    add(st.labels.approve, () => window.rook.inboxApprove(rec.id), true);
+    add(st.labels.deny, () => window.rook.inboxDeny(rec.id), false);
+    add(st.labels.snooze15, () => window.rook.inboxSnooze(rec.id, '15m'), false);
+    add(st.labels.snooze1h, () => window.rook.inboxSnooze(rec.id, '1h'), false);
+    add(st.labels.snoozeTomorrow, () => window.rook.inboxSnooze(rec.id, 'tomorrow'), false);
+    add(st.labels.dismiss, () => window.rook.inboxDismiss(rec.id), false);
+    card.appendChild(actions);
+    body.appendChild(card);
+  }
+  body.appendChild(el('h3', 'section-title', st.historyTitle || 'History'));
+  if (!st.history || !st.history.length) {
+    body.appendChild(el('div', 'card', st.historyEmpty || 'No decisions yet.'));
+  }
+  for (const h of (st.history || [])) {
+    const card = el('div', 'card p42-card approval-history-item');
+    card.appendChild(el('h3', null, h.what || h.target || 'Action'));
+    card.appendChild(el('div', 'muted', h.line || ''));
+    card.appendChild(el('div', 'muted', h.riskLabel || ''));
+    body.appendChild(card);
   }
 }
 
@@ -905,7 +1003,7 @@ async function openBotChat(botId) {
   if (!r.ok) { toast(r.error || 'Could not open that bot chat.'); return; }
   botChat = r;
   currentView = 'botChat';
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
     $(v + 'View').classList.toggle('hidden', v !== 'botChat');
   }
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
@@ -1123,6 +1221,10 @@ function handleEvent(ev) {
     if (currentView === 'groups') renderGroups();
     else if (currentView === 'rules' && !rulesUi.formOpen) renderRules();
     else if (currentView === 'groupChat') refreshGroupChat();
+  } else if (ev.type === 'approvalsUpdated') {
+    refreshApprovalBadges();
+    if (currentView === 'approvals') renderApprovals();
+    else if (currentView === 'hub' && hubArea === 'approvals') renderHub('approvals');
   } else if (ev.type === 'sync') {
     syncState = ev.sync || syncState;
     if (ev.handoffs) currentHandoffs = ev.handoffs;
@@ -1190,7 +1292,7 @@ function showView(view) {
   // Piece 44: an area tab opens its hub. Feature views still open directly from a hub card.
   if (String(view).startsWith('hub-')) {
     currentView = 'hub';
-    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat']) {
+    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
       $(v + 'View').classList.toggle('hidden', v !== 'hub');
     }
     botChat = null;
@@ -1204,7 +1306,7 @@ function showView(view) {
     return;
   }
   currentView = view;
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
     $(v + 'View').classList.toggle('hidden', v !== view);
   }
   if (view !== 'botChat') { botChat = null; }
@@ -1224,6 +1326,7 @@ function showView(view) {
   if (view === 'vault') renderVault();
   if (view === 'models') renderModels();
   if (view === 'rules') { rulesUi.checkin = null; renderRules(); }
+  if (view === 'approvals') renderApprovals();
   if (view === 'groups') renderGroups();
   if (view !== 'groupChat') { groupChatUi.thinking = null; }
   if (view !== 'workflows' && wfState.poll) { clearInterval(wfState.poll); wfState.poll = null; }
@@ -3254,6 +3357,7 @@ async function init() {
   whatsNewState = s.whatsNew || whatsNewState;
   applyMode(s.mode);
   renderChat(s.chat);
+  refreshApprovalBadges();
   renderUpdate();
   renderWhatsNew();
 
@@ -3284,6 +3388,7 @@ async function init() {
 
   $('normalBtn').onclick = () => switchMode('NORMAL');
   $('abliBtn').onclick = () => switchMode('ABLITERATED');
+  $('approvalsBtn').onclick = () => showView('approvals');
   $('memoryBtn').onclick = () => showView(currentView === 'memory' ? 'chat' : 'memory');
   $('settingsBtn').onclick = () => showView((currentView === 'hub' && hubArea === 'settings') || currentView === 'settings' ? 'chat' : 'hub-settings');
   document.querySelectorAll('.tab-btn').forEach((b) => { b.onclick = () => showView(b.dataset.view); });

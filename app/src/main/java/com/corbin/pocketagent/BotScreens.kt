@@ -1307,6 +1307,7 @@ class GroupChatActivity : AppCompatActivity() {
                 team = team,
                 agentName = bot.name,
                 depth = 1,
+                chatLabel = "Group chat",
                 onSkillUsed = { n -> used.add(n) },
                 onBlocked = { line -> addSystem(line) }
             )

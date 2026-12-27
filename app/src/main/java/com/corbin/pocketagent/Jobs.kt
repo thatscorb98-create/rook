@@ -376,6 +376,7 @@ class JobWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
             memory = memory,
             files = files,
             web = BackgroundWeb(),
+            chatLabel = "Scheduled job",
             jobs = object : JobOps {
                 override suspend fun schedule(whenText: String, what: String): String = "Error: a scheduled job cannot schedule another job."
             },

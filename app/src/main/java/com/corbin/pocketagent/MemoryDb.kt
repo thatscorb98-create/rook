@@ -67,6 +67,16 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
             db.execSQL("ALTER TABLE bots ADD COLUMN deny_vault TEXT NOT NULL DEFAULT ''")
             db.execSQL("ALTER TABLE bots ADD COLUMN deny_tools TEXT NOT NULL DEFAULT ''")
         }
+        // Piece 47: Approval Inbox provenance, risk, snooze and kept history.
+        if (oldVersion in 6 until 16) {
+            db.execSQL("ALTER TABLE approvals ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE approvals ADD COLUMN bot_name TEXT NOT NULL DEFAULT 'Rook'")
+            db.execSQL("ALTER TABLE approvals ADD COLUMN chat TEXT NOT NULL DEFAULT 'Chat'")
+            db.execSQL("ALTER TABLE approvals ADD COLUMN risk TEXT NOT NULL DEFAULT 'medium'")
+            db.execSQL("ALTER TABLE approvals ADD COLUMN snooze_until INTEGER NOT NULL DEFAULT 0")
+            createApprovalHistoryTable(db)
+            db.execSQL("INSERT INTO approval_history (approval_id, what, target, bot_id, bot_name, chat, risk, action, at, snooze_until) SELECT id, what, target, bot_id, bot_name, chat, risk, status, CASE WHEN decided > 0 THEN decided ELSE made END, 0 FROM approvals WHERE status IN ('approved','denied')")
+        }
     }
 
     private fun createBotTables(db: SQLiteDatabase) {
@@ -748,15 +758,27 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     private fun createApprovalsTable(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, what TEXT NOT NULL, target TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting', made INTEGER NOT NULL, decided INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS approvals (id INTEGER PRIMARY KEY AUTOINCREMENT, what TEXT NOT NULL, target TEXT NOT NULL, payload TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting', made INTEGER NOT NULL, decided INTEGER NOT NULL DEFAULT 0, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', chat TEXT NOT NULL DEFAULT 'Chat', risk TEXT NOT NULL DEFAULT 'medium', snooze_until INTEGER NOT NULL DEFAULT 0)")
+        createApprovalHistoryTable(db)
+    }
+
+    private fun createApprovalHistoryTable(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS approval_history (id INTEGER PRIMARY KEY AUTOINCREMENT, approval_id INTEGER NOT NULL, what TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', chat TEXT NOT NULL DEFAULT 'Chat', risk TEXT NOT NULL DEFAULT 'medium', action TEXT NOT NULL, at INTEGER NOT NULL, snooze_until INTEGER NOT NULL DEFAULT 0)")
     }
 
     private fun approvalFrom(c: Cursor) = ApprovalRecord(
-        id = c.getLong(0), what = c.getString(1), target = c.getString(2), payload = c.getString(3),
-        status = c.getString(4), made = c.getLong(5), decided = c.getLong(6)
+        id = c.getLong(c.getColumnIndexOrThrow("id")), what = c.getString(c.getColumnIndexOrThrow("what")),
+        target = c.getString(c.getColumnIndexOrThrow("target")), payload = c.getString(c.getColumnIndexOrThrow("payload")),
+        status = c.getString(c.getColumnIndexOrThrow("status")), made = c.getLong(c.getColumnIndexOrThrow("made")),
+        decided = c.getLong(c.getColumnIndexOrThrow("decided")), botId = c.getLong(c.getColumnIndexOrThrow("bot_id")),
+        botName = c.getString(c.getColumnIndexOrThrow("bot_name")), chat = c.getString(c.getColumnIndexOrThrow("chat")),
+        risk = c.getString(c.getColumnIndexOrThrow("risk")), snoozeUntil = c.getLong(c.getColumnIndexOrThrow("snooze_until"))
     )
 
-    override fun addApproval(what: String, target: String, payload: String, made: Long): Long {
+    override fun addApproval(what: String, target: String, payload: String, made: Long): Long =
+        addApprovalFull(what, target, payload, made, 1L, "Rook", "Chat", "medium")
+
+    override fun addApprovalFull(what: String, target: String, payload: String, made: Long, botId: Long, botName: String, chat: String, risk: String): Long {
         val v = ContentValues().apply {
             put("what", what)
             put("target", target)
@@ -764,6 +786,11 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
             put("status", "waiting")
             put("made", made)
             put("decided", 0L)
+            put("bot_id", botId)
+            put("bot_name", botName)
+            put("chat", chat)
+            put("risk", risk)
+            put("snooze_until", 0L)
         }
         return writableDatabase.insert("approvals", null, v)
     }
@@ -772,11 +799,30 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         val v = ContentValues().apply {
             put("status", status)
             put("decided", decided)
+            if (status != "snoozed") put("snooze_until", 0L)
         }
         writableDatabase.update("approvals", v, "id = ?", arrayOf(id.toString()))
     }
 
-    override fun waitingApprovals(): List<ApprovalRecord> {
+    override fun setApprovalSnooze(id: Long, until: Long, decided: Long) {
+        val v = ContentValues().apply {
+            put("status", "snoozed")
+            put("decided", decided)
+            put("snooze_until", until)
+        }
+        writableDatabase.update("approvals", v, "id = ?", arrayOf(id.toString()))
+    }
+
+    override fun waitingApprovals(): List<ApprovalRecord> = waitingApprovalsAt(System.currentTimeMillis())
+
+    override fun waitingApprovalsAt(now: Long): List<ApprovalRecord> {
+        // Snoozed rows come back to the waiting list when their time has passed.
+        val due = ContentValues().apply {
+            put("status", "waiting")
+            put("decided", 0L)
+            put("snooze_until", 0L)
+        }
+        writableDatabase.update("approvals", due, "status = ? AND snooze_until > 0 AND snooze_until <= ?", arrayOf("snoozed", now.toString()))
         val out = mutableListOf<ApprovalRecord>()
         readableDatabase.query("approvals", null, "status = ?", arrayOf("waiting"), null, null, "id ASC").use { c ->
             while (c.moveToNext()) out.add(approvalFrom(c))
@@ -790,6 +836,63 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
             while (c.moveToNext()) out.add(approvalFrom(c))
         }
         return out
+    }
+
+    private fun historyFrom(c: Cursor) = ApprovalHistoryEntry(
+        id = c.getLong(c.getColumnIndexOrThrow("id")), approvalId = c.getLong(c.getColumnIndexOrThrow("approval_id")),
+        what = c.getString(c.getColumnIndexOrThrow("what")), target = c.getString(c.getColumnIndexOrThrow("target")),
+        botId = c.getLong(c.getColumnIndexOrThrow("bot_id")), botName = c.getString(c.getColumnIndexOrThrow("bot_name")),
+        chat = c.getString(c.getColumnIndexOrThrow("chat")), risk = c.getString(c.getColumnIndexOrThrow("risk")),
+        action = c.getString(c.getColumnIndexOrThrow("action")), at = c.getLong(c.getColumnIndexOrThrow("at")),
+        snoozeUntil = c.getLong(c.getColumnIndexOrThrow("snooze_until"))
+    )
+
+    override fun approvalHistory(): List<ApprovalHistoryEntry> {
+        val out = mutableListOf<ApprovalHistoryEntry>()
+        readableDatabase.query("approval_history", null, null, null, null, null, "at DESC, id DESC").use { c ->
+            while (c.moveToNext()) out.add(historyFrom(c))
+        }
+        return out
+    }
+
+    override fun addApprovalHistory(entry: ApprovalHistoryEntry): Long {
+        val v = ContentValues().apply {
+            put("approval_id", entry.approvalId); put("what", entry.what); put("target", entry.target)
+            put("bot_id", entry.botId); put("bot_name", entry.botName); put("chat", entry.chat); put("risk", entry.risk)
+            put("action", entry.action); put("at", entry.at); put("snooze_until", entry.snoozeUntil)
+        }
+        return writableDatabase.insert("approval_history", null, v)
+    }
+
+    // ---------- Piece 47 sync helpers (approvals travel in the existing rules kind) ----------
+
+    fun syncApprovalRows(): List<ApprovalRecord> = approvals()
+    fun syncApprovalHistoryRows(): List<ApprovalHistoryEntry> = approvalHistory()
+
+    fun syncApprovalUpsert(rec: ApprovalRecord): Long {
+        val existing = approvals().firstOrNull { it.id == rec.id }
+        val v = ContentValues().apply {
+            put("what", rec.what); put("target", rec.target); put("payload", rec.payload)
+            put("status", rec.status); put("made", rec.made); put("decided", rec.decided)
+            put("bot_id", rec.botId); put("bot_name", rec.botName); put("chat", rec.chat)
+            put("risk", rec.risk); put("snooze_until", rec.snoozeUntil)
+        }
+        if (existing != null) {
+            writableDatabase.update("approvals", v, "id = ?", arrayOf(rec.id.toString()))
+            return rec.id
+        }
+        if (rec.id > 0L) v.put("id", rec.id)
+        return writableDatabase.insert("approvals", null, v)
+    }
+
+    fun syncApprovalDelete(id: Long) {
+        writableDatabase.delete("approvals", "id = ?", arrayOf(id.toString()))
+    }
+
+    fun syncApprovalHistoryUpsert(entry: ApprovalHistoryEntry): Long {
+        val existing = approvalHistory().firstOrNull { it.approvalId == entry.approvalId && it.action == entry.action && it.at == entry.at }
+        if (existing != null) return existing.id
+        return addApprovalHistory(entry)
     }
 
     private fun routineFrom(c: Cursor) = Routine(
@@ -1346,6 +1449,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 15
+        private const val VERSION = 16
     }
 }

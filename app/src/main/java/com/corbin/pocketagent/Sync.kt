@@ -603,6 +603,28 @@ class SyncDbMirror(
                         }
                         upsert(records, kind, recId, data, r.updatedAt.coerceAtLeast(r.createdAt).coerceAtLeast(1L), now)
                     }
+                    // Piece 47: approvals and kept history ride in the existing rules kind so old sync files stay compatible.
+                    for (r in db.syncApprovalRows()) {
+                        val localId = "approval:" + r.id; present.add(localId)
+                        val recId = ids.recordFor(kind, localId) ?: SyncRules.recordId(deviceId, kind, localId).also { ids.set(kind, localId, it) }
+                        val data = JSONObject().apply {
+                            put("recordKind", "approval"); put("id", r.id); put("what", r.what); put("target", r.target)
+                            put("payload", r.payload); put("status", r.status); put("made", r.made); put("decided", r.decided)
+                            put("botId", r.botId); put("botName", r.botName); put("chat", r.chat); put("risk", r.risk)
+                            put("snoozeUntil", r.snoozeUntil)
+                        }
+                        upsert(records, kind, recId, data, maxOf(r.made, r.decided, r.snoozeUntil, 1L), now)
+                    }
+                    for (h in db.syncApprovalHistoryRows()) {
+                        val localId = "history:" + h.approvalId + ":" + h.action + ":" + h.at; present.add(localId)
+                        val recId = ids.recordFor(kind, localId) ?: SyncRules.recordId(deviceId, kind, localId).also { ids.set(kind, localId, it) }
+                        val data = JSONObject().apply {
+                            put("recordKind", "approval_history"); put("approvalId", h.approvalId); put("what", h.what)
+                            put("target", h.target); put("botId", h.botId); put("botName", h.botName); put("chat", h.chat)
+                            put("risk", h.risk); put("action", h.action); put("at", h.at); put("snoozeUntil", h.snoozeUntil)
+                        }
+                        upsert(records, kind, recId, data, maxOf(h.at, 1L), now)
+                    }
                     sweep(records, kind, ids, present, now)
                 }
                 "groups" -> {
@@ -769,6 +791,37 @@ class SyncDbMirror(
             }
             "rules" -> {
                 val localId = ids.localFor(kind, rec.id)
+                val recordKind = d.optString("recordKind", "")
+                if (recordKind == "approval") {
+                    if (rec.deleted) {
+                        val delId = localId?.removePrefix("approval:")?.toLongOrNull() ?: d.optLong("id", 0L)
+                        if (delId > 0L) db.syncApprovalDelete(delId)
+                        return
+                    }
+                    val mapped = localId?.removePrefix("approval:")?.toLongOrNull() ?: 0L
+                    val rowId = if (mapped > 0L) mapped else d.optLong("id", 0L)
+                    val row = ApprovalRecord(
+                        id = rowId, what = d.optString("what"), target = d.optString("target"), payload = d.optString("payload"),
+                        status = d.optString("status", "waiting"), made = d.optLong("made", rec.updatedAt), decided = d.optLong("decided", 0L),
+                        botId = d.optLong("botId", 1L), botName = d.optString("botName", "Rook"), chat = d.optString("chat", "Chat"),
+                        risk = d.optString("risk", "medium"), snoozeUntil = d.optLong("snoozeUntil", 0L)
+                    )
+                    val newId = db.syncApprovalUpsert(row)
+                    ids.set(kind, "approval:" + newId, rec.id)
+                    return
+                }
+                if (recordKind == "approval_history") {
+                    if (rec.deleted) return
+                    val entry = ApprovalHistoryEntry(
+                        id = 0L, approvalId = d.optLong("approvalId", 0L), what = d.optString("what"), target = d.optString("target"),
+                        botId = d.optLong("botId", 1L), botName = d.optString("botName", "Rook"), chat = d.optString("chat", "Chat"),
+                        risk = d.optString("risk", "medium"), action = d.optString("action"), at = d.optLong("at", rec.updatedAt),
+                        snoozeUntil = d.optLong("snoozeUntil", 0L)
+                    )
+                    db.syncApprovalHistoryUpsert(entry)
+                    if (localId != null) ids.set(kind, localId, rec.id)
+                    return
+                }
                 if (rec.deleted) {
                     localId?.toLongOrNull()?.let { db.syncAutoRuleDelete(it) }
                     return

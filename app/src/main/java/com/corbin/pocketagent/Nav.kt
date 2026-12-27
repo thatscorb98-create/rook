@@ -41,6 +41,7 @@ object OptionsMap {
     const val TARGET_CHECKIN = "checkin"
     const val TARGET_TASKS = "tasks"
     const val TARGET_RULES = "rules"
+    const val TARGET_APPROVAL_INBOX = "approval_inbox"
     const val TARGET_SETTINGS_APP = "settings_app"
     const val TARGET_SYNC = "sync"
     const val TARGET_SHARED_PAGES = "shared_pages"
@@ -106,6 +107,7 @@ object OptionsMap {
             OptionRow("tasks", "Tasks", "Background tasks Rook can run now, pause or resume.", TARGET_TASKS),
         ),
         AREA_APPROVALS to listOf(
+            OptionRow("approval-inbox", "Approval Inbox", "Everything waiting on you from every bot, plus kept history.", TARGET_APPROVAL_INBOX),
             OptionRow("approval-cards", "Approval cards", "When a bot stops to ask, answer the card in chat.", TARGET_CHAT),
             OptionRow("auto-review", "Auto Review rules", "Simple exact-match rules that decide before a card.", TARGET_RULES),
             OptionRow("run-log", "Run log", "The last automatic decisions.", TARGET_RULES),

@@ -35,9 +35,21 @@ class OptionsActivity : RookScreen("Settings") {
         if (areaKey.isNotBlank() && area != null) {
             setScreenTitle(area.title)
             column.addView(label(area.subtitle, 14f, palette.textSecondary))
-            for (row in OptionsMap.rows(areaKey)) rowCard(row)
+            if (mode == Mode.ABLITERATED && areaKey == OptionsMap.AREA_APPROVALS) {
+                statusCard(ApprovalInboxRules.OFF_LINE)
+                column.addView(label(ApprovalInboxRules.OFF_BODY, 14f, palette.textSecondary).apply { layoutParams = gapTop(8) })
+            }
+            val waiting = if (mode == Mode.NORMAL) try {
+                ApprovalInboxController(MemoryDb(this), incognito = { false }).waiting().size
+            } catch (e: Exception) { 0 } else 0
+            for (row in OptionsMap.rows(areaKey)) {
+                if (row.target == OptionsMap.TARGET_APPROVAL_INBOX && waiting > 0) {
+                    rowCard(row.copy(title = row.title + ApprovalInboxRules.badgeSuffix(waiting)))
+                } else rowCard(row)
+            }
             return
         }
+        val waitingAll = if (mode == Mode.NORMAL) try { ApprovalInboxController(MemoryDb(this), incognito = { false }).waiting().size } catch (e: Exception) { 0 } else 0
         // No area: the whole-app Settings hub. All seven things, plus app settings.
         setScreenTitle("Settings")
         column.addView(label("Everything in one place. Pick an area. All bot options live in that bot's own settings page.", 14f, palette.textSecondary))
@@ -51,7 +63,8 @@ class OptionsActivity : RookScreen("Settings") {
                     startActivity(Intent(this, OptionsActivity::class.java).putExtra("mode", mode.name).putExtra("area", a.key))
                 }
             }
-            simpleCard(a.title, a.subtitle, open)
+            val badge = if (a.key == OptionsMap.AREA_APPROVALS && waitingAll > 0) ApprovalInboxRules.badgeSuffix(waitingAll) else ""
+            simpleCard(a.title + badge, a.subtitle, open)
         }
         column.addView(sectionTitle("Settings"))
         for (row in OptionsMap.SETTINGS_ROWS) rowCard(row)
@@ -136,6 +149,7 @@ class OptionsActivity : RookScreen("Settings") {
             OptionsMap.TARGET_TRIGGERS -> launch(TriggersActivity::class.java)
             OptionsMap.TARGET_WORKFLOWS -> launch(WorkflowsActivity::class.java)
             OptionsMap.TARGET_CHECKIN, OptionsMap.TARGET_RULES -> launch(RulesActivity::class.java)
+            OptionsMap.TARGET_APPROVAL_INBOX -> launch(ApprovalInboxActivity::class.java)
             OptionsMap.TARGET_TASKS -> launch(TasksActivity::class.java)
             OptionsMap.TARGET_SHARED_PAGES -> launch(SharedPagesActivity::class.java)
             OptionsMap.TARGET_SKILLS -> launch(SkillsActivity::class.java) { it.putExtra("bot_id", BotRules.ROOK_ID) }

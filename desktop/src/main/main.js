@@ -38,6 +38,7 @@ const Library = require('../lib/library');
 const Vault = require('../lib/vault');
 const Nav = require('../lib/nav');
 const AutoReview = require('../lib/auto-review');
+const ApprovalInbox = require('../lib/approval-inbox');
 const ModelCenter = require('../lib/models-center');
 const Groups = require('../lib/groups');
 const BotModel = require('../lib/bot-model');
@@ -277,58 +278,106 @@ const triggerService = new Triggers.TriggerService({
 // Laptop control (v0.3.0). OFF by default; Abliterated blocks every step.
 // One approval window at a time, with the exact command or full path.
 const approvalWindows = new Map();
+let approvalInbox = null;
+
+function closeApprovalWindowForRecord(recordId) {
+  const key = approvalInbox ? approvalInboxWindowKeys.get(Number(recordId)) : null;
+  if (key == null) return;
+  approvalInboxWindowKeys.delete(Number(recordId));
+  const item = approvalWindows.get(key);
+  approvalWindows.delete(key);
+  if (item) item.done = true;
+  try { if (item && item.win && !item.win.isDestroyed()) item.win.close(); } catch (e) { /* ignore */ }
+}
 
 function closeApprovals() {
   for (const item of [...approvalWindows.values()]) {
     try { item.finish(false); } catch (e) { /* ignore */ }
   }
   approvalWindows.clear();
+  approvalInboxWindowKeys.clear();
 }
 
-function askApproval(order, details) {
+function approvalDetails(record) {
+  return {
+    title: record.target || record.tool || 'Action',
+    action: record.tool || '',
+    asked: record.what || '',
+    detail: record.detail || '',
+    extra: record.extra || '',
+    recordId: record.id,
+    botName: record.botName || 'Rook',
+    chat: record.chat || 'Chat',
+    riskLabel: ApprovalInbox.ApprovalInboxRules.riskLabel(record.risk),
+    waitingCount: approvalInbox ? approvalInbox.state().waitingCount : 0,
+  };
+}
+
+const approvalInboxWindowKeys = new Map();
+
+function openApprovalWindow(record) {
+  const details = approvalDetails(record);
+  const w = new BrowserWindow({
+    parent: win && !win.isDestroyed() ? win : undefined,
+    modal: !!(win && !win.isDestroyed()),
+    width: 640,
+    height: 540,
+    minWidth: 480,
+    minHeight: 400,
+    resizable: false,
+    minimizable: false,
+    maximizable: false,
+    alwaysOnTop: true,
+    autoHideMenuBar: true,
+    backgroundColor: '#05070C',
+    title: 'Rook approval',
+    webPreferences: {
+      preload: path.join(__dirname, 'approval-preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: false,
+    },
+  });
+  w.setMenuBarVisibility(false);
+  const key = w.webContents.id;
+  const item = { win: w, details, recordId: record.id, done: false };
+  item.finish = (answer) => {
+    if (item.done) return;
+    item.done = true;
+    approvalWindows.delete(key);
+    if (approvalInboxWindowKeys.get(Number(record.id)) === key) approvalInboxWindowKeys.delete(Number(record.id));
+    try { if (!w.isDestroyed()) w.close(); } catch (e) { /* ignore */ }
+    if (answer === true) approvalInbox.approve(record.id);
+    else approvalInbox.deny(record.id);
+  };
+  approvalWindows.set(key, item);
+  approvalInboxWindowKeys.set(Number(record.id), key);
+  w.on('closed', () => {
+    if (!item.done) {
+      item.done = true;
+      approvalWindows.delete(key);
+      if (approvalInboxWindowKeys.get(Number(record.id)) === key) approvalInboxWindowKeys.delete(Number(record.id));
+      if (approvalInbox) approvalInbox.deny(record.id);
+    }
+  });
+  w.loadFile(path.join(__dirname, '..', 'renderer', 'approval.html'));
+  w.once('ready-to-show', () => { try { w.show(); w.focus(); } catch (e) { /* ignore */ } });
+}
+
+approvalInbox = new ApprovalInbox.ApprovalInboxService({
+  store: new ApprovalInbox.ApprovalInboxStore({ memoryFile: store }),
+  incognito: () => mode === ABLITERATED,
+  onAsk: (record) => openApprovalWindow(record),
+  onSettle: (record) => closeApprovalWindowForRecord(record.id),
+  onChange: () => sendEvent({ type: 'approvalsUpdated' }),
+});
+
+function askApproval(order, details, ctx) {
   if (mode === ABLITERATED) return Promise.resolve(false);
   // Auto Review decides simple actions before the card. Deny always wins; restricted actions can only deny.
   const auto = autoReviewDecision(details, order);
   if (auto) return Promise.resolve(!!auto.allowed);
-  return new Promise((resolve) => {
-    const w = new BrowserWindow({
-      parent: win && !win.isDestroyed() ? win : undefined,
-      modal: !!(win && !win.isDestroyed()),
-      width: 640,
-      height: 520,
-      minWidth: 480,
-      minHeight: 380,
-      resizable: false,
-      minimizable: false,
-      maximizable: false,
-      alwaysOnTop: true,
-      autoHideMenuBar: true,
-      backgroundColor: '#05070C',
-      title: 'Rook approval',
-      webPreferences: {
-        preload: path.join(__dirname, 'approval-preload.js'),
-        contextIsolation: true,
-        nodeIntegration: false,
-        sandbox: false,
-      },
-    });
-    w.setMenuBarVisibility(false);
-    const key = w.webContents.id;
-    let done = false;
-    const finish = (answer) => {
-      if (done) return;
-      done = true;
-      approvalWindows.delete(key);
-      try { if (!w.isDestroyed()) w.close(); } catch (e) { /* ignore */ }
-      resolve(answer === true);
-    };
-    approvalWindows.set(key, { win: w, details, finish });
-    w.on('closed', () => {
-      if (!done) { done = true; approvalWindows.delete(key); resolve(false); }
-    });
-    w.loadFile(path.join(__dirname, '..', 'renderer', 'approval.html'));
-    w.once('ready-to-show', () => { try { w.show(); w.focus(); } catch (e) { /* ignore */ } });
-  });
+  return approvalInbox.ask(details || {}, ctx || { botId: 1, botName: 'Rook', chat: 'Chat' });
 }
 
 const controlService = new Control.ControlService({
@@ -799,7 +848,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
     lrw: lrwMode ? lrwWorkspace : null,
     keys,
     ownEmail,
-    approve: (details) => askApproval(details && details.action, details),
+    approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Chat' }),
     libraryAdd: (item) => syncService.recordLibraryItem(item),
     onFileMade: (file) => sendEvent({ type: 'file', name: path.basename(file), path: file }),
     openDemo: async (file, demo) => {
@@ -945,7 +994,7 @@ async function runCustomWorkflow(id) {
   const runner = new Tools.ToolRunner({
     memory, files, readers: Readers, keys, lrw: lrwWorkspace, ownEmail,
     libraryAdd: (item) => syncService.recordLibraryItem(item),
-    approve: (details) => askApproval(details && details.action, details),
+    approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Workflow' }),
     openDemo: async (file, demo) => { const err = await shell.openPath(file); return err ? `Could not open demo: ${err}` : `Demo for ${demo && demo.lead ? demo.lead : ''} opened.`; },
     vault: vaultTool,
     onBlocked: logPermissionBlock,
@@ -1108,7 +1157,7 @@ async function runGroupTurn(threadId, text) {
           Math.max(0, Groups.GroupRules.MAX_HANDOFFS - team.handoffs.length), historyBlock);
         const runner = new Tools.ToolRunner({
           memory: botMemory, files, readers: Readers, keys, ownEmail, timers: timerService, team, agentName: bot.name, depth: 1,
-          approve: (details) => askApproval(details && details.action, details),
+          approve: (details) => askApproval(details && details.action, details, { botId: Number(bot.id), botName: bot.name, chat: 'Group chat' }),
           onFileMade: (file) => sendEvent({ type: 'file', name: path.basename(file), path: file }),
           libraryAdd: (item) => syncService.recordLibraryItem(item),
           vault: vaultTool,
@@ -1661,7 +1710,7 @@ function registerIpc() {
         detail: `From: ${fromAddress || '(no address yet)'}\nTo: no email yet\nSubject: ${draft.subject || ''}\n\n${draft.text || ''}\n\n${route}\n\nThis email goes out as Corbin, from Rook's own address.`,
         extra: 'Nothing is sent automatically. Approve marks this draft ready for you to call or use the real contact route. Deny leaves it pending.',
       };
-      const yes = await askApproval(details.asked, details);
+      const yes = await askApproval(details.asked, details, { botId: 1, botName: 'Rook', chat: 'Local Reach Workshop' });
       if (!yes) return { ok: false, error: 'Denied. Nothing was sent.' };
       await lrwWorkspace.update((w) => {
         const d = w.drafts.find((x) => x.id === id);
@@ -1674,7 +1723,7 @@ function registerIpc() {
     const runner = new Tools.ToolRunner({
       memory, files, readers: Readers, keys, lrw: lrwWorkspace, ownEmail,
       libraryAdd: (item) => syncService.recordLibraryItem(item),
-      approve: (details) => askApproval(details && details.action, details),
+      approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Local Reach Workshop' }),
       vault: vaultTool,
       onBlocked: logPermissionBlock,
     });
@@ -1966,6 +2015,29 @@ function registerIpc() {
     return r.ok ? { ...r, models: modelsState() } : r;
   });
   ipcMain.handle('rook:modelsTest', async () => testAllModels());
+
+  // Piece 47: Approval Inbox. Approve and Deny drive the same live askApproval promise as the card.
+  ipcMain.handle('rook:inboxGet', () => approvalInbox.state());
+  ipcMain.handle('rook:inboxApprove', (e, { id } = {}) => {
+    const r = approvalInbox.approve(id);
+    if (r.ok) syncService.requestSync();
+    return { ...r, state: approvalInbox.state() };
+  });
+  ipcMain.handle('rook:inboxDeny', (e, { id } = {}) => {
+    const r = approvalInbox.deny(id);
+    if (r.ok) syncService.requestSync();
+    return { ...r, state: approvalInbox.state() };
+  });
+  ipcMain.handle('rook:inboxSnooze', (e, { id, choice } = {}) => {
+    const r = approvalInbox.snooze(id, choice);
+    if (r.ok) syncService.requestSync();
+    return { ...r, state: approvalInbox.state() };
+  });
+  ipcMain.handle('rook:inboxDismiss', (e, { id } = {}) => {
+    const r = approvalInbox.dismiss(id);
+    if (r.ok) syncService.requestSync();
+    return { ...r, state: approvalInbox.state() };
+  });
 
   // Piece 42: Auto Review rules and plain run log. Abliterated reads and writes nothing.
   ipcMain.handle('rook:rulesGet', () => rulesState());

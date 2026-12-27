@@ -16,6 +16,12 @@ async function initApproval() {
   }
   document.getElementById('actionLabel').textContent = data.title || 'Action';
   document.getElementById('asked').textContent = data.asked || '';
+  const badge = document.getElementById('waitingBadge');
+  const count = Number(data.waitingCount) || 0;
+  if (badge) {
+    badge.textContent = count > 0 ? count + ' waiting' : '';
+    badge.classList.toggle('hidden', count <= 0);
+  }
   const detailLabels = {
     run_command: 'Exact command', open_url: 'Exact URL', open_app: 'Exact app',
     stripe_payment_link: 'Exact amount and what it is for',

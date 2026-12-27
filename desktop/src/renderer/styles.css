@@ -652,3 +652,19 @@ pre.path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; c
   .hub-row { padding: 11px 12px; }
   .hub-title { font-size: 20px; }
 }
+
+/* Piece 47: Approval Inbox across bots. */
+.approvals-top-btn { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--accent-top); background: linear-gradient(180deg, var(--accent-top), var(--accent-bottom)); color: var(--accent-text); font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.approvals-top-btn:hover { filter: brightness(1.08); }
+#approvalsView .page-column { padding: 14px 18px 28px; }
+.section-title { margin: 18px 0 2px; font-size: 15px; font-weight: 700; color: var(--text-primary); }
+.approval-item h3, .approval-history-item h3 { margin: 0 0 6px; }
+.approval-detail { margin: 8px 0 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--card-stroke); background: var(--input-fill); color: var(--input-text); font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; max-height: 190px; overflow: auto; }
+.approval-meta { margin-top: 8px; }
+.approval-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.approval-actions button { min-height: 40px; }
+.approval-history-item { opacity: 0.92; }
+@media (max-width: 760px) {
+  #approvalsView .page-column { padding: 10px 12px 22px; }
+  .approval-actions button { flex: 1 1 auto; }
+}

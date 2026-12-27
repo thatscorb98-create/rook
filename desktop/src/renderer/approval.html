@@ -9,6 +9,9 @@
     html, body { margin: 0; padding: 0; background: #05070C; color: #E8EEF9; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
     body { padding: 22px 24px 20px; }
     h1 { margin: 0 0 4px; font-size: 19px; font-weight: 700; }
+    .badge { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: #22375C; color: #BFD7FF; font-size: 12px; vertical-align: middle; }
+    .badge.hidden { display: none; }
+    .hidden { display: none; }
     .sub { margin: 0 0 14px; color: #9AA9BF; font-size: 13px; line-height: 1.45; }
     .card { background: linear-gradient(180deg, #0D1422, #080D17); border: 1px solid #1D2B45; border-radius: 16px; padding: 14px 16px; }
     .label { margin: 0 0 6px; color: #8FA3C0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
@@ -23,7 +26,7 @@
   </style>
 </head>
 <body>
-  <h1>Rook needs your approval</h1>
+  <h1>Rook needs your approval <span class="badge hidden" id="waitingBadge"></span></h1>
   <p class="sub">Nothing happens until you choose Approve. If you choose Deny, nothing is sent, refunded or charged.</p>
   <div class="card">
     <p class="label" id="actionLabel">Action</p>

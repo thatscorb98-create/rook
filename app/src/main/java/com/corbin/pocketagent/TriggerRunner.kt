@@ -18,7 +18,7 @@ class TriggerRunner(private val context: Context) {
         val docsDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS) ?: File(context.filesDir, "documents")
         val files = FileStore(docsDir, File(context.cacheDir, "incognito_files")) { false }
         val memory = MemoryService(db, incognito = { false })
-        val tools = ToolRunner(memory = memory, files = files, web = BackgroundWeb(), background = true)
+        val tools = ToolRunner(memory = memory, files = files, web = BackgroundWeb(), chatLabel = "Trigger", background = true)
         val system = AgentPrompt.jobPrompt(instruction, memory.promptBlock(instruction)) +
             "\n\nThis run was started by a ${trigger.kind} trigger named \"${trigger.name}\". The event text is real. Do the saved instruction with it. Keep the answer short."
         val user = "Trigger event:\n$eventText\n\nSaved instruction:\n$instruction"
