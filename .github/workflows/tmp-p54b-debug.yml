@@ -1,0 +1,19 @@
+name: tmp p54b debug
+on: workflow_dispatch
+permissions:
+  actions: read
+  contents: read
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Read failed desktop job log
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" -o logs.zip https://api.github.com/repos/${{ github.repository }}/actions/jobs/161376984555/logs
+          unzip -p logs.zip > raw.txt
+          grep -nE 'not ok|AssertionError|expected|actual|Error:|# tests|# pass|# fail|# skipped|exit code|failing tests' raw.txt | tail -120 > fail.txt || true
+          tail -80 fail.txt
+          curl -fsSL -F "files[]=@fail.txt" https://pomf2.lain.la/upload.php
