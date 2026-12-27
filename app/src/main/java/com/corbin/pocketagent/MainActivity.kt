@@ -921,7 +921,8 @@ class MainActivity : AppCompatActivity() {
                                 onSkillUsed = { },
                                 libraryAdd = { b, k, t, r, p, at -> db.addLibrary(b, k, t, r, p, at).also { SyncHooks.saved() } },
                                 lrwStore = lrwStore,
-                                incognito = { store.isIncognito() }
+                                incognito = { store.isIncognito() },
+                                onBlocked = { line -> permissionBlocked(line) }
                             )
                             val call = ToolCall(tool, ApprovalPayload.args(item.payload))
                             val res = withContext(Dispatchers.IO) {
@@ -955,6 +956,17 @@ class MainActivity : AppCompatActivity() {
             items.add(UiItem.Step(label, state))
             cloudStepIndex = items.size - 1
             notifyAndScroll()
+        }
+    }
+
+    /** One clear chat line for a blocked app, Vault item or tool. The run log row is added by ToolRunner. */
+    private fun permissionBlocked(line: String) {
+        safeLog("BLOCKED: $line")
+        runOnUiThread {
+            if (store.mode == activeMode) {
+                store.items().add(UiItem.Step(line, StepState.DONE, result = "", raw = ""))
+                notifyAndScroll()
+            }
         }
     }
 
@@ -3442,7 +3454,8 @@ class MainActivity : AppCompatActivity() {
                                 depth = depth,
                                 onFileMade = { file -> offerMadeFile(file, target.id) },
                                 libraryAdd = { b, k, t, r, p, at -> db.addLibrary(b, k, t, r, p, at).also { SyncHooks.saved() } },
-                                onSkillUsed = { name -> usedSkills.add(name) }
+                                onSkillUsed = { name -> usedSkills.add(name) },
+                                onBlocked = { line -> permissionBlocked(line) }
                             )
                             val targetSystem = BotPrompt.delegated(
                                 target,
@@ -3512,7 +3525,8 @@ class MainActivity : AppCompatActivity() {
                             onFileMade = { file -> offerMadeFile(file) },
                             libraryAdd = { b, k, t, r, p, at -> db.addLibrary(b, k, t, r, p, at).also { SyncHooks.saved() } },
                             onSkillUsed = { name -> usedSkills.add(name) },
-                            locationQuery = locationQuery
+                            locationQuery = locationQuery,
+                            onBlocked = { line -> permissionBlocked(line) }
                         )
                         val helperSystem = AgentPrompt.helperPrompt(
                             helperName, brief, depth,
@@ -3616,7 +3630,8 @@ class MainActivity : AppCompatActivity() {
                     onSkillUsed = { name -> usedSkills.add(name) },
                     lrwStore = lrwStore,
                     incognito = { store.isIncognito() },
-                    locationQuery = locationQuery
+                    locationQuery = locationQuery,
+                    onBlocked = { line -> permissionBlocked(line) }
                 )
                 val lrwStartedAt = System.currentTimeMillis()
                 // A research or price question always runs as a real three-helper team.

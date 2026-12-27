@@ -650,17 +650,27 @@ async function renderBotsHub(body) {
   body.appendChild(hubRow(groupRow, () => showView(groupRow.target)));
 }
 
+function parsePermList(raw) {
+  return new Set(String(raw || '').split(',').map((x) => x.trim()).filter(Boolean));
+}
+
+function encodePermList(set) {
+  return [...set].map((x) => String(x || '').trim()).filter(Boolean).sort().join(',');
+}
+
 async function openBotSettings(botId) {
   if (mode === 'ABLITERATED') { toast('Bots are off in Abliterated mode.'); return; }
-  const [m, models] = await Promise.all([window.rook.memory(), window.rook.modelsGet()]);
+  const [m, models, permissions] = await Promise.all([window.rook.memory(), window.rook.modelsGet(), window.rook.botPermissionOptions()]);
   const bot = (m.bots || []).find((b) => Number(b.id) === Number(botId));
   if (!bot) { toast('That bot no longer exists.'); return; }
   botSettings = {
     bot,
     facts: (m.botFacts || []).filter((f) => Number(f.botId) === Number(bot.id)),
     skills: (m.skills || []).filter((s) => Number(s.botId) === Number(bot.id)),
-    models,
-    draftColor: bot.color || 'blue', draftModel: bot.model || '', message: '', error: '',
+    models, permissions,
+    draftColor: bot.color || 'blue', draftModel: bot.model || '',
+    draftDenyApps: parsePermList(bot.denyApps), draftDenyVault: parsePermList(bot.denyVault), draftDenyTools: parsePermList(bot.denyTools),
+    message: '', error: '',
   };
   showView('botSettings');
 }
@@ -737,7 +747,10 @@ function renderBotSettings() {
   save.onclick = async () => {
     const draft = st.draftModel != null ? st.draftModel : (bot.model || '');
     const keepModel = hasChoice(draft) ? draft : '';
-    const payload = { name: nameIn.value, job: jobIn.value, color: st.draftColor, notify: notify.checked, lead: lead.checked };
+    const payload = {
+      name: nameIn.value, job: jobIn.value, color: st.draftColor, notify: notify.checked, lead: lead.checked,
+      denyApps: encodePermList(st.draftDenyApps), denyVault: encodePermList(st.draftDenyVault), denyTools: encodePermList(st.draftDenyTools),
+    };
     if (!models.off) payload.model = keepModel;
     const r = await window.rook.botUpdate(bot.id, payload);
     if (!r || !r.ok) { st.error = (r && r.error) || 'Could not save that bot.'; st.message = ''; renderBotSettings(); return; }
@@ -748,6 +761,61 @@ function renderBotSettings() {
   edit.appendChild(save);
   body.appendChild(edit);
 
+  // Piece 46: per-bot Apps, Vault entries and tool switches, same words as the phone.
+  const perms = st.permissions || {};
+  const ptext = perms.text || {};
+  const permCard = el('div', 'card');
+  permCard.id = 'botSetPermissions';
+  permCard.appendChild(el('h3', null, ptext.title || 'Permissions'));
+  if (perms.off) {
+    const lines = perms.offLines || {};
+    for (const [id, text] of [['botPermOffApps', lines.apps || 'Apps: off'], ['botPermOffVault', lines.vault || 'Vault: off'], ['botPermOffTools', lines.tools || 'Tools: off']]) {
+      const line = el('div', 'muted', text); line.id = id; permCard.appendChild(line);
+    }
+  } else {
+    const permSummary = el('div', 'muted', ptext.defaultLine || 'Everything is allowed for this bot. Turn off anything it should not use.');
+    permSummary.id = 'botSetPermSummary';
+    permCard.appendChild(permSummary);
+    permCard.appendChild(el('p', 'muted', ptext.help || 'Chats, group chats, helpers, schedules, triggers and workflows all follow these switches.'));
+    const refreshPermSummary = () => {
+      const anyOff = st.draftDenyApps.size > 0 || st.draftDenyVault.size > 0 || st.draftDenyTools.size > 0;
+      permSummary.textContent = anyOff ? (ptext.offLine || 'Only the ticked apps, Vault entries and tools are allowed for this bot.') : (ptext.defaultLine || 'Everything is allowed for this bot. Turn off anything it should not use.');
+    };
+    const addPermToggle = (parent, id, text, checked, onChange) => {
+      const row = el('label', 'switch-row'); row.htmlFor = id;
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = id; cb.checked = checked;
+      cb.dataset.permissionToggle = id;
+      cb.onchange = () => { onChange(cb.checked); refreshPermSummary(); };
+      row.appendChild(cb); row.appendChild(el('span', null, text)); parent.appendChild(row);
+    };
+    permCard.appendChild(el('h3', null, ptext.appsTitle || 'Apps'));
+    permCard.appendChild(el('p', 'muted', ptext.appsHelp || 'Connected apps and MCP tools this bot may use. Off means every tool for that app is blocked.'));
+    for (const a of (perms.apps || [])) {
+      addPermToggle(permCard, 'botPermApp_' + a.key, `${a.label} — ${a.help}`, !st.draftDenyApps.has(a.key), (on) => {
+        if (on) st.draftDenyApps.delete(a.key); else st.draftDenyApps.add(a.key);
+      });
+    }
+    permCard.appendChild(el('h3', null, ptext.vaultTitle || 'Vault'));
+    permCard.appendChild(el('p', 'muted', ptext.vaultHelp || 'Saved logins this bot may read. Passwords stay hidden; the bot sees the site, username, URL and note.'));
+    const vaultItems = perms.vault || [];
+    if (!vaultItems.length) permCard.appendChild(el('div', 'muted', ptext.vaultNone || 'No saved Vault entries yet.'));
+    for (const v of vaultItems) {
+      const key = String(v.id);
+      const labelText = `${v.site} — ${v.username ? v.username : '(no username)'}`;
+      addPermToggle(permCard, 'botPermVault_' + key, labelText, !st.draftDenyVault.has(key), (on) => {
+        if (on) st.draftDenyVault.delete(key); else st.draftDenyVault.add(key);
+      });
+    }
+    permCard.appendChild(el('h3', null, ptext.toolsTitle || 'Tools'));
+    permCard.appendChild(el('p', 'muted', ptext.toolsHelp || 'Each tool this bot may call. Off means the call is blocked and listed in the run log.'));
+    for (const tool of (perms.tools || [])) {
+      addPermToggle(permCard, 'botPermTool_' + tool, tool, !st.draftDenyTools.has(tool), (on) => {
+        if (on) st.draftDenyTools.delete(tool); else st.draftDenyTools.add(tool);
+      });
+    }
+  }
+  body.appendChild(permCard);
+
   const rows = window.rook.botRows(bot);
   for (const row of rows) {
     body.appendChild(hubRow(row, () => {
@@ -757,6 +825,7 @@ function renderBotSettings() {
       else if (row.target === 'bot-skills') { const cb = document.getElementById('botSetSkills'); if (cb) cb.scrollIntoView({ block: 'center' }); }
       else if (row.target === 'bot-library') { libState = { kind: 'all', botId: Number(bot.id), query: '' }; showView('library'); }
       else if (row.target === 'bot-pages') { libState = { kind: 'page', botId: Number(bot.id), query: '' }; showView('library'); }
+      else if (row.target === 'bot-permissions') { const pc = document.getElementById('botSetPermissions'); if (pc) pc.scrollIntoView({ block: 'start' }); }
       else if (row.target === 'apps') showView('hub-apps');
       else if (row.target === 'vault') showView('vault');
       else if (row.target === 'bot-notify') { const cb = document.getElementById('botSetNotify'); if (cb) { cb.scrollIntoView({ block: 'center' }); cb.focus(); } }

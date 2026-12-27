@@ -269,6 +269,23 @@ object AttachBridge {
 
 data class ToolResult(val text: String, val ok: Boolean, val attachments: List<Attachment> = emptyList())
 
+data class VaultToolEntry(val id: Long, val site: String, val url: String, val username: String, val note: String)
+data class VaultToolLookup(val entries: List<VaultToolEntry> = emptyList(), val message: String? = null, val ok: Boolean = true)
+
+/** Reads saved Vault metadata for a bot. Passwords never leave the Vault. */
+interface VaultToolOps {
+    suspend fun search(query: String): VaultToolLookup
+}
+
+object RealVaultToolOps : VaultToolOps {
+    override suspend fun search(query: String): VaultToolLookup {
+        if (!VaultSession.isUnlocked()) return VaultToolLookup(message = "Vault is locked. Unlock it first.", ok = false)
+        val ctx = JobApp.context ?: return VaultToolLookup(message = "Vault is not available here.", ok = false)
+        val hits = VaultRules.search(VaultStore(MemoryDb(ctx)).logins(), query)
+        return VaultToolLookup(hits.map { VaultToolEntry(it.id, it.site, it.url, it.username, it.note) })
+    }
+}
+
 /** Runs the agent's tools against memory, files, the in-app browser, notifications and Corbin. */
 class ToolRunner(
     private val memory: MemoryService,
@@ -303,7 +320,9 @@ class ToolRunner(
     private val cloudOps: CloudOps? = null,
     private val lrwStore: LrwStore? = null,
     private val incognito: () -> Boolean = { false },
-    private val locationQuery: (String) -> String = { it }
+    private val locationQuery: (String) -> String = { it },
+    private val vaultOps: VaultToolOps = RealVaultToolOps,
+    private val onBlocked: ((String) -> Unit)? = null
 ) {
     private val lrwTools: LrwToolbox = LrwToolbox(
         store = lrwStore ?: LrwStore(java.io.File(files.docsDir.parentFile ?: files.docsDir, "lrw"), incognito),
@@ -312,9 +331,18 @@ class ToolRunner(
         locationQuery = locationQuery
     )
 
+    /** Clear line for chat, plus one run log row. No silent retry. */
+    private fun blockedResult(line: String): ToolResult {
+        try { JobApp.context?.let { MemoryDb(it).addAutoRunLog(System.currentTimeMillis(), BotPermissions.LOG_RULE, line, BotPermissions.LOG_OUTCOME) } } catch (e: Exception) { }
+        try { onBlocked?.invoke(line) } catch (e: Exception) { }
+        return ToolResult(line, false)
+    }
+
     suspend fun run(call: ToolCall): ToolResult {
         val a = call.args
         return try {
+            val bot = memory.permissionBot()
+            BotPermissions.blockedLine(bot, call.name)?.let { return blockedResult(it) }
             if (background && call.name in BACKGROUND_BLOCKED) {
                 val why = if (call.name == "make_file") {
                     "Error: make_file is not allowed in a scheduled job. A file made with the app closed cannot be handed to Corbin. Use make_file in chat instead."
@@ -1189,6 +1217,17 @@ class ToolRunner(
                         }
                     }
                 }
+                "vault_get" -> {
+                    val query = a.optString("query", a.optString("site", a.optString("name", ""))).trim()
+                    val lookup = vaultOps.search(query)
+                    if (lookup.message != null) ToolResult(lookup.message, lookup.ok)
+                    else if (lookup.entries.isEmpty()) ToolResult("No saved login matched \"$query\".", true)
+                    else {
+                        val denied = if (bot != null) lookup.entries.firstOrNull { !BotPermissions.vaultAllowed(bot, it.id) } else null
+                        if (denied != null && bot != null) blockedResult(BotPermissions.blockedVaultLine(bot, denied.site))
+                        else ToolResult(BotPermissions.vaultText(lookup.entries.map { VaultLogin(it.id, it.site, it.url, it.username, it.note) }), true)
+                    }
+                }
                 "request_payment" -> {
                     val what = a.optString("what", a.optString("item", "")).trim()
                     val amount = a.optString("amount", "").trim()
@@ -1209,7 +1248,7 @@ class ToolRunner(
                     }
                 }
                 else -> ToolResult(
-                    "Error: unknown tool '${call.name}'. Available tools: open_url, read_page, click, type_into, upload_file, scroll, wait_for, go_back, describe_screen, spawn_agent, send_message, read_inbox, delegate_to_bot, join_delegations, remember, recall, make_file, make_image, write_file, list_files, share_file, attach_files, notify, ask, set_clock_alarm, set_timer, list_timers, cancel_timer, schedule_job, read_screen, tap_text, tap_xy, swipe, back, home, recents, open_app, read_sheet, summarize_sheet, read_image, extract_text, gmail_search, gmail_read, gmail_send, gmail_draft, calendar_list, calendar_create, calendar_update, calendar_delete, gcal_list, gcal_create, gcal_update, gcal_delete, drive_list, drive_search, drive_read, drive_download, drive_upload, drive_create_folder, drive_share_link, search_contacts, send_sms, open_sms_draft, share_message, create_task, list_tasks, pause_task, resume_task, run_task_now, delete_task, task_history, use_skill, save_skill, list_skills, github_list_repos, github_read_file, github_list_issues, github_read_issue, github_read_pull, github_create_issue, github_comment, github_close_issue, mcp_list_tools, mcp_call, request_payment, cloud_run, web_search, stripe_payment_link, stripe_list_payments, stripe_get_payment, stripe_refund, mail_inbox, mail_read, mail_draft, mail_send, lrw_workspace_read, lrw_save_lead, lrw_make_demo, lrw_open_demo, lrw_save_draft, lrw_note.",
+                    "Error: unknown tool '${call.name}'. Available tools: open_url, read_page, click, type_into, upload_file, scroll, wait_for, go_back, describe_screen, spawn_agent, send_message, read_inbox, delegate_to_bot, join_delegations, remember, recall, make_file, make_image, write_file, list_files, share_file, attach_files, notify, ask, set_clock_alarm, set_timer, list_timers, cancel_timer, schedule_job, read_screen, tap_text, tap_xy, swipe, back, home, recents, open_app, read_sheet, summarize_sheet, read_image, extract_text, gmail_search, gmail_read, gmail_send, gmail_draft, calendar_list, calendar_create, calendar_update, calendar_delete, gcal_list, gcal_create, gcal_update, gcal_delete, drive_list, drive_search, drive_read, drive_download, drive_upload, drive_create_folder, drive_share_link, search_contacts, send_sms, open_sms_draft, share_message, create_task, list_tasks, pause_task, resume_task, run_task_now, delete_task, task_history, use_skill, save_skill, list_skills, github_list_repos, github_read_file, github_list_issues, github_read_issue, github_read_pull, github_create_issue, github_comment, github_close_issue, mcp_list_tools, mcp_call, request_payment, cloud_run, web_search, stripe_payment_link, stripe_list_payments, stripe_get_payment, stripe_refund, mail_inbox, mail_read, mail_draft, mail_send, lrw_workspace_read, lrw_save_lead, lrw_make_demo, lrw_open_demo, lrw_save_draft, lrw_note, vault_get.",
                     false
                 )
             }

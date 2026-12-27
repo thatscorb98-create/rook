@@ -64,6 +64,7 @@ const BOT_SETTINGS_ROWS = [
   { key: 'skills', title: 'Skills', subtitle: 'Saved ways of working this bot can repeat.', target: 'bot-skills' },
   { key: 'library', title: 'Working folder and Library', subtitle: 'Files, images, pages and results for this bot.', target: 'bot-library' },
   { key: 'pages', title: 'Pages', subtitle: 'Published pages for this bot.', target: 'bot-pages' },
+  { key: 'permissions', title: 'Permissions', subtitle: 'Apps, Vault entries and tools this bot may use.', target: 'bot-permissions' },
   { key: 'apps', title: 'Apps it can use', subtitle: 'Connected apps and MCP server.', target: 'apps' },
   { key: 'vault', title: 'Vault access', subtitle: 'Saved logins this bot can use.', target: 'vault' },
 ];
@@ -112,7 +113,7 @@ function newBotRecord(existing, name, job, color, notify = true, now = Date.now(
   const list = Array.isArray(existing) ? existing : [];
   const id = list.reduce((m, b) => Math.max(m, Number(b.id) || 0), 0) + 1;
   const cleanColor = BOT_COLORS.includes(String(color)) ? String(color) : BOT_COLORS[0];
-  return { id, name: String(name || '').trim(), job: String(job || '').trim(), color: cleanColor, archived: false, createdAt: now, notify: !!notify, lead: false, model: '' };
+  return { id, name: String(name || '').trim(), job: String(job || '').trim(), color: cleanColor, archived: false, createdAt: now, notify: !!notify, lead: false, model: '', denyApps: '', denyVault: '', denyTools: '' };
 }
 
 function applyBotUpdate(bot, patch, allBots) {
@@ -124,6 +125,9 @@ function applyBotUpdate(bot, patch, allBots) {
   if (patch.notify != null) next.notify = !!patch.notify;
   if (patch.lead != null) next.lead = !!patch.lead;
   if (patch.model != null) next.model = String(patch.model).trim();
+  if (patch.denyApps != null) next.denyApps = require('./bot-permissions').encodeDeny(require('./bot-permissions').parseDeny(patch.denyApps));
+  if (patch.denyVault != null) next.denyVault = require('./bot-permissions').encodeDeny(require('./bot-permissions').parseDeny(patch.denyVault));
+  if (patch.denyTools != null) next.denyTools = require('./bot-permissions').encodeDeny(require('./bot-permissions').parseDeny(patch.denyTools));
   if (next.lead) {
     const list = Array.isArray(allBots) ? allBots : [];
     for (const b of list) if (Number(b.id) !== Number(bot.id)) b.lead = false;

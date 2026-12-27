@@ -36,6 +36,9 @@ interface MemoryBackend {
     fun openTasksFor(botId: Long): List<TaskItem> = openTasks()
     fun addMessageFor(botId: Long, role: String, content: String, at: Long) = addMessage(role, content, at)
     fun recentMessagesFor(botId: Long, limit: Int): List<ChatMessage> = recentMessages(limit)
+
+    // Per-bot permissions (piece 46). Null keeps everything allowed for in-memory tests.
+    fun permissionBot(id: Long): Bot? = null
 }
 
 class InMemoryBackend : MemoryBackend {
@@ -111,6 +114,9 @@ class MemoryService(
     private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
     fun isIncognito(): Boolean = incognito()
+
+    /** This bot's saved row for permission checks; null means all allowed (older tests). */
+    fun permissionBot(): Bot? = backend.permissionBot(botId)
 
     fun remember(text: String, source: String = "chat"): String {
         if (incognito()) return "Not saved: incognito mode writes nothing to memory."

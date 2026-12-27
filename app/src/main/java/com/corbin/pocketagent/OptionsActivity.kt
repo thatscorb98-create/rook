@@ -152,6 +152,10 @@ class BotSettingsActivity : RookScreen("Bot settings") {
     private var notifyOn: Boolean = true
     private var leadOn: Boolean = false
     private var modelChoice: String = ""
+    private var denyApps: Set<String> = emptySet()
+    private var denyVault: Set<String> = emptySet()
+    private var denyTools: Set<String> = emptySet()
+    private var permSummary: android.widget.TextView? = null
     private var draftName: String? = null
     private var draftJob: String? = null
     private var nameIn: android.widget.EditText? = null
@@ -170,6 +174,9 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             notifyOn = bot.notify
             leadOn = bot.lead
             modelChoice = bot.model
+            denyApps = BotPermissions.parseDeny(bot.denyApps)
+            denyVault = BotPermissions.parseDeny(bot.denyVault)
+            denyTools = BotPermissions.parseDeny(bot.denyTools)
         }
         renderBotSettings()
     }
@@ -197,6 +204,9 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             column.addView(label("Bot settings are off in Abliterated mode.", 16f, palette.textPrimary, true))
             column.addView(label("Bots, memory and skills are off here. Switch to Normal to change a bot.", 14f, palette.textSecondary).apply { layoutParams = gapTop(6) })
             column.addView(label(BotModelRules.ABLITERATED_LINE, 14f, palette.textSecondary).apply { layoutParams = gapTop(8) })
+            column.addView(label(BotPermissions.ABLITERATED_APPS, 14f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+            column.addView(label(BotPermissions.ABLITERATED_VAULT, 14f, palette.textSecondary).apply { layoutParams = gapTop(2) })
+            column.addView(label(BotPermissions.ABLITERATED_TOOLS, 14f, palette.textSecondary).apply { layoutParams = gapTop(2) })
             return
         }
         if (bot == null) {
@@ -295,7 +305,12 @@ class BotSettingsActivity : RookScreen("Bot settings") {
                 message = err
             } else {
                 val chosenModel = if (modelChoice.isNotBlank() && !BotModelRules.available(sharedModelEndpoints, modelChoice)) "" else modelChoice
-                db.updateBot(bot.id, name, job, color, notifyBox?.isChecked ?: true, model = chosenModel)
+                db.updateBot(
+                    bot.id, name, job, color, notifyBox?.isChecked ?: true, model = chosenModel,
+                    denyApps = BotPermissions.encodeDeny(denyApps),
+                    denyVault = BotPermissions.encodeDeny(denyVault),
+                    denyTools = BotPermissions.encodeDeny(denyTools)
+                )
                 modelChoice = chosenModel
                 if (leadOn) db.setLead(bot.id) else db.ensureLead()
                 SyncHooks.saved()
@@ -307,6 +322,74 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         edit.addView(save, gapTop(12))
         addCard(edit)
 
+        // Piece 46: per-bot Apps, Vault entries and tool switches.
+        val perms = card()
+        perms.tag = "bot_permissions"
+        perms.addView(label(BotPermissions.TITLE, 16f, palette.textPrimary, true))
+        val currentPermSummary = if (denyApps.isEmpty() && denyVault.isEmpty() && denyTools.isEmpty()) BotPermissions.DEFAULT_LINE else BotPermissions.OFF_LINE
+        permSummary = label(currentPermSummary, 13.5f, palette.textSecondary).apply { setLineSpacing(2f * d, 1f) }
+        perms.addView(permSummary, gapTop(2))
+        perms.addView(label(BotPermissions.HELP, 12f, palette.textSecondary).apply { setLineSpacing(2f * d, 1f) }, gapTop(2))
+
+        perms.addView(label(BotPermissions.APPS_TITLE, 14.5f, palette.textPrimary, true).apply { layoutParams = gapTop(12) })
+        perms.addView(label(BotPermissions.APPS_HELP, 12f, palette.textSecondary).apply { setLineSpacing(2f * d, 1f) }, gapTop(1))
+        for (app in BotPermissions.APPS) {
+            val cb = CheckBox(this).apply {
+                text = "${app.label} — ${app.help}"
+                textSize = 13.5f
+                setTextColor(palette.textPrimary)
+                isChecked = app.key !in denyApps
+                tag = "perm_app_${app.key}"
+                setOnCheckedChangeListener { _, on ->
+                    denyApps = if (on) denyApps - app.key else denyApps + app.key
+                    updatePermSummary()
+                }
+            }
+            perms.addView(cb, gapTop(2))
+        }
+
+        perms.addView(label(BotPermissions.VAULT_TITLE, 14.5f, palette.textPrimary, true).apply { layoutParams = gapTop(12) })
+        perms.addView(label(BotPermissions.VAULT_HELP, 12f, palette.textSecondary).apply { setLineSpacing(2f * d, 1f) }, gapTop(1))
+        val vaultRows = db.vaultRows()
+        if (vaultRows.isEmpty()) {
+            perms.addView(label(BotPermissions.VAULT_NONE, 13f, palette.textSecondary).apply { layoutParams = gapTop(2) })
+        } else {
+            for (row in vaultRows) {
+                val labelText = row.site + (if (row.username.isNotBlank()) " — ${row.username}" else " — (no username)")
+                val cb = CheckBox(this).apply {
+                    text = labelText
+                    textSize = 13.5f
+                    setTextColor(palette.textPrimary)
+                    isChecked = row.id.toString() !in denyVault
+                    tag = "perm_vault_${row.id}"
+                    setOnCheckedChangeListener { _, on ->
+                        val key = row.id.toString()
+                        denyVault = if (on) denyVault - key else denyVault + key
+                        updatePermSummary()
+                    }
+                }
+                perms.addView(cb, gapTop(2))
+            }
+        }
+
+        perms.addView(label(BotPermissions.TOOLS_TITLE, 14.5f, palette.textPrimary, true).apply { layoutParams = gapTop(12) })
+        perms.addView(label(BotPermissions.TOOLS_HELP, 12f, palette.textSecondary).apply { setLineSpacing(2f * d, 1f) }, gapTop(1))
+        for (tool in BotPermissions.TOOL_NAMES) {
+            val cb = CheckBox(this).apply {
+                text = tool
+                textSize = 13.5f
+                setTextColor(palette.textPrimary)
+                isChecked = tool !in denyTools
+                tag = "perm_tool_$tool"
+                setOnCheckedChangeListener { _, on ->
+                    denyTools = if (on) denyTools - tool else denyTools + tool
+                    updatePermSummary()
+                }
+            }
+            perms.addView(cb, gapTop(1))
+        }
+        addCard(perms)
+
         // Every per-bot link in one list. Two taps from here at most.
         for (row in OptionsMap.botRows(bot.name, bot.lead)) {
             val c = simpleLink(row.title, row.subtitle, row.key)
@@ -317,6 +400,9 @@ class BotSettingsActivity : RookScreen("Bot settings") {
                     renderBotSettings()
                 } else if (row.target == OptionsMap.TARGET_BOT_NOTIFY) {
                     notifyBox?.requestFocus()
+                } else if (row.target == OptionsMap.TARGET_BOT_PERMISSIONS) {
+                    message = "Permissions are on this page: Apps, Vault and Tools above."
+                    renderBotSettings()
                 } else {
                     openBotTarget(row.target, bot)
                 }
@@ -345,6 +431,10 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             }
             addView(chev, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(6) })
         }
+
+    private fun updatePermSummary() {
+        permSummary?.text = if (denyApps.isEmpty() && denyVault.isEmpty() && denyTools.isEmpty()) BotPermissions.DEFAULT_LINE else BotPermissions.OFF_LINE
+    }
 
     private fun openBotTarget(target: String, bot: Bot) {
         val i = Intent(this, when (target) {

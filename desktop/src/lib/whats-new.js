@@ -6,6 +6,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.22.0': [
+    'Per-bot permissions: each bot\'s Settings page now has a Permissions section with Apps, Vault entries and Tools switches. Everything is allowed by default for existing bots; turn off anything a bot should not use.',
+    'Chats, group chats, helpers, schedules, triggers and workflows follow these switches. A blocked call shows one clear line naming what was blocked and which bot, adds a row to the run log, and is not retried. Bots can read saved Vault login details through vault_get without ever seeing the password.',
+  ],
   '0.21.0': [
     'Per-bot model: each bot\'s Settings page now has a Model choice. Use the shared chain (default), or pick one model or custom provider for that bot. The bot uses it for its chats, group chats, handed-out work, routines and workflows, and falls back to the shared chain with a plain line if every retry fails.',
     'Models now shows which bots use which model. Changing or deleting a custom provider sends any bot using it back to the shared chain. Abliterated shows Models: off.',

@@ -11,8 +11,10 @@ const Keys = require('./keys');
 const Models = require('./models');
 const LrwTools = require('./lrw-tools');
 const Library = require('./library');
+const Permissions = require('./bot-permissions');
 
 const TOOL_NAMES = ['open_url', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'delegate_to_bot', 'join_delegations', 'set_timer', 'list_timers', 'cancel_timer', ...LrwTools.LRW_TOOL_NAMES];
+const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', Permissions.VAULT_TOOL])];
 
 const IMAGE_EDIT_SYSTEM =
   'You prepare one clean text-to-image prompt for the free image generator. ' +
@@ -102,7 +104,7 @@ async function rewriteEditPrompt(instruction, sourceBytes, mime, { keys = null, 
 }
 
 class ToolRunner {
-  constructor({ memory, files, readers, fetchImpl = fetch, imageBytes = null, imageEditBytes = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, lrw = null, approve = null, ownEmail = null }) {
+  constructor({ memory, files, readers, fetchImpl = fetch, imageBytes = null, imageEditBytes = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, lrw = null, approve = null, ownEmail = null, vault = null, onBlocked = null }) {
     this.memory = memory;
     this.files = files;
     this.readers = readers;
@@ -125,12 +127,34 @@ class ToolRunner {
     this.ownEmail = ownEmail;
     this.approve = approve;
     this.openDemo = openDemo;
+    this.vault = vault;
+    this.onBlocked = onBlocked;
+  }
+
+  /** Clear line for chat and run log. No silent retry. */
+  blocked(line) {
+    if (this.onBlocked) { try { this.onBlocked(line); } catch (e) { /* logging must not hide the block line */ } }
+    return { text: line, ok: false };
   }
 
   async run(call) {
     const name = String((call && call.name) || '').trim();
     const a = (call && call.args && typeof call.args === 'object') ? call.args : {};
     try {
+      const bot = this.memory && typeof this.memory.permissionBot === 'function' ? this.memory.permissionBot() : null;
+      const blocked = Permissions.blockedLine(bot, name);
+      if (blocked) return this.blocked(blocked);
+      if (name === Permissions.VAULT_TOOL) {
+        const query = String(a.query != null ? a.query : (a.site != null ? a.site : (a.name != null ? a.name : ''))).trim();
+        if (!this.vault) return { text: 'Vault is not available here.', ok: false };
+        const lookup = await this.vault.search(query);
+        if (lookup && lookup.message) return { text: lookup.message, ok: lookup.ok !== false };
+        const entries = (lookup && Array.isArray(lookup.entries)) ? lookup.entries : [];
+        if (entries.length === 0) return { text: `No saved login matched "${query}".`, ok: true };
+        const denied = bot ? entries.find((e) => !Permissions.vaultAllowed(bot, e.id)) : null;
+        if (denied) return this.blocked(Permissions.blockedVaultLine(bot, denied.site));
+        return { text: Permissions.vaultText(entries), ok: true };
+      }
       const lrwOut = await LrwTools.run(this, name, a);
       if (lrwOut) return lrwOut;
       switch (name) {
@@ -323,7 +347,7 @@ class ToolRunner {
           return { text: out.message, ok: !!out.ok };
         }
         default:
-          return { text: `Error: unknown tool '${name}'. Available desktop tools: ${TOOL_NAMES.join(', ')}.`, ok: false };
+          return { text: `Error: unknown tool '${name}'. Available desktop tools: ${ALL_TOOL_NAMES.join(', ')}.`, ok: false };
       }
     } catch (e) {
       return { text: `Error: ${e && e.message ? e.message : 'tool failed'}`, ok: false };
@@ -344,4 +368,4 @@ class ToolRunner {
   }
 }
 
-module.exports = { ToolRunner, TOOL_NAMES, fetchImage, stripHtml, imageSizeFor, imageNameFor, rewriteEditPrompt, IMAGE_EDIT_SYSTEM, editAsk };
+module.exports = { ToolRunner, TOOL_NAMES, ALL_TOOL_NAMES, fetchImage, stripHtml, imageSizeFor, imageNameFor, rewriteEditPrompt, IMAGE_EDIT_SYSTEM, editAsk };

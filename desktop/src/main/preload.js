@@ -76,6 +76,7 @@ contextBridge.exposeInMainWorld('rook', {
   workflowRun: (id) => ipcRenderer.invoke('rook:workflowRun', { id }),
   appSettingsGet: () => ipcRenderer.invoke('rook:appSettingsGet'),
   vaultGet: () => ipcRenderer.invoke('rook:vaultGet'),
+  botPermissionOptions: () => ipcRenderer.invoke('rook:botPermissionOptions'),
   vaultUnlock: () => ipcRenderer.invoke('rook:vaultUnlock'),
   vaultLock: () => ipcRenderer.invoke('rook:vaultLock'),
   vaultTouch: () => ipcRenderer.invoke('rook:vaultTouch'),

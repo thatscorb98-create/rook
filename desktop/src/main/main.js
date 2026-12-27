@@ -41,6 +41,7 @@ const AutoReview = require('../lib/auto-review');
 const ModelCenter = require('../lib/models-center');
 const Groups = require('../lib/groups');
 const BotModel = require('../lib/bot-model');
+const Permissions = require('../lib/bot-permissions');
 const { LocationRules, PageRules } = Pages;
 
 const VERSION = require('../../package.json').version;
@@ -87,6 +88,21 @@ const vaultClipboard = new Vault.VaultClipboard({
 const modelHealth = new ModelCenter.ModelHealthStore({ file: path.join(appDataDir(), 'models-health.json') });
 const providerStore = new ModelCenter.ProviderStore({ memoryFile: store, cipher: safeStorageCipher });
 const ruleStore = new AutoReview.AutoRuleStore({ memoryFile: store, logFile: path.join(appDataDir(), 'rules-log.json') });
+
+/** Piece 46: one run log row for every blocked app, Vault item or tool call. */
+function logPermissionBlock(line) {
+  try { ruleStore.addRunLog(Date.now(), Permissions.LOG_RULE, String(line || ''), Permissions.LOG_OUTCOME); } catch (e) { /* run log never hides a block line */ }
+}
+
+/** Bot-facing Vault lookup: metadata only, never passwords, only while unlocked in Normal. */
+const vaultTool = {
+  search(query) {
+    if (mode === ABLITERATED) return { entries: [], message: Permissions.ABLITERATED_VAULT, ok: false };
+    if (!vaultSession.isUnlocked(Date.now())) return { entries: [], message: Vault.VaultRules.LOCKED_TITLE, ok: false };
+    vaultSession.touch(Date.now());
+    return { entries: vaultStore.search(query), ok: true };
+  },
+};
 let vaultIdleTimer = null;
 const auth = new GitHub.GitHubAuth(path.join(appDataDir(), 'github.json'));
 const localModel = new LocalModel.LocalModelStore(path.join(appDataDir(), 'local-model.json'));
@@ -684,6 +700,11 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
     ownEmail,
     delegation: makeDelegationOps(session, { id: Number(bot.id), name: bot.name }, depth, lineage, parentId),
     libraryAdd: (item) => syncService.recordLibraryItem(item),
+    vault: vaultTool,
+    onBlocked: (line) => {
+      logPermissionBlock(line);
+      if (mode === NORMAL) sendEvent({ type: 'botStep', botId: Number(bot.id), state: 'failed', label: line, text: '' });
+    },
   });
   const eps = endpointsFor(false, bot.model || '');
   if (!eps.length) throw new Error('No model key is available for a handed-out piece.');
@@ -788,6 +809,11 @@ async function runTurn(text, attachments, retry, opts = {}) {
     openFile: async (file) => {
       const err = await shell.openPath(file);
       return err ? `Could not open ${path.basename(file)}: ${err}` : `Opened ${path.basename(file)} with the default Windows app.`;
+    },
+    vault: vaultTool,
+    onBlocked: (line) => {
+      logPermissionBlock(line);
+      sendEvent({ type: 'step', label: line, state: 'done', text: '', thinking: '', raw: '', permissionBlocked: true });
     },
   });
 
@@ -921,6 +947,8 @@ async function runCustomWorkflow(id) {
     libraryAdd: (item) => syncService.recordLibraryItem(item),
     approve: (details) => askApproval(details && details.action, details),
     openDemo: async (file, demo) => { const err = await shell.openPath(file); return err ? `Could not open demo: ${err}` : `Demo for ${demo && demo.lead ? demo.lead : ''} opened.`; },
+    vault: vaultTool,
+    onBlocked: logPermissionBlock,
   });
   const results = [];
   await lrwWorkspace.update((w) => { for (const n of w.workflows.find((x) => x.id === id).nodes) { if (n.enabled) { n.status = 'waiting'; n.detail = ''; } } });
@@ -1083,6 +1111,11 @@ async function runGroupTurn(threadId, text) {
           approve: (details) => askApproval(details && details.action, details),
           onFileMade: (file) => sendEvent({ type: 'file', name: path.basename(file), path: file }),
           libraryAdd: (item) => syncService.recordLibraryItem(item),
+          vault: vaultTool,
+          onBlocked: (line) => {
+            logPermissionBlock(line);
+            if (mode === NORMAL) addSystem(line).catch(() => {});
+          },
         });
         const botPurpose = BotModel.purpose('Group', bot.name, bot.model || '');
         const botEps = BotModel.resolve(eps, bot.model || '');
@@ -1226,7 +1259,7 @@ function registerIpc() {
     const db = store.load();
     const facts = memory.facts().map((f) => ({ id: f.id, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const tasks = memory.openTasks().map((t) => ({ id: t.id, text: t.text, status: t.status, done: t.done, updatedAt: t.updatedAt }));
-    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || '') }));
+    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || '') }));
     const botFacts = inc ? [] : (Array.isArray(db.facts) ? db.facts : []).map((f) => ({ id: f.id, botId: Number(f.botId) || 1, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const skills = inc ? [] : (db.skills || []).map((x) => ({ id: x.id, botId: x.botId, name: x.name, whenToUse: x.whenToUse, steps: x.steps, updatedAt: x.updatedAt }));
     const chats = syncService.chatsSummary();
@@ -1234,6 +1267,23 @@ function registerIpc() {
     const listedFiles = files.newestFirst().map((f) => ({ name: path.basename(f), path: f, bytes: fs.statSync(f).size, createdAt: fs.statSync(f).mtimeMs }));
     const fileRecords = inc ? [] : (Array.isArray(db.files) ? db.files : []);
     return { facts, botFacts, tasks, bots, skills, chats, handoffs, files: listedFiles, fileRecords, path: path.join(appDataDir(), 'memory.json'), syncFolder: path.join(appDataDir(), 'sync'), incognito: inc };
+  });
+
+  ipcMain.handle('rook:botPermissionOptions', () => {
+    if (mode === ABLITERATED) {
+      return { ok: true, off: true, offLines: { apps: Permissions.ABLITERATED_APPS, vault: Permissions.ABLITERATED_VAULT, tools: Permissions.ABLITERATED_TOOLS }, apps: [], tools: [], vault: [] };
+    }
+    const db = store.load();
+    const vault = mode === NORMAL ? vaultStore.logins().map((l) => ({ id: l.id, site: l.site, username: l.username })) : [];
+    return {
+      ok: true, off: false, apps: Permissions.APPS, tools: Permissions.TOOL_NAMES, vault,
+      text: {
+        title: Permissions.TITLE, defaultLine: Permissions.DEFAULT_LINE, offLine: Permissions.OFF_LINE, help: Permissions.HELP,
+        appsTitle: Permissions.APPS_TITLE, vaultTitle: Permissions.VAULT_TITLE, toolsTitle: Permissions.TOOLS_TITLE,
+        appsHelp: Permissions.APPS_HELP, vaultHelp: Permissions.VAULT_HELP, toolsHelp: Permissions.TOOLS_HELP, vaultNone: Permissions.VAULT_NONE,
+      },
+      bots: (db.bots || []).map((b) => ({ id: b.id, denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || '') })),
+    };
   });
 
   ipcMain.handle('rook:library', () => {
@@ -1625,6 +1675,8 @@ function registerIpc() {
       memory, files, readers: Readers, keys, lrw: lrwWorkspace, ownEmail,
       libraryAdd: (item) => syncService.recordLibraryItem(item),
       approve: (details) => askApproval(details && details.action, details),
+      vault: vaultTool,
+      onBlocked: logPermissionBlock,
     });
     const r = await LrwTools.run(runner, 'mail_send', { to: draft.to, subject: draft.subject, text: draft.text });
     if (r && r.ok) {

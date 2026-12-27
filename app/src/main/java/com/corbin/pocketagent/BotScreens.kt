@@ -1307,7 +1307,8 @@ class GroupChatActivity : AppCompatActivity() {
                 team = team,
                 agentName = bot.name,
                 depth = 1,
-                onSkillUsed = { n -> used.add(n) }
+                onSkillUsed = { n -> used.add(n) },
+                onBlocked = { line -> addSystem(line) }
             )
             val skills = db.skills(bot.id)
             val memBlock = botMemory.promptBlock(incoming)

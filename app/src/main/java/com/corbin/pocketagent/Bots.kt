@@ -28,7 +28,10 @@ data class Bot(
     val createdAt: Long = 0L,
     val notify: Boolean = true,
     val lead: Boolean = false,
-    val model: String = ""
+    val model: String = "",
+    val denyApps: String = "",
+    val denyVault: String = "",
+    val denyTools: String = ""
 )
 
 data class Skill(

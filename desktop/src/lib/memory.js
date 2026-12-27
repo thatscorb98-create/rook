@@ -10,7 +10,7 @@ const path = require('node:path');
 
 const SCHEMA_VERSION = 4;
 const ROOK_ID = 1;
-const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '' };
+const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '' };
 
 function emptyStore(now = Date.now()) {
   return {
@@ -39,7 +39,14 @@ function normalize(store, now = Date.now()) {
   const botsRaw = Array.isArray(out.bots) && out.bots.length ? out.bots : base.bots;
   const merged = {
     schema: SCHEMA_VERSION,
-    bots: botsRaw.map((b) => ({ ...b, model: typeof (b && b.model) === 'string' ? b.model.trim() : '' })),
+    // Older bot rows have no model or permission fields: blank model means shared chain, blank deny lists mean all allowed.
+    bots: botsRaw.map((b) => ({
+      ...b,
+      model: typeof (b && b.model) === 'string' ? b.model.trim() : '',
+      denyApps: typeof (b && b.denyApps) === 'string' ? b.denyApps : '',
+      denyVault: typeof (b && b.denyVault) === 'string' ? b.denyVault : '',
+      denyTools: typeof (b && b.denyTools) === 'string' ? b.denyTools : '',
+    })),
     facts: Array.isArray(out.facts) ? out.facts : [],
     tasks: Array.isArray(out.tasks) ? out.tasks : [],
     messages: Array.isArray(out.messages) ? out.messages : [],
@@ -244,6 +251,12 @@ class MemoryService {
     if (!t) return;
     t.status = status; t.done = String(summary || '').slice(0, 300); t.updatedAt = this.clock();
     this.store.save();
+  }
+
+  /** This bot's saved row for permission checks; null means all allowed. */
+  permissionBot() {
+    const db = this.db();
+    return (db.bots || []).find((b) => Number(b.id) === Number(this.botId)) || null;
   }
 
   openTasks() {

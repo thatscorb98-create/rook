@@ -496,7 +496,7 @@ class SyncEngine(
 data class SyncFactRow(val id: Long, val botId: Long, val text: String, val source: String, val learnedAt: Long)
 data class SyncTaskRow(val id: Long, val botId: Long, val text: String, val status: String, val done: String, val updatedAt: Long)
 data class SyncMessageRow(val id: Long, val botId: Long, val role: String, val content: String, val createdAt: Long)
-data class SyncBotRow(val id: Long, val name: String, val job: String, val color: String, val archived: Boolean, val createdAt: Long, val notify: Boolean = true, val model: String = "")
+data class SyncBotRow(val id: Long, val name: String, val job: String, val color: String, val archived: Boolean, val createdAt: Long, val notify: Boolean = true, val model: String = "", val denyApps: String = "", val denyVault: String = "", val denyTools: String = "")
 data class SyncSkillRow(val id: Long, val botId: Long, val name: String, val whenToUse: String, val steps: String, val createdAt: Long, val updatedAt: Long)
 data class SyncFileRow(val name: String, val botId: Long, val createdAt: Long)
 data class SyncLibraryRow(val id: Long, val botId: Long, val kind: String, val title: String, val ref: String, val preview: String, val createdAt: Long, val pinned: Boolean, val updatedAt: Long)
@@ -585,6 +585,7 @@ class SyncDbMirror(
                         if (r.id == BotRules.ROOK_ID) ids.set(kind, localId, recId)
                         val data = JSONObject().apply {
                             put("name", r.name); put("job", r.job); put("color", r.color); put("archived", r.archived); put("createdAt", r.createdAt); put("notify", r.notify); put("model", r.model)
+                            put("denyApps", r.denyApps); put("denyVault", r.denyVault); put("denyTools", r.denyTools)
                         }
                         upsert(records, kind, recId, data, maxOf(r.createdAt, if (r.id == BotRules.ROOK_ID) 0L else r.createdAt), now)
                     }
@@ -753,13 +754,16 @@ class SyncDbMirror(
                 val job = d.optString("job"); val color = d.optString("color", "blue")
                 val archived = d.optBoolean("archived", false); val at = d.optLong("createdAt", rec.updatedAt)
                 val notify = d.optBoolean("notify", true)
-                // Older bot records have no model field: blank means the shared chain.
+                // Older bot records have no model or permission fields: blank means shared chain and all allowed.
                 val model = d.optString("model", "").trim()
+                val denyApps = d.optString("denyApps", "")
+                val denyVault = d.optString("denyVault", "")
+                val denyTools = d.optString("denyTools", "")
                 val old = localId?.toLongOrNull()
-                if (old != null && db.syncBotUpdate(old, name, job, color, archived, notify, model)) {
+                if (old != null && db.syncBotUpdate(old, name, job, color, archived, notify, model, denyApps, denyVault, denyTools)) {
                     ids.set(kind, old.toString(), rec.id)
                 } else {
-                    val id = db.syncBotAdd(name, job, color, archived, at, notify, model)
+                    val id = db.syncBotAdd(name, job, color, archived, at, notify, model, denyApps, denyVault, denyTools)
                     ids.set(kind, id.toString(), rec.id)
                 }
             }
