@@ -1,0 +1,4 @@
+total 8
+drwxr-xr-x  2 runner runner 4096 Dec 27 02:18 .
+drwxrwxrwt 13 root   root   4096 Dec 27 02:18 ..
+----
