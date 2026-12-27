@@ -295,7 +295,6 @@ function callWithBudget(fn, { timeoutMs = 45000, signal = null, label = 'The mod
       try { ctrl.abort(); } catch (e) { /* ignore */ }
       finish(reject, err);
     }, Math.max(1, Number(timeoutMs) || 45000));
-    if (timer && typeof timer.unref === 'function') timer.unref();
     const onAbort = () => { try { ctrl.abort(); } catch (e) { /* ignore */ } finish(reject, abortError()); };
     if (signal && typeof signal.addEventListener === 'function') signal.addEventListener('abort', onAbort, { once: true });
     function finish(next, value) {
