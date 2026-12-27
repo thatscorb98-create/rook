@@ -20,20 +20,15 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Run unit tests
-        continue-on-error: true
-        run: gradle testDebugUnitTest --no-daemon
-      - name: Save test results
-        if: always()
         run: |
+          gradle testDebugUnitTest --no-daemon > /tmp/p46-test.log 2>&1 || true
           mkdir -p docs/proof-p46/tmp-ci
+          cp /tmp/p46-test.log docs/proof-p46/tmp-ci/test.log
           cp app/build/test-results/testDebugUnitTest/*.xml docs/proof-p46/tmp-ci/ 2>/dev/null || true
-          ls docs/proof-p46/tmp-ci | wc -l
       - name: Commit results
-        if: always()
         run: |
           git config user.name "Rook Bot"
           git config user.email "rook@example.com"
-          git add docs/proof-p46/tmp-ci || true
+          git add -f docs/proof-p46/tmp-ci
           git commit -m "tmp p46 diag test results" || true
-          git pull --rebase origin main || true
           git push origin main || true
