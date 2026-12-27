@@ -37,4 +37,11 @@
 - **Windows installer was not run on this Linux VM**; CI builds and attaches it from the tag.
 
 ## CI, versions and tags
-(pending CI run; hashes filled after workflows finish)
+- Phone: `1.41.4` / versionCode `65`. Desktop: `0.24.0`, tag `desktop-v0.24.0`.
+- Main source commit: `7cdee54bc55f0d1fca9b30e201fbba5d4519864c` (pushed through temporary workflow `tmp-p48.yml`, commit `8b1013cec443a249eefd3b4c7921d9c279ec0f4a`; the Android build started on that temporary commit, run `52167406030`, was cancelled).
+- Desktop workflow (`desktop.yml`, run `52167559525` on `7cdee54`): **success**. Release `desktop-v0.24.0` (target `7cdee54`) has:
+  - `Rook-Setup-0.24.0.exe` — 88,025,316 bytes — sha256 `8dabfe799ca705ee5cb9785f77dc4cc88758e2c4b60135bdaf7fe080de23b756`
+  - `Rook-0.24.0-win.zip` — 121,905,073 bytes — sha256 `84dad7d781632b8c246aed0e258e49cd446ceff54c062acce83cca7b54febeef`
+- Android workflow (`android.yml`, run `52167559469` on `7cdee54`): **success** (unit tests, release APK build and release attach). Release `v1.41.4` (target `7cdee54`) has:
+  - `pocket-agent.apk` — 5,396,993 bytes — sha256 `130560b84933bbfbfd3a7b1e1e9fa8a6e8e6c21866f17dbadb2ca6f177800e5b`
+- These hashes were computed from the downloaded release assets on this VM.
