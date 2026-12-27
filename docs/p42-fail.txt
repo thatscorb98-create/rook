@@ -1,4 +1,64 @@
+CODE=200
+HTTP/2 302 
+date: Sun, 27 Dec 2026 02:18:58 GMT
+content-type: text/html;charset=utf-8
+content-length: 0
+location: https://productionresultssa30.blob.core.windows.net/actions-results/051c3475-182b-4507-80a1-a196d4e3a7a8/workflow-job-run-d68146f5-29a6-50c2-bafc-decbbbd551ef/logs/job/job-logs.txt?rsct=text%2Fplain&se=2026-12-27T02%3A28%3A58Z&sig=ShLpLcWPnYPrGgZF8FsO3LZ7g2m5TC7%2FQ%2FIZFfaj9Aw%3D&ske=2026-12-27T04%3A47%3A33Z&skoid=ca7593d4-ee42-46cd-af88-8b886a2f84eb&sks=b&skt=2026-12-27T00%3A47%3A33Z&sktid=398a6654-997b-47e9-b12b-9515b896b4de&skv=2025-11-05&sp=r&spr=https&sr=b&st=2026-12-27T02%3A18%3A53Z&sv=2025-11-05
+x-github-api-version-selected: 2022-11-28
+access-control-expose-headers: ETag, Link, Location, Retry-After, X-GitHub-OTP, X-RateLimit-Limit, X-RateLimit-Remaining, X-RateLimit-Used, X-RateLimit-Resource, X-RateLimit-Reset, X-OAuth-Scopes, X-Accepted-OAuth-Scopes, X-Poll-Interval, X-GitHub-Media-Type, X-GitHub-SSO, X-GitHub-Request-Id, Deprecation, Sunset, Warning
+access-control-allow-origin: *
+strict-transport-security: max-age=31536000; includeSubdomains; preload
+x-frame-options: deny
+x-content-type-options: nosniff
+x-xss-protection: 0
+referrer-policy: origin-when-cross-origin, strict-origin-when-cross-origin
+content-security-policy: default-src 'none'
+vary: Accept-Encoding, Accept, X-Requested-With
+server: github.com
+x-ratelimit-limit: 5000
+x-ratelimit-remaining: 4996
+x-ratelimit-reset: 1798341379
+x-ratelimit-used: 4
+x-ratelimit-resource: core
+x-github-request-id: 6441:255FD2:1FC90:339AD:6B307592
+x-github-edge-region: westus2
+
+HTTP/1.1 200 OK
+Content-Length: 91252
+Content-Type: text/plain
+Content-MD5: Rp4GFNNp1U7PeJ7VtZQGLQ==
+Last-Modified: Sun, 27 Dec 2026 02:16:54 GMT
+Accept-Ranges: bytes
+ETag: "0x8DF63BF79EFE983"
+Server: Windows-Azure-Blob/1.0 Microsoft-HTTPAPI/2.0
+x-ms-request-id: e34a387f-501e-0062-06a8-953245000000
+x-ms-version: 2025-11-05
+x-ms-creation-time: Sun, 27 Dec 2026 02:16:54 GMT
+x-ms-lease-status: unlocked
+x-ms-lease-state: available
+x-ms-blob-type: BlockBlob
+x-ms-server-encrypted: true
+x-ms-access-tier: Hot
+x-ms-access-tier-inferred: true
+x-ms-last-access-time: Sun, 27 Dec 2026 02:17:33 GMT
+Access-Control-Expose-Headers: x-ms-request-id,Server,x-ms-version,Content-Type,ETag,Last-Modified,x-ms-creation-time,Content-MD5,x-ms-lease-status,x-ms-lease-state,x-ms-blob-type,x-ms-server-encrypted,x-ms-access-tier,x-ms-access-tier-inferred,Accept-Ranges,x-ms-last-access-time,Content-Length,Date,Transfer-Encoding
+Access-Control-Allow-Origin: *
+Date: Sun, 27 Dec 2026 02:18:58 GMT
+
+---
+﻿2026-12-27T02:16:07.1996262Z Current runner version: '2.338.2'
+2026-12-27T02:16:07.2022036Z ##[group]Runner Image Provisioner
+2026-12-27T02:16:07.2022898Z Hosted Compute Agent
+2026-12-27T02:16:07.2023503Z Version: 20261207.648
+2026-12-27T02:16:07.2024177Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-27T02:16:07.2024909Z Build Date: 2026-12-07T12:11:09Z
+2026-12-27T02:16:07.2025586Z Worker ID: {5a1dc4d4-8801-40b9-b9a2-b41b24190766}
+2026-12-27T02:16:07.2026327Z Region: eastus
+2026-12-27T02:16:07.2026850Z Cloud: Azure
+2026-12-27T02:16:07.2027398Z ##[endgroup]
+2026-12-27T02
+--- files
 total 8
 drwxr-xr-x  2 runner runner 4096 Dec 27 02:18 .
-drwxrwxrwt 13 root   root   4096 Dec 27 02:18 ..
-----
+drwxrwxrwt 12 root   root   4096 Dec 27 02:18 ..
+--- fail
