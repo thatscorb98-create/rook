@@ -514,6 +514,22 @@ class MainActivity : AppCompatActivity() {
         }
         TimerBridge.listFn = { timerScheduler().list() }
         TimerBridge.cancelFn = { arg -> timerScheduler().cancel(arg) }
+        ClockAlarmBridge.setFn = { request, abliterated ->
+            val launcher = AndroidClockLauncher(applicationContext)
+            val outcome = withContext(Dispatchers.IO) { ClockAlarmRunner.run(request, launcher, abliterated) }
+            Log.i(
+                "RookClock",
+                "result type=${request.type} ok=${outcome.ok} fallback=${outcome.usedFallback} " +
+                    "no_clock=${outcome.noClockApp} card=${outcome.cardText ?: ""}"
+            )
+            if (outcome.ok && outcome.cardText != null) {
+                withContext(Dispatchers.Main) {
+                    store.items().add(UiItem.ClockCard(outcome.cardText))
+                    notifyAndScroll()
+                }
+            }
+            ClockSetResult(outcome.toolText, outcome.ok, outcome.cardText)
+        }
         NotifyBridge.post = { title, text ->
             when {
                 store.mode != Mode.NORMAL || store.isIncognito() -> "Notifications are off in Abliterated mode."
@@ -801,6 +817,7 @@ class MainActivity : AppCompatActivity() {
         TimerBridge.addFn = null
         TimerBridge.listFn = null
         TimerBridge.cancelFn = null
+        ClockAlarmBridge.setFn = null
         listening = false
         try {
             recognizer?.destroy()

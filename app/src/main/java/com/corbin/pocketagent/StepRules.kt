@@ -100,6 +100,7 @@ object StepRules {
             "attach_files" -> "Opening the file picker"
             "notify" -> "Sending a notification"
             "ask" -> "Asking Corbin"
+            "set_clock_alarm" -> ClockAlarmRules.stepLabelFor(a)
             "set_timer", "add_timer" -> "Setting a timer: ${short(s("what"), 40)}"
             "list_timers" -> "Checking timers"
             "cancel_timer", "delete_timer" -> "Cancelling a timer"
@@ -171,6 +172,11 @@ object StepRules {
         val t = text.trim()
         if (!ok) {
             val low = t.lowercase()
+            if (tool == "set_clock_alarm") return when {
+                low.contains("what time") || low.contains("how long") || low.contains("alarm or a timer") -> "Need one more detail"
+                low.contains("no clock app") -> "No Clock app for this"
+                else -> "Clock app did not open"
+            }
             val web = tool in setOf("open_url", "read_page", "click", "type_into", "scroll", "wait_for", "go_back", "describe_screen", "upload_file")
             return when {
                 web -> "That page failed to load. Trying another."
@@ -207,6 +213,11 @@ object StepRules {
             "share_file" -> "Share sheet opened"
             "notify" -> "Notification sent"
             "ask" -> "Corbin answered"
+            "set_clock_alarm" -> when {
+                t.contains("Alarm set") -> "Alarm set in Clock app"
+                t.contains("Timer set") -> "Timer set in Clock app"
+                else -> "Set in Clock app"
+            }
             "set_timer", "add_timer" -> "Timer set"
             "list_timers" -> "Checked the timers"
             "cancel_timer", "delete_timer" -> "Timer cancelled"

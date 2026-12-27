@@ -109,6 +109,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         is UiItem.Approval -> 9
         is UiItem.Browser -> 10
         is UiItem.Handoff -> 11
+        is UiItem.ClockCard -> 12
         UiItem.Typing -> 7
     }
 
@@ -126,6 +127,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             9 -> R.layout.item_approval
             10 -> R.layout.item_browser_card
             11 -> R.layout.item_handoff
+            12 -> R.layout.item_clock
             else -> R.layout.item_typing
         }
         val view = inflater.inflate(layout, parent, false)
@@ -622,6 +624,17 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 )
                 card.setOnClickListener { onOpenHandoff?.invoke(item.targetBotId) }
                 card.contentDescription = "Hand-off to ${item.targetName}. Tap to open its chat."
+            }
+            is UiItem.ClockCard -> {
+                val card = holder.itemView.findViewById<LinearLayout>(R.id.clockCardBox)
+                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
+                Ui.elevate(card, density, 1f, null)
+                val title = holder.itemView.findViewById<TextView>(R.id.clockCardTitle)
+                title.text = "Clock app"
+                title.setTextColor(palette.accentTop)
+                val tv = holder.itemView.findViewById<TextView>(R.id.clockCardText)
+                tv.text = item.text
+                tv.setTextColor(palette.textOnCard)
             }
             UiItem.Typing -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.typingCard)

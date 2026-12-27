@@ -285,6 +285,7 @@ class ToolRunner(
     private val phone: PhoneOps = PhoneBridge,
     private val jobs: JobOps = JobBridge,
     private val timers: TimerOps = TimerBridge,
+    private val clock: ClockAlarmOps = ClockAlarmBridge,
     private val background: Boolean = false,
     private val onFileMade: ((File) -> Unit)? = null,
     private val imageBytes: (suspend (String) -> ByteArray)? = null,
@@ -634,6 +635,15 @@ class ToolRunner(
                     } else {
                         val r = jobs.schedule(whenText, what)
                         ToolResult(r, r.startsWith("Scheduled ") || r.startsWith("Not scheduled") == false && !r.startsWith("Error") && !r.startsWith("You already"))
+                    }
+                }
+                "set_clock_alarm" -> {
+                    when (val p = ClockAlarmRules.parseArgs(a)) {
+                        is ClockParse.Ask -> ToolResult(p.question, false)
+                        is ClockParse.Ok -> {
+                            val r = clock.set(p.request, memory.isIncognito())
+                            ToolResult(r.text, r.ok)
+                        }
                     }
                 }
                 "set_timer", "add_timer" -> {
@@ -1199,7 +1209,7 @@ class ToolRunner(
                     }
                 }
                 else -> ToolResult(
-                    "Error: unknown tool '${call.name}'. Available tools: open_url, read_page, click, type_into, upload_file, scroll, wait_for, go_back, describe_screen, spawn_agent, send_message, read_inbox, delegate_to_bot, join_delegations, remember, recall, make_file, make_image, write_file, list_files, share_file, attach_files, notify, ask, set_timer, list_timers, cancel_timer, schedule_job, read_screen, tap_text, tap_xy, swipe, back, home, recents, open_app, read_sheet, summarize_sheet, read_image, extract_text, gmail_search, gmail_read, gmail_send, gmail_draft, calendar_list, calendar_create, calendar_update, calendar_delete, gcal_list, gcal_create, gcal_update, gcal_delete, drive_list, drive_search, drive_read, drive_download, drive_upload, drive_create_folder, drive_share_link, search_contacts, send_sms, open_sms_draft, share_message, create_task, list_tasks, pause_task, resume_task, run_task_now, delete_task, task_history, use_skill, save_skill, list_skills, github_list_repos, github_read_file, github_list_issues, github_read_issue, github_read_pull, github_create_issue, github_comment, github_close_issue, mcp_list_tools, mcp_call, request_payment, cloud_run, web_search, stripe_payment_link, stripe_list_payments, stripe_get_payment, stripe_refund, mail_inbox, mail_read, mail_draft, mail_send, lrw_workspace_read, lrw_save_lead, lrw_make_demo, lrw_open_demo, lrw_save_draft, lrw_note.",
+                    "Error: unknown tool '${call.name}'. Available tools: open_url, read_page, click, type_into, upload_file, scroll, wait_for, go_back, describe_screen, spawn_agent, send_message, read_inbox, delegate_to_bot, join_delegations, remember, recall, make_file, make_image, write_file, list_files, share_file, attach_files, notify, ask, set_clock_alarm, set_timer, list_timers, cancel_timer, schedule_job, read_screen, tap_text, tap_xy, swipe, back, home, recents, open_app, read_sheet, summarize_sheet, read_image, extract_text, gmail_search, gmail_read, gmail_send, gmail_draft, calendar_list, calendar_create, calendar_update, calendar_delete, gcal_list, gcal_create, gcal_update, gcal_delete, drive_list, drive_search, drive_read, drive_download, drive_upload, drive_create_folder, drive_share_link, search_contacts, send_sms, open_sms_draft, share_message, create_task, list_tasks, pause_task, resume_task, run_task_now, delete_task, task_history, use_skill, save_skill, list_skills, github_list_repos, github_read_file, github_list_issues, github_read_issue, github_read_pull, github_create_issue, github_comment, github_close_issue, mcp_list_tools, mcp_call, request_payment, cloud_run, web_search, stripe_payment_link, stripe_list_payments, stripe_get_payment, stripe_refund, mail_inbox, mail_read, mail_draft, mail_send, lrw_workspace_read, lrw_save_lead, lrw_make_demo, lrw_open_demo, lrw_save_draft, lrw_note.",
                     false
                 )
             }
@@ -1279,7 +1289,7 @@ class ToolRunner(
     companion object {
         val BACKGROUND_BLOCKED = setOf(
             "read_screen", "tap_text", "tap_xy", "swipe", "back", "home", "recents", "open_app",
-            "schedule_job", "set_timer", "add_timer", "cancel_timer", "delete_timer", "ask", "attach_files", "share_file", "notify", "make_file", "make_image",
+            "schedule_job", "set_clock_alarm", "set_timer", "add_timer", "cancel_timer", "delete_timer", "ask", "attach_files", "share_file", "notify", "make_file", "make_image",
             "spawn_agent", "send_message", "read_inbox", "delegate_to_bot", "join_delegations",
             "gmail_send", "gmail_draft", "send_sms", "open_sms_draft", "share_message",
             "calendar_create", "calendar_update", "calendar_delete",

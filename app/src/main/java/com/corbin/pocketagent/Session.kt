@@ -38,6 +38,7 @@ sealed class UiItem {
         val task: String,
         val status: String
     ) : UiItem()
+    data class ClockCard(val text: String) : UiItem()
     data object Typing : UiItem()
 }
 
