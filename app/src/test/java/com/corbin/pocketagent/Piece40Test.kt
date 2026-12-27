@@ -276,6 +276,20 @@ class Piece40Test {
     }
 
     @Test
+    fun recognizesAlarmListQuestionsWithoutCatchingSetRequests() {
+        assertTrue(ClockAlarmRules.isListRequest("show my alarms"))
+        assertTrue(ClockAlarmRules.isListRequest("What alarms do I have?"))
+        assertTrue(ClockAlarmRules.isListRequest("list my timers"))
+        assertTrue(ClockAlarmRules.isListRequest("tell me which timers are on"))
+        assertFalse(ClockAlarmRules.isListRequest("set an alarm for 7am"))
+        assertFalse(ClockAlarmRules.isListRequest("set a 10 minute timer for tea"))
+        assertFalse(ClockAlarmRules.isListRequest("show me how to set an alarm"))
+        assertFalse(ClockAlarmRules.isListRequest("cancel my alarm"))
+        assertFalse(ClockAlarmRules.isListRequest("what time is it"))
+        assertFalse(ClockAlarmRules.isListRequest(""))
+    }
+
+    @Test
     fun promptsStateClockRulesListLimitAndDesktopPhoneOnly() {
         val system = AgentPrompt.SYSTEM
         assertTrue(system.contains("set_clock_alarm"))

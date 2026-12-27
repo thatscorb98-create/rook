@@ -249,6 +249,15 @@ object ClockAlarmRules {
         return c.timeInMillis
     }
 
+    /** True when Corbin asks to see the clock's alarms or timers; Android has no public list API. */
+    fun isListRequest(text: String): Boolean {
+        val t = text.trim().lowercase(Locale.US)
+        if (t.isEmpty()) return false
+        if (!Regex("\\b(alarms?|timers?)\\b").containsMatchIn(t)) return false
+        if (Regex("\\b(set|cancel|delete|remove|turn off|stop|create|make|start|remind)\\b").containsMatchIn(t)) return false
+        return Regex("\\b(show|list|read|view|see|what|which|check|tell me|display)\\b").containsMatchIn(t)
+    }
+
     /** Cards fit the chat; long labels are already capped. */
     fun isAlarm(request: ClockRequest): Boolean = request.type == "alarm"
 }

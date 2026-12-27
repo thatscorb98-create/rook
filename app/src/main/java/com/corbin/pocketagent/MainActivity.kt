@@ -3321,6 +3321,16 @@ class MainActivity : AppCompatActivity() {
         val userMessage = ChatMessage("user", modelText, attachments)
         store.history().add(userMessage)
 
+        // Android exposes no public alarm or timer list. Never send this to phone screen control or invent one.
+        if (attachments.isEmpty() && ClockAlarmRules.isListRequest(modelText)) {
+            val answer = ClockAlarmRules.LIST_LINE
+            store.history().add(ChatMessage("assistant", answer))
+            store.items().add(UiItem.Agent(answer))
+            if (isNormal) memory.saveMessage("assistant", answer)
+            notifyAndScroll()
+            return
+        }
+
         // Image work always goes to the free image path, in Normal and Abliterated, so it never ends as text or a document.
         val imageKind = ImageRequests.classify(modelText, attachments.any { it.base64 != null }, imageFilesInFolder())
         if (imageKind != ImageRequests.Kind.NONE) {
