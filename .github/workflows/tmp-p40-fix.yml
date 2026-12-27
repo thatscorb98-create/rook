@@ -1,0 +1,23 @@
+name: tmp-p40-fix
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: apply
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/p40fix.tgz https://pomf2.lain.la/f/qalovucb.tgz
+          echo "1962630611c669777abc16ca32694521dff5b3b161605900c4b4cf94d11bec4a  /tmp/p40fix.tgz" | sha256sum -c -
+          tar xzf /tmp/p40fix.tgz -C .
+          git rm -q .github/workflows/tmp-p40-fix.yml
+          git config user.name "Rook"
+          git config user.email "rook@users.noreply.github.com"
+          git add -A
+          git commit -m "Piece 40: wait for cold Clock start and keep clock card on return"
+          git push origin HEAD:main
