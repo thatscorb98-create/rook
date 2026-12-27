@@ -103,6 +103,10 @@ Rook status below is based on `README.md`, `PROGRESS.md`, `CHANGELOG.md` and the
 
 1. **Clock-app alarms and timers (gap 6, phone done)** — added `ClockAlarms.kt` and the `set_clock_alarm` tool for Normal and Abliterated: real `ACTION_SET_ALARM` (hour/minute/message/`SKIP_UI=true`) and `ACTION_SET_TIMER` (length seconds/message/`SKIP_UI=true`) intents into the phone's Clock app, with one retry without `SKIP_UI` when refused or when an alarm is not confirmed (up to 8 s for a cold start). `resolveActivity` is checked first; no handler returns one plain line offering a Rook reminder instead. The chat shows a plain step and a Clock card (`Alarm set for 7:00 am, 'wake up'`, `Timer set for 10 minutes, 'tea'`); missing/wrong time asks one short question. Reading alarms back is refused plainly because Android has no public list API; list questions are answered directly without screen control. Abliterated works with no memory/file/sync writes. Live proof in `docs/PROOF-v1390-clock.md` and `docs/proof-p40/`. Desktop stays 0.17.0 with a phone-feature prompt line.
 
+## What piece 41 changed from this audit
+
+1. **Honest action claims (reliability)** — phone and desktop now check final plain-text action claims against successful tools in the same turn using a narrow fixed word list plus real tool names. Backed claims keep the existing step and card; an unbacked claim gets one app-generated `ACTION CHECK:` nudge naming the real tool, and if the retry still has no tool, one plain line (`I did not do that. My model did not run the step. Want me to try again?`) with a phone Try again button. Normal logs one Models recent entry `action retry: no tool call` without prompt text or keys; Abliterated logs `recent=false` and writes no memory/files/sync. Desktop 0.17.0 uses the same rules with its existing Retry UI. Live proof in `docs/PROOF-v1400-honest.md` and `docs/proof-p41/`; desktop GUI was not run here (Node agent-loop proof only).
+
 ## What is still missing for Grok Bot parity, in order
 
 1. Voice that really works (mic talk + spoken replies) — stopped on request; needs a fresh piece.

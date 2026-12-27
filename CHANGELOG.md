@@ -2,6 +2,17 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.40.0 - 2026-12-27
+
+Piece 41: Rook no longer shows an action claim as fact unless a matching tool result backs it in the same turn. Desktop 0.17.0 gets the same check with one plain line; desktop stays 0.17.0.
+
+- **App-enforced check**: new pure `HonestActions.kt` uses a fixed narrow word list (`done`, `set`, `sent`, `created`, `saved`, `added`, `deleted`, `posted`, `published`, plus past-tense examples such as `emailed`) against real tool names. A plain-text reply that claims an action with no matching successful tool in that turn is not shown as fact.
+- **One nudge, then one plain line**: the agent sends one app-generated `ACTION CHECK:` nudge naming the real tool and asking for the tool call. If the retry calls the tool, the normal step line and card appear. If it still does not, the chat shows `I did not do that. My model did not run the step. Want me to try again?` with a Try again button that resends the turn. Backed claims are unchanged.
+- **Logs**: `RookTurn` and `RookHonest` log model text, unbacked word/expected tool, nudge and `no_tool_after_retry`; `FixerModel` and `RookTool`/`RookClock` lines stay. Normal adds one Models recent entry `action retry: no tool call` with no prompt text and no keys; Abliterated logs `recent=false` and writes no recent list.
+- **Abliterated**: same check and retry, no memory, files or sync writes; DB/files/sync hashes unchanged before/after the proof.
+- **Desktop 0.17.0**: `honest.js` mirrors the phone word list; `agent.js` adds the same one nudge and plain line. Version stays 0.17.0.
+- **Version**: phone 1.40.0 (versionCode 59), desktop 0.17.0. Backup branch `backup-before-p41-honest-actions` at `0502fb68a7af9e41721af65c641bc5e7daf13da2`. Live proof, screenshots (`docs/proof-p41/`) and APK details are in `docs/PROOF-v1400-honest.md`.
+
 ## 1.39.0 - 2026-12-27
 
 Piece 40: real alarms and timers in the phone's own Clock app. Desktop was left at 0.17.0 because Windows has no shared alarm store; the desktop prompt now says plainly that this is a phone feature and offers a Rook reminder.

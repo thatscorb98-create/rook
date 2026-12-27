@@ -13,6 +13,14 @@ Built and signed in the cloud by GitHub Actions. No desktop needed.
 
 The APK contains the built-in model keys, so keep the APK link to yourself.
 
+## What is in version 1.40.0
+
+- **Honest action claims**: Rook no longer shows an action claim as fact unless a matching tool result backs it in the same turn. A narrow fixed word list (`done`, `set`, `sent`, `created`, `saved`, `added`, `deleted`, `posted`, `published`, plus past-tense examples such as `emailed`) is checked against real tool names. Backed claims keep their normal step line and card.
+- **One nudge, then one plain line**: if a claim is unbacked, Rook sends one short app-generated retry nudge naming the real tool. If the model still does not call the tool, the chat shows `I did not do that. My model did not run the step. Want me to try again?` with a Try again button that resends the turn.
+- **Models recent calls**: Normal logs one entry `action retry: no tool call` with no prompt text and no keys; Abliterated logs `recent=false` and writes no recent list.
+- **Abliterated**: same check and retry, no memory, files or sync writes; DB, files and sync hashes stayed unchanged in the proof.
+- **Desktop 0.17.0**: the same check, one nudge and plain line were added in `desktop/src/lib/honest.js` and `agent.js`; version stays 0.17.0. Desktop GUI proof was not run here; the agent loop was proven with Node.
+
 ## What is in version 1.39.0
 
 - **Real Clock alarms and timers**: "set an alarm for 7am" or "set a 10 minute timer" puts a real alarm or timer in the phone's own Clock app with `set_clock_alarm`, not only a Rook reminder. Alarms use `ACTION_SET_ALARM` with hour, minute, label and `SKIP_UI=true`; timers use `ACTION_SET_TIMER` with seconds, message and `SKIP_UI=true`. If skip-UI is refused, Rook retries once without it so the Clock app opens pre-filled.
