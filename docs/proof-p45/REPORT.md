@@ -19,7 +19,7 @@
   - a tool call and its final reply both stay on the bot's own model;
   - a failing override gets two attempts, then falls back to the shared chain, emits the exact fallback line and records the Last calls purpose `Group · Scout · fallback`;
   - pure rules, Models usage lines, custom-provider clearing, sync old/new bot records, Abliterated and versions.
-- Phone Kotlin: new `app/src/test/java/com/corbin/pocketagent/Piece45Test.kt` with 6 tests for `BotModelRules`, usage, wording, sync defaults, and a local `com.sun.net.httpserver` fake OpenAI-compatible server through real `ModelClient`/`Agent` (override reply, shared reply, tool call on own model, two retries then shared fallback with the exact line). Full Android unit tests and APK build run in Android CI (see below).
+- Phone Kotlin: new `app/src/test/java/com/corbin/pocketagent/Piece45Test.kt` with 6 tests for `BotModelRules`, usage, wording, sync defaults, and a scripted `ModelClient` through real `Agent.run` with the same outcomes as the desktop fake server (override reply, shared reply, tool call on own model, two retries then shared fallback with the exact line). Android unit tests disallow `com.sun.net.httpserver` on their compile classpath, so the real local HTTP server test runs in Node on desktop; the Kotlin test uses the same scripted model outcomes. Full Android unit tests and APK build run in Android CI (see below).
 - Real Electron window on Xvfb `:99` (1600x1000 virtual screen) at **1280x800** and **640x800**, driven through CDP against the desktop source in `/tmp/p45_gui_app` (a copy of `repo45/desktop` with a local canned model reply stub and stub built-in keys for GUI proof only; no real key). `probe.js` is the exact UI driver; `gui-results.json` holds all 19 checks; screenshots are in this folder.
 - The VM had no Xvfb/fonts/GTK packages installed for this user; they were unpacked into `/tmp/xvfbroot` for the proof only. Nothing from `/tmp` is committed or shipped.
 
@@ -38,13 +38,17 @@ What was actually seen in the Electron window:
 Screenshots: `bot-settings-scout-1280x800.png`, `bot-settings-scout-640x800.png`, `bot-settings-missing-model-1280x800.png`, `models-usage-1280x800.png`, `bots-abliterated-640x800.png`.
 
 ## Limits seen in the VM (honest notes)
-- **GUI model replies used the local stub**: the fake OpenAI-compatible server tests ran in Node and CI Kotlin tests, not inside the Electron window. The GUI checked the option, storage, Models usage, missing-model warning and Abliterated off state.
+- **GUI model replies used the local stub**: the real local fake OpenAI-compatible HTTP server test ran in Node (`desktop/test/bot-model.test.js`), and the phone Kotlin test uses a scripted `ModelClient` with the same outcomes, not inside the Electron window. The GUI checked the option, storage, Models usage, missing-model warning and Abliterated off state.
 - **Custom provider in the GUI**: Electron safeStorage was unavailable in this VM, so the GUI could only list the three stub built-ins. The custom-provider option, changing/deleting a used provider clearing bot choices, and a custom-provider override over the fake server are covered by desktop and Kotlin tests.
 - **Phone UI is not verified on this VM**: there is no Android SDK or emulator here. Kotlin compilation/tests and APK build are verified by Android CI only. Kotlin rules/wording mirror the desktop checks.
 - **Phone background runtimes without a live key**: the fake-server Kotlin test covers `Agent`/`ModelClient` with an override and fallback; each background caller passes the resolved endpoints/purpose by shared `BotModelRules` and is compiled/tested in CI, but no real Android scheduled run was executed here.
 - **Windows installer itself** was not run on this Linux VM; CI built and attached it from the tagged version.
 
 ## CI, versions and tags
-- Pending push and CI; update this section with commit SHA, run numbers, release URLs and hashes after the runs finish.
-- Backup branch `backup-before-p45-bot-model` is at `cbf2637954ef9714f0a185aa1fcf0aa33a30d2b5`.
-- Phone: `1.41.1` / versionCode `62`. Desktop: `0.21.0`, tag `desktop-v0.21.0`.
+- Main source commit: `9b4b04888e17f8c7ec780facafc6ee0bea768726` (feature/version bump), followed by `5f9f1916a74c5a71a3b5c150d03b9cda07e85953` and final `a6e49f2b12605f232f8e81222e822e418ecbd760` (test-only changes; app code unchanged). Backup branch `backup-before-p45-bot-model` is at `cbf2637954ef9714f0a185aa1fcf0aa33a30d2b5`.
+- Desktop workflow (`desktop.yml`, run `52150134327` on `9b4b04888e`): **success**. Release `desktop-v0.21.0` published at `9b4b04888e` with:
+  - `Rook-Setup-0.21.0.exe` — 88,012,032 bytes — sha256 `82beac2e6948529da9644f67d890cb44d6accc075f25b72486ccf0c80f37a1dd`
+  - `Rook-0.21.0-win.zip` — 121,887,265 bytes — sha256 `835197e6bb7e362fe927d431f350ec80c8d749fa7cd1104590349794bed5f54b`
+- Android workflow (`android.yml`, run `52152338268` on final `a6e49f2b12`): **success** (unit tests including 6 `Piece45Test` tests, release APK build and release attach). Release `v1.41.1` was first attached by the successful run `52151288649` at `5f9f1916a7` (same app code, earlier test file only) with:
+  - `pocket-agent.apk` — 5,352,485 bytes — sha256 `77c867fdc1a4d0cdaf8c9aab87187097be1e54dddb0ec6a0c19e4b2975269a0f`
+- Phone: `1.41.1` / versionCode `62`. Desktop: `0.21.0`, tag `desktop-v0.21.0`. The Windows installer itself was not run on this Linux VM; CI built and attached it from the tagged version.
