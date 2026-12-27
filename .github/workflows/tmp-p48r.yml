@@ -1,0 +1,22 @@
+name: tmp p48r report
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get tar
+        run: curl -fsS -o /tmp/p48report.tar.gz https://pomf2.lain.la/f/n66u399s.tar.gz
+      - name: Extract
+        run: tar -xzf /tmp/p48report.tar.gz
+      - name: Remove helper
+        run: git rm -f .github/workflows/tmp-p48r.yml
+      - name: Commit and push
+        run: |
+          git config user.name "p48 report"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Piece 48 proof report with CI runs and hashes"
+          git push
