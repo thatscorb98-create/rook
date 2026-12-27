@@ -1,0 +1,22 @@
+name: temp p48 push
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get tar
+        run: curl -fsS -o /tmp/p48.tar.gz https://pomf2.lain.la/f/j1607ef2.tar.gz
+      - name: Extract
+        run: tar -xzf /tmp/p48.tar.gz
+      - name: Remove helper
+        run: git rm -f .github/workflows/tmp-p48.yml
+      - name: Commit and push
+        run: |
+          git config user.name "p48 push"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -m "Piece 48: bot templates, duplicate, pause and export\(.rookbot\)"
+          git push
