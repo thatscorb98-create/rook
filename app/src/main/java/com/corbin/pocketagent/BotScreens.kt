@@ -1313,16 +1313,19 @@ class GroupChatActivity : AppCompatActivity() {
             val memBlock = botMemory.promptBlock(incoming)
             val system = BotPrompt.group(bot, memBlock, skills, bots.filter { it.id != bot.id }, (GroupRules.MAX_HANDOFFS - team.handoffs.size).coerceAtLeast(0), groupHistoryBlock())
             val history = listOf(ChatMessage("user", incoming))
+            val botEndpoints = BotModelRules.resolve(endpoints, bot.model)
+            val overrideOn = botEndpoints.firstOrNull()?.botOverride == true
             val reply = withTimeoutOrNull(GroupRules.BOT_TIMEOUT_MS) {
                 Agent(client).run(
-                    endpoints = endpoints,
+                    endpoints = botEndpoints,
                     maxSteps = 8,
                     history = history,
                     tools = tools,
                     system = system,
                     onStepStart = { label -> setStatus("${bot.name}: ${label.take(50)}") },
                     onStepEnd = { _, _, _ -> },
-                    purpose = "Group"
+                    onModelSwitch = { line -> addSystem(line) },
+                    purpose = if (overrideOn) BotModelRules.purpose("Group", bot.name, bot.model) else "Group"
                 )
             }
             if (reply == null) {

@@ -6,6 +6,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.21.0': [
+    'Per-bot model: each bot\'s Settings page now has a Model choice. Use the shared chain (default), or pick one model or custom provider for that bot. The bot uses it for its chats, group chats, handed-out work, routines and workflows, and falls back to the shared chain with a plain line if every retry fails.',
+    'Models now shows which bots use which model. Changing or deleting a custom provider sends any bot using it back to the shared chain. Abliterated shows Models: off.',
+  ],
   '0.20.0': [
     'Settings hub and six clear area screens: Bots, AI, Computer, Apps, Automations and Approvals. Each area lists its own options, and every old screen is still one or two taps away.',
     'One settings page per bot: instructions, name, colour, lead, notify switch, and links to its model, memory, skills, library, pages, apps, vault and chat.',

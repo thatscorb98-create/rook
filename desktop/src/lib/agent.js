@@ -5,6 +5,7 @@
 
 const { ModelException } = require('./models');
 const Fallback = require('./fallback');
+const BotModel = require('./bot-model');
 const Steps = require('./steps');
 const Honest = require('./honest');
 
@@ -121,7 +122,7 @@ function describe(call) {
  * (chosen/Gemini, then NVIDIA, then Kitani). Failed endpoints are skipped for the rest of the turn.
  */
 async function run({
-  endpoints, system, history, tools, maxSteps = 12, chatImpl, signal,
+  endpoints, system, history, tools, maxSteps = 12, chatImpl, signal, purpose = 'Chat',
   onDelta, onStepStart, onStepEnd, onModelSwitch, onOfferSkill, onActionRetry,
   retryDelayMs = 1200, sleepImpl = null,
 }) {
@@ -131,7 +132,9 @@ async function run({
   let actionNudgeUsed = false;
   let pendingExpected = null;
   let stepCount = 0;
-  let active = null;
+  // A bot's own model starts as the chosen endpoint; shared chain stays the fallback.
+  let active = (Array.isArray(endpoints) ? endpoints : []).find((ep) => ep && ep.botOverride === true) || null;
+  let purposeNow = purpose;
   const failed = new Set();
   const triedAll = [];
   let lastError = null;
@@ -146,7 +149,7 @@ async function run({
       let epError = null;
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
-          const reply = await chatImpl(ep, system, messages, { onDelta, signal });
+          const reply = await chatImpl(ep, system, messages, { onDelta, signal, purpose: purposeNow });
           active = ep;
           return reply;
         } catch (e) {
@@ -162,9 +165,12 @@ async function run({
       }
       failed.add(Fallback.endpointKey(ep));
       const next = queue.slice(i + 1).find((n) => !failed.has(Fallback.endpointKey(n)));
-      if (next && onModelSwitch) {
-        const line = Fallback.switchLine(ep, next, epError);
-        onModelSwitch(line, { from: ep.provider, to: next.provider, reason: Fallback.reasonPhrase(epError) });
+      if (next) {
+        const line = ep.botOverride
+          ? BotModel.fallbackLine(ep.displayName, epError, next.displayName)
+          : Fallback.switchLine(ep, next, epError);
+        if (ep.botOverride && !String(purposeNow).includes('fallback')) purposeNow = `${purposeNow} · fallback`;
+        if (onModelSwitch) onModelSwitch(line, { from: ep.provider, to: next.provider, reason: Fallback.reasonPhrase(epError) });
       }
     }
     throw Fallback.finalError(lastError, triedAll);

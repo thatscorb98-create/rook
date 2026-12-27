@@ -57,10 +57,14 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
             db.execSQL("ALTER TABLE group_threads ADD COLUMN updated_at INTEGER NOT NULL DEFAULT 0")
             db.execSQL("UPDATE group_threads SET updated_at = created_at WHERE updated_at = 0")
         }
+        // Piece 45: per-bot model override. Blank means the shared chain.
+        if (oldVersion in 4 until 14) {
+            db.execSQL("ALTER TABLE bots ADD COLUMN model TEXT NOT NULL DEFAULT ''")
+        }
     }
 
     private fun createBotTables(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS bots (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, job TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT 'blue', archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, notify INTEGER NOT NULL DEFAULT 1, lead INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS bots (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, job TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT 'blue', archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, notify INTEGER NOT NULL DEFAULT 1, lead INTEGER NOT NULL DEFAULT 0, model TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE TABLE IF NOT EXISTS skills (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL, when_to_use TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS bot_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS group_threads (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, bot_ids TEXT NOT NULL, created_at INTEGER NOT NULL, everyone_replies INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)")
@@ -394,11 +398,11 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     // ---------- Bots, skills, groups, library metadata (v1.3.0) ----------
 
-    private fun readBot(c: Cursor) = Bot(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0, c.getInt(7) != 0)
+    private fun readBot(c: Cursor) = Bot(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0, c.getInt(7) != 0, c.getString(8))
 
     fun bots(): List<Bot> {
         val out = mutableListOf<Bot>()
-        readableDatabase.query("bots", arrayOf("id", "name", "job", "color", "archived", "created_at", "notify", "lead"), null, null, null, null, "id ASC").use { c ->
+        readableDatabase.query("bots", arrayOf("id", "name", "job", "color", "archived", "created_at", "notify", "lead", "model"), null, null, null, null, "id ASC").use { c ->
             while (c.moveToNext()) out.add(readBot(c))
         }
         if (out.isEmpty()) {
@@ -409,7 +413,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     fun bot(id: Long): Bot? {
-        readableDatabase.query("bots", arrayOf("id", "name", "job", "color", "archived", "created_at", "notify", "lead"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
+        readableDatabase.query("bots", arrayOf("id", "name", "job", "color", "archived", "created_at", "notify", "lead", "model"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
             return if (c.moveToFirst()) readBot(c) else null
         }
     }
@@ -437,16 +441,36 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         setLead(fallback.id)
     }
 
-    fun addBot(name: String, job: String, color: String, at: Long, notify: Boolean = true): Long {
+    fun addBot(name: String, job: String, color: String, at: Long, notify: Boolean = true, model: String = ""): Long {
         val v = ContentValues().apply {
-            put("name", name); put("job", job); put("color", color); put("archived", 0); put("created_at", at); put("notify", if (notify) 1 else 0)
+            put("name", name); put("job", job); put("color", color); put("archived", 0); put("created_at", at); put("notify", if (notify) 1 else 0); put("model", model.trim())
         }
         return writableDatabase.insert("bots", null, v)
     }
 
-    fun updateBot(id: Long, name: String, job: String, color: String, notify: Boolean = true) {
-        val v = ContentValues().apply { put("name", name); put("job", job); put("color", color); put("notify", if (notify) 1 else 0) }
+    /** A null model keeps the existing override; an empty string clears it. */
+    fun updateBot(id: Long, name: String, job: String, color: String, notify: Boolean = true, model: String? = null) {
+        val v = ContentValues().apply {
+            put("name", name); put("job", job); put("color", color); put("notify", if (notify) 1 else 0)
+            if (model != null) put("model", model.trim())
+        }
         writableDatabase.update("bots", v, "id = ?", arrayOf(id.toString()))
+    }
+
+    /** Clears any bot that pointed at a changed or removed custom provider. Returns rows changed. */
+    fun clearBotsUsingModel(providerKey: String): Int {
+        val want = providerKey.trim().lowercase(java.util.Locale.US)
+        if (want.isEmpty()) return 0
+        val ids = mutableListOf<Long>()
+        readableDatabase.rawQuery("SELECT id, model FROM bots", null).use { c ->
+            while (c.moveToNext()) {
+                if (c.getString(1).trim().lowercase(java.util.Locale.US) == want) ids.add(c.getLong(0))
+            }
+        }
+        if (ids.isEmpty()) return 0
+        val v = ContentValues().apply { put("model", "") }
+        for (id in ids) writableDatabase.update("bots", v, "id = ?", arrayOf(id.toString()))
+        return ids.size
     }
 
     fun setBotArchived(id: Long, archived: Boolean) {
@@ -988,8 +1012,8 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     fun syncBotRows(): List<SyncBotRow> {
         val out = mutableListOf<SyncBotRow>()
-        readableDatabase.rawQuery("SELECT id, name, job, color, archived, created_at, notify FROM bots ORDER BY id ASC", null).use { c ->
-            while (c.moveToNext()) out.add(SyncBotRow(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0))
+        readableDatabase.rawQuery("SELECT id, name, job, color, archived, created_at, notify, model FROM bots ORDER BY id ASC", null).use { c ->
+            while (c.moveToNext()) out.add(SyncBotRow(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0, c.getString(7)))
         }
         if (out.isEmpty()) {
             createBotTables(writableDatabase)
@@ -998,16 +1022,16 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         return out
     }
 
-    fun syncBotAdd(name: String, job: String, color: String, archived: Boolean, at: Long, notify: Boolean = true): Long {
+    fun syncBotAdd(name: String, job: String, color: String, archived: Boolean, at: Long, notify: Boolean = true, model: String = ""): Long {
         val v = ContentValues().apply {
-            put("name", name); put("job", job); put("color", color); put("archived", if (archived) 1 else 0); put("created_at", at); put("notify", if (notify) 1 else 0)
+            put("name", name); put("job", job); put("color", color); put("archived", if (archived) 1 else 0); put("created_at", at); put("notify", if (notify) 1 else 0); put("model", model.trim())
         }
         return writableDatabase.insert("bots", null, v)
     }
 
-    fun syncBotUpdate(id: Long, name: String, job: String, color: String, archived: Boolean, notify: Boolean = true): Boolean {
+    fun syncBotUpdate(id: Long, name: String, job: String, color: String, archived: Boolean, notify: Boolean = true, model: String = ""): Boolean {
         val v = ContentValues().apply {
-            put("name", name); put("job", job); put("color", color); put("archived", if (archived) 1 else 0); put("notify", if (notify) 1 else 0)
+            put("name", name); put("job", job); put("color", color); put("archived", if (archived) 1 else 0); put("notify", if (notify) 1 else 0); put("model", model.trim())
         }
         return writableDatabase.update("bots", v, "id = ?", arrayOf(id.toString())) > 0
     }
@@ -1300,6 +1324,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 13
+        private const val VERSION = 14
     }
 }

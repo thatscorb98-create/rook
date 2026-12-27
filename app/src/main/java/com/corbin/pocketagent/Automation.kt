@@ -427,7 +427,7 @@ class CompareWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
         Log.i(TAG, "TASK COMPARE start task=$taskId run=$runId change=$label")
         try {
             val prompt = AutomationRules.comparePrompt(task, previous, run.snapshot)
-            val result = askModel(prompt)
+            val result = askModel(prompt, db)
             db.updateAutomationRun(runId, AutomationRunStatus.DONE, null, result, "${run.steps}; compare: $label", System.currentTimeMillis())
             Log.i(TAG, "TASK COMPARE ok run=$runId change=$label result=${result.take(160).replace("\n", " | ")}")
         } catch (e: Exception) {
@@ -438,8 +438,9 @@ class CompareWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
         return Result.success()
     }
 
-    private suspend fun askModel(prompt: String): String {
-        val endpoints = BuiltInKeys.normalEndpoints()
+    private suspend fun askModel(prompt: String, db: MemoryDb): String {
+        val bot = db.bot(BotRules.ROOK_ID)
+        val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot?.model.orEmpty())
         if (endpoints.isEmpty()) throw Exception("this build has no built-in model key")
         val client = ModelClient()
         var last: Exception? = null

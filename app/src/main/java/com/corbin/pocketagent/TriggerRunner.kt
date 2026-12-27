@@ -10,9 +10,11 @@ import java.io.File
 class TriggerRunner(private val context: Context) {
     suspend fun runInstruction(instruction: String, eventText: String, trigger: TriggerItem): String = withContext(Dispatchers.IO) {
         if (ModePrefs.isAbliterated(context)) return@withContext "Abliterated mode: trigger did not run."
-        val endpoints = BuiltInKeys.normalEndpoints()
-        if (endpoints.isEmpty()) return@withContext "Error: this build has no built-in model key."
         val db = MemoryDb(context)
+        val bot = db.bot(BotRules.ROOK_ID) ?: Bot(BotRules.ROOK_ID, "Rook", "", "blue")
+        val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot.model)
+        if (endpoints.isEmpty()) return@withContext "Error: this build has no built-in model key."
+        val overrideOn = endpoints.firstOrNull()?.botOverride == true
         val docsDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS) ?: File(context.filesDir, "documents")
         val files = FileStore(docsDir, File(context.cacheDir, "incognito_files")) { false }
         val memory = MemoryService(db, incognito = { false })
@@ -27,7 +29,7 @@ class TriggerRunner(private val context: Context) {
             tools = tools,
             system = system,
             hardStopMs = 60_000L,
-            purpose = "Trigger",
+            purpose = if (overrideOn) BotModelRules.purpose("Trigger", bot.name, bot.model) else "Trigger",
             onStepStart = { },
             onStepEnd = { _, _, _ -> }
         )

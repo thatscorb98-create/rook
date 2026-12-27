@@ -10,7 +10,7 @@ const path = require('node:path');
 
 const SCHEMA_VERSION = 4;
 const ROOK_ID = 1;
-const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false };
+const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '' };
 
 function emptyStore(now = Date.now()) {
   return {
@@ -36,9 +36,10 @@ function emptyStore(now = Date.now()) {
 function normalize(store, now = Date.now()) {
   const out = store && typeof store === 'object' ? store : {};
   const base = emptyStore(now);
+  const botsRaw = Array.isArray(out.bots) && out.bots.length ? out.bots : base.bots;
   const merged = {
     schema: SCHEMA_VERSION,
-    bots: Array.isArray(out.bots) && out.bots.length ? out.bots : base.bots,
+    bots: botsRaw.map((b) => ({ ...b, model: typeof (b && b.model) === 'string' ? b.model.trim() : '' })),
     facts: Array.isArray(out.facts) ? out.facts : [],
     tasks: Array.isArray(out.tasks) ? out.tasks : [],
     messages: Array.isArray(out.messages) ? out.messages : [],

@@ -1,6 +1,7 @@
 package com.corbin.pocketagent
 
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
@@ -10,6 +11,8 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
 
@@ -148,6 +151,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
     private var color: String = "blue"
     private var notifyOn: Boolean = true
     private var leadOn: Boolean = false
+    private var modelChoice: String = ""
     private var draftName: String? = null
     private var draftJob: String? = null
     private var nameIn: android.widget.EditText? = null
@@ -165,6 +169,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             color = bot.color
             notifyOn = bot.notify
             leadOn = bot.lead
+            modelChoice = bot.model
         }
         renderBotSettings()
     }
@@ -191,6 +196,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         if (mode == Mode.ABLITERATED) {
             column.addView(label("Bot settings are off in Abliterated mode.", 16f, palette.textPrimary, true))
             column.addView(label("Bots, memory and skills are off here. Switch to Normal to change a bot.", 14f, palette.textSecondary).apply { layoutParams = gapTop(6) })
+            column.addView(label(BotModelRules.ABLITERATED_LINE, 14f, palette.textSecondary).apply { layoutParams = gapTop(8) })
             return
         }
         if (bot == null) {
@@ -250,6 +256,35 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         }
         edit.addView(notifyBox, gapTop(6))
         edit.addView(label("When off, results, questions and approval requests from this bot do not post a notification. The chat still shows them.", 12f, palette.textSecondary).apply { layoutParams = gapTop(2) })
+
+        // Piece 45: this bot's own model choice. Blank means the shared chain.
+        val sharedModelEndpoints = BuiltInKeys.normalEndpoints()
+        val missingModel = modelChoice.isNotBlank() && !BotModelRules.available(sharedModelEndpoints, modelChoice)
+        edit.addView(label("Model", 16f, palette.textPrimary, true).apply { layoutParams = gapTop(14) })
+        val modelGroup = RadioGroup(this).apply {
+            orientation = RadioGroup.VERTICAL
+            layoutParams = gapTop(4)
+        }
+        fun modelRadio(value: String, text: String) {
+            val checked = if (value.isEmpty()) (modelChoice.isBlank() || missingModel)
+                else (!missingModel && BotModelRules.keyOfChoice(modelChoice) == BotModelRules.keyOfChoice(value))
+            val rb = RadioButton(this).apply {
+                id = View.generateViewId()
+                this.text = text
+                textSize = 14.5f
+                setTextColor(palette.textPrimary)
+                isChecked = checked
+                buttonTintList = ColorStateList.valueOf(palette.accentTop)
+                setOnCheckedChangeListener { _, on -> if (on) modelChoice = value }
+            }
+            modelGroup.addView(rb)
+        }
+        modelRadio("", BotModelRules.SHARED_LABEL)
+        for (ep in sharedModelEndpoints) modelRadio(BotModelRules.key(ep), BotModelRules.optionLabel(ep))
+        edit.addView(modelGroup)
+        edit.addView(label(BotModelRules.HELP, 12f, palette.textSecondary).apply { layoutParams = gapTop(2) })
+        if (missingModel) edit.addView(label(BotModelRules.MISSING_LINE, 12.5f, palette.warningText).apply { layoutParams = gapTop(4) })
+
         val save = button("Save bot")
         save.setOnClickListener {
             closeKeyboard()
@@ -259,7 +294,9 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             if (err != null) {
                 message = err
             } else {
-                db.updateBot(bot.id, name, job, color, notifyBox?.isChecked ?: true)
+                val chosenModel = if (modelChoice.isNotBlank() && !BotModelRules.available(sharedModelEndpoints, modelChoice)) "" else modelChoice
+                db.updateBot(bot.id, name, job, color, notifyBox?.isChecked ?: true, model = chosenModel)
+                modelChoice = chosenModel
                 if (leadOn) db.setLead(bot.id) else db.ensureLead()
                 SyncHooks.saved()
                 draftName = null; draftJob = null

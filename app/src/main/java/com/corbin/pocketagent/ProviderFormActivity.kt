@@ -25,6 +25,7 @@ class ProviderFormActivity : AppCompatActivity() {
     private var editId = -1L
     private var testing = false
     private lateinit var store: ProviderStore
+    private lateinit var db: MemoryDb
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -67,7 +68,8 @@ class ProviderFormActivity : AppCompatActivity() {
         Ui.primaryButton(saveButton, p, d, 12f)
         saveButton.setTextColor(p.buttonText)
 
-        store = ProviderStore(MemoryDb(this))
+        db = MemoryDb(this)
+        store = ProviderStore(db)
         editId = intent.getLongExtra("provider_id", -1L)
         val existing = if (editId > 0L) store.provider(editId) else null
         if (existing != null) {
@@ -176,6 +178,11 @@ class ProviderFormActivity : AppCompatActivity() {
             if (!ok) {
                 showResult("Could not save this provider. Try again.", false)
                 return@setOnClickListener
+            }
+            // A changed custom provider falls back cleanly: bots on it return to the shared chain.
+            if (editId > 0L) {
+                db.clearBotsUsingModel("custom:$editId")
+                SyncHooks.saved()
             }
             finish()
         }

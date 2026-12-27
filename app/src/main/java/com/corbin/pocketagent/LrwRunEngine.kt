@@ -53,13 +53,15 @@ class LrwRunEngine(private val context: Context) {
         if (ModePrefs.isAbliterated(context)) {
             return@withContext stopEarly(store, ws, id, trigger, steps, "Abliterated mode: Local Reach Workshop is off. Nothing was read or written.", onUpdate, runStartedAt)
         }
-        val endpoints = BuiltInKeys.normalEndpoints()
+        val db = MemoryDb(context)
+        val bot = db.bot(BotRules.ROOK_ID) ?: Bot(BotRules.ROOK_ID, "Rook", "", "blue")
+        val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot.model)
         if (endpoints.isEmpty()) {
             return@withContext stopEarly(store, ws, id, trigger, steps, "Local Reach Workshop could not run: this build has no built-in model key.", onUpdate, runStartedAt)
         }
+        val overrideOn = endpoints.firstOrNull()?.botOverride == true
         val docsDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS) ?: File(context.filesDir, "documents")
         val files = FileStore(docsDir, File(context.cacheDir, "incognito_files")) { false }
-        val db = MemoryDb(context)
         val memory = MemoryService(db, incognito = { false })
         val tools = ToolRunner(
             memory = memory,
@@ -118,7 +120,7 @@ class LrwRunEngine(private val context: Context) {
                 history = listOf(ChatMessage("user", "Run Local Reach Workshop now. Follow the workflow steps in order and stop before any outward action.")),
                 tools = tools,
                 system = LrwPrompt.system(ws),
-                purpose = "Laptop run",
+                purpose = if (overrideOn) BotModelRules.purpose("Workshop", bot.name, bot.model) else "Workshop",
                 onStepStart = { label ->
                     currentStepLabel = label
                     stepStartedAt = System.currentTimeMillis()

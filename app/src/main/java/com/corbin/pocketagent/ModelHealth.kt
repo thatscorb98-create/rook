@@ -262,7 +262,7 @@ object ModelHealth {
 
     private fun cleanPurpose(p: String): String {
         val t = p.replace(Regex("\\s+"), " ").trim()
-        return if (t.isBlank()) "Chat" else t.take(24)
+        return if (t.isBlank()) "Chat" else t.take(40)
     }
 
     private fun appendRecent(p: SharedPreferences, call: RecentCall): String {

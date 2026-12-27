@@ -235,7 +235,7 @@ Old buttons still work: phone's side-menu gear and Settings row open `OptionsAct
 
 Free means it needs no paid API and can be tested on this VM or in CI with the existing Node/Kotlin tests and the Xvfb Electron setup. Items marked paid need a live provider key for a full check.
 
-1. **Per-bot model override (free, testable).** Pick which model this bot uses, falling back to the whole-app chain. Rakazo and OpenGrokBot both do this on the bot page; Rook's bot page can only link to shared Models today. Test with a local fake OpenAI-compatible server or the existing model stubs.
+1. **Per-bot model override (free, testable). — done in piece 45.** Pick which model this bot uses, falling back to the whole-app chain. Rakazo and OpenGrokBot both do this on the bot page; Rook's bot page now has its own Model choice, Models shows which bots use which model, and fallback is shown in chat and Last calls. Tested with a local fake OpenAI-compatible server on desktop and in Kotlin tests.
 2. **Per-bot Apps/Vault permissions and tool switch (free, testable).** Let each bot allow/deny connected apps, Vault entries and tools, instead of all bots sharing every app. MausBot's "Apps it can use", "Vault", "Access" and Rakazo's "Disable a tool". Pure rules plus UI tests; no live provider needed.
 3. **Approval Inbox with history, snooze and dismiss across bots (free, testable).** One list of waiting approval cards and questions from every bot, with approve/deny, snooze, dismiss and a plain history. Nuphos Inbox, MausBot Approval Inbox, Codync approval cards. Rook has approval cards and a run log, but not one cross-bot waiting list. Test with stored approval records.
 4. **Bot templates and duplicate/pause/export (free, testable).** Start from a template, duplicate a bot's instructions/model without chats or memory, pause a bot and its automations, export/import a bot file. MausBot and Rakazo both have templates/duplicate/pause/export. Rook has New bot and archive; pure record operations and tests.
@@ -250,7 +250,7 @@ Free means it needs no paid API and can be tested on this VM or in CI with the e
 13. **One side panel per chat with browser tabs, artifacts versions and terminals (free UI, browser work heavier).** Nuphos pattern. Rook has browser card and Library; this would be a larger piece and needs Electron interaction tests.
 14. **Snooze/dismiss, quiet hours, Do Not Disturb and notification history (free, testable).** OpenGrokBot and Nuphos pattern. Rook has per-bot notify today.
 
-Top five free items to queue first: **1 per-bot model override, 2 per-bot app/Vault/tool permissions, 3 approval Inbox across bots, 4 bot templates/duplicate/pause/export, 5 per-bot Auto Review.**
+Top five free items to queue first: **2 per-bot app/Vault/tool permissions, 3 approval Inbox across bots, 4 bot templates/duplicate/pause/export, 5 per-bot Auto Review, 6 instruction history with restore.** (Item 1 per-bot model override shipped in piece 45.)
 
 ## 9. What piece 44 changed in Rook
 
@@ -258,3 +258,8 @@ Top five free items to queue first: **1 per-bot model override, 2 per-bot app/Va
 - Desktop: new pure `src/lib/nav.js`; top bar now Chat, Bots, AI, Computer, Apps, Automations, Approvals, Settings; `hubView` renders area hubs and `botSettingsView` renders one bot's page. Main process gained `rook:botCreate` and `rook:botUpdate`; memory returns bots with notify/lead and per-bot facts. Old views remain callable and top tabs are chosen with `Nav.tabForView`.
 - Versions: phone `1.41.0` / versionCode `61`; desktop `0.20.0`, tag `desktop-v0.20.0`.
 - Not changed: no new feature was added beyond navigation, the per-bot page, and fixes a move needed. Per-bot model/apps/vault rows link to shared screens because no per-bot override exists yet.
+
+## 10. What piece 45 changed in Rook
+
+- Phone: new pure `BotModels.kt` (`BotModelRules`); `Endpoint.botOverride`; `Bot.model`; DB version 14 migration adds `bots.model` default `''`; sync bots kind carries `model` (older records default `''`). Bot Settings has a Model radio group; Models screen lists **Bots and their models** and `Used by bots:`; changing/deleting a custom provider clears bot choices that used it. Bot chat, group replies, handed-out pieces, routines, jobs, triggers, Workshop runs and compare workers resolve the bot's own model first, with the shared chain after it. Abliterated keeps **Models: off**.
+- Desktop: new pure `src/lib/bot-model.js` with the same rules and words; memory/nav/sync carry `model`; `agent.js` starts on the override, switches to the shared chain and emits the bot fallback line with purpose ` · fallback`; `main.js` routes Rook chat/routines/workflows, group replies and handed-out pieces by bot model, adds Models usage lines/`usedBy`, clears bot choices on provider edit/delete; `app.js` adds the bot Model select and Models usage card. Versions: phone `1.41.1` / versionCode `62`; desktop `0.21.0`, tag `desktop-v0.21.0`.

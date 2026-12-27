@@ -652,14 +652,15 @@ async function renderBotsHub(body) {
 
 async function openBotSettings(botId) {
   if (mode === 'ABLITERATED') { toast('Bots are off in Abliterated mode.'); return; }
-  const m = await window.rook.memory();
+  const [m, models] = await Promise.all([window.rook.memory(), window.rook.modelsGet()]);
   const bot = (m.bots || []).find((b) => Number(b.id) === Number(botId));
   if (!bot) { toast('That bot no longer exists.'); return; }
   botSettings = {
     bot,
     facts: (m.botFacts || []).filter((f) => Number(f.botId) === Number(bot.id)),
     skills: (m.skills || []).filter((s) => Number(s.botId) === Number(bot.id)),
-    draftColor: bot.color || 'blue', message: '', error: '',
+    models,
+    draftColor: bot.color || 'blue', draftModel: bot.model || '', message: '', error: '',
   };
   showView('botSettings');
 }
@@ -707,9 +708,38 @@ function renderBotSettings() {
   const notifyRow = el('label', 'switch-row'); notifyRow.htmlFor = 'botSetNotify';
   const notify = document.createElement('input'); notify.type = 'checkbox'; notify.id = 'botSetNotify'; notify.checked = bot.notify !== false;
   notifyRow.appendChild(notify); notifyRow.appendChild(el('span', null, 'Notify me')); edit.appendChild(notifyRow);
+
+  // Piece 45: this bot's own model choice. Blank means the shared chain.
+  const models = st.models || { items: [] };
+  const modelItems = (models.items || []).filter((i) => i.enabled);
+  const chosenModel = st.draftModel != null ? st.draftModel : (bot.model || '');
+  const hasChoice = (v) => !!v && modelItems.some((i) => String(i.provider).toLowerCase() === String(v).toLowerCase());
+  const missingModel = !!chosenModel && !hasChoice(chosenModel);
+  const modelLabel = el('label', null, 'Model'); modelLabel.htmlFor = 'botSetModel'; edit.appendChild(modelLabel);
+  if (models.off) {
+    const offLine = el('div', 'muted', 'Models: off'); offLine.id = 'botSetModelOff'; edit.appendChild(offLine);
+  } else {
+    const sel = document.createElement('select'); sel.className = 'p42-input'; sel.id = 'botSetModel';
+    const def = el('option', null, 'Use the shared chain'); def.value = ''; def.selected = !hasChoice(chosenModel); sel.appendChild(def);
+    for (const item of modelItems) {
+      const opt = el('option', null, `${item.displayName} — ${item.model}`);
+      opt.value = item.provider;
+      opt.selected = !missingModel && String(chosenModel).toLowerCase() === String(item.provider).toLowerCase();
+      sel.appendChild(opt);
+    }
+    sel.onchange = () => { st.draftModel = sel.value; };
+    edit.appendChild(sel);
+    edit.appendChild(el('p', 'muted', 'This bot uses its own model for every reply and tool call. If it fails every retry, it falls back to the shared chain and says so.'));
+    if (missingModel) edit.appendChild(el('p', 'p42-warn', 'Saved model is not available on this device. Using the shared chain.'));
+  }
+
   const save = el('button', 'primary-btn', 'Save bot'); save.type = 'button'; save.id = 'botSetSave';
   save.onclick = async () => {
-    const r = await window.rook.botUpdate(bot.id, { name: nameIn.value, job: jobIn.value, color: st.draftColor, notify: notify.checked, lead: lead.checked });
+    const draft = st.draftModel != null ? st.draftModel : (bot.model || '');
+    const keepModel = hasChoice(draft) ? draft : '';
+    const payload = { name: nameIn.value, job: jobIn.value, color: st.draftColor, notify: notify.checked, lead: lead.checked };
+    if (!models.off) payload.model = keepModel;
+    const r = await window.rook.botUpdate(bot.id, payload);
     if (!r || !r.ok) { st.error = (r && r.error) || 'Could not save that bot.'; st.message = ''; renderBotSettings(); return; }
     st.bot = r.bot; if (!r.bot.notify) { /* saved */ }
     st.error = ''; st.message = 'Saved.';
@@ -2526,6 +2556,12 @@ async function renderModels() {
     top.appendChild(addBtn);
   }
   body.appendChild(top);
+  if (st.usageLines && st.usageLines.length) {
+    const uc = el('div', 'card p42-card');
+    uc.appendChild(el('h3', null, 'Bots and their models'));
+    for (const line of st.usageLines) uc.appendChild(el('div', 'p42-detail', line));
+    body.appendChild(uc);
+  }
   if (modelsUi.message) { body.appendChild(el('p', 'p42-info', modelsUi.message)); modelsUi.message = ''; }
   if (modelsUi.error) body.appendChild(el('p', 'p42-warn', modelsUi.error));
 
@@ -2577,6 +2613,7 @@ async function renderModels() {
     c.appendChild(el('div', 'p42-detail', 'Model: ' + (item.model || 'unknown')));
     if (item.baseUrl) c.appendChild(el('div', 'p42-detail', 'Base URL: ' + item.baseUrl));
     c.appendChild(el('div', 'p42-detail', 'Key: ' + (item.keyMasked || '••••')));
+    c.appendChild(el('div', 'p42-detail', 'Used by bots: ' + ((item.usedBy || []).join(', ') || 'No bots')));
     if (item.keyMissing) c.appendChild(el('div', 'p42-warn', 'This provider has no key on this laptop. Edit it and enter the key.'));
     const bits = [];
     bits.push('Last answer: ' + p42Ago(item.lastOkAt));

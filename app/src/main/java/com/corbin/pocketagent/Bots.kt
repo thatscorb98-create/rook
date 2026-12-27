@@ -27,7 +27,8 @@ data class Bot(
     val archived: Boolean = false,
     val createdAt: Long = 0L,
     val notify: Boolean = true,
-    val lead: Boolean = false
+    val lead: Boolean = false,
+    val model: String = ""
 )
 
 data class Skill(

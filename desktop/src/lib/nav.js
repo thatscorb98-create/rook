@@ -112,7 +112,7 @@ function newBotRecord(existing, name, job, color, notify = true, now = Date.now(
   const list = Array.isArray(existing) ? existing : [];
   const id = list.reduce((m, b) => Math.max(m, Number(b.id) || 0), 0) + 1;
   const cleanColor = BOT_COLORS.includes(String(color)) ? String(color) : BOT_COLORS[0];
-  return { id, name: String(name || '').trim(), job: String(job || '').trim(), color: cleanColor, archived: false, createdAt: now, notify: !!notify, lead: false };
+  return { id, name: String(name || '').trim(), job: String(job || '').trim(), color: cleanColor, archived: false, createdAt: now, notify: !!notify, lead: false, model: '' };
 }
 
 function applyBotUpdate(bot, patch, allBots) {
@@ -123,6 +123,7 @@ function applyBotUpdate(bot, patch, allBots) {
   if (patch.color != null && BOT_COLORS.includes(String(patch.color))) next.color = String(patch.color);
   if (patch.notify != null) next.notify = !!patch.notify;
   if (patch.lead != null) next.lead = !!patch.lead;
+  if (patch.model != null) next.model = String(patch.model).trim();
   if (next.lead) {
     const list = Array.isArray(allBots) ? allBots : [];
     for (const b of list) if (Number(b.id) !== Number(bot.id)) b.lead = false;

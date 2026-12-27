@@ -1,0 +1,97 @@
+[
+  {
+    "name": "Scout created and starts on the shared chain",
+    "pass": true,
+    "detail": "{\"id\":2,\"name\":\"Scout\",\"job\":\"Research and page checks\",\"color\":\"blue\",\"archived\":false,\"createdAt\":1798394822513,\"notify\":true,\"lead\":false,\"model\":\"\"}"
+  },
+  {
+    "name": "Bot Settings has a Model select after Notify me",
+    "pass": true,
+    "detail": "[{\"value\":\"\",\"text\":\"Use the shared chain\",\"selected\":true},{\"value\":\"gemini\",\"text\":\"Gemini — gemini-3.5-flash-lite\",\"selected\":false},{\"value\":\"nvidia\",\"text\":\"NVIDIA — qwen/qwen4-35b-a3b\",\"selected\":false},{\"value\":\"kitani\",\"text\":\"Kitani — qwen/qwen4-35b-a3b-abliterated\",\"selected\":false}]"
+  },
+  {
+    "name": "Model select lists Shared chain and each available model with the same words",
+    "pass": true,
+    "detail": "[{\"value\":\"\",\"text\":\"Use the shared chain\",\"selected\":true},{\"value\":\"gemini\",\"text\":\"Gemini — gemini-3.5-flash-lite\",\"selected\":false},{\"value\":\"nvidia\",\"text\":\"NVIDIA — qwen/qwen4-35b-a3b\",\"selected\":false},{\"value\":\"kitani\",\"text\":\"Kitani — qwen/qwen4-35b-a3b-abliterated\",\"selected\":false}]"
+  },
+  {
+    "name": "Model help text matches the phone",
+    "pass": true,
+    "detail": " NVIDIA — qwen/qwen4-35b-a3b | Kitani — qwen/qwen4-35b-a3b-abliterated |  | This bot uses its own model for every reply and tool call. If it fails every retry, it falls back to the shared chain and says so. |  | Save bot"
+  },
+  {
+    "name": "Saving Scout keeps its own model (nvidia) and reloads selected",
+    "pass": true,
+    "detail": "{\"model\":\"nvidia\",\"selected1\":\"nvidia\"}"
+  },
+  {
+    "name": "Bot settings 1280x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+  },
+  {
+    "name": "Bot settings 1280x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Models screen shows Bots and their models with Shared chain: Rook",
+    "pass": true,
+    "detail": "Same model chain as the phone: Gemini, then NVIDIA, then Kitani, then any custom provider you add. Each model call gets a 45 second budget. |  | Provider encryption is unavailable on this machine. Nothing was stored. |  | Test models | Bots and their models | "
+  },
+  {
+    "name": "Models screen shows Scout uses NVIDIA",
+    "pass": true,
+    "detail": "Same model chain as the phone: Gemini, then NVIDIA, then Kitani, then any custom provider you add. Each model call gets a 45 second budget. |  | Provider encryption is unavailable on this machine. Nothing was stored. |  | Test models | Bots and their models | Shared chain: Rook | Gemini — gemini-3.5-flash-lite: No bots"
+  },
+  {
+    "name": "Models data marks NVIDIA usedBy Scout and usageLines match",
+    "pass": true,
+    "detail": "{\"usedBy\":[\"Scout\"],\"usageLines\":[\"Shared chain: Rook\",\"Gemini — gemini-3.5-flash-lite: No bots\",\"NVIDIA — qwen/qwen4-35b-a3b: Scout\",\"Kitani — qwen/qwen4-35b-a3b-abliterated: No bots\"]}"
+  },
+  {
+    "name": "Models provider card shows Used by bots: Scout",
+    "pass": true,
+    "detail": "Used by bots: No bots | Used by bots: Scout | Used by bots: No bots"
+  },
+  {
+    "name": "Models 1280x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+  },
+  {
+    "name": "Missing saved model shows plain warning and selects Shared chain",
+    "pass": true,
+    "detail": "{\"value\":\"\",\"warn\":[\"Saved model is not available on this device. Using the shared chain.\"]}"
+  },
+  {
+    "name": "Save with missing model stores blank shared chain cleanly",
+    "pass": true,
+    "detail": "{\"model\":\"\"}"
+  },
+  {
+    "name": "Bot settings 640x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+  },
+  {
+    "name": "Bot settings 640x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Rook stays on the shared chain by default",
+    "pass": true,
+    "detail": "{\"model\":\"\"}"
+  },
+  {
+    "name": "Abliterated Models is off with Models: off",
+    "pass": true,
+    "detail": "{\"off\":true,\"line\":\"Models: off\"}"
+  },
+  {
+    "name": "Abliterated Bots hub stays off",
+    "pass": true,
+    "detail": "Bots | Every contact is a bot. Pick one, or make a new one. | Bots are off in Abliterated mode. Nothing is read or written."
+  }
+]

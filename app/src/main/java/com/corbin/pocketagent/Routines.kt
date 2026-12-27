@@ -518,12 +518,13 @@ class RoutineWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
     }
 
     private suspend fun runRoutineModel(context: Context, db: MemoryDb, r: Routine): String {
-        val endpoints = BuiltInKeys.normalEndpoints()
+        val bot = db.bot(r.botId) ?: Bot(BotRules.ROOK_ID, "Rook", "", "blue")
+        val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot.model)
         if (endpoints.isEmpty()) return "This build has no built-in model key, so the routine could not run."
+        val overrideOn = endpoints.firstOrNull()?.botOverride == true
         val docsDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS) ?: File(context.filesDir, "documents")
         val files = FileStore(docsDir, File(context.cacheDir, "incognito_files"))
         val memory = MemoryService(db, incognito = { false }, botId = r.botId)
-        val bot = db.bot(r.botId) ?: Bot(BotRules.ROOK_ID, "Rook", "", "blue")
         val tools = ToolRunner(
             memory = memory,
             files = files,
@@ -544,7 +545,8 @@ class RoutineWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
             history = listOf(ChatMessage("user", r.what)),
             tools = tools,
             system = system,
-            purpose = "Routine",
+            purpose = if (overrideOn) BotModelRules.purpose("Routine", bot.name, bot.model) else "Routine",
+            onModelSwitch = { line -> Log.i(TAG, "ROUTINE SWITCH: ${line.take(160)}") },
             onStepStart = { label -> Log.i(TAG, "ROUTINE STEP: ${label.take(140)}") },
             onStepEnd = { label, ok, snippet ->
                 Log.i(TAG, "ROUTINE STEP END ok=$ok: ${label.take(140)}")

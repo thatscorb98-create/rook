@@ -480,7 +480,7 @@ class DesktopMirror {
           present.add(localId);
           const recId = num(r.id) === ROOK_ID ? SyncRules.rookBotRecordId() : (ids.recordFor(kind, localId) || SyncRules.recordId(deviceId, kind, localId));
           ids.set(kind, localId, recId);
-          this.upsert(records, kind, recId, { name: String(r.name || 'Rook'), job: String(r.job || ''), color: String(r.color || 'blue'), archived: !!r.archived, createdAt: num(r.createdAt) }, r.createdAt, now);
+          this.upsert(records, kind, recId, { name: String(r.name || 'Rook'), job: String(r.job || ''), color: String(r.color || 'blue'), archived: !!r.archived, createdAt: num(r.createdAt), model: String(r.model || '') }, r.createdAt, now);
         }
         this.sweep(records, kind, ids, present, now);
       } else if (kind === 'skills') {
@@ -673,9 +673,11 @@ class DesktopMirror {
           const color = String(d.color || 'blue');
           const archived = !!d.archived;
           const at = num(d.createdAt) || rec.updatedAt;
+          // Older records have no model field: blank means the shared chain.
+          const model = String(d.model || '').trim();
           const cur = old != null ? db.bots.find((b) => b.id === old) : null;
-          if (cur) { cur.name = name; cur.job = job; cur.color = color; cur.archived = archived; cur.createdAt = at; changed = true; ids.set(kind, String(old), rec.id); }
-          else { const id = this.memory.nextId(db.bots, 'bots'); db.bots.push({ id, name, job, color, archived, createdAt: at }); ids.set(kind, String(id), rec.id); changed = true; }
+          if (cur) { cur.name = name; cur.job = job; cur.color = color; cur.archived = archived; cur.createdAt = at; cur.model = model; changed = true; ids.set(kind, String(old), rec.id); }
+          else { const id = this.memory.nextId(db.bots, 'bots'); db.bots.push({ id, name, job, color, archived, createdAt: at, model }); ids.set(kind, String(id), rec.id); changed = true; }
         }
       }
     } else if (kind === 'skills') {

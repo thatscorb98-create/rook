@@ -40,6 +40,7 @@ const Nav = require('../lib/nav');
 const AutoReview = require('../lib/auto-review');
 const ModelCenter = require('../lib/models-center');
 const Groups = require('../lib/groups');
+const BotModel = require('../lib/bot-model');
 const { LocationRules, PageRules } = Pages;
 
 const VERSION = require('../../package.json').version;
@@ -488,7 +489,7 @@ function systemFor(text, hasImages, lrw = false, locationBlock = '') {
   return base;
 }
 
-function endpointsFor(hasImages) {
+function endpointsFor(hasImages, botChoice = '') {
   if (mode === ABLITERATED) {
     const all = keysLib.endpointsForMode(mode, keys, localModel.endpoint());
     return Endpoints.forAttachments(all, hasImages);
@@ -498,8 +499,10 @@ function endpointsFor(hasImages) {
   if (hasImages) {
     const vision = Endpoints.forAttachments(all, true);
     if (vision.length) return vision;
+    return Endpoints.forAttachments(all, true);
   }
-  return Endpoints.forAttachments(all, hasImages);
+  // Piece 45: this bot's own model first for text turns, with the shared chain as fallback.
+  return BotModel.resolve(Endpoints.forAttachments(all, false), botChoice, false);
 }
 
 /** One model call with the same 45 second budget and health/recent recording as the phone. */
@@ -574,7 +577,14 @@ function modelsState() {
       ...modelHealth.summary(pseudo),
     });
   }
-  return { ok: true, off: false, available, items, recent: modelHealth.recent(20), line: available ? '' : ModelCenter.ProviderRules.UNAVAILABLE_LINE };
+  const db = store.load();
+  const bots = (Array.isArray(db.bots) ? db.bots : []).map((b) => ({
+    id: b.id, name: String(b.name || 'Bot'), archived: !!b.archived, model: String(b.model || ''),
+  }));
+  const activeItems = items.filter((i) => i.enabled && !i.keyMissing);
+  for (const item of items) item.usedBy = BotModel.botsUsing(bots, item);
+  const usageLines = BotModel.usageLines(bots, activeItems, false);
+  return { ok: true, off: false, available, items, recent: modelHealth.recent(20), bots, usageLines, line: available ? '' : ModelCenter.ProviderRules.UNAVAILABLE_LINE };
 }
 
 async function testAllModels() {
@@ -621,7 +631,19 @@ function autoReviewDecision(details, order) {
 
 function activeBots() {
   const db = store.load();
-  return Array.isArray(db.bots) && db.bots.length ? db.bots : [{ id: 1, name: 'Rook', job: 'Primary bot.', archived: false }];
+  return Array.isArray(db.bots) && db.bots.length ? db.bots : [{ id: 1, name: 'Rook', job: 'Primary bot.', archived: false, model: '' }];
+}
+
+/** A changed or removed custom provider sends any bot using it back to the shared chain. */
+function clearBotsUsingModel(providerKey) {
+  const db = store.load();
+  const n = BotModel.clearChoice(db.bots || [], providerKey);
+  if (n > 0) {
+    store.save();
+    syncService.requestSync();
+    sendEvent({ type: 'botsUpdated' });
+  }
+  return n;
 }
 
 function makeDelegationOps(session, bot, depth, lineage, parentId) {
@@ -663,17 +685,19 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
     delegation: makeDelegationOps(session, { id: Number(bot.id), name: bot.name }, depth, lineage, parentId),
     libraryAdd: (item) => syncService.recordLibraryItem(item),
   });
-  const eps = endpointsFor(false);
+  const eps = endpointsFor(false, bot.model || '');
   if (!eps.length) throw new Error('No model key is available for a handed-out piece.');
+  const botPurpose = BotModel.purpose('Bot chat', bot.name, bot.model || '');
   const out = await Agent.run({
     endpoints: eps,
     system: Prompt.delegatedSystem(bot, targetMemory.promptBlock(piece.task), piece.callerName, depth),
     history,
     tools: targetRunner,
     maxSteps: 8,
+    purpose: botPurpose,
     chatImpl: modelChatHealth,
     signal,
-    onActionRetry: (ep) => { if (mode === NORMAL && ep) modelHealth.recordActionRetry(ep, 'Bot chat'); },
+    onActionRetry: (ep) => { if (mode === NORMAL && ep) modelHealth.recordActionRetry(ep, botPurpose); },
         onStepStart: (label, info) => { if (mode === NORMAL) sendEvent({ type: 'botStep', botId: Number(bot.id), state: 'running', label, thinking: (info && info.thinking) || '' }); },
     onStepEnd: (label, ok, snippet, file, info) => { if (mode === NORMAL) sendEvent({ type: 'botStep', botId: Number(bot.id), state: ok ? 'done' : 'failed', label, text: (info && info.resultLine) || '' }); },
   });
@@ -696,7 +720,10 @@ async function runTurn(text, attachments, retry, opts = {}) {
   const isNormal = activeMode === NORMAL;
   if (!retry && !lrwMode) sendEvent({ type: 'user', text: String(text || ''), attachments: (attachments || []).map((a) => a.name) });
   if (lrwMode && opts.notice) sendEvent({ type: 'lrwNotice', text: opts.notice });
-  const eps = endpointsFor((attachments || []).some((a) => a.base64));
+  const rookBot = activeBots().find((b) => Number(b.id) === 1) || { name: 'Rook', model: '' };
+  const botChoice = String(rookBot.model || '');
+  const turnPurpose = BotModel.purpose(lrwMode ? 'Workshop' : 'Chat', rookBot.name || 'Rook', botChoice);
+  const eps = endpointsFor((attachments || []).some((a) => a.base64), botChoice);
   if (eps.length === 0) {
     const msg = (attachments || []).some((a) => a.base64)
       ? 'I could not read that image: no model on this computer can take images. Check the Gemini key in this build.'
@@ -773,9 +800,10 @@ async function runTurn(text, attachments, retry, opts = {}) {
       history: historySnapshot,
       tools: runner,
       maxSteps: lrwMode ? 24 : 12,
+      purpose: turnPurpose,
       chatImpl: modelChatHealth,
       signal: abort.signal,
-      onActionRetry: (ep) => { if (isNormal && ep) modelHealth.recordActionRetry(ep, lrwMode ? 'Workshop' : 'Chat'); },
+      onActionRetry: (ep) => { if (isNormal && ep) modelHealth.recordActionRetry(ep, turnPurpose); },
       onOfferSkill: (v) => { modelOffer = v === true; },
       onDelta: (t) => sendEvent({ type: 'delta', text: t }),
       onStepStart: (label, info) => {
@@ -957,7 +985,7 @@ let lastGroupCheckKey = '';
 function groupBotsList() {
   const db = store.load();
   const bots = (Array.isArray(db.bots) ? db.bots : []).filter((b) => !b.archived)
-    .map((b) => ({ id: Number(b.id), name: String(b.name || 'Bot'), job: String(b.job || ''), color: String(b.color || 'blue'), archived: !!b.archived, lead: !!b.lead }));
+    .map((b) => ({ id: Number(b.id), name: String(b.name || 'Bot'), job: String(b.job || ''), color: String(b.color || 'blue'), archived: !!b.archived, lead: !!b.lead, model: String(b.model || '') }));
   return bots.sort((a, b) => (a.id === 1 ? 0 : 1) - (b.id === 1 ? 0 : 1) || a.name.localeCompare(b.name));
 }
 
@@ -986,7 +1014,7 @@ function groupChatState(threadId) {
   if (!group) return { ok: false, error: 'That group chat was not found.' };
   const allBots = Array.isArray(db.bots) ? db.bots : [];
   const bots = (Array.isArray(group.botIds) ? group.botIds : []).map((id) => allBots.find((b) => Number(b.id) === Number(id))).filter(Boolean)
-    .map((b) => ({ id: Number(b.id), name: String(b.name || 'Bot'), job: String(b.job || ''), color: String(b.color || 'blue'), archived: !!b.archived, lead: !!b.lead }));
+    .map((b) => ({ id: Number(b.id), name: String(b.name || 'Bot'), job: String(b.job || ''), color: String(b.color || 'blue'), archived: !!b.archived, lead: !!b.lead, model: String(b.model || '') }));
   const lead = Groups.leadOf(bots);
   return {
     ok: true, off: false, group: { id: Number(group.id), name: group.name, botIds: group.botIds, everyoneReplies: !!group.everyoneReplies, createdAt: group.createdAt },
@@ -1017,7 +1045,7 @@ async function runGroupTurn(threadId, text) {
   if (!group) return { ok: false, error: 'That group chat was not found.' };
   const allBots = Array.isArray(db0.bots) ? db0.bots : [];
   const bots = (Array.isArray(group.botIds) ? group.botIds : []).map((id) => allBots.find((b) => Number(b.id) === Number(id))).filter(Boolean)
-    .map((b) => ({ id: Number(b.id), name: String(b.name || 'Bot'), job: String(b.job || ''), color: String(b.color || 'blue'), archived: !!b.archived, lead: !!b.lead }));
+    .map((b) => ({ id: Number(b.id), name: String(b.name || 'Bot'), job: String(b.job || ''), color: String(b.color || 'blue'), archived: !!b.archived, lead: !!b.lead, model: String(b.model || '') }));
   const lead = Groups.leadOf(bots);
   const tid = Number(group.id);
   const addMessageEvent = async (opts) => {
@@ -1056,13 +1084,21 @@ async function runGroupTurn(threadId, text) {
           onFileMade: (file) => sendEvent({ type: 'file', name: path.basename(file), path: file }),
           libraryAdd: (item) => syncService.recordLibraryItem(item),
         });
+        const botPurpose = BotModel.purpose('Group', bot.name, bot.model || '');
+        const botEps = BotModel.resolve(eps, bot.model || '');
         const out = await Agent.run({
-          endpoints: eps, system, history: [{ role: 'user', content: incoming, attachments: [] }], tools: runner,
-          maxSteps: 8, chatImpl: modelChatHealth, signal: opts.signal,
-          onActionRetry: (ep) => { if (mode === NORMAL && ep) modelHealth.recordActionRetry(ep, 'Group'); },
+          endpoints: botEps, system, history: [{ role: 'user', content: incoming, attachments: [] }], tools: runner,
+          maxSteps: 8, purpose: botPurpose, chatImpl: modelChatHealth, signal: opts.signal,
+          onActionRetry: (ep) => { if (mode === NORMAL && ep) modelHealth.recordActionRetry(ep, botPurpose); },
           onStepStart: (label) => { if (mode === NORMAL) sendEvent({ type: 'groupThinking', threadId: tid, botId: Number(bot.id), name: bot.name, color: bot.color || 'blue', label: String(label || '').slice(0, 50) }); },
           onStepEnd: () => {},
-          onModelSwitch: (line) => { if (mode === NORMAL) sendEvent({ type: 'groupThinking', threadId: tid, botId: Number(bot.id), name: bot.name, color: bot.color || 'blue', label: String(line || '').slice(0, 80) }); },
+          onModelSwitch: (line) => {
+            if (mode === NORMAL) {
+              sendEvent({ type: 'groupThinking', threadId: tid, botId: Number(bot.id), name: bot.name, color: bot.color || 'blue', label: String(line || '').slice(0, 80) });
+              // Say so in the chat as well as Last calls.
+              addSystem(line).catch(() => {});
+            }
+          },
         });
         const reply = String(out || '').trim();
         if (!reply) return null;
@@ -1190,7 +1226,7 @@ function registerIpc() {
     const db = store.load();
     const facts = memory.facts().map((f) => ({ id: f.id, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const tasks = memory.openTasks().map((t) => ({ id: t.id, text: t.text, status: t.status, done: t.done, updatedAt: t.updatedAt }));
-    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead }));
+    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || '') }));
     const botFacts = inc ? [] : (Array.isArray(db.facts) ? db.facts : []).map((f) => ({ id: f.id, botId: Number(f.botId) || 1, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const skills = inc ? [] : (db.skills || []).map((x) => ({ id: x.id, botId: x.botId, name: x.name, whenToUse: x.whenToUse, steps: x.steps, updatedAt: x.updatedAt }));
     const chats = syncService.chatsSummary();
@@ -1854,13 +1890,21 @@ function registerIpc() {
   ipcMain.handle('rook:modelsUpdateProvider', (e, { id, ...payload } = {}) => {
     if (mode !== NORMAL) return { ok: false, error: 'Models: off' };
     const r = providerStore.update(id, payload || {});
-    if (r.ok) syncService.requestSync();
+    if (r.ok) {
+      const cleared = clearBotsUsingModel('custom:' + id);
+      if (cleared) r.message = `${r.message} ${cleared} bot(s) now use the shared chain.`;
+      syncService.requestSync();
+    }
     return r.ok ? { ...r, models: modelsState() } : r;
   });
   ipcMain.handle('rook:modelsDeleteProvider', (e, { id } = {}) => {
     if (mode !== NORMAL) return { ok: false, error: 'Models: off' };
     const r = providerStore.delete(id);
-    if (r.ok) syncService.requestSync();
+    if (r.ok) {
+      const cleared = clearBotsUsingModel('custom:' + id);
+      if (cleared) r.message = `${r.message} ${cleared} bot(s) now use the shared chain.`;
+      syncService.requestSync();
+    }
     return r.ok ? { ...r, models: modelsState() } : r;
   });
   ipcMain.handle('rook:modelsToggleProvider', (e, { id, enabled } = {}) => {

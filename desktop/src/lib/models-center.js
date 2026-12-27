@@ -105,7 +105,7 @@ function emptyHealth() {
 
 function cleanPurpose(p) {
   const t = String(p || '').replace(/\s+/g, ' ').trim();
-  return t ? t.slice(0, 24) : 'Chat';
+  return t ? t.slice(0, 40) : 'Chat';
 }
 
 /** Local health and recent calls file. Holds no prompt text and no keys. */

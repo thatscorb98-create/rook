@@ -3361,12 +3361,16 @@ class MainActivity : AppCompatActivity() {
             return
         }
         // A picture always goes to the baked vision model, in Normal and Abliterated. Abliterated keeps it temporary and unsynced.
-        val endpoints = if (hasImages) {
+        val sharedEndpoints = if (hasImages) {
             val vision = Endpoints.forAttachments(BuiltInKeys.normalEndpoints(), true)
             if (vision.isNotEmpty()) vision else Endpoints.forAttachments(baseEndpoints, true)
         } else {
             Endpoints.forAttachments(baseEndpoints, false)
         }
+        // Piece 45: this bot's own model first for text turns, with the shared chain as fallback.
+        val endpoints = if (hasImages || activeMode == Mode.ABLITERATED) sharedEndpoints
+            else BotModelRules.resolve(sharedEndpoints, activeBot.model, false)
+        val activeOverride = endpoints.firstOrNull()?.botOverride == true
         if (endpoints.isEmpty()) {
             val what = if (isPdf) "PDF" else "image"
             val msg = "I could not read that $what: no model on this phone can take images."
@@ -3448,12 +3452,15 @@ class MainActivity : AppCompatActivity() {
                                 depth,
                                 db.bots().filter { !it.archived && it.id != target.id }
                             )
+                            val targetEndpoints = BotModelRules.resolve(Endpoints.forAttachments(baseEndpoints, false), target.model, false)
+                            val targetOverride = targetEndpoints.firstOrNull()?.botOverride == true
                             val out = Agent(client).run(
-                                endpoints = endpoints,
+                                endpoints = targetEndpoints,
                                 maxSteps = 8,
                                 history = prior + ChatMessage("user", taskMessage),
                                 tools = targetTools,
                                 system = targetSystem,
+                                purpose = if (targetOverride) BotModelRules.purpose("Bot chat", target.name, target.model) else "Bot chat",
                                 onStepStart = { label -> safeLog("DELEGATE ${target.name} CALL: ${label.take(140)}") },
                                 onStepEnd = { label, ok, snippet ->
                                     safeLog("DELEGATE ${target.name} END ok=$ok: ${label.take(140)}")
@@ -3488,7 +3495,8 @@ class MainActivity : AppCompatActivity() {
                     isNormal = isNormal,
                     runHelper = { helperName, brief, depth ->
                         val helperIdx = helperCounter.getAndIncrement()
-                        val orderedEndpoints = if (endpoints.size > 1) {
+                        // A bot's own model is used by every helper too; only a shared chain rotates.
+                        val orderedEndpoints = if (endpoints.firstOrNull()?.botOverride != true && endpoints.size > 1) {
                             val first = helperIdx % endpoints.size
                             listOf(endpoints[first]) + endpoints.filterIndexed { i, _ -> i != first }
                         } else endpoints
@@ -3527,7 +3535,7 @@ class MainActivity : AppCompatActivity() {
                             },
                             requireWeb = true,
                             hardStopMs = 50_000L,
-                            purpose = "Helper",
+                            purpose = if (orderedEndpoints.firstOrNull()?.botOverride == true) BotModelRules.purpose("Helper", activeBot.name, activeBot.model) else "Helper",
                             tracking = if (activeMode == Mode.ABLITERATED) ModelTracking.ABLITERATED else ModelTracking.NORMAL
                         )
                         // Guaranteed working route: if the helper model did not return a real page URL,
@@ -3634,7 +3642,7 @@ class MainActivity : AppCompatActivity() {
                     history = historySnapshot,
                     tools = mainTools,
                     system = mainSystem,
-                    purpose = "Chat",
+                    purpose = if (activeOverride) BotModelRules.purpose("Chat", activeBot.name, activeBot.model) else "Chat",
                     tracking = if (activeMode == Mode.ABLITERATED) ModelTracking.ABLITERATED else ModelTracking.NORMAL,
                     onModelSwitch = { line ->
                         safeLog("SWITCH: $line")

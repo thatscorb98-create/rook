@@ -104,7 +104,9 @@ class ModelsActivity : AppCompatActivity() {
         val d = resources.displayMetrics.density
         val now = System.currentTimeMillis()
         val builtins = BuiltInKeys.builtinNormalEndpoints()
-        val store = ProviderStore(MemoryDb(this))
+        val db = MemoryDb(this)
+        val store = ProviderStore(db)
+        val botRows = try { db.bots() } catch (e: Exception) { emptyList() }
         val rows = try { store.providers() } catch (e: Exception) { emptyList() }
         val saved = CustomProviders.savedOrder(this)
         val fullOrder = ProviderOrderRules.effective(saved, builtins, rows)
@@ -112,11 +114,12 @@ class ModelsActivity : AppCompatActivity() {
         val cooling = ModelHealth.cooldownKeys(ModelTracking.NORMAL, now)
         val order = FallbackRules.order(null, eps, cooling)
         val summary = findViewById<TextView>(R.id.modelsSummary)
+        val usageText = "Bots and their models:\n" + BotModelRules.usageLines(botRows, eps, false).joinToString("\n")
         if (eps.isEmpty()) {
-            summary.text = "This build has no built-in model key, so there are no providers to show."
+            summary.text = "This build has no built-in model key, so there are no providers to show.\n\n$usageText"
         } else {
             summary.text = "Next try order: " + order.joinToString(" → ") { it.displayName } +
-                ".\nA provider in cooldown goes to the back for 5 minutes. It is never removed."
+                ".\nA provider in cooldown goes to the back for 5 minutes. It is never removed.\n\n$usageText"
         }
 
         val providers = findViewById<LinearLayout>(R.id.modelsProviders)
@@ -126,11 +129,12 @@ class ModelsActivity : AppCompatActivity() {
         for (k in fullOrder) {
             val ep = builtinByKey[k]
             if (ep != null) {
-                providers.addView(builtinCard(ep, now, p, d))
+                providers.addView(builtinCard(ep, now, p, d, BotModelRules.botsUsing(botRows, ep)))
                 continue
             }
             val row = rowByKey[k] ?: continue
-            providers.addView(customCard(row, store, fullOrder, now, p, d))
+            val usageEp = Endpoint("custom:${row.id}", row.name, row.baseUrl, "", row.model, supportsImages = false)
+            providers.addView(customCard(row, store, fullOrder, now, p, d, db, BotModelRules.botsUsing(botRows, usageEp)))
         }
 
         val recentBox = findViewById<LinearLayout>(R.id.modelsRecent)
@@ -205,12 +209,13 @@ class ModelsActivity : AppCompatActivity() {
         }
     }
 
-    private fun builtinCard(ep: Endpoint, now: Long, p: Palette, d: Float): LinearLayout {
+    private fun builtinCard(ep: Endpoint, now: Long, p: Palette, d: Float, usedBy: List<String> = emptyList()): LinearLayout {
         val h = ModelHealth.health(ep, ModelTracking.NORMAL)
         val status = ProviderHealthRules.status(h, now)
         val card = newCard(p, d)
         card.addView(header(ep.displayName, status.label, statusColor(status, p), p, d))
         card.addView(line("Model: ${ep.model}", 12f, p.textSecondary, d, 4))
+        card.addView(line("Used by bots: " + (usedBy.joinToString(", ").ifBlank { "No bots" }), 12.5f, p.textPrimary, d, 4))
         healthLines(card, h, now, p, d, enabled = true)
         val test = testResults[FallbackRules.key(ep)]
         if (test != null) {
@@ -220,7 +225,7 @@ class ModelsActivity : AppCompatActivity() {
         return card
     }
 
-    private fun customCard(row: CustomProvider, store: ProviderStore, fullOrder: List<String>, now: Long, p: Palette, d: Float): LinearLayout {
+    private fun customCard(row: CustomProvider, store: ProviderStore, fullOrder: List<String>, now: Long, p: Palette, d: Float, db: MemoryDb, usedBy: List<String> = emptyList()): LinearLayout {
         val enabled = row.enabled
         val ep = if (enabled) store.endpoint(row) else null
         val healthEp = ep ?: Endpoint("custom:${row.id}", row.name, row.baseUrl, "", row.model, supportsImages = false)
@@ -232,6 +237,7 @@ class ModelsActivity : AppCompatActivity() {
         card.addView(line("Model: ${row.model}", 12f, p.textSecondary, d, 2))
         card.addView(line("Base URL: ${row.baseUrl}", 12f, p.textSecondary, d, 2))
         card.addView(line("Key: ${store.maskedKey(row)}", 12f, p.textSecondary, d, 2))
+        card.addView(line("Used by bots: " + (usedBy.joinToString(", ").ifBlank { "No bots" }), 12.5f, p.textPrimary, d, 4))
         healthLines(card, h, now, p, d, enabled)
         if (enabled) {
             val test = testResults[FallbackRules.key(healthEp)]
@@ -288,9 +294,11 @@ class ModelsActivity : AppCompatActivity() {
         del.setOnClickListener {
             AlertDialog.Builder(this)
                 .setTitle("Delete ${row.name}?")
-                .setMessage("Rook stops using this provider and its saved key. Past recent calls stay in the list.")
+                .setMessage("Rook stops using this provider and its saved key. Bots that use it now use the shared chain. Past recent calls stay in the list.")
                 .setPositiveButton("Delete") { _, _ ->
                     store.delete(row.id)
+                    db.clearBotsUsingModel("custom:${row.id}")
+                    SyncHooks.saved()
                     refresh()
                 }
                 .setNegativeButton("Cancel", null)

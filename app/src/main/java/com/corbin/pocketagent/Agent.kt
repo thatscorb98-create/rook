@@ -217,7 +217,10 @@ class Agent(private val client: ModelClient) {
         val messages = history.toMutableList()
         val requestText = history.lastOrNull { it.role == "user" }?.content.orEmpty()
         var stepCount = 0
-        var active: Endpoint? = null
+        // A bot's own model starts as the chosen endpoint; shared chain stays the fallback.
+        var active: Endpoint? = endpoints.firstOrNull { it.botOverride }
+        val overrideKey = active?.let { FallbackRules.key(it) }
+        var purposeNow = purpose
         val seen = HashMap<String, String>()
         var lastScroll = ""
         var skipNotice = ""
@@ -240,7 +243,8 @@ class Agent(private val client: ModelClient) {
 
         suspend fun askModel(extra: List<ChatMessage> = emptyList()): String {
             while (true) {
-                val ordered = FallbackRules.order(active, endpoints, ModelHealth.cooldownKeys(tracking))
+                val cooling = if (overrideKey != null) ModelHealth.cooldownKeys(tracking) - overrideKey else ModelHealth.cooldownKeys(tracking)
+                val ordered = FallbackRules.order(active, endpoints, cooling)
                 val candidates = FallbackRules.remaining(ordered, failedThisTurn)
                 if (candidates.isEmpty()) {
                     throw ModelException(lastMessage ?: "No model endpoint is configured.")
@@ -255,7 +259,7 @@ class Agent(private val client: ModelClient) {
                     val remaining = callTimeoutMs - (System.currentTimeMillis() - providerStarted)
                     if (remaining <= 0L) break
                     try {
-                        val reply = ModelCalls.call(client, ep, system, messages + extra, purpose, tracking, remaining)
+                        val reply = ModelCalls.call(client, ep, system, messages + extra, purposeNow, tracking, remaining)
                         active = ep
                         safeLog("using provider=${ep.provider} model=${ep.model}")
                         return reply
@@ -272,10 +276,15 @@ class Agent(private val client: ModelClient) {
                     }
                 }
                 failedThisTurn.add(FallbackRules.key(ep))
-                val nextOrder = FallbackRules.order(active, endpoints, ModelHealth.cooldownKeys(tracking))
+                val nextOrder = FallbackRules.order(active, endpoints, cooling)
                 val next = FallbackRules.remaining(nextOrder, failedThisTurn).firstOrNull()
                 if (next == null) throw ModelException(lastMessage ?: "unknown error")
-                onModelSwitch(FallbackRules.switchLine(ep.displayName, lastMessage, next.displayName))
+                if (ep.botOverride) {
+                    onModelSwitch(BotModelRules.fallbackLine(ep.displayName, lastMessage, next.displayName))
+                    if (!purposeNow.contains("fallback")) purposeNow = "$purposeNow · fallback"
+                } else {
+                    onModelSwitch(FallbackRules.switchLine(ep.displayName, lastMessage, next.displayName))
+                }
             }
             throw ModelException(lastMessage ?: "No model endpoint is configured.")
         }

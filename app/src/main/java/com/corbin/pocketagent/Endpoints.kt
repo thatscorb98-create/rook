@@ -7,7 +7,8 @@ data class Endpoint(
     val baseUrl: String,
     val key: String,
     val model: String,
-    val supportsImages: Boolean = provider == "gemini" || provider == "custom"
+    val supportsImages: Boolean = provider == "gemini" || provider == "custom",
+    val botOverride: Boolean = false
 )
 
 object Endpoints {
