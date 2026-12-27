@@ -1,0 +1,122 @@
+[
+  {
+    "name": "Vault has two saved entries for the GUI proof",
+    "pass": true,
+    "detail": "[\"SauceDemo\",\"Bank\"]"
+  },
+  {
+    "name": "New Scout starts with all permissions allowed",
+    "pass": true,
+    "detail": "{\"id\":2,\"name\":\"Scout\",\"job\":\"Research and page checks\",\"color\":\"blue\",\"archived\":false,\"createdAt\":1798398113726,\"notify\":true,\"lead\":false,\"model\":\"\",\"denyApps\":\"\",\"denyVault\":\"\",\"denyTools\":\"\"}"
+  },
+  {
+    "name": "Permissions card sits on Bot Settings right after the bot form",
+    "pass": true,
+    "detail": "{\"exists\":true,\"afterEdit\":true}"
+  },
+  {
+    "name": "Permissions card has the shared default line in plain words",
+    "pass": true,
+    "detail": "Everything is allowed for this bot. Turn off anything it should not use."
+  },
+  {
+    "name": "Permissions has Apps, Vault and Tools headings with help",
+    "pass": true,
+    "detail": "Permissions | Everything is allowed for this bot. Turn off anything it should not use. |  | Chats, group chats, helpers, schedules, triggers and workflows all follow these switches. |  | Apps |  | Connected apps and MCP tools this bot may u"
+  },
+  {
+    "name": "Apps lists all 7 connected apps and all start checked",
+    "pass": true,
+    "detail": "[\"botPermApp_gmail\",\"botPermApp_calendar\",\"botPermApp_drive\",\"botPermApp_contacts\",\"botPermApp_github\",\"botPermApp_mcp\",\"botPermApp_workshop\"]"
+  },
+  {
+    "name": "Vault lists both saved entries and both start checked",
+    "pass": true,
+    "detail": "[\"SauceDemo — corbin\",\"Bank — corbin-bank\"]"
+  },
+  {
+    "name": "Tools lists all 102 tools and all start checked",
+    "pass": true,
+    "detail": "102"
+  },
+  {
+    "name": "Permissions card 1280x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+  },
+  {
+    "name": "Bot settings 1280x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Changing a switch updates the summary line",
+    "pass": true,
+    "detail": "Only the ticked apps, Vault entries and tools are allowed for this bot."
+  },
+  {
+    "name": "Saving Scout stores gmail app, Bank Vault and remember tool as off",
+    "pass": true,
+    "detail": "{\"denyApps\":\"gmail\",\"denyVault\":\"2\",\"denyTools\":\"remember\"}"
+  },
+  {
+    "name": "Reopened Settings shows the three switches unchecked and the off summary",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Rook saved with Bank Vault and remember tool off",
+    "pass": true,
+    "detail": "{\"denyApps\":\"\",\"denyVault\":\"2\",\"denyTools\":\"remember\"}"
+  },
+  {
+    "name": "Blocked tool shows one clear chat line naming Rook and the tool",
+    "pass": true,
+    "detail": "remember GUI permission test |  | Saving a note (failed) | Details | That did not work: Blocked for Rook: tool remember is off for this bot. |  | STUB reply: TOOL RESULT (remember {\"text\":\"GUI permission test\"}): | Blocked for Rook: tool remember is "
+  },
+  {
+    "name": "Blocked tool did not run",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Blocked Vault item shows one clear chat line naming Rook and Bank",
+    "pass": true,
+    "detail": "r is off for this bot. |  | If the task |  | Copy | Share | Copy | Share |  | vault Bank |  | Working on the next step (failed) | Details | That did not work: Blocked for Rook: Vault item \"Bank\" is off for this bot. |  | STUB reply: TOOL RESULT (vault_get {\"query\":\"Bank\"}): | Blocked for Rook: Vault item \"Bank\" is off for this bot. |  | If the task is done, |  | Copy | Share | Copy | Share | Retry"
+  },
+  {
+    "name": "Blocked Vault item did not reveal Bank username or password",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Allowed Vault item still reads metadata without password",
+    "pass": true,
+    "detail": "m \"Bank\" is off for this bot. |  | If the task is done, |  | Copy | Share | Copy | Share |  | vault SauceDemo |  | Working on the next step | Details | Saved login: SauceDemo |  | STUB reply: TOOL RESULT (vault_get {\"query\":\"SauceDemo\"}): | Saved login: SauceDemo | Username: corbin | URL: https://saucedemo.com | Note: |  | Copy | Share | Copy | Share | Retry"
+  },
+  {
+    "name": "Run log has both blocked lines and one row per blocked attempt",
+    "pass": true,
+    "detail": "[{\"id\":2,\"at\":1798398123553,\"rule\":\"Permissions\",\"action\":\"Blocked for Rook: Vault item \\\"Bank\\\" is off for this bot.\",\"outcome\":\"blocked\"},{\"id\":1,\"at\":1798398121274,\"rule\":\"Permissions\",\"action\":\"Blocked for Rook: tool remember is off for this bot.\",\"outcome\":\"blocked\"}]"
+  },
+  {
+    "name": "Rules screen shows the Permissions run log rows",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Permissions card 640x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+  },
+  {
+    "name": "Bot settings 640x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Abliterated permissions are off with Apps: off, Vault: off, Tools: off",
+    "pass": true,
+    "detail": "{\"apps\":\"Apps: off\",\"vault\":\"Vault: off\",\"tools\":\"Tools: off\"}"
+  }
+]

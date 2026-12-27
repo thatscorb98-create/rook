@@ -773,7 +773,8 @@ function renderBotSettings() {
       const line = el('div', 'muted', text); line.id = id; permCard.appendChild(line);
     }
   } else {
-    const permSummary = el('div', 'muted', ptext.defaultLine || 'Everything is allowed for this bot. Turn off anything it should not use.');
+    const anyOffAtOpen = st.draftDenyApps.size > 0 || st.draftDenyVault.size > 0 || st.draftDenyTools.size > 0;
+    const permSummary = el('div', 'muted', anyOffAtOpen ? (ptext.offLine || 'Only the ticked apps, Vault entries and tools are allowed for this bot.') : (ptext.defaultLine || 'Everything is allowed for this bot. Turn off anything it should not use.'));
     permSummary.id = 'botSetPermSummary';
     permCard.appendChild(permSummary);
     permCard.appendChild(el('p', 'muted', ptext.help || 'Chats, group chats, helpers, schedules, triggers and workflows all follow these switches.'));

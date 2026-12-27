@@ -960,10 +960,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** One clear chat line for a blocked app, Vault item or tool. The run log row is added by ToolRunner. */
-    private fun permissionBlocked(line: String) {
+    private fun permissionBlocked(line: String, mode: Mode = store.mode) {
         safeLog("BLOCKED: $line")
         runOnUiThread {
-            if (store.mode == activeMode) {
+            if (store.mode == mode) {
                 store.items().add(UiItem.Step(line, StepState.DONE, result = "", raw = ""))
                 notifyAndScroll()
             }

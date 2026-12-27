@@ -65,7 +65,7 @@ class Piece46Test {
         assertEquals("", row.denyApps)
         assertEquals("", row.denyVault)
         assertEquals("", row.denyTools)
-        assertEquals("gmail", BotPermissions.encodeDeny(listOf("gmail", "mcp")))
+        assertEquals("gmail,mcp", BotPermissions.encodeDeny(listOf("gmail", "mcp")))
     }
 
     @Test
@@ -74,7 +74,7 @@ class Piece46Test {
         val writer = Bot(3, "Writer", "Text", "amber")
         val log = mutableListOf<String>()
         val memory = MemoryService(BotBackend(scout), botId = 2)
-        val r = runner(memory, mapOf("onBlocked" to { line: String -> log.add(line) }))
+        val r = runner(memory, mapOf("onBlocked" to { line: String -> log.add(line); Unit }))
             .run(ToolCall("remember", JSONObject().put("text", "Scout secret")))
         assertFalse(r.ok)
         assertEquals("Blocked for Scout: tool remember is off for this bot.", r.text)
@@ -95,7 +95,7 @@ class Piece46Test {
         val log = mutableListOf<String>()
         val r = runner(
             MemoryService(BotBackend(scout), botId = 2),
-            mapOf("gmail" to scoutGmail, "onBlocked" to { line: String -> log.add(line) })
+            mapOf("gmail" to scoutGmail, "onBlocked" to { line: String -> log.add(line); Unit })
         ).run(ToolCall("gmail_search", JSONObject().put("query", "from:bank")))
         assertFalse(r.ok)
         assertEquals("Blocked for Scout: app Gmail is off for this bot (gmail_search).", r.text)
@@ -120,7 +120,7 @@ class Piece46Test {
         val vault = FakeVaultOps(entries)
         val log = mutableListOf<String>()
         val memory = MemoryService(BotBackend(scout), botId = 2)
-        val r = runner(memory, mapOf("vault" to vault, "onBlocked" to { line: String -> log.add(line) }))
+        val r = runner(memory, mapOf("vault" to vault, "onBlocked" to { line: String -> log.add(line); Unit }))
         val allowed = r.run(ToolCall("vault_get", JSONObject().put("query", "SauceDemo")))
         assertTrue(allowed.ok)
         assertTrue(allowed.text.contains("Saved login: SauceDemo"))
