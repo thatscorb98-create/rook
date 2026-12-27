@@ -31,6 +31,7 @@ abstract class RookScreen(private val screenTitle: String) : AppCompatActivity()
     protected var mode: Mode = Mode.NORMAL
     protected lateinit var rootView: FrameLayout
     protected lateinit var column: LinearLayout
+    private var titleView: TextView? = null
     protected var message: String = ""
     protected val d: Float get() = resources.displayMetrics.density
     protected var created: Boolean = false
@@ -63,13 +64,15 @@ abstract class RookScreen(private val screenTitle: String) : AppCompatActivity()
         Ui.iconButton(back, palette, d)
         back.setOnClickListener { finish() }
         bar.addView(back, LinearLayout.LayoutParams(dp(40), dp(40)))
-        bar.addView(TextView(this).apply {
+        val tv = TextView(this).apply {
             text = screenTitle
             textSize = 17f
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(palette.textPrimary)
             setPadding(dp(8), 0, 0, 0)
-        })
+        }
+        titleView = tv
+        bar.addView(tv)
         contentView.addView(bar)
 
         val scroll = ScrollView(this).apply {
@@ -87,6 +90,10 @@ abstract class RookScreen(private val screenTitle: String) : AppCompatActivity()
     }
 
     abstract fun onCreateScreen()
+
+    protected fun setScreenTitle(text: String) {
+        titleView?.text = text
+    }
 
     protected fun dp(v: Int): Int = (v * d).toInt()
 

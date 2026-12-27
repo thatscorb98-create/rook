@@ -142,7 +142,7 @@ test('desktop wiring exposes Vault and never sends a password to the window', ()
     assert.ok(preload.includes(name + ':'), 'preload missing ' + name);
     assert.ok(main.includes("ipcMain.handle('rook:" + name), 'main missing ' + name);
   }
-  assert.ok(html.includes('data-view="vault"'));
+  assert.ok(require('../src/lib/nav').areaRows('computer').some((r) => r.target === 'vault'));
   assert.ok(app.includes('async function renderVault()'));
   assert.ok(main.includes("win.on('hide'"));
   assert.ok(main.includes('safeStorage.isEncryptionAvailable'));

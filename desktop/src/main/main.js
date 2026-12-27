@@ -36,6 +36,7 @@ const Pages = require('../lib/pages');
 const OwnEmail = require('../lib/own-email');
 const Library = require('../lib/library');
 const Vault = require('../lib/vault');
+const Nav = require('../lib/nav');
 const AutoReview = require('../lib/auto-review');
 const ModelCenter = require('../lib/models-center');
 const Groups = require('../lib/groups');
@@ -1189,13 +1190,14 @@ function registerIpc() {
     const db = store.load();
     const facts = memory.facts().map((f) => ({ id: f.id, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const tasks = memory.openTasks().map((t) => ({ id: t.id, text: t.text, status: t.status, done: t.done, updatedAt: t.updatedAt }));
-    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt }));
+    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead }));
+    const botFacts = inc ? [] : (Array.isArray(db.facts) ? db.facts : []).map((f) => ({ id: f.id, botId: Number(f.botId) || 1, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const skills = inc ? [] : (db.skills || []).map((x) => ({ id: x.id, botId: x.botId, name: x.name, whenToUse: x.whenToUse, steps: x.steps, updatedAt: x.updatedAt }));
     const chats = syncService.chatsSummary();
     const handoffs = inc ? [] : syncService.delegationRecords();
     const listedFiles = files.newestFirst().map((f) => ({ name: path.basename(f), path: f, bytes: fs.statSync(f).size, createdAt: fs.statSync(f).mtimeMs }));
     const fileRecords = inc ? [] : (Array.isArray(db.files) ? db.files : []);
-    return { facts, tasks, bots, skills, chats, handoffs, files: listedFiles, fileRecords, path: path.join(appDataDir(), 'memory.json'), syncFolder: path.join(appDataDir(), 'sync'), incognito: inc };
+    return { facts, botFacts, tasks, bots, skills, chats, handoffs, files: listedFiles, fileRecords, path: path.join(appDataDir(), 'memory.json'), syncFolder: path.join(appDataDir(), 'sync'), incognito: inc };
   });
 
   ipcMain.handle('rook:library', () => {
@@ -1260,6 +1262,37 @@ function registerIpc() {
     return syncService.postCheckinNow({ ...(payload || {}), persistConfig: false });
   });
 
+  // Piece 44: Bots area. New bot and one settings page per bot. Abliterated reads and writes no bots.
+  ipcMain.handle('rook:botCreate', (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.' };
+    const db = store.load();
+    const err = Nav.validateBot(payload.name, payload.job, db.bots || []);
+    if (err) return { ok: false, error: err };
+    const bot = Nav.newBotRecord(db.bots || [], payload.name, payload.job, payload.color, payload.notify !== false, Date.now());
+    db.bots = Array.isArray(db.bots) ? db.bots : [];
+    db.bots.push(bot);
+    store.save();
+    syncService.requestSync();
+    sendEvent({ type: 'botsUpdated' });
+    return { ok: true, bot };
+  });
+  ipcMain.handle('rook:botUpdate', (e, { id, ...payload } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.' };
+    const db = store.load();
+    const list = Array.isArray(db.bots) ? db.bots : [];
+    const cur = list.find((b) => Number(b.id) === Number(id));
+    if (!cur) return { ok: false, error: 'That bot no longer exists.' };
+    const nextName = payload.name != null ? payload.name : cur.name;
+    const nextJob = payload.job != null ? payload.job : cur.job;
+    const err = Nav.validateBot(nextName, nextJob, list, cur.id);
+    if (err) return { ok: false, error: err };
+    const next = Nav.applyBotUpdate(cur, { ...payload, name: nextName, job: nextJob }, list);
+    Object.assign(cur, next);
+    store.save();
+    syncService.requestSync();
+    sendEvent({ type: 'botsUpdated' });
+    return { ok: true, bot: cur };
+  });
   ipcMain.handle('rook:botChat', (e, { botId }) => {
     if (mode === ABLITERATED) return { ok: false, error: 'Bot chats are off in Abliterated mode.' };
     const bot = activeBots().find((b) => Number(b.id) === Number(botId));

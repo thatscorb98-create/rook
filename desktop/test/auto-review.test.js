@@ -124,6 +124,7 @@ test('approval request mapping and desktop wiring for Rules', () => {
   assert.ok(main.includes('const auto = autoReviewDecision(details, order);'));
   assert.ok(main.includes('evaluatePublicPage(ruleStore.rules())'));
   assert.ok(preload.includes('rulesGet:'));
-  assert.ok(html.includes('data-view="rules"'));
+  assert.ok(app.includes('showView(row.target)'));
+  assert.ok(require('../src/lib/nav').areaRows('approvals').some((r) => r.target === 'rules'));
   assert.ok(app.includes('async function renderRules()'));
 });

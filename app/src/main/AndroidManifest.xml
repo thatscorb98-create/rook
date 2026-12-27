@@ -273,6 +273,18 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".OptionsActivity"
+            android:exported="false"
+            android:label="Settings"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".BotSettingsActivity"
+            android:exported="false"
+            android:label="Bot settings"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".SettingsActivity"
             android:exported="false"
             android:label="Settings"

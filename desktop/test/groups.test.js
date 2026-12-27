@@ -402,7 +402,8 @@ test('desktop wiring: Groups tab, group chat, check-in card, Save result and IPC
   for (const name of ['saveResult', 'groupsGet', 'groupsCreate', 'groupsUpdate', 'groupsDelete', 'groupChat', 'groupSend', 'groupsCheckinSave', 'groupsCheckinRunNow']) {
     assert.ok(preload.includes(name + ':'), 'preload missing ' + name);
   }
-  assert.ok(html.includes('data-view="groups"'));
+  assert.ok(app.includes("showView('groups')"));
+  assert.ok(require('../src/lib/nav').areaRows('bots').some((r) => r.target === 'groups'));
   assert.ok(html.includes('id="groupChatView"'));
   assert.ok(html.includes('id="groupInput"'));
   assert.ok(app.includes('async function renderGroups()'));

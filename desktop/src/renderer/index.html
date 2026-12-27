@@ -34,18 +34,13 @@
         </div>
         <div class="view-tabs" id="viewTabs">
           <button class="tab-btn active" data-view="chat">Chat</button>
-          <button class="tab-btn" data-view="groups">Groups</button>
-          <button class="tab-btn" data-view="memory">Memory</button>
-          <button class="tab-btn" data-view="timers">Timers</button>
-          <button class="tab-btn" data-view="library">Library</button>
-          <button class="tab-btn" data-view="workshop">Workshop</button>
-          <button class="tab-btn" data-view="dashboard">Dashboard</button>
-          <button class="tab-btn" data-view="workflows">Workflows</button>
-          <button class="tab-btn" data-view="triggers">Triggers</button>
-          <button class="tab-btn" data-view="vault">Vault</button>
-          <button class="tab-btn" data-view="models">Models</button>
-          <button class="tab-btn" data-view="rules">Rules</button>
-          <button class="tab-btn" data-view="settings">Settings</button>
+          <button class="tab-btn" data-view="hub-bots">Bots</button>
+          <button class="tab-btn" data-view="hub-ai">AI</button>
+          <button class="tab-btn" data-view="hub-computer">Computer</button>
+          <button class="tab-btn" data-view="hub-apps">Apps</button>
+          <button class="tab-btn" data-view="hub-automations">Automations</button>
+          <button class="tab-btn" data-view="hub-approvals">Approvals</button>
+          <button class="tab-btn" data-view="hub-settings">Settings</button>
         </div>
       </div>
     </div>
@@ -91,6 +86,18 @@
             </div>
             <div class="composer-note" id="composerNote">Enter sends. Shift+Enter adds a new line.</div>
           </div>
+        </div>
+      </section>
+
+      <section class="view hidden" id="hubView">
+        <div class="chat-scroll">
+          <div class="page-column" id="hubBody"></div>
+        </div>
+      </section>
+
+      <section class="view hidden" id="botSettingsView">
+        <div class="chat-scroll">
+          <div class="page-column" id="botSettingsBody"></div>
         </div>
       </section>
 

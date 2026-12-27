@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.20.0': [
+    'Settings hub and six clear area screens: Bots, AI, Computer, Apps, Automations and Approvals. Each area lists its own options, and every old screen is still one or two taps away.',
+    'One settings page per bot: instructions, name, colour, lead, notify switch, and links to its model, memory, skills, library, pages, apps, vault and chat.',
+    'The top bar now has Chat, Bots, AI, Computer, Apps, Automations, Approvals and Settings. Normal stays black-blue and Abliterated stays dark red; no pink.',
+  ],
   '0.19.0': [
     'Groups tab: start a group chat with 2 to 6 bots, name it, and pick who answers to plain text. Each bot answers in order with its own bubble and name, at most 3 answers per round, 60 seconds per bot, and no handoff loops. @Name and @everyone work the same as the phone, and each bot keeps its own memory.',
     'Lead check-in: in Rules, the lead bot can open a check-in chat on a daily schedule or with Run check-in now, using the same wording as the phone. Abliterated shows Groups: off and hides check-ins.',

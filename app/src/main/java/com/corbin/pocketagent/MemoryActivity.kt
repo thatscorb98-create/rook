@@ -26,23 +26,28 @@ class MemoryActivity : AppCompatActivity() {
         Ui.iconButton(findViewById(R.id.memoryBackButton), p, d)
         findViewById<android.view.View>(R.id.memoryBackButton).setOnClickListener { finish() }
 
-        val memory = MemoryService(MemoryDb(this), incognito = { incognito })
+        val db = MemoryDb(this)
+        val botId = intent.getLongExtra("bot_id", BotRules.ROOK_ID).let { if (it > 0L) it else BotRules.ROOK_ID }
+        val botName = db.bot(botId)?.name ?: "Rook"
         val help = findViewById<TextView>(R.id.memoryHelp)
         val empty = findViewById<TextView>(R.id.memoryEmpty)
         val list = findViewById<LinearLayout>(R.id.memoryList)
         help.setTextColor(p.textSecondary)
         empty.setTextColor(p.textSecondary)
+        if (botId != BotRules.ROOK_ID) {
+            help.text = "Facts $botName keeps on this phone. Newest first. Delete any fact you do not want kept."
+        }
 
         fun refresh() {
             list.removeAllViews()
-            val facts = memory.facts()
+            val facts = if (incognito) emptyList() else db.factsFor(botId)
             if (incognito) {
                 empty.text = "Memory is off in incognito mode. Nothing is kept."
                 empty.visibility = View.VISIBLE
                 return
             }
             if (facts.isEmpty()) {
-                empty.text = "Nothing remembered yet. Ask Rook to remember something."
+                empty.text = if (botId == BotRules.ROOK_ID) "Nothing remembered yet. Ask Rook to remember something." else "Nothing remembered yet for $botName."
                 empty.visibility = View.VISIBLE
                 return
             }
@@ -75,7 +80,8 @@ class MemoryActivity : AppCompatActivity() {
                 del.stateListAnimator = null
                 Ui.dangerButton(del, p, d, 12f)
                 del.setOnClickListener {
-                    memory.deleteFact(f.id)
+                    db.deleteFact(f.id)
+                    SyncHooks.saved()
                     refresh()
                 }
                 val dlp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)

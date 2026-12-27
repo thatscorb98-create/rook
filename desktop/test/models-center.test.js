@@ -199,10 +199,10 @@ test('45 second budget cancels a hanging call and testOne records results', asyn
   } finally { t.cleanup(); }
 });
 
-test('desktop Models wiring: version 0.19.0, preload, IPC, renderer and tests present', () => {
+test('desktop Models wiring: version 0.20.0, preload, IPC, renderer and tests present', () => {
   const root = path.join(__dirname, '..');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.19.0');
+  assert.equal(pkg.version, '0.20.0');
   const main = fs.readFileSync(path.join(root, 'src/main/main.js'), 'utf8');
   const preload = fs.readFileSync(path.join(root, 'src/main/preload.js'), 'utf8');
   const html = fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8');
@@ -211,7 +211,9 @@ test('desktop Models wiring: version 0.19.0, preload, IPC, renderer and tests pr
     assert.ok(preload.includes(name + ':'), 'preload missing ' + name);
     assert.ok(main.includes("ipcMain.handle('rook:" + name), 'main missing ' + name);
   }
-  assert.ok(html.includes('data-view="models"'));
+  assert.ok(html.includes('data-view="hub-ai"'));
+  const nav = require('../src/lib/nav');
+  assert.equal(nav.areaRows('ai').some((r) => r.target === 'models'), true);
   assert.ok(app.includes('async function renderModels()'));
   assert.ok(main.includes('const all = providerStore.withBuiltins(keysLib.normalEndpoints(keys));'));
   assert.ok(main.includes('timeoutMs: 45000'));

@@ -4,6 +4,7 @@
 const { contextBridge, ipcRenderer } = require('electron');
 const Skills = require('../lib/skills');
 const Library = require('../lib/library');
+const Nav = require('../lib/nav');
 
 contextBridge.exposeInMainWorld('rook', {
   init: () => ipcRenderer.invoke('rook:init'),
@@ -12,6 +13,12 @@ contextBridge.exposeInMainWorld('rook', {
   stop: () => ipcRenderer.invoke('rook:stop'),
   memory: () => ipcRenderer.invoke('rook:memory'),
   botChat: (botId) => ipcRenderer.invoke('rook:botChat', { botId }),
+  botCreate: (payload) => ipcRenderer.invoke('rook:botCreate', payload),
+  botUpdate: (id, payload) => ipcRenderer.invoke('rook:botUpdate', { id, ...(payload || {}) }),
+  nav: () => ({ areas: Nav.AREAS, areaRows: Object.fromEntries(Nav.AREAS.map((a) => [a.key, Nav.areaRows(a.key)])), settingsRows: Nav.settingsRows() }),
+  botRows: (bot) => Nav.botRows(bot),
+  botColors: Nav.BOT_COLORS,
+  tabForView: (view) => Nav.tabForView(view),
   libraryGet: () => ipcRenderer.invoke('rook:library'),
   libraryPin: (id, pinned) => ipcRenderer.invoke('rook:libraryPin', { id, pinned: !!pinned }),
   libraryRename: (id, title) => ipcRenderer.invoke('rook:libraryRename', { id, title }),

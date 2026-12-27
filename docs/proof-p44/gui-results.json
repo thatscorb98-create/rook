@@ -1,0 +1,427 @@
+[
+  {
+    "name": "1280x800 window",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800}"
+  },
+  {
+    "name": "Top tabs are Chat, Bots, AI, Computer, Apps, Automations, Approvals, Settings",
+    "pass": true,
+    "detail": "Chat,Bots,AI,Computer,Apps,Automations,Approvals,Settings"
+  },
+  {
+    "name": "Normal accent is black-blue",
+    "pass": true,
+    "detail": "#2E9BFF"
+  },
+  {
+    "name": "Bots hub title and rows",
+    "pass": true,
+    "detail": "Bots | Every contact is a bot. Pick one, or make a new one. | New bot | Rook | Primary bot. Runs chat, memory, files and tools. | Notify me: on | Open chat | Settings | Library | Conversations | Group chats | 2 to 6 bots in one thread, with a lead check-in. | "
+  },
+  {
+    "name": "Bots hub 1280x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+  },
+  {
+    "name": "Bots hub 1280x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "AI hub title and rows",
+    "pass": true,
+    "detail": "AI | Models, test models, last calls and your own provider. | Models | Model chain, providers and status. | › | Test models | Run one real short test for each model. | › | Last calls | The last 20 model calls and their result. | › | Add your own provider | Any"
+  },
+  {
+    "name": "AI hub 1280x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+  },
+  {
+    "name": "AI hub 1280x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Computer hub title and rows",
+    "pass": true,
+    "detail": "Computer | Where a bot works: browser card, vault, email, library and files. | Browser card control | A web page opens in a card inside chat while a bot works. | › | Vault | Saved logins, locked until you unlock them. | › | My email | Rook's own email address "
+  },
+  {
+    "name": "Computer hub 1280x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+  },
+  {
+    "name": "Computer hub 1280x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Apps hub title and rows",
+    "pass": true,
+    "detail": "Apps | Connected apps and MCP server. | Connected apps | GitHub sign-in and app connections. | › | MCP server URL | MCP servers are on the phone build. Nothing to set on this desktop build. | ›"
+  },
+  {
+    "name": "Apps hub 1280x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+  },
+  {
+    "name": "Apps hub 1280x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Automations hub title and rows",
+    "pass": true,
+    "detail": "Automations | Schedules, triggers, workflows and group lead check-in. | Schedules and timers | One-time and repeated timers. | › | Triggers | Start work when something happens. | › | Workflows | Multi-step work with a mesh view. | › | Group lead check-in | The"
+  },
+  {
+    "name": "Automations hub 1280x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+  },
+  {
+    "name": "Automations hub 1280x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Approvals hub title and rows",
+    "pass": true,
+    "detail": "Approvals | Approval cards, Auto Review rules and the run log. | Approval cards | When a bot stops to ask, the card opens and waits for your yes. | › | Auto Review rules | Simple exact-match rules that decide before a card appears. | › | Run log | The last aut"
+  },
+  {
+    "name": "Approvals hub 1280x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+  },
+  {
+    "name": "Approvals hub 1280x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Settings hub title and rows",
+    "pass": true,
+    "detail": "Settings | Look, abliterated, updates, sync, data and wipe. | Look and Abliterated | Normal black-blue or Abliterated dark red. Use the switch at the top. | › | Updates and What's new | Check for updates, install, or read the What's new card. | › | Sync | Last"
+  },
+  {
+    "name": "Settings hub 1280x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+  },
+  {
+    "name": "Settings hub 1280x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "New bot created through Bots hub",
+    "pass": true,
+    "detail": "Bots | Every contact is a bot. Pick one, or make a new one. | New bot |  | Created Scout. Open Settings on its card to change it. |  | Rook | Primary bot. Runs chat, memory, files and tools. | Notify me: on | Open chat | Settings | Library | Scout | Research and page checks | Notify me: on | Open ch"
+  },
+  {
+    "name": "Bot settings page opened for Scout",
+    "pass": true,
+    "detail": "← Back to Bots | Scout | Research and page checks | Instructions | Name | One-line job | Colour | Blue | Green | Amber | Violet | Teal | Red | Lead bot (opens check-ins and coordinates) | Notify me | Save bot | Chat with this bot | Talk with Scout in its own c"
+  },
+  {
+    "name": "Bot page holds Instructions",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Bot page holds Model",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Bot page holds Memory",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Bot page holds Skills",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Bot page holds Working folder and Library",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Bot page holds Pages",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Bot page holds Apps it can use",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Bot page holds Vault access",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Bot page holds Notify me",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Bot page holds Chat with this bot",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Bot settings Save updates job, colour and notify",
+    "pass": true,
+    "detail": "{\"id\":2,\"name\":\"Scout\",\"job\":\"Research, pages and briefs\",\"color\":\"teal\",\"archived\":false,\"createdAt\":1798392094497,\"notify\":false,\"lead\":false}"
+  },
+  {
+    "name": "Bot page shows Saved and off notify",
+    "pass": true,
+    "detail": "notifyChecked=false txt=← Back to Bots | Scout | Research, pages and briefs |  | Saved. |  | Instructions | Name | One-line job | Colour | Blue | Green | Amber | Violet | Teal | Red | Lead bot (opens check-ins and coordinate"
+  },
+  {
+    "name": "Bot settings 1280x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":1280,\"h\":800,\"docSW\":1280,\"bodySW\":1280,\"bad\":[]}"
+  },
+  {
+    "name": "Bot settings 1280x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Bot page Memory opens memory screen",
+    "pass": true,
+    "detail": "view=memoryView tab=hub-bots"
+  },
+  {
+    "name": "Memory screen loads for bots",
+    "pass": true,
+    "detail": "Rook keeps the same memory as the phone: chats, facts, bots and skills. Local copy in %APPDATA%\\Rook\\memory.json; shared copy in the encrypted pocket-agent-sync repo. | Facts (0) | No facts yet. Ask R"
+  },
+  {
+    "name": "Working folder and Library opens Library filtered to Scout",
+    "pass": true,
+    "detail": "view=libraryView tab=hub-computer chip=Scout txt=Every bot's Library in one place: files, images, pages, links and saved results it made or was given. Pick a bot below to see only its private items. | All bots | Rook | Scout | Search | Clear | All 0"
+  },
+  {
+    "name": "Bot page Pages opens Library in pages mode for Scout",
+    "pass": true,
+    "detail": "view=libraryView tab=hub-computer chips=[\"Scout\",\"Pages 0\"] txt=Every bot's Library in one place: files, images, pages, links and saved results it made or was given. Pick a bot below to see only its private items. | All bots"
+  },
+  {
+    "name": "Bot page Apps it can use opens Apps hub",
+    "pass": true,
+    "detail": "view=hubView tab=hub-apps"
+  },
+  {
+    "name": "Bot page Vault access opens Vault",
+    "pass": true,
+    "detail": "view=vaultView tab=hub-computer"
+  },
+  {
+    "name": "AI -> Models opens Models with AI tab active",
+    "pass": true,
+    "detail": "{\"view\":\"modelsView\",\"tab\":\"hub-ai\",\"expected\":\"modelsView\"}"
+  },
+  {
+    "name": "Models screen has Test models, last calls and Add provider (or honest encryption note on this VM)",
+    "pass": true,
+    "detail": "available=false Same model chain as the phone: Gemini, then NVIDIA, then Kitani, then any custom provider you add. Each model call gets a 45 second budget. |  | Provider encryption is unavailable on this machine. Nothing was stored. |  | Test models | Last"
+  },
+  {
+    "name": "Computer -> Vault opens Vault with Computer tab active",
+    "pass": true,
+    "detail": "{\"view\":\"vaultView\",\"tab\":\"hub-computer\",\"expected\":\"vaultView\"}"
+  },
+  {
+    "name": "Computer -> My email opens Settings",
+    "pass": true,
+    "detail": "{\"view\":\"settingsView\",\"tab\":\"hub-settings\",\"expected\":\"settingsView\"}"
+  },
+  {
+    "name": "Settings screen exposes My email card",
+    "pass": true,
+    "detail": "No setup fields. The free model keys and the shared memory key are baked into this build from the repo secrets. They are never shown, never logged and never written to the repo. | Sync |  | Not signed in to GitHub. Chats stay on this laptop"
+  },
+  {
+    "name": "Computer -> Files opens the files/data screen",
+    "pass": true,
+    "detail": "{\"view\":\"memoryView\",\"tab\":\"hub-bots\",\"expected\":\"memoryView\"}"
+  },
+  {
+    "name": "Apps -> Connected apps opens Settings",
+    "pass": true,
+    "detail": "{\"view\":\"settingsView\",\"tab\":\"hub-settings\",\"expected\":\"settingsView\"}"
+  },
+  {
+    "name": "Apps -> MCP server URL gives honest desktop note (no MCP screen)",
+    "pass": true,
+    "detail": "Nothing to open here on this build."
+  },
+  {
+    "name": "Automations -> Schedules opens Timers",
+    "pass": true,
+    "detail": "{\"view\":\"timersView\",\"tab\":\"hub-automations\",\"expected\":\"timersView\"}"
+  },
+  {
+    "name": "Automations -> Triggers opens Triggers",
+    "pass": true,
+    "detail": "{\"view\":\"triggersView\",\"tab\":\"hub-automations\",\"expected\":\"triggersView\"}"
+  },
+  {
+    "name": "Automations -> Workflows opens Workflows",
+    "pass": true,
+    "detail": "{\"view\":\"workflowsView\",\"tab\":\"hub-automations\",\"expected\":\"workflowsView\"}"
+  },
+  {
+    "name": "Automations -> Group lead check-in opens Rules (Auto Review and check-in screen)",
+    "pass": true,
+    "detail": "{\"view\":\"rulesView\",\"tab\":\"hub-approvals\",\"expected\":\"rulesView\"}"
+  },
+  {
+    "name": "Rules screen still holds Lead check-in, Auto Review rules and run log",
+    "pass": true,
+    "detail": "Auto Review rules decide simple actions before you see a card. Match is exact only. Deny always wins over approve. Payment, delete and public page publish can only deny. With no rules, every action asks as today. | Add rule | Rules (0) |  |"
+  },
+  {
+    "name": "Approvals -> Auto Review rules opens Rules",
+    "pass": true,
+    "detail": "{\"view\":\"rulesView\",\"tab\":\"hub-approvals\",\"expected\":\"rulesView\"}"
+  },
+  {
+    "name": "Approvals -> Approval cards opens chat",
+    "pass": true,
+    "detail": "{\"view\":\"chatView\",\"tab\":\"chat\",\"expected\":\"chatView\"}"
+  },
+  {
+    "name": "Settings -> All app settings opens Settings with Settings tab active",
+    "pass": true,
+    "detail": "{\"view\":\"settingsView\",\"tab\":\"hub-settings\",\"expected\":\"settingsView\"}"
+  },
+  {
+    "name": "Settings screen has updates, sync and connection check",
+    "pass": true,
+    "detail": "No setup fields. The free model keys and the shared memory key are baked into this build from the repo secrets. They are never shown, never logged and never written to the repo. | Sync |  | Not signed in to GitHub. Chats stay on this laptop"
+  },
+  {
+    "name": "640x800 window",
+    "pass": true,
+    "detail": "{\"w\":640,\"h\":800}"
+  },
+  {
+    "name": "Bots hub 640x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+  },
+  {
+    "name": "Bots hub 640x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "AI hub 640x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+  },
+  {
+    "name": "AI hub 640x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Computer hub 640x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+  },
+  {
+    "name": "Computer hub 640x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Apps hub 640x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+  },
+  {
+    "name": "Apps hub 640x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Automations hub 640x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+  },
+  {
+    "name": "Automations hub 640x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Approvals hub 640x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+  },
+  {
+    "name": "Approvals hub 640x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Settings hub 640x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+  },
+  {
+    "name": "Settings hub 640x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Bot settings 640x800 no horizontal overflow",
+    "pass": true,
+    "detail": "{\"w\":640,\"h\":800,\"docSW\":640,\"bodySW\":640,\"bad\":[]}"
+  },
+  {
+    "name": "Bot settings 640x800 no overlap",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "Abliterated mode class",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Abliterated accent is dark red",
+    "pass": true,
+    "detail": "#C23038"
+  },
+  {
+    "name": "Abliterated Bots hub says bots are off",
+    "pass": true,
+    "detail": "Bots | Every contact is a bot. Pick one, or make a new one. | Bots are off in Abliterated mode. Nothing is read or written."
+  },
+  {
+    "name": "Abliterated Settings hub still lists areas and Settings rows",
+    "pass": true,
+    "detail": "Settings | Look, abliterated, updates, sync, data and wipe. | Look and Abliterated | Normal black-blue or Abliterated dark red. Use the switch at the top. | › | Updates and What's new | Check for updates, install, or rea"
+  },
+  {
+    "name": "No pink computed colours on hubs in Abliterated",
+    "pass": true,
+    "detail": "[]"
+  }
+]

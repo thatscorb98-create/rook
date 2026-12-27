@@ -267,10 +267,10 @@ class BotsActivity : RookScreen("Bots") {
                 }
                 row1.add(sw)
             }
-            val ed = button("Edit", false)
+            // Piece 44: Edit moved into one settings page per bot.
+            val ed = button("Settings", false)
             ed.setOnClickListener {
-                formOpen = true; editId = b.id; nameIn = null; jobIn = null; notifyOn = b.notify; color = b.color
-                renderNow()
+                startActivity(Intent(this, BotSettingsActivity::class.java).putExtra("mode", mode.name).putExtra("bot_id", b.id))
             }
             row1.add(ed)
             val sk = button("Skills", false)

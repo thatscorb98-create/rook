@@ -1108,7 +1108,7 @@ class MainActivity : AppCompatActivity() {
     private fun openSettings() {
         internalNavigation = true
         startActivity(
-            Intent(this, SettingsActivity::class.java)
+            Intent(this, OptionsActivity::class.java)
                 .putExtra("mode", store.mode.name)
         )
     }
@@ -2036,29 +2036,36 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(8), dp(14), dp(8), dp(4))
         }
 
-        menuRow(R.drawable.ic_clock, "Automations") { openMenuActivity(RoutineActivity::class.java) }
-        menuRow(R.drawable.ic_library, "Local Reach Workshop") { openMenuActivity(LrwActivity::class.java) }
-        menuRow(R.drawable.ic_clock, "My email") { openMenuActivity(MyEmailActivity::class.java) }
-        menuRow(R.drawable.ic_clock, "Triggers") { openMenuActivity(TriggersActivity::class.java) }
-        menuRow(R.drawable.ic_share, "Shared pages") { openMenuActivity(SharedPagesActivity::class.java) }
-        menuRow(R.drawable.ic_clock, "Dashboard") { openMenuActivity(DashboardActivity::class.java) }
-        menuRow(R.drawable.ic_clock, "Workflows") { openMenuActivity(WorkflowsActivity::class.java) }
-        menuRow(R.drawable.ic_library, "Library") { openMenuActivity(LibraryActivity::class.java) }
-        menuRow(R.drawable.ic_library, if (store.mode == Mode.ABLITERATED) "Rules: off" else "Rules") { openMenuActivity(RulesActivity::class.java) }
-        menuRow(R.drawable.ic_lock, if (store.mode == Mode.ABLITERATED) "Vault: off" else "Vault") { openMenuActivity(VaultActivity::class.java) }
-        menuRow(R.drawable.ic_folder, "Projects") {
-            if (store.isIncognito()) {
-                closeSideMenu()
-                openBots()
-            } else {
-                openMenuActivity(BotsActivity::class.java)
-            }
+        // Piece 44: one clear list of areas. Every feature is inside its area hub.
+        list.addView(sectionTitle("Areas"))
+        menuRow(R.drawable.ic_people, "Bots") {
+            closeSideMenu()
+            openMenuActivity(OptionsActivity::class.java, area = OptionsMap.AREA_BOTS)
         }
-        if (store.mode == Mode.ABLITERATED) {
-            menuRow(R.drawable.ic_people, "Groups: off") {
-                closeSideMenu()
-                startActivity(Intent(this@MainActivity, GroupChatActivity::class.java).putExtra("mode", Mode.ABLITERATED.name))
-            }
+        menuRow(R.drawable.ic_new_chat, "Chat") { closeSideMenu() }
+        menuRow(R.drawable.ic_star, "AI") {
+            closeSideMenu()
+            openMenuActivity(OptionsActivity::class.java, area = OptionsMap.AREA_AI)
+        }
+        menuRow(R.drawable.ic_globe, "Computer") {
+            closeSideMenu()
+            openMenuActivity(OptionsActivity::class.java, area = OptionsMap.AREA_COMPUTER)
+        }
+        menuRow(R.drawable.ic_apps, "Apps") {
+            closeSideMenu()
+            openMenuActivity(OptionsActivity::class.java, area = OptionsMap.AREA_APPS)
+        }
+        menuRow(R.drawable.ic_clock, "Automations") {
+            closeSideMenu()
+            openMenuActivity(OptionsActivity::class.java, area = OptionsMap.AREA_AUTOMATIONS)
+        }
+        menuRow(R.drawable.ic_check, "Approvals") {
+            closeSideMenu()
+            openMenuActivity(OptionsActivity::class.java, area = OptionsMap.AREA_APPROVALS)
+        }
+        menuRow(R.drawable.ic_settings, "Settings") {
+            closeSideMenu()
+            openMenuActivity(OptionsActivity::class.java)
         }
 
         if (store.isIncognito()) {
@@ -2685,11 +2692,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Opens a screen from the side menu and closes the menu first. */
-    private fun openMenuActivity(target: Class<out Activity>, newBot: Boolean = false) {
+    private fun openMenuActivity(target: Class<out Activity>, newBot: Boolean = false, area: String = "") {
         closeSideMenu()
         internalNavigation = true
         val intent = Intent(this, target).putExtra("mode", store.mode.name)
         if (newBot) intent.putExtra("new_bot", true)
+        if (area.isNotBlank()) intent.putExtra("area", area)
         startActivity(intent)
     }
 

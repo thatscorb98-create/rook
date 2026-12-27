@@ -1,0 +1,335 @@
+package com.corbin.pocketagent
+
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+
+/** Piece 44: one Settings hub on the phone, plus one screen per area. */
+class OptionsActivity : RookScreen("Settings") {
+    private lateinit var areaKey: String
+
+    override fun onCreateScreen() {
+        areaKey = intent.getStringExtra("area").orEmpty()
+        renderHub()
+    }
+
+    override fun renderNow() {
+        renderHub()
+    }
+
+    private fun renderHub() {
+        column.removeAllViews()
+        val area = OptionsMap.area(areaKey)
+        if (areaKey.isNotBlank() && area != null) {
+            setScreenTitle(area.title)
+            column.addView(label(area.subtitle, 14f, palette.textSecondary))
+            for (row in OptionsMap.rows(areaKey)) rowCard(row)
+            return
+        }
+        // No area: the whole-app Settings hub. All seven things, plus app settings.
+        setScreenTitle("Settings")
+        column.addView(label("Everything in one place. Pick an area. All bot options live in that bot's own settings page.", 14f, palette.textSecondary))
+        column.addView(sectionTitle("Areas"))
+        for (a in OptionsMap.AREAS) {
+            if (a.key == OptionsMap.AREA_SETTINGS) continue
+            val open = View.OnClickListener {
+                if (a.key == OptionsMap.AREA_CHAT) {
+                    openChat()
+                } else {
+                    startActivity(Intent(this, OptionsActivity::class.java).putExtra("mode", mode.name).putExtra("area", a.key))
+                }
+            }
+            simpleCard(a.title, a.subtitle, open)
+        }
+        column.addView(sectionTitle("Settings"))
+        for (row in OptionsMap.SETTINGS_ROWS) rowCard(row)
+    }
+
+    private fun sectionTitle(text: String): TextView =
+        label(text, 15f, palette.textPrimary, true).apply {
+            layoutParams = gapTop(18)
+        }
+
+    private fun rowCard(row: OptionRow) {
+        val c = simpleRow(row.title, row.subtitle) { openTarget(row.target) }
+        c.contentDescription = row.title
+        c.tag = row.key
+        column.addView(c)
+    }
+
+    private fun simpleCard(title: String, subtitle: String, onClick: View.OnClickListener) {
+        column.addView(simpleRow(title, subtitle, onClick))
+    }
+
+    private fun simpleRow(title: String, subtitle: String, onClick: View.OnClickListener): LinearLayout {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
+            Ui.elevate(this, d, 1f, null)
+            setPadding(dp(14), dp(12), dp(12), dp(12))
+            isClickable = true
+            setOnClickListener(onClick)
+            layoutParams = gapTop(10)
+        }
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(label(title, 15f, palette.textPrimary, true))
+        texts.addView(label(subtitle, 12.5f, palette.textSecondary).apply { setLineSpacing(2f * d, 1f) })
+        c.addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val chev = ImageView(this).apply {
+            setImageResource(R.drawable.ic_chevron_right)
+            imageTintList = android.content.res.ColorStateList.valueOf(palette.accentTop)
+        }
+        c.addView(chev, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(6) })
+        return c
+    }
+
+    private fun openChat() {
+        startActivity(
+            Intent(this, MainActivity::class.java)
+                .putExtra("mode", mode.name)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        )
+        finish()
+    }
+
+    private fun launch(target: Class<*>, configure: (Intent) -> Unit = {}) {
+        val i = Intent(this, target).putExtra("mode", mode.name)
+        configure(i)
+        startActivity(i)
+    }
+
+    private fun openTarget(target: String) {
+        when (target) {
+            OptionsMap.TARGET_BOTS -> launch(BotsActivity::class.java)
+            OptionsMap.TARGET_NEW_BOT -> launch(BotsActivity::class.java) { it.putExtra("new_bot", true) }
+            OptionsMap.TARGET_MEMORY -> launch(MemoryActivity::class.java)
+            OptionsMap.TARGET_CHAT -> openChat()
+            OptionsMap.TARGET_GROUP_CHATS -> launch(BotsActivity::class.java)
+            OptionsMap.TARGET_MODELS -> launch(ModelsActivity::class.java)
+            OptionsMap.TARGET_ADD_PROVIDER -> launch(ProviderFormActivity::class.java)
+            OptionsMap.TARGET_SETTINGS_AI, OptionsMap.TARGET_SETTINGS_APP, OptionsMap.TARGET_SYNC -> launch(SettingsActivity::class.java)
+            OptionsMap.TARGET_VAULT -> launch(VaultActivity::class.java)
+            OptionsMap.TARGET_MY_EMAIL -> launch(MyEmailActivity::class.java)
+            OptionsMap.TARGET_LIBRARY -> launch(LibraryActivity::class.java)
+            OptionsMap.TARGET_FILES -> launch(FilesActivity::class.java)
+            OptionsMap.TARGET_WORKSHOP -> launch(LrwActivity::class.java)
+            OptionsMap.TARGET_DASHBOARD -> launch(DashboardActivity::class.java)
+            OptionsMap.TARGET_LAPTOP -> launch(LaptopActivity::class.java)
+            OptionsMap.TARGET_CONNECTORS -> launch(ConnectorsActivity::class.java)
+            OptionsMap.TARGET_CLOUD -> launch(CloudActivity::class.java)
+            OptionsMap.TARGET_TOOLS -> launch(ToolsActivity::class.java)
+            OptionsMap.TARGET_ROUTINES -> launch(RoutineActivity::class.java)
+            OptionsMap.TARGET_SCHEDULED -> launch(ScheduledActivity::class.java)
+            OptionsMap.TARGET_TRIGGERS -> launch(TriggersActivity::class.java)
+            OptionsMap.TARGET_WORKFLOWS -> launch(WorkflowsActivity::class.java)
+            OptionsMap.TARGET_CHECKIN, OptionsMap.TARGET_RULES -> launch(RulesActivity::class.java)
+            OptionsMap.TARGET_TASKS -> launch(TasksActivity::class.java)
+            OptionsMap.TARGET_SHARED_PAGES -> launch(SharedPagesActivity::class.java)
+            OptionsMap.TARGET_SKILLS -> launch(SkillsActivity::class.java) { it.putExtra("bot_id", BotRules.ROOK_ID) }
+            else -> Toast.makeText(this, "Nothing to open here.", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+/** Piece 44: one bot's own settings in one place. */
+class BotSettingsActivity : RookScreen("Bot settings") {
+    private lateinit var db: MemoryDb
+    private var botId: Long = -1L
+    private var color: String = "blue"
+    private var notifyOn: Boolean = true
+    private var leadOn: Boolean = false
+    private var draftName: String? = null
+    private var draftJob: String? = null
+    private var nameIn: android.widget.EditText? = null
+    private var jobIn: android.widget.EditText? = null
+    private var notifyBox: CheckBox? = null
+    private var nameInputId: Int = View.generateViewId()
+    private var jobInputId: Int = View.generateViewId()
+    private var notifyInputId: Int = View.generateViewId()
+
+    override fun onCreateScreen() {
+        db = MemoryDb(this)
+        botId = intent.getLongExtra("bot_id", -1L)
+        val bot = db.bot(botId)
+        if (bot != null) {
+            color = bot.color
+            notifyOn = bot.notify
+            leadOn = bot.lead
+        }
+        renderBotSettings()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (created) renderBotSettings()
+    }
+
+    override fun renderNow() {
+        renderBotSettings()
+    }
+
+    private fun captureDraft() {
+        nameIn?.text?.toString()?.let { draftName = it }
+        jobIn?.text?.toString()?.let { draftJob = it }
+        notifyBox?.isChecked?.let { notifyOn = it }
+    }
+
+    private fun renderBotSettings() {
+        column.removeAllViews()
+        statusCard(message)
+        val bot = db.bot(botId)
+        if (mode == Mode.ABLITERATED) {
+            column.addView(label("Bot settings are off in Abliterated mode.", 16f, palette.textPrimary, true))
+            column.addView(label("Bots, memory and skills are off here. Switch to Normal to change a bot.", 14f, palette.textSecondary).apply { layoutParams = gapTop(6) })
+            return
+        }
+        if (bot == null) {
+            column.addView(label("That bot no longer exists.", 15f, palette.textSecondary))
+            return
+        }
+        setScreenTitle("Bot settings")
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val dot = View(this).apply { background = Ui.rounded(d, BotColors.of(bot.color), null, 0f, 12f) }
+        head.addView(dot, LinearLayout.LayoutParams(dp(14), dp(14)))
+        val title = label(bot.name, 20f, palette.textPrimary, true)
+        title.setPadding(dp(8), 0, 0, 0)
+        head.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        if (bot.lead) head.addView(BotUi.chip(this, palette, "Lead", true))
+        column.addView(head)
+        if (bot.job.isNotBlank()) column.addView(label(bot.job, 13.5f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+
+        // One place for this bot's own fields: instructions, look, lead and notify.
+        val edit = card()
+        edit.addView(label("Instructions", 16f, palette.textPrimary, true))
+        nameIn = field("Name", draftName ?: bot.name).apply { id = nameInputId }
+        jobIn = field("One-line job (instructions)", draftJob ?: bot.job).apply { id = jobInputId }
+        edit.addView(nameIn, gapTop(8))
+        edit.addView(jobIn, gapTop(8))
+        leadOn = bot.lead
+        val leadCheck = CheckBox(this).apply {
+            text = "Lead bot (opens check-ins and coordinates)"
+            isChecked = leadOn
+            setTextColor(palette.textPrimary)
+            textSize = 14.5f
+            setOnCheckedChangeListener { _, checked -> leadOn = checked }
+        }
+        edit.addView(leadCheck, gapTop(6))
+        edit.addView(label("Colour", 13f, palette.textSecondary).apply { layoutParams = gapTop(8) })
+        val colorRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for (chunk in BotColors.keys.chunked(3)) {
+            val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in chunk) {
+                val chip = BotUi.chip(this@BotSettingsActivity, palette, BotColors.label(k), color == k)
+                chip.setOnClickListener {
+                    captureDraft()
+                    color = k
+                    renderBotSettings()
+                }
+                line.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+            }
+            colorRow.addView(line, gapTop(4))
+        }
+        edit.addView(colorRow, gapTop(4))
+        notifyBox = CheckBox(this).apply {
+            id = notifyInputId
+            text = "Notify me"
+            isChecked = notifyOn
+            setTextColor(palette.textPrimary)
+            textSize = 14.5f
+            setOnCheckedChangeListener { _, checked -> notifyOn = checked }
+        }
+        edit.addView(notifyBox, gapTop(6))
+        edit.addView(label("When off, results, questions and approval requests from this bot do not post a notification. The chat still shows them.", 12f, palette.textSecondary).apply { layoutParams = gapTop(2) })
+        val save = button("Save bot")
+        save.setOnClickListener {
+            closeKeyboard()
+            val name = nameIn?.text?.toString().orEmpty().trim()
+            val job = jobIn?.text?.toString().orEmpty().trim()
+            val err = BotRules.validate(name, job, db.bots(), bot.id)
+            if (err != null) {
+                message = err
+            } else {
+                db.updateBot(bot.id, name, job, color, notifyBox?.isChecked ?: true)
+                if (leadOn) db.setLead(bot.id) else db.ensureLead()
+                SyncHooks.saved()
+                draftName = null; draftJob = null
+                message = "Saved $name."
+            }
+            renderBotSettings()
+        }
+        edit.addView(save, gapTop(12))
+        addCard(edit)
+
+        // Every per-bot link in one list. Two taps from here at most.
+        for (row in OptionsMap.botRows(bot.name, bot.lead)) {
+            val c = simpleLink(row.title, row.subtitle, row.key)
+            c.setOnClickListener {
+                if (row.target == OptionsMap.TARGET_BOT_SETTINGS) {
+                    nameIn?.requestFocus()
+                    message = "Edit the instructions, colour, lead and notify above."
+                    renderBotSettings()
+                } else if (row.target == OptionsMap.TARGET_BOT_NOTIFY) {
+                    notifyBox?.requestFocus()
+                } else {
+                    openBotTarget(row.target, bot)
+                }
+            }
+            addCard(c)
+        }
+    }
+
+    private fun simpleLink(title: String, subtitle: String, key: String): LinearLayout =
+        LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
+            Ui.elevate(this, d, 1f, null)
+            setPadding(dp(14), dp(12), dp(12), dp(12))
+            isClickable = true
+            contentDescription = title
+            tag = key
+            val texts = LinearLayout(this@BotSettingsActivity).apply { orientation = LinearLayout.VERTICAL }
+            texts.addView(label(title, 15f, palette.textPrimary, true))
+            texts.addView(label(subtitle, 12.5f, palette.textSecondary).apply { setLineSpacing(2f * d, 1f) })
+            addView(texts, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val chev = ImageView(this@BotSettingsActivity).apply {
+                setImageResource(R.drawable.ic_chevron_right)
+                imageTintList = android.content.res.ColorStateList.valueOf(palette.accentTop)
+            }
+            addView(chev, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(6) })
+        }
+
+    private fun openBotTarget(target: String, bot: Bot) {
+        val i = Intent(this, when (target) {
+            OptionsMap.TARGET_MODELS -> ModelsActivity::class.java
+            OptionsMap.TARGET_MEMORY -> MemoryActivity::class.java
+            OptionsMap.TARGET_SKILLS -> SkillsActivity::class.java
+            OptionsMap.TARGET_BOT_LIBRARY -> LibraryActivity::class.java
+            OptionsMap.TARGET_BOT_PAGES -> SharedPagesActivity::class.java
+            OptionsMap.TARGET_CONNECTORS -> ConnectorsActivity::class.java
+            OptionsMap.TARGET_VAULT -> VaultActivity::class.java
+            OptionsMap.TARGET_BOT_CHAT -> MainActivity::class.java
+            else -> return
+        })
+        i.putExtra("mode", mode.name)
+        when (target) {
+            OptionsMap.TARGET_MEMORY, OptionsMap.TARGET_SKILLS, OptionsMap.TARGET_BOT_LIBRARY -> i.putExtra("bot_id", bot.id)
+            OptionsMap.TARGET_BOT_CHAT -> i.action = "com.corbin.pocketagent.OPEN_BOT"
+        }
+        if (target == OptionsMap.TARGET_BOT_CHAT) {
+            i.putExtra("bot_id", bot.id)
+            i.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }
+        startActivity(i)
+    }
+}
