@@ -46,3 +46,14 @@ Three related dead ends were fixed at the same time:
 - No live Windows installer run on Windows; the installer and zip are built by CI on `windows-latest`.
 - No real Tavily/Gemini network failure against a live provider was run here; hang and empty replies were simulated at the fetch/chat boundary of the real run loop.
 - Phone UI was compiled and unit-tested, not run on a device or emulator.
+
+## CI, commits and release artifacts
+
+- Main source commit: `30b02417211ddc784052972f04e1454af7b32e90` (pushed through temporary workflow on top of `df97bfb`; temporary workflow files are removed).
+- Desktop CI: run `52187874746` on `30b0241` completed **success** (unit tests, live image smoke, installer/zip build, release guard). Release `desktop-v0.31.0`:
+  - `Rook-Setup-0.31.0.exe` — 88,052,622 bytes — sha256 `ab8276eb831f5f1085ea2b1bfe8b8192a79bbf1f39bf94736a5bb76eba6589a9`
+  - `Rook-0.31.0-win.zip` — 121,939,593 bytes — sha256 `f456c2664fc31dc8adc285302cfc1c43732090271f958109fbb3dc1111649d8d`
+- Android CI: run `52187874740` on `30b0241` completed **success** (530 unit tests, release APK build, release attach). Release `v1.47.0`:
+  - `pocket-agent.apk` — 5,478,085 bytes — sha256 `11626194839cbffd715966373f634fd8bc63bdb46d2a740b39f8108b437d1ca2`
+- All four assets were downloaded and their sha256 values were recomputed locally; they match GitHub release digests.
+- A first Windows run (`52186807777` on `df97bfb`) failed unit tests on CI only. Two causes were fixed in `30b0241`: timeout timers used `.unref()` so Node 20 could exit before a pending test timeout resolved; and CI has a real baked AgentMail key, so `lrw_save_draft` called a test stub without `createDraft`. Timers are now cleared in `finally` and not unref'd, and the provider draft step checks for a callable `createDraft` before calling it.
