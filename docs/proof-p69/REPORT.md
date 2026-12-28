@@ -50,4 +50,9 @@ Environment: Electron built from a copied app (`/tmp/p69_proof_app`, proof-only 
 
 ## Release artifacts
 
-CI builds from `main`: `android.yml` (phone tag `v1.62.0`, asset `pocket-agent.apk`) and `desktop.yml` (tag `desktop-v0.46.0`, assets `Rook-Setup-0.46.0.exe` and `Rook-0.46.0-win.zip`). Artifact sizes and sha256 from the completed CI runs will be recorded here once the build finishes.
+CI builds from `main`: `android.yml` (phone tag `v1.62.0`, asset `pocket-agent.apk`) and `desktop.yml` (tag `desktop-v0.46.0`, assets `Rook-Setup-0.46.0.exe` and `Rook-0.46.0-win.zip`). Artifact sizes and sha256 from the completed CI runs (both hosted builds, commit `9ff85558`).
+
+- Phone `pocket-agent.apk` (v1.62.0, versionCode 87): 5,824,205 bytes, sha256 `e926935a75836b3bc7f703959cb324ea7246c68f1e9dff63c561fb1d03786754` (release tag `v1.62.0`, commit `9ff85558`).
+- Desktop `Rook-Setup-0.46.0.exe`: 88,171,202 bytes, sha256 `1a7f41d53b90b4ac129dc77475f017e3685cc2f1588c8cc55a47066c85bf4312` (release tag `desktop-v0.46.0`, commit `9ff85558`).
+- Desktop `Rook-0.46.0-win.zip`: 122,086,303 bytes, sha256 `267920e8c08680e5792f0bd01684a6ce19072d3373dea6a0446808ebcd6f6ca6` (release tag `desktop-v0.46.0`, commit `9ff85558`).
+
