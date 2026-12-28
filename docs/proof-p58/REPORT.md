@@ -82,4 +82,12 @@ Fixes from tests and looking at screenshots:
 
 ## CI, commits and release artifacts
 
-PENDING
+- Backup branch `backup-before-p58-monthly-report` created at `908bff5`.
+- Source commit: `aabe720` (`Piece 58: LRW monthly client report v1.51.0 desktop 0.35.0`), pushed through temporary workflow `tmp-p58.yml`; temporary workflow removed in `88dd964` (`[skip ci] remove tmp p58 workflow`). Local `main` was synced to `origin/main` after the proof report update.
+- CI on `88dd964` (the removed-workflow commit with the same source tree) both completed **success** via `workflow_dispatch`:
+  - Desktop build run `52206455908`: unit tests, live image smoke, Windows installer/portable zip build, release guard all passed. Release `desktop-v0.35.0`:
+    - `Rook-Setup-0.35.0.exe` - 88,071,428 bytes - sha256 `cda384d502c992bd2d44ce8b1a3815694014722e99c6f07e8ac9acc08e2fcbf3`
+    - `Rook-0.35.0-win.zip` - 121,963,854 bytes - sha256 `49d9bdda799fa5d2838d3e4e43232ffcb73d4a199c0e2a77d16138b98436ddd4`
+  - Android build run `52206456167`: 559 unit tests, release APK build and release attach all passed. Release `v1.51.0`:
+    - `pocket-agent.apk` - 5,532,697 bytes - sha256 `2e68c21abb8aac8643c3a49b60b4ffdc18bc95c01fa1be1886d7388f232f8e3d`
+- All three release assets were downloaded to `/tmp/p58_release` and their sha256 values recomputed locally; they match the GitHub release digests.
