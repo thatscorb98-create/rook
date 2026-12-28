@@ -93,7 +93,7 @@ test('the agent loop tries the fallback endpoint and caps steps', async () => {
     chatImpl: async () => '{"tool":"recall","args":{}}', maxSteps: 12,
   });
   assert.equal(stepCount, 12);
-  assert.match(cap, /^i hit my step limit, so i'm stopping here with what i found\./);
+  assert.match(Agent.visibleAnswer(cap), /^i hit my step limit, so i am writing the answer now from what i already found\./);
   assert.match(cap, /What I found so far:/);
   assert.match(cap, /- again/);
 });

@@ -2,6 +2,20 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.54.0 - 2026-12-28
+
+Piece 61: long research runs end with a real answer. Phone 1.54.0 (versionCode 79), desktop 0.38.0.
+
+- **Root causes fixed:** cookie and consent walls filled the extracted text with "we value your privacy" and nav links; helper bots hit their step limit or a provider error and returned an error with nothing; the main bot stopped at its step limit with only "i hit my step limit"; and desktop had no same-chat helpers while the run had no planning or finish tool. Real error strings and sources are written in `docs/proof-p61/report.md`.
+- **Page reading (`Consent` on phone, `consent.js` on desktop):** scripts, styles, consent iframes and CMP overlays are stripped before text extraction using common CMP markers, aria-label and button patterns, so accept/close buttons never reach the model. If text still looks like a consent wall, Rook tries the same URL's print view, then reader view, then a plain reader URL, and returns a readable page with the plain note that the live page wanted a cookie accept. If nothing readable remains it skips the page with `could not read <url>, consent wall`.
+- **Helpers return partial findings:** a helper that hits its step limit, a provider error, an empty reply or a timeout returns what it already found, marked `PARTIAL` and shown as `partial result —` in Team findings. The main bot gets that partial text with the origin noted and keeps going; retry accepts partial results instead of retrying them.
+- **Main bot always answers:** `final_answer` ends the run as soon as the job is done. At the step limit the main bot writes the answer now from collected findings, then adds plainly what it could not check and why. Provider errors and empty or blank replies also fall back to a real answer from what was collected, never an empty reply.
+- **Plan and finish tools:** `plan_run` lets the main bot choose helper count and step budget (capped at 12 helpers and 40 steps) and sets the run's budget. `final_answer` is the clear finish signal so the run stops when done, not at a machine limit. Both tools exist with the same rules on phone and desktop.
+- **Person voice kept:** progress notes stay first person and plain, for example `helper 1 and helper 2 stopped early, so i used what they already found`, `that shop's site wanted a cookie accept, so i read its print view instead` and `that shop's site wanted a cookie accept, i skipped it`.
+- **Tests:** real consent-wall snapshots of Midas, OneTrust, TrustArc, Quantcast and Firestone saved in `desktop/test/fixtures/consent/`; `Piece61Test` on phone and `piece61.test.js` on desktop cover snapshot stripping, print-view fallback and plain consent skip, partial helpers, step-limit answer, no-empty-reply, plan budget and `final_answer`, and plain voice.
+- **Proof:** exact prompt run end to end in the Electron proof app with screenshots of progress notes, final answer, table and Team findings in `docs/proof-p61/proof-after/`. No live provider key was available, so the proof used a scripted OpenAI-compatible provider and a local fake web server serving the saved snapshots; the Electron app, tools, agent/team runtime, consent code and renderer were real. Repro before fix is in `docs/proof-p61/repro-before/`.
+- **Version:** phone 1.54.0 (versionCode 79), desktop 0.38.0. Backup branch `backup-before-p61-research-run` at `76662a7`. Proof in `docs/proof-p61/`.
+
 ## 1.53.0 - 2026-12-28
 
 Piece 60: updates that install themselves. Phone 1.53.0 (versionCode 78), desktop 0.37.0.

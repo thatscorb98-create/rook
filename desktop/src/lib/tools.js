@@ -12,9 +12,10 @@ const Models = require('./models');
 const LrwTools = require('./lrw-tools');
 const Library = require('./library');
 const Permissions = require('./bot-permissions');
+const Consent = require('./consent');
 
 const TOOL_NAMES = ['open_url', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'delegate_to_bot', 'join_delegations', 'set_timer', 'list_timers', 'cancel_timer', ...LrwTools.LRW_TOOL_NAMES];
-const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', Permissions.VAULT_TOOL])];
+const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL])];
 
 const IMAGE_EDIT_SYSTEM =
   'You prepare one clean text-to-image prompt for the free image generator. ' +
@@ -52,20 +53,25 @@ function imageNameFor(text, editing, sourceName) {
   return 'image';
 }
 
-function stripHtml(html) {
-  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-  const title = titleMatch ? titleMatch[1].replace(/\s+/g, ' ').trim() : '';
-  const text = html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<title[\s\S]*?<\/title>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
+function decodeHtml(s) {
+  return String(s == null ? '' : s)
     .replace(/&nbsp;/g, ' ')
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (m, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch (e) { return m; } })
+    .replace(/&#(\d+);/g, (m, d) => { try { return String.fromCodePoint(Number(d)); } catch (e) { return m; } });
+}
+
+function stripHtml(html) {
+  const cleaned = Consent.cleanHtml(html);
+  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(cleaned);
+  const title = titleMatch ? decodeHtml(titleMatch[1]).replace(/\s+/g, ' ').trim() : '';
+  const text = decodeHtml(cleaned
+    .replace(/<title[\s\S]*?<\/title>/gi, ' ')
+    .replace(/<[^>]+>/g, ' '))
     .replace(/\s+/g, ' ')
     .trim();
   return { title, text };
@@ -154,6 +160,10 @@ class ToolRunner {
     this.vault = vault;
     this.onBlocked = onBlocked;
     this.autoFollowUp = autoFollowUp;
+    this.plan = null;
+    this.planSpawns = 0;
+    this.planSteps = 0;
+    this.planHelpers = 0;
   }
 
   /** Clear line for chat and run log. No silent retry. */
@@ -212,14 +222,33 @@ class ToolRunner {
           await this.libraryAdd({ botId, kind: Library.RESULT, title, ref: text, preview: Library.previewLine(text), createdAt: Date.now() });
           return { text: `Saved result "${title}" in this bot's Library.`, ok: true };
         }
+        case 'plan_run': {
+          const helpers = Math.max(0, Math.min(6, Math.round(Number(a.helpers != null ? a.helpers : a.helper_count) || 3)));
+          const steps = Math.max(4, Math.min(30, Math.round(Number(a.steps != null ? a.steps : a.step_count) || 12)));
+          this.plan = { helpers, steps, summary: String(a.summary || a.plan || '').trim() };
+          this.planSpawns = 0;
+          this.planSteps = steps;
+          this.planHelpers = helpers;
+          return { text: `Plan saved: up to ${helpers} helper attempt${helpers === 1 ? '' : 's'} and ${steps} steps. Start now. When the answer is ready, call final_answer with the finished answer.`, ok: true };
+        }
+        case 'final_answer': {
+          const text = String(a.text != null ? a.text : (a.answer != null ? a.answer : (a.final != null ? a.final : ''))).trim();
+          if (!text) return { text: 'Error: final_answer needs text.', ok: false };
+          return { text, ok: true };
+        }
         case 'spawn_agent': {
           const name = String(a.name || '').trim();
           const brief = String(a.brief || '').trim();
           if (!name || !brief) return { text: 'Error: spawn_agent needs name and brief.', ok: false };
           if (this.depth >= 2) return { text: 'Error: helper depth limit reached (max 2 levels). A helper at this level cannot spawn more helpers.', ok: false };
           if (!this.team) return this.helperFallback('Helpers are not available here.');
+          if (this.plan && this.planSpawns >= this.plan.helpers) {
+            return { text: `Error: the plan allows ${this.plan.helpers} helper attempt${this.plan.helpers === 1 ? '' : 's'} and they are all used. Continue with the findings you have and call final_answer.`, ok: false };
+          }
           const r = await this.team.spawn(this.agentName, this.depth, name, brief);
-          return { text: String(r), ok: !String(r).startsWith('Error') };
+          const okSpawn = !String(r).startsWith('Error');
+          if (okSpawn && this.plan) this.planSpawns++;
+          return { text: String(r), ok: okSpawn };
         }
         case 'send_message': {
           const to = String(a.agent != null ? a.agent : (a.to != null ? a.to : '')).trim();
@@ -346,18 +375,52 @@ class ToolRunner {
           const url = String(a.url || '').trim();
           if (!url) return { text: 'Error: open_url needs a url argument.', ok: false };
           const full = /^https?:\/\//i.test(url) ? url : 'https://' + url;
+          const fetchPage = async (target) => {
+            const got = await fetchWithTimeout(this.fetchImpl, target, { headers: { 'User-Agent': 'Rook/0.6.0' } }, Number(this.networkTimeoutMs) || 30000, 'The page fetch');
+            return got;
+          };
           let res;
           let raw;
           try {
-            const got = await fetchWithTimeout(this.fetchImpl, full, { headers: { 'User-Agent': 'Rook/0.6.0' } }, Number(this.networkTimeoutMs) || 30000, 'The page fetch');
+            const got = await fetchPage(full);
             res = got.res;
             raw = got.raw;
           } catch (e) {
             return { text: `Error: could not fetch ${full}: ${e && e.message ? e.message : 'network error'}`, ok: false };
           }
           if (!res.ok) return { text: `Error: the page returned HTTP ${res.status}.`, ok: false };
-          const { title, text } = stripHtml(raw);
-          return { text: `URL: ${res.url || full}\nTitle: ${title}\nVisible text:\n${text.slice(0, 3000)}`, ok: true };
+          let page = stripHtml(raw);
+          let usedUrl = res.url || full;
+          const rawPlain = String(raw || '').replace(/<(script|style|noscript|svg|template)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ').replace(/<[^>]+>/g, ' ');
+          const rawWall = Consent.looksLikeConsentWall(rawPlain);
+          let sawWall = Consent.looksLikeConsentWall(page.text) || (page.text.length < 80 && rawWall);
+          let triedTemp = false;
+          let viaPrint = false;
+          if (sawWall || page.text.length < 80) {
+            // Same page in print view / reader view, then a reader proxy. Never hand over a consent wall.
+            const candidates = [Consent.withPrintParam(full), Consent.withReaderParam(full), 'https://r.jina.ai/' + full];
+            for (const target of candidates) {
+              try {
+                const got = await fetchPage(target);
+                if (!got.res.ok) continue;
+                triedTemp = true;
+                const nextPage = stripHtml(got.raw);
+                if (!Consent.looksLikeConsentWall(nextPage.text) && nextPage.text.length >= 40) {
+                  page = nextPage;
+                  sawWall = false;
+                  viaPrint = true;
+                  break;
+                }
+                if (Consent.looksLikeConsentWall(nextPage.text)) sawWall = true;
+              } catch (e) { /* try the next view */ }
+            }
+          }
+          if (sawWall) return { text: Consent.consentWallNote(full), ok: false, consentWall: true };
+          if (!page.text.trim()) {
+            return { text: `Error: could not read ${full}, the page had almost no readable text. I skipped it and did not use it as a source.`, ok: false };
+          }
+          const noteLine = viaPrint ? 'Note: the live page wanted a cookie accept, so I read the print view instead.\n' : '';
+          return { text: `${noteLine}URL: ${usedUrl}\nTitle: ${page.title}\nVisible text:\n${page.text.slice(0, 3000)}`, ok: true };
         }
         case 'set_timer': {
           if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) {
@@ -410,4 +473,4 @@ class ToolRunner {
   }
 }
 
-module.exports = { ToolRunner, TOOL_NAMES, ALL_TOOL_NAMES, fetchImage, stripHtml, imageSizeFor, imageNameFor, rewriteEditPrompt, IMAGE_EDIT_SYSTEM, editAsk };
+module.exports = { ToolRunner, TOOL_NAMES, ALL_TOOL_NAMES, fetchImage, stripHtml, decodeHtml, imageSizeFor, imageNameFor, rewriteEditPrompt, IMAGE_EDIT_SYSTEM, editAsk };

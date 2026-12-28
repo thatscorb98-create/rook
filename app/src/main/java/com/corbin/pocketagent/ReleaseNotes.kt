@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.54.0" to listOf(
+            "Long research runs now end with a real answer. Cookie and consent overlays are stripped before reading a page, and if a consent wall remains Rook tries the print view and then skips the page with a plain could not read note. The model never gets only we value your privacy.",
+            "Helpers that hit their step limit or a provider error return what they already found marked partial, and the main bot keeps going with it. The main bot plans helper count and step budget, ends early with final_answer, and at the step limit writes the answer from what it has with a plain list of what it could not check. Progress notes stay in the same person voice.",
+            "Version 1.54.0 (versionCode 79) on phone, 0.38.0 on desktop."
+        ),
         "1.53.0" to listOf(
             "Updates install themselves: Rook checks the real thatscorb98-create/rook releases on open and on return, at most once every 10 minutes. In Normal mode a newer APK is downloaded, its sha256 is checked against GitHub, then Android's installer opens.",
             "If Android needs permission to install unknown apps, the card says so plainly and the Allow installs button opens the exact settings page. Every check, download and install failure shows one sentence and a Retry button. Skip is remembered per version and the card never blocks the app.",

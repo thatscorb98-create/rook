@@ -121,6 +121,12 @@ object StepRules {
             "spawn_agent" -> helperLabel(s("name", "helper", "agent"), s("brief", "task", "prompt"))
             "send_message" -> "Sending a message to ${helperName(s("to", "name")).ifBlank { "the team" }}"
             "read_inbox" -> "Waiting for the team"
+            "plan_run" -> {
+                val h = a.optInt("helpers", a.optInt("helper_count", 3))
+                val st = a.optInt("steps", a.optInt("step_count", 12))
+                s("summary", "plan").ifBlank { "Planning the job: up to $h helper${if (h == 1) "" else "s"} and $st steps" }
+            }
+            "final_answer" -> "Writing the final answer"
             "delegate_to_bot" -> {
                 val who = short(s("bot", "name", "agent", "to").ifBlank { "another bot" }, 40)
                 val what = short(s("task", "brief", "piece"), 70)
@@ -287,6 +293,21 @@ object StepRules {
     fun helperReport(text: String): String {
         val raw = text.trim()
         if (raw.isEmpty() || raw.startsWith("No hand-offs") || raw.startsWith("No matching hand-offs")) return ""
+        val partials = ArrayList<Pair<String, String>>()
+        val pRe = Regex("(?i)From\\s+(helper[\\s_-]*\\d+):\\s*Helper '[^']+' returned a PARTIAL result(?:\\s*\\(([^)]*)\\))?")
+        for (pm in pRe.findAll(raw)) {
+            val whoP = helperWho(pm.groupValues[1]).ifBlank { clean(pm.groupValues[1]).take(20).lowercase() }
+            val why = pm.groupValues[2].lowercase()
+            val what = if (why.contains("provider error")) "stopped on a provider error" else if (why.contains("time")) "ran out of time" else "stopped early"
+            if (partials.none { it.first == whoP }) partials.add(whoP to what)
+        }
+        if (partials.isNotEmpty()) {
+            val names = partials.map { it.first }
+            val whos = when (names.size) { 1 -> names[0]; 2 -> "${names[0]} and ${names[1]}"; else -> names.dropLast(1).joinToString(", ") + " and " + names.last() }
+            val kinds = partials.map { it.second }.distinct()
+            val what = if (kinds.size == 1) kinds[0] else "stopped early"
+            return "$whos $what, so i used what ${if (names.size == 1) "it" else "they"} already found"
+        }
         var who = ""
         var body = ""
         val from = Regex("(?i)From\\s+(helper[\\s_-]*\\d+|[A-Za-z0-9 _-]{2,30}):\\s*([^\\n]+)").find(raw)
@@ -301,6 +322,11 @@ object StepRules {
             }
         }
         if (body.isEmpty()) return ""
+        if (body.contains("PARTIAL result", ignoreCase = true)) {
+            val why = if (body.contains("provider error", ignoreCase = true)) "stopped on a provider error" else "stopped early"
+            return if (who.isNotEmpty()) "$who $why, so i used what it already found" else "a helper $why, so i used what it already found"
+        }
+        body = body.replace(Regex("(?i)^Helper '[^']+'\\s+(?:finished(?: after a retry with a different query)?|reached its step cap[^:]*):\\s*"), "")
         body = body.replace(Regex("(?i)https?://\\S+"), "").replace(Regex("(?i)\\bLink:\\s*"), "").replace(Regex("^\\s*[-*]\\s*"), "").trim()
         val first = body.split(Regex("(?<=[.!?])\\s+")).firstOrNull().orEmpty()
         val sentence = cleanNote(first, 92)
@@ -324,6 +350,8 @@ object StepRules {
             if (call.name == "read_inbox" || call.name == "join_delegations") return "the helpers are back and i have their answers"
             return ""
         }
+        if (!ok && (raw.contains("consent wall", ignoreCase = true) || raw.contains("cookie accept", ignoreCase = true) || raw.contains("cookie wall", ignoreCase = true))) return "that shop's site wanted a cookie accept, i skipped it"
+        if (call.name == "open_url" && ok && (raw.contains("read the print view instead", ignoreCase = true) || raw.contains("cookie accept", ignoreCase = true))) return "that shop's site wanted a cookie accept, so i read its print view instead"
         if (!ok) return "that hit a wall, so i'm trying another way"
         return ""
     }
@@ -338,6 +366,10 @@ object StepRules {
     /** Plain helper report note for team rows. Never pastes a blob or says delegating. */
     fun helperSayNote(name: String, ok: Boolean, line: String): String {
         if (!ok) return "that helper didn't work, so i'll do it"
+        if (line.trim().startsWith("partial:", ignoreCase = true)) {
+            val who = helperWho(name).ifBlank { "a helper" }
+            return "$who stopped early, so i used what it already found"
+        }
         val report = helperReport("From $name: $line")
         if (report.isNotEmpty()) return report
         return "the helpers are back and i have their answers"
@@ -447,6 +479,7 @@ object StepRules {
                 else -> "Clock app did not open"
             }
             val web = tool in setOf("open_url", "read_page", "click", "type_into", "scroll", "wait_for", "go_back", "describe_screen", "upload_file")
+            if (web && (low.contains("consent wall") || low.contains("cookie accept") || low.contains("cookie wall"))) return "That shop's site wanted a cookie accept, i skipped it."
             val reason = failureReason(t)
             return when {
                 low.contains("off in abliterated") || low.contains("abliterated mode:") -> "That is off in Abliterated mode."
@@ -474,6 +507,8 @@ object StepRules {
             }
             "spawn_agent" -> "Helper started"
             "read_inbox" -> "Team results are in"
+            "plan_run" -> "Plan saved"
+            "final_answer" -> "Answer ready"
             "delegate_to_bot" -> "Got the other bot's answer"
             "join_delegations" -> "Joined the pieces"
             "remember" -> "Saved"

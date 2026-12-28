@@ -1,0 +1,12 @@
+/page/midas
+/page/quantcast
+/page/trustarc
+/page/onetrust
+/page/firestone
+/page/midas
+/page/quantcast
+/page/trustarc
+/page/onetrust
+/page/firestone
+/page/midas
+/page/quantcast

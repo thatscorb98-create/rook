@@ -460,9 +460,11 @@ class BackgroundWeb(
             .followRedirects(true)
             .build()
 
-        suspend fun fetchPage(url: String): PageInfo = withContext(Dispatchers.IO) {
-            try {
-                val req = Request.Builder().url(url)
+        private data class RawFetch(val raw: String = "", val type: String = "", val status: Int = 0, val error: String = "")
+
+        private fun fetchRaw(target: String): RawFetch {
+            return try {
+                val req = Request.Builder().url(target)
                     .header("User-Agent", "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36")
                     .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
                     .header("Accept-Language", "en-US,en;q=0.9")
@@ -470,48 +472,76 @@ class BackgroundWeb(
                 http.newCall(req).execute().use { resp ->
                     val raw = resp.body?.string().orEmpty()
                     val type = resp.header("Content-Type").orEmpty()
-                    if (resp.code in listOf(401, 403, 407, 429, 451)) {
-                        return@withContext PageInfo(url, "", "", "The page blocked Rook (HTTP ${resp.code}). Skip it and try another search result.")
-                    }
-                    if (resp.code !in 200..299) {
-                        return@withContext PageInfo(url, "", "", "The page returned HTTP ${resp.code}. Try another search result.")
-                    }
-                    if (type.isNotBlank() && !type.contains("html") && !type.contains("text")) {
-                        return@withContext PageInfo(url, "", "", "The link is not a text page ($type). Try another search result.")
-                    }
-                    val title = Regex("(?is)<title[^>]*>(.*?)</title>").find(raw)?.groupValues?.get(1)?.let(::decodeEntities)?.trim().orEmpty()
-                    val text = htmlToText(raw)
-                    val low = text.lowercase()
-                    val wall = listOf("enable javascript", "verify you are human", "are you a robot", "captcha", "access denied", "checking your browser", "just a moment", "before you continue", "cookie preferences")
-                    val blockedMark = wall.any { low.contains(it) }
-                    if (title.isBlank() && text.isBlank()) {
-                        return@withContext PageInfo(url, "", "", "The page had no readable text. Try another search result.")
-                    }
-                    if (blockedMark && text.length < 700) {
-                        return@withContext PageInfo(url, "", "", "The page is a cookie wall or block page with little readable text. Try another search result.")
-                    }
-                    if (text.length < 80) {
-                        return@withContext PageInfo(url, "", "", "The page had almost no readable text. Try another search result.")
-                    }
-                    PageInfo(url, title, text.take(6000), null)
+                    RawFetch(raw, type, resp.code, "")
                 }
             } catch (e: Exception) {
-                PageInfo(url, "", "", "Could not open the page: ${e.message ?: "network error"}")
+                RawFetch(error = "Could not open the page: ${e.message ?: "network error"}")
             }
         }
 
+        suspend fun fetchPage(url: String): PageInfo = withContext(Dispatchers.IO) {
+            val candidates = ArrayDeque<String>()
+            candidates.add(url)
+            var expanded = false
+            var lastWall = false
+            var lastError = ""
+            val wall = listOf("enable javascript", "verify you are human", "are you a robot", "captcha", "access denied", "checking your browser", "just a moment", "before you continue", "cookie preferences")
+            while (candidates.isNotEmpty()) {
+                val target = candidates.removeFirst()
+                val got = fetchRaw(target)
+                if (got.error.isNotBlank()) {
+                    if (lastError.isBlank()) lastError = got.error
+                    if (!expanded) return@withContext PageInfo(url, "", "", got.error)
+                    continue
+                }
+                if (got.status in listOf(401, 403, 407, 429, 451)) {
+                    return@withContext PageInfo(url, "", "", "The page blocked Rook (HTTP ${got.status}). Skip it and try another search result.")
+                }
+                if (got.status !in 200..299) {
+                    return@withContext PageInfo(url, "", "", "The page returned HTTP ${got.status}. Try another search result.")
+                }
+                if (got.type.isNotBlank() && !got.type.contains("html") && !got.type.contains("text")) {
+                    return@withContext PageInfo(url, "", "", "The link is not a text page (${got.type}). Try another search result.")
+                }
+                val title = Regex("(?is)<title[^>]*>(.*?)</title>").find(got.raw)?.groupValues?.get(1)?.let(::decodeEntities)?.trim().orEmpty()
+                val text = htmlToText(got.raw)
+                val rawPlain = got.raw.replace(Regex("(?is)<(script|style|noscript|svg|template)\\b[^>]*>[\\s\\S]*?</\\1>"), " ").replace(Regex("<[^>]+>"), " ")
+                val rawConsentWall = Consent.looksLikeConsentWall(rawPlain)
+                val low = text.lowercase()
+                val consentWall = Consent.looksLikeConsentWall(text) || rawConsentWall
+                val blockedMark = consentWall || wall.any { low.contains(it) }
+                val minLen = if (expanded) 40 else 80
+                val bad = title.isBlank() && text.isBlank() || (blockedMark && text.length < 700) || consentWall || text.length < minLen
+                if (!bad) return@withContext PageInfo(url, title, text.take(6000), null)
+                if (consentWall || (blockedMark && text.length < 700)) lastWall = true
+                if (text.isBlank() && title.isBlank()) lastError = "The page had no readable text. Try another search result."
+                else if (text.length < 80) lastError = "The page had almost no readable text. Try another search result."
+                if (!expanded) {
+                    expanded = true
+                    // Same URL in print view / reader view, then a reader proxy. Never hand over a consent wall.
+                    candidates.add(Consent.withPrintParam(url))
+                    candidates.add(Consent.withReaderParam(url))
+                    candidates.add(Consent.readerUrl(url))
+                }
+            }
+            if (lastWall) PageInfo(url, "", "", "could not read $url, consent wall")
+            else PageInfo(url, "", "", lastError.ifBlank { "The page had almost no readable text. Try another search result." })
+        }
+
         fun htmlToText(html: String): String {
-            var s = html.replace(Regex("(?is)<(script|style|noscript|svg)[^>]*>.*?</\\1>"), " ")
+            var s = Consent.cleanHtml(html)
             s = s.replace(Regex("(?i)<br\\s*/?>|</p>|</div>|</li>|</h[1-6]>|</tr>"), "\n")
             s = s.replace(Regex("(?s)<[^>]+>"), " ")
             s = decodeEntities(s)
-            return s.lines().map { it.replace(Regex("[ \\t\\x0B\\f\\r]+"), " ").trim() }
-                .filter { it.isNotEmpty() }.joinToString("\n").take(6000)
+            val joined = s.lines().map { it.replace(Regex("[ \\t\\x0B\\f\\r]+"), " ").trim() }
+                .filter { it.isNotEmpty() }.joinToString("\n")
+            return Consent.cleanText(joined).take(6000)
         }
 
         fun decodeEntities(s: String): String {
             var out = s.replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
                 .replace("&quot;", "\"").replace("&#39;", "'").replace("&apos;", "'")
+            out = Regex("&#x([0-9a-fA-F]+);").replace(out) { m -> m.groupValues[1].toIntOrNull(16)?.let { code -> runCatching { String(Character.toChars(code)) }.getOrNull() ?: m.value } ?: m.value }
             out = Regex("&#(\\d+);").replace(out) { m -> m.groupValues[1].toIntOrNull()?.let { code -> String(Character.toChars(code)) } ?: m.value }
             return out
         }

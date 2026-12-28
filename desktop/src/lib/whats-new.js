@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.38.0': [
+    'Long research runs now end with a real answer. Cookie and consent overlays are stripped before reading a page, and if a consent wall remains Rook tries the print view and then skips the page with a plain could not read note. The model never gets only we value your privacy.',
+    'Helpers that hit their step limit or a provider error return what they already found marked partial, and the main bot keeps going with it. The main bot plans helper count and step budget, ends early with final_answer, and at the step limit writes the answer from what it has with a plain list of what it could not check. Progress notes stay in the same person voice.',
+    "Phone 1.54.0 (versionCode 79) has the same consent stripping, partial helper results, plan and finish tools, and step-limit answer."
+  ],
   '0.37.0': [
     'Updates install themselves: Rook now checks the real thatscorb98-create/rook releases on open, on window focus and on return, at most once every 10 minutes. In Normal mode it downloads the newer Windows setup in the background, checks its sha256 against GitHub, then installs over the old version when you tap Update. Chats, memory, the database, the vault and documents stay outside the install folder.',
     'The update card shows one plain sentence with Retry when a check, download or install fails, never blocks the app, and Skip is remembered for that version. The full release link opens the release notes. The What\'s new card shows once after a restart.',

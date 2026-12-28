@@ -27,6 +27,8 @@ Web tools (they drive the in-app browser; the browser stays open between calls):
 - describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.
 
 Helper agents:
+- plan_run: {"helpers": 3, "steps": 12, "summary": "short plan"} Saves how many helper attempts and steps this run gets. Call it first for a research or multi-page job.
+- final_answer: {"text": "the finished answer"} Ends the run with the finished answer now that the job is done. Call it when the answer is ready, not when the step machine stops you.
 - spawn_agent: {"name": "helper1", "brief": "Open https://... and report the exact page title."} Starts a named helper with its own chat and its own tools. It runs in the background. Returns at once.
 - send_message: {"agent": "main", "text": "..."} Sends a message to another agent's inbox. Use "main" for the main agent, or a helper name.
 - read_inbox: {"wait_ms": 10000} Reads messages sent to you. wait_ms waits up to 15000 ms for a message to arrive. Use it to wait for helper results.
@@ -126,7 +128,8 @@ How to reply:
 - For a research question that needs three real sources: call spawn_agent THREE times at once, with names helper1, helper2 and helper3. Give each helper a SHORT distinct brief on a different part of the question, and tell each one to use a DIFFERENT search query. Each brief must say: "Search first with web_search. Then open ONE result that loads as readable text. Skip a cookie wall, blocked page or near-empty page at once and open the next search result. Stop early as soon as one real page loads. Reply with one short finding line from that page and 'Link: <the real URL you read>'." Then call read_inbox ONCE with {"wait_ms": 15000}. That one call is held open until every helper is done or the team time cap is reached, and returns all results together. Then write the final answer yourself. Do not fetch all those pages yourself.
 - A helper can send you a message with send_message. When a helper finishes, its result arrives in your inbox. The first read_inbox wait counts as one step; it covers the whole team. Do not call read_inbox a second time in the same team block: that repeat is refused and reads "the team is still working, one wait covers all of them". Compare all helper results in the one result: say where they agree, where they disagree, and what was not covered. Never drop a helper result.
 - Check the helper answers yourself: two helpers must not give the same link or the same finding, and every link must be a real page that loaded, not a search results page. A helper with no real link, a bad link or a duplicate is not accepted. If a helper failed or was not accepted, replace it once with spawn_agent using a new name and a brief that says to use a DIFFERENT search query and not reuse the failed links. A helper's answer with no real URL it read is never accepted as a source.
-- Cookie and consent banners: if a page shows a cookie banner, click X, Accept, Reject, or Cookie Preferences once, then read the page again. If the banner is still there, say the page was blocked and move to the next source. Do not read the same page twice in a row, and do not scroll bottom then scroll down.
+- Cookie and consent banners: page reading strips common cookie banners and consent iframes and tries the page's print view. If a page still comes back as a consent wall, skip it and say plainly "that shop's site wanted a cookie accept, i skipped it". Never use consent-wall text as page content. Do not read the same page twice in a row, and do not scroll bottom then scroll down.
+- A helper that hits its step limit or a provider error returns a PARTIAL result with what it already found. Use the partial findings, say plainly what was partial or missing, and keep going. When the job is done, call final_answer with the finished answer, with a markdown table when Corbin asks for one.
 - Research needs real pages. A helper brief that names a URL or asks for research must be done by calling open_url and read_page, never from memory. Only name sources the helper or you actually opened. If a helper returns findings with no URL it read, retry once with a direct page brief or do it yourself.
 - The final answer is the goal. When your step budget gets low, stop browsing and write the best short answer now from what was actually read and said by the helpers. Plain text only, no ** markdown. Use short lines and this order: What the team agrees on; Where they differ; Conclusion; Sources (real URLs opened); Not covered. Never end with "I stopped after N steps".
 - When the task is finished, or when no tool is needed, reply in plain text with no JSON. State exactly what you did and what you found, and include the values the page showed.
@@ -239,6 +242,9 @@ class Agent(private val client: ModelClient) {
         var actionNudgeUsed = false
         var pendingExpectedTools: List<String>? = null
         val realPages = mutableListOf<Pair<String, String>>()
+        val found = mutableListOf<String>()
+        val failedPages = mutableListOf<String>()
+        var stepLimit = maxSteps
         val navigationTools = setOf("open_url", "click", "go_back", "type_into", "upload_file")
         val webTools = setOf("open_url", "read_page", "click", "type_into", "scroll", "go_back", "describe_screen")
 
@@ -318,18 +324,53 @@ class Agent(private val client: ModelClient) {
             return false
         }
 
+        fun oneLine(raw: String, max: Int = 440): String =
+            raw.replace(Regex("\\s+"), " ").trim().take(max)
+
+        /** Plain answer built from what was collected, for the step limit or a provider error. */
+        fun partialAnswer(reason: String): String {
+            val sb = StringBuilder()
+            sb.append(oneLine(reason, 300).ifBlank { "i could not finish the whole job." })
+            val good = found.filter { it.isNotBlank() }.map { oneLine(it, 500) }.distinct().takeLast(5)
+            if (good.isEmpty()) {
+                sb.append("\n\nWhat I found so far: nothing confirmed yet.")
+            } else {
+                sb.append("\n\nWhat I found so far:")
+                for (g in good) {
+                    val body = if (g.trimStart().startsWith("From ")) {
+                        g.lines().filter { it.trim().startsWith("From ") }.joinToString("; ") { oneLine(it, 260) }
+                    } else g
+                    sb.append("\n- ").append(body.ifBlank { oneLine(g, 200) })
+                }
+            }
+            val failed = failedPages.filter { it.isNotBlank() }.distinct().takeLast(8)
+            if (failed.isNotEmpty()) {
+                sb.append("\n\nWhat I could not check:")
+                for (f in failed) sb.append("\n- ").append(oneLine(f, 260))
+            }
+            return sb.toString().trim()
+        }
+
         suspend fun finalNow(): String {
             val ask = ChatMessage(
                 "user",
-                "STEP BUDGET REACHED. Do not call any more tools. Write the final answer now in plain text from what was actually read and what the helpers reported. Include the source links you really opened. Say plainly what was not covered. Keep it short and readable, with a clear conclusion."
+                "STEP BUDGET REACHED. Do not call any more tools except final_answer. Write the final answer now in plain text from what was actually read and what the helpers reported. Include the source links you really opened. Say plainly which shops or pages you could not check and why. Keep it short and readable, with a clear conclusion."
             )
-            return try {
-                val raw = askModel(listOf(ask))
-                val parsed = parseReply(raw)
-                if (parsed is ParsedReply.Final && parsed.text.isNotBlank()) parsed.text else raw.trim().ifBlank { "i hit my step limit, so i'm stopping here with what i found. Nothing was confirmed yet." }
+            val raw = try {
+                askModel(listOf(ask))
             } catch (e: ModelException) {
-                FallbackRules.finalLine(lastProvider, lastMessage ?: e.message)
+                return PARTIAL_PREFIX + partialAnswer(FallbackRules.finalLine(lastProvider, lastMessage ?: e.message))
             }
+            val parsed = parseReply(raw)
+            val text = when (parsed) {
+                is ParsedReply.Final -> parsed.text
+                is ParsedReply.Tool -> if (parsed.call.name == "final_answer") {
+                    val a = parsed.call.args
+                    a.optString("text", a.optString("answer", a.optString("final", ""))).trim()
+                } else ""
+            }
+            if (text.isNotBlank() && !text.trim().startsWith("{") && !text.contains("<function=")) return text
+            return PARTIAL_PREFIX + partialAnswer("i hit my step limit, so i am writing the answer now from what i already found.")
         }
 
         while (true) {
@@ -342,13 +383,16 @@ class Agent(private val client: ModelClient) {
             val reply = try {
                 askModel()
             } catch (e: ModelException) {
+                val plainLine = FallbackRules.finalLine(lastProvider, lastMessage ?: e.message)
+                if (found.isNotEmpty() || failedPages.isNotEmpty()) {
+                    return PARTIAL_PREFIX + partialAnswer("$plainLine I am using only what i already collected.")
+                }
                 if (requireWeb) throw e
                 if (pendingExpectedTools != null) {
                     lastTryAgain = true
                     Log.i("RookHonest", "retry_error provider=${active?.provider ?: lastProvider ?: "unknown"} line=${HonestActions.PLAIN_LINE}")
                     return HonestActions.PLAIN_LINE
                 }
-                val plainLine = FallbackRules.finalLine(lastProvider, lastMessage ?: e.message)
                 val helperFacts = messages.lastOrNull { it.content.startsWith("TOOL RESULT") && it.content.contains("Helper '") }
                 if (helperFacts != null) {
                     return "$plainLine\nHere is what the team already returned:\n" + plainAnswer(helperFacts.content.removePrefix("TOOL RESULT").take(1800)) + "\n\nNot covered: the final comparison because no model could answer."
@@ -356,6 +400,16 @@ class Agent(private val client: ModelClient) {
                 return plainLine
             }
             val parsed = parseReply(reply)
+            if (parsed is ParsedReply.Tool && parsed.call.name == "final_answer") {
+                val a = parsed.call.args
+                val ans = a.optString("text", a.optString("answer", a.optString("final", ""))).trim()
+                if (ans.isNotEmpty()) {
+                    lastOfferSkill = false
+                    return plainAnswer(ans)
+                }
+                return if (found.isNotEmpty() || failedPages.isNotEmpty()) PARTIAL_PREFIX + partialAnswer("i could not write the final answer, so here is what i already collected.")
+                else "i could not write the final answer yet. Please try again."
+            }
             val turnProvider = active?.provider ?: lastProvider ?: "unknown"
             when (parsed) {
                 is ParsedReply.Final -> turnLog("final provider=$turnProvider text=" + reply.replace("\n", " | ").take(500))
@@ -363,6 +417,13 @@ class Agent(private val client: ModelClient) {
             }
             when (parsed) {
                 is ParsedReply.Final -> {
+                    if (parsed.text.isBlank()) {
+                        return when {
+                            found.isNotEmpty() || failedPages.isNotEmpty() -> PARTIAL_PREFIX + partialAnswer("the model gave an empty reply, so here is what i already collected.")
+                            requireWeb -> "UNSOURCED HELPER RESULT (empty reply): no real page quote."
+                            else -> "The model gave an empty reply, so i have no answer yet. Please try again."
+                        }
+                    }
                     val badTag = parsed.text.contains("<function=") || parsed.text.contains("<parameter=")
                     if (badTag && helperNudges < 2) {
                         helperNudges++
@@ -430,7 +491,7 @@ class Agent(private val client: ModelClient) {
                             }
                         }
                     }
-                    if (skipReason.isBlank() && !freeWait && stepCount >= maxSteps) {
+                    if (skipReason.isBlank() && !freeWait && stepCount >= stepLimit) {
                         return finalNow()
                     }
                     if (!freeWait && skipReason.isBlank()) stepCount++
@@ -453,10 +514,18 @@ class Agent(private val client: ModelClient) {
                         val r = tools.run(parsed.call)
                         if (r.ok) {
                             successfulTools.add(parsed.call.name)
+                            found.add(r.text)
                             val expected = pendingExpectedTools
                             if (expected != null && (expected.contains("*") || parsed.call.name in expected)) {
                                 pendingExpectedTools = null
                             }
+                            if (parsed.call.name == "plan_run" && tools.planSteps > 0) {
+                                stepLimit = tools.planSteps.coerceIn(4, 30)
+                            }
+                        } else if (parsed.call.name == "open_url" || parsed.call.name == "read_page") {
+                            val rawUrl = parsed.call.args.optString("url", parsed.call.args.optString("name", "")).trim()
+                            val why = r.text.lineSequence().firstOrNull().orEmpty().removePrefix("Error:").trim()
+                            failedPages.add((if (rawUrl.isNotBlank()) "$rawUrl: " else "") + why.take(220))
                         }
                         if (!freeWait) {
                             val endNote = noteGate.end(parsed.call, r.ok, r.text)
@@ -509,6 +578,14 @@ class Agent(private val client: ModelClient) {
     private fun describe(call: ToolCall, thinking: String = ""): String = StepRules.label(call)
 
     companion object {
+        const val PARTIAL_PREFIX = "PARTIAL: "
+
+        /** Hide the internal partial marker from the chat reply. */
+        fun visibleAnswer(raw: String): String {
+            val t = raw.trim()
+            return if (t.startsWith(PARTIAL_PREFIX)) t.removePrefix(PARTIAL_PREFIX).trim() else raw
+        }
+
         /** Removes markdown stars and heading hashes so chat answers stay plain text. */
         fun plainAnswer(raw: String): String {
             return raw.lines().joinToString("\n") { line ->

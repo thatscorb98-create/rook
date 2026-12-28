@@ -11,6 +11,47 @@ const Honest = require('./honest');
 
 const DEFAULT_MODEL_TIMEOUT_MS = 50000;
 const DEFAULT_TOOL_TIMEOUT_MS = 70000;
+const PARTIAL_PREFIX = 'PARTIAL: ';
+
+function oneLine(raw, max = 420) {
+  return String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+/** Plain answer built from what was collected, for the step limit or a provider error. */
+function partialAnswer(reason, found, failed) {
+  const lines = [oneLine(reason, 300) || 'i could not finish the whole job.'];
+  const seen = new Set();
+  const good = [];
+  for (const f of (Array.isArray(found) ? found : []).slice(-10)) {
+    if (!f || !String(f.text || '').trim()) continue;
+    const body = oneLine(f.text, 460);
+    if (!seen.has(body)) { seen.add(body); good.push({ text: f.text }); }
+  }
+  if (good.length) {
+    lines.push('', 'What I found so far:');
+    for (const f of good.slice(-6)) lines.push(`- ${oneLine(f.text, 460)}`);
+  } else {
+    lines.push('', 'What I found so far: nothing confirmed yet.');
+  }
+  const pages = (Array.isArray(failed) ? failed : [])
+    .filter((f) => f && (f.tool === 'open_url' || f.tool === 'read_page'))
+    .slice(-8);
+  if (pages.length) {
+    lines.push('', 'What I could not check:');
+    for (const f of pages) {
+      const url = oneLine(f.url || 'that page', 160);
+      const why = oneLine(String(f.text || '').replace(/^Error:\s*/i, ''), 220);
+      lines.push(`- ${url}: ${why || 'could not read it'}`);
+    }
+  }
+  return lines.join('\n');
+}
+
+/** Hide the internal partial marker from the chat reply. */
+function visibleAnswer(text) {
+  const s = String(text == null ? '' : text);
+  return s.startsWith(PARTIAL_PREFIX) ? s.slice(PARTIAL_PREFIX.length).trim() : s;
+}
 
 function withTimeout(work, timeoutMs, message, onTimeout = null) {
   let timer = null;
@@ -170,6 +211,8 @@ async function run({
   const requestText = ([...history].reverse().find((m) => m.role === 'user') || {}).content || '';
   const successfulTools = [];
   const found = [];
+  const failedPages = [];
+  let stepBudget = maxSteps;
   const toolTimeoutCounts = new Map();
   let actionNudgeUsed = false;
   let pendingExpected = null;
@@ -182,7 +225,7 @@ async function run({
   let lastError = null;
   const sleep = sleepImpl || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 
-  async function askModel() {
+  async function askModel(extra = []) {
     const queue = Fallback.fallbackOrder(endpoints, active).filter((ep) => !failed.has(Fallback.endpointKey(ep)));
     if (queue.length === 0) throw Fallback.finalError(lastError, triedAll);
     for (let i = 0; i < queue.length; i++) {
@@ -199,7 +242,7 @@ async function run({
         try {
           const who = (ep && ep.displayName) || 'The model';
           const reply = await withTimeout(
-            () => chatImpl(ep, system, messages, { onDelta, signal: callCtl.signal, purpose: purposeNow }),
+            () => chatImpl(ep, system, extra.length ? messages.concat(extra) : messages, { onDelta, signal: callCtl.signal, purpose: purposeNow }),
             modelTimeoutMs,
             `${who} timed out after ${secondsText(modelTimeoutMs)} s.`,
             forwardAbort
@@ -237,10 +280,61 @@ async function run({
     throw Fallback.finalError(lastError, triedAll);
   }
 
+  async function finalAnswerNow() {
+    const ask = {
+      role: 'user',
+      content: 'STEP BUDGET REACHED. Do not call any more tools. Write the final answer now in plain text from what was actually read and what the helpers reported. Include the source links you really opened. Say plainly which shops or pages you could not check and why. Keep it short and readable, with a clear conclusion.',
+    };
+    try {
+      const raw = await askModel([ask]);
+      const p = parseReply(raw);
+      if (p.type === 'final' && String(p.text || '').trim()) return p.text;
+      if (p.type === 'tool' && p.call && p.call.name === 'final_answer') {
+        const a = p.call.args || {};
+        const text = String(a.text != null ? a.text : (a.answer != null ? a.answer : (a.final != null ? a.final : ''))).trim();
+        if (text) return text;
+      }
+      return null;
+    } catch (e) {
+      if (Fallback.isAbortError(e) && signal && signal.aborted) throw e;
+      return null;
+    }
+  }
+
+  function partialNow(reason) {
+    return PARTIAL_PREFIX + partialAnswer(reason, found, failedPages);
+  }
+
   while (true) {
-    const reply = await askModel();
+    let reply;
+    try {
+      reply = await askModel();
+    } catch (e) {
+      if (Fallback.isAbortError(e) && signal && signal.aborted) throw e;
+      if (found.length || failedPages.length) {
+        return partialNow(`The model stopped answering (${Fallback.reasonPhrase(e)}), so i am using only what i already collected.`);
+      }
+      throw e;
+    }
     const parsed = parseReply(reply);
+    if (parsed.type === 'tool' && parsed.call && parsed.call.name === 'final_answer') {
+      const a = parsed.call.args || {};
+      const text = String(a.text != null ? a.text : (a.answer != null ? a.answer : (a.final != null ? a.final : ''))).trim();
+      if (text) {
+        const split = splitOffer(text);
+        if (onOfferSkill) onOfferSkill(split.offerSkill === true);
+        return split.text;
+      }
+      return found.length || failedPages.length
+        ? partialNow('i could not write the final answer, so here is what i collected.')
+        : 'i could not write the final answer yet. Please try again.';
+    }
     if (parsed.type === 'final') {
+      if (!String(parsed.text || '').trim()) {
+        return found.length || failedPages.length
+          ? partialNow('the model gave an empty reply, so here is what i collected.')
+          : 'The model gave an empty reply, so i have no answer yet. Please try again.';
+      }
       const unbacked = Honest.firstUnbacked(Honest.claims(parsed.text, requestText), successfulTools);
       if (unbacked) {
         if (!actionNudgeUsed) {
@@ -263,8 +357,10 @@ async function run({
     const label = Steps.stepLabel(call);
     const thinking = Steps.thinkingOf(call);
     const rawCall = JSON.stringify({ tool: call.name, args: call.args || {} });
-    if (stepCount > maxSteps) {
-      return `i hit my step limit, so i'm stopping here with what i found.\n\n${findingsText(found)}`;
+    if (stepCount > stepBudget) {
+      const now = await finalAnswerNow();
+      if (now && String(now).trim()) return now;
+      return partialNow('i hit my step limit, so i am writing the answer now from what i already found.');
     }
     const startNote = gate.start(call);
     if (onStepStart) onStepStart(label, { thinking, raw: rawCall, tool: call.name, note: startNote });
@@ -301,6 +397,13 @@ async function run({
       successfulTools.push(call.name);
       found.push({ label, text: result.text });
       if (pendingExpected && (pendingExpected.includes('*') || pendingExpected.includes(call.name))) pendingExpected = null;
+      if (call.name === 'plan_run') {
+        const planned = Number(tools && tools.planSteps) || Number(call.args && (call.args.steps != null ? call.args.steps : call.args.step_count));
+        if (Number.isFinite(planned) && planned > 0) stepBudget = Math.max(4, Math.min(30, Math.round(planned)));
+      }
+    } else {
+      const rawUrl = call.args && (call.args.url != null ? call.args.url : (call.args.name != null ? call.args.name : ''));
+      failedPages.push({ tool: call.name, url: String(rawUrl || ''), text: result.text });
     }
     const shortLine = result.helperFallback
       ? `no helper for that, i'll do it`
@@ -323,4 +426,4 @@ async function run({
   }
 }
 
-module.exports = { run, parseReply, describe, matchingBrace, splitOffer, thinkingFrom, noteFrom, Honest, withTimeout, DEFAULT_MODEL_TIMEOUT_MS, DEFAULT_TOOL_TIMEOUT_MS };
+module.exports = { run, parseReply, describe, matchingBrace, splitOffer, thinkingFrom, noteFrom, Honest, withTimeout, partialAnswer, visibleAnswer, PARTIAL_PREFIX, DEFAULT_MODEL_TIMEOUT_MS, DEFAULT_TOOL_TIMEOUT_MS };

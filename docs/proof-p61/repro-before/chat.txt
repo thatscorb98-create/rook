@@ -1,0 +1,31 @@
+Hi Corbin. I'm Rook.
+
+Ask a question, make a file, draw a picture, or hand me a web page to read.
+
+Remember that my favourite colour is teal
+Write a notes.md file with three project ideas
+Draw a picture of a rook on a dark blue board
+Open example.com and tell me its title
+TODAY
+
+Find 5 auto repair shops in Cleveland. Use 3 helpers plus a combiner: each helper checks different shops and a combiner merges what they found. If a helper fails or a page cannot be read, retry once. If a shop still cannot be checked, say plainly which shop you could not check and why. End with a table of the 5 shops with what you could verify.
+
+I could not get an answer from any model. Last reason: Scripted proof model gave an empty reply.
+
+Find 5 auto repair shops in Cleveland. Use 3 helpers plus a combiner: each helper checks different shops and a combiner merges what they found. If a helper fails or a page cannot be read, retry once. If a shop still cannot be checked, say plainly which shop you could not check and why. End with a table of the 5 shops with what you could verify.
+
+R
+let me look up the auto repair shops in cleveland
+...
+
+i hit my step limit, so i'm stopping here with what i found.
+
+What I found so far:
+
+URL: http://127.0.0.1:9351/page/onetrust Title: Responsible AI Governance &amp; Compliance Solutions | OneTrust Visible text: Skip to main content The speed of AI adoption is exposing the next governance gap Download the report Solutions Back By Solution AI Governance Consent & Preferences Data Use Governance Privacy Automation Tech Risk & Compliance Third-Party Management By Role Data Teams Marketing Teams Privacy T
+URL: http://127.0.0.1:9351/page/firestone Title: Tires, Oil Changes &amp; Brakes | Firestone Complete Auto Care Visible text: Cookie bsro.cp-fcac is absent! Doing rdirect to pick it up --> Skip to Content Pick Up Where You Left Off Your recently viewed tire SEE DETAILS close Schedule an appointment Tires < Tires Shop For Tires Shop Tires by Type Shop Tires by Vehicle Shop Tires by Size Shop with Tire Decision Guide T
+URL: http://127.0.0.1:9351/page/midas Title: Midas Is the Best | Auto Repair &amp; Service Done Right Visible text: JavaScript has been disabled in your browser, please check if the URL in the address bar is www.midas.com Skip to main content Find a Store My Store Menu MENU X Request Appointment Get Coupons & Offers Shop For Tires Get A Repair Estimate Auto Services Tires Why Choose Midas FIND A MIDAS STORE Required
+URL: http://127.0.0.1:9351/page/quantcast Title: Quantcast | DSP Platform | DSP Programmatic Advertising Visible text: Quantcast - Do Not Process My Personal Information If you wish to opt-out of the sale or sharing of your personal information to third parties, or processing of your personal information for targeted advertising by us, please use the opt-out options below. Please note that this website/app uses one o
+Copy
+Share
+Retry

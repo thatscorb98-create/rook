@@ -102,7 +102,12 @@ Abliterated mode rules (these come first):
 // Desktop-only rules. The phone-only tools above are not present on the computer.
 const DESKTOP_NOTE = String.raw`
 Desktop rules (Rook for Windows, these come first):
-- You are running on Corbin's Windows laptop. You have no phone, no screen control, no SMS, no Gmail, no Calendar and no same-chat helper agents (spawn_agent/send_message) here. Ignore the phone and helper tool sections above. Bot delegation (delegate_to_bot and join_delegations) IS available in Normal mode.
+- You are running on Corbin's Windows laptop. You have no phone, no screen control, no SMS, no Gmail and no Calendar here. Ignore the phone tool section above.
+- Same-chat helpers ARE available in Normal mode on desktop: spawn_agent starts a named helper in the background, send_message talks to it, read_inbox waits for all results. Bot delegation (delegate_to_bot and join_delegations) is also available in Normal mode.
+- Budget: for a research or multi-page job, first call plan_run: {"helpers": 3, "steps": 12, "summary": "short plan"}. It sets how many helper attempts (a retry counts as one) and steps this run gets. When the job is done, call final_answer: {"text": "the finished answer"} so the run stops because the job is done, not because the machine stopped it.
+- Research: for a question that needs several real pages, use helpers (for example 3 helpers plus yourself as the combiner). Give each helper a different short brief and a different search query. Tell each helper to search first with web_search, open ONE readable page, skip cookie walls or blocked pages, and reply with one finding line and 'Link: <the real URL you read>'. Call read_inbox once to get all results together. Compare them, say where they agree and differ, and retry a failed or unsourced helper once with a new name, a different query and a note not to reuse failed links. End with the answer, and a markdown table when Corbin asks for one.
+- Cookie and consent walls: open_url strips cookie banners and tries the page's print view. If it still returns a consent wall, skip that page and say plainly in the chat "that shop's site wanted a cookie accept, i skipped it". Never treat consent-wall text as page content and never invent details for a page you could not read.
+- Helpers that hit a step cap or provider error return a PARTIAL result with what they already found. Use the partial findings, say plainly what was partial or missing, and keep going.
 - If Corbin asks you to split work across helpers and a helper tool or named bot is not available, do not stop. The main bot does that part itself with its own tools and says plainly what it changed. Never end on "helpers are not available here" or "no active bot named". A failed helper is not the end of the run.
 - Desktop tools you can call (one JSON object per reply, same format as above):
   - open_url: {"url": "https://..."} Fetches the page text and returns URL, title and visible text. There is no separate read_page on the desktop.
@@ -149,6 +154,20 @@ const LIBRARY_NOTE = String.raw`Library (Normal mode only):
 
 function normalSystem(memoryBlock = '') {
   return withMemory(memoryBlock) + '\n\n' + DESKTOP_NOTE + '\n\n' + DELEGATION_NOTE + '\n\n' + SKILL_NOTE + '\n\n' + LIBRARY_NOTE;
+}
+
+/** System prompt for a same-chat helper on desktop. Same rules as phone AgentPrompt.helperPrompt. */
+function helperSystem(name, brief, depth = 1, memoryBlock = '', base = '') {
+  const who = String(name || 'helper').trim() || 'helper';
+  const head = [
+    `You are helper '${who}' inside Rook on Corbin's Windows laptop. You were started by the main agent to finish one short brief.`,
+    `Your brief:\n${String(brief || '').trim()}`,
+    `You are at helper depth ${depth} of 2.` + (depth >= 2 ? ' You cannot spawn more helpers at this depth.' : ' Do not spawn other helpers unless the brief asks for it.'),
+    '- Do the brief with your own tools. Reply with one short finding line from a real page you opened and its final link, or say plainly what you could not read.',
+    '- Use open_url to read pages. If a page is a cookie wall, blocked or near-empty, skip it and try another page; say in plain words that the site wanted a cookie accept and you skipped it.',
+    '- Do not use the final answer tool; the main agent writes the final answer. Your last plain-text reply is delivered to the main agent automatically.',
+  ].join('\n');
+  return head + '\n\n' + (base || normalSystem(memoryBlock));
 }
 
 function delegatedSystem(bot, memoryBlock = '', callerName = 'another bot', depth = 1) {
@@ -228,4 +247,4 @@ function groupSystem(bot, memoryBlock = '', skills = [], others = [], handoffsLe
   return sb.trim();
 }
 
-module.exports = { SYSTEM, ABLITERATED_RULES, DESKTOP_NOTE, DELEGATION_NOTE, SKILL_NOTE, LIBRARY_NOTE, LRW_SYSTEM, withMemory, normalSystem, abliteratedSystem, delegatedSystem, lrwSystem, groupSystem };
+module.exports = { SYSTEM, ABLITERATED_RULES, DESKTOP_NOTE, DELEGATION_NOTE, SKILL_NOTE, LIBRARY_NOTE, LRW_SYSTEM, withMemory, normalSystem, helperSystem, abliteratedSystem, delegatedSystem, lrwSystem, groupSystem };

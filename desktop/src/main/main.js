@@ -11,6 +11,7 @@ const keysLib = require('../lib/keys');
 const Endpoints = require('../lib/endpoints');
 const Models = require('../lib/models');
 const Agent = require('../lib/agent');
+const Team = require('../lib/team');
 const Prompt = require('../lib/prompt');
 const Memory = require('../lib/memory');
 const Files = require('../lib/files');
@@ -946,12 +947,58 @@ async function runTurn(text, attachments, retry, opts = {}) {
   const locNeeded = LocationRules.needsLocation(modelText || shownText);
   const locCity = loadLocation().city || '';
   const locBlock = locNeeded ? (locCity ? LocationRules.contextLine(locCity) : LocationRules.unknownContextLine()) : '';
+  let team = null;
+  const makeHelperRunner = (helperName, depth) => new Tools.ToolRunner({
+    memory,
+    files,
+    readers: Readers,
+    keys,
+    ownEmail,
+    team,
+    agentName: helperName,
+    depth,
+    delegation: null,
+    timers: null,
+    onBlocked: (line) => logPermissionBlock(line),
+  });
+  team = new Team.AgentTeam({
+    isNormal,
+    timeCapMs: 60000,
+    stepCap: 10,
+    log: (line) => { try { console.log(String(line).slice(0, 300)); } catch (e) { /* logging never breaks a run */ } },
+    runHelper: async (helperName, brief, depth) => {
+      const helperRunner = makeHelperRunner(helperName, depth);
+      let memBlock = '';
+      try { memBlock = memory.promptBlock ? memory.promptBlock(brief) : ''; } catch (e) { memBlock = ''; }
+      const helperSystem = Prompt.helperSystem(helperName, brief, depth, memBlock);
+      const out = await Agent.run({
+        endpoints: eps,
+        system: helperSystem,
+        history: [{ role: 'user', content: brief }],
+        tools: helperRunner,
+        maxSteps: 10,
+        purpose: `${turnPurpose} · helper`,
+        chatImpl: modelChatHealth,
+        signal: abort.signal,
+        retryDelayMs: 300,
+        modelTimeoutMs: 45000,
+        onStepEnd: (label, ok, snippet) => {
+          if (ok && team && snippet) team.notePartial(helperName, String(snippet).slice(0, 500));
+        },
+      });
+      return out;
+    },
+    onDone: (name, ok, line) => { try { console.log(`HELPER ${name} ${ok ? 'DONE' : 'FAILED'}: ${String(line || '').slice(0, 200)}`); } catch (e) { /* ignore */ } },
+  });
   const runner = new Tools.ToolRunner({
     memory,
     files,
     readers: Readers,
     timers: timerService,
     locationQuery: (q) => (locNeeded && locCity ? LocationRules.applyToQuery(q, locCity) : q),
+    team,
+    agentName: 'main',
+    depth: 0,
     delegation: delegationSession ? makeDelegationOps(delegationSession, { id: 1, name: 'Rook' }, 0, [1], '') : null,
     lrw: lrwMode ? lrwWorkspace : null,
     keys,
@@ -1019,6 +1066,11 @@ async function runTurn(text, attachments, retry, opts = {}) {
         sendEvent({ type: 'step', label: line, state: 'done', text: '', thinking: '', raw: '', modelSwitch: true });
       },
     });
+    finalText = Agent.visibleAnswer(finalText);
+    if (team && team.helperCount() > 0) {
+      const block = team.reportBlock();
+      if (block && !finalText.includes('helpers came back with a real source')) finalText = finalText.trimEnd() + '\n\n' + block;
+    }
     if (locNeeded) finalText = LocationRules.ensureLocationLine(finalText, locCity, true);
     const offer = Skills.shouldOfferSkill({
       isNormal,

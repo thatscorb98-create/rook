@@ -325,6 +325,11 @@ class ToolRunner(
     private val vaultOps: VaultToolOps = RealVaultToolOps,
     private val onBlocked: ((String) -> Unit)? = null
 ) {
+    /** Piece 61: budget chosen by the bot's planning step. */
+    @Volatile var planSteps: Int = 0
+    @Volatile var planHelpers: Int = -1
+    @Volatile private var planSpawns: Int = 0
+
     /** Tags every approval with the bot and chat it came from (piece 47). */
     private fun tagApproval(req: ApprovalRequest): ApprovalRequest {
         val bot = memory.permissionBot()
@@ -374,7 +379,25 @@ class ToolRunner(
             }
             when (call.name) {
                 "open_url" -> openUrl(a.optString("url", ""))
-                "read_page" -> webResult(web.readPage())
+                "read_page" -> {
+                    val r = webResult(web.readPage())
+                    val low = r.text.lowercase()
+                    if (r.ok && (Consent.looksLikeConsentWall(r.text) || low.contains("we value your privacy"))) {
+                        ToolResult("Error: could not read the page, consent wall. I skipped it and did not use it as a source.", false)
+                    } else r
+                }
+                "plan_run" -> {
+                    val helpers = (if (a.has("helpers")) a.optInt("helpers", 3) else a.optInt("helper_count", 3)).coerceIn(0, 6)
+                    val steps = (if (a.has("steps")) a.optInt("steps", 12) else a.optInt("step_count", 12)).coerceIn(4, 30)
+                    planHelpers = helpers
+                    planSteps = steps
+                    planSpawns = 0
+                    ToolResult("Plan saved: up to $helpers helper attempt${if (helpers == 1) "" else "s"} and $steps steps. Start now. When the answer is ready, call final_answer with the finished answer.", true)
+                }
+                "final_answer" -> {
+                    val text = a.optString("text", a.optString("answer", a.optString("final", ""))).trim()
+                    if (text.isEmpty()) ToolResult("Error: final_answer needs text.", false) else ToolResult(text, true)
+                }
                 "click" -> {
                     val t = a.optString("target", a.optString("text", "")).trim()
                     if (t.isEmpty()) ToolResult("Error: click needs a target (link or button text, label or id).", false)
@@ -416,8 +439,11 @@ class ToolRunner(
                         ToolResult("Error: helper depth limit reached (max ${AgentTeam.MAX_DEPTH} levels). A helper at this level cannot spawn more helpers.", false)
                     } else if (team == null) {
                         helperFallback("Helpers are not available here.")
+                    } else if (planHelpers >= 0 && planSpawns >= planHelpers) {
+                        ToolResult("Error: the plan allows $planHelpers helper attempt${if (planHelpers == 1) "" else "s"} and they are all used. Continue with the findings you have and call final_answer.", false)
                     } else {
                         val r = team.spawn(agentName, depth, name, brief)
+                        if (!r.startsWith("Error") && planHelpers >= 0) planSpawns++
                         ToolResult(r, !r.startsWith("Error"))
                     }
                 }
@@ -1322,11 +1348,33 @@ class ToolRunner(
         if (url.isEmpty()) return ToolResult("Error: open_url needs a url argument.", false)
         val full = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
         val info = web.open(full)
-        return if (info.error != null) {
-            ToolResult(BrowserRules.loadFailed(full, info.error), false)
-        } else {
-            ToolResult("URL: ${info.url}\nTitle: ${info.title}\nVisible text:\n${info.text.take(1200)}", true)
+        if (info.error != null) return ToolResult(BrowserRules.loadFailed(full, info.error), false)
+        var title = info.title
+        var pageUrl = info.url
+        var text = Consent.cleanText(info.text)
+        val rawWall = Consent.looksLikeConsentWall(info.text)
+        var wall = Consent.looksLikeConsentWall(text) || rawWall
+        var viaPrint = false
+        if (wall || text.length < 80) {
+            // The page may still be a consent wall or have little text: try the same URL's print view once.
+            val retry = try { web.open(Consent.withPrintParam(full)) } catch (e: Exception) { null }
+            val rt = if (retry != null && retry.error == null) Consent.cleanText(retry.text) else ""
+            if (retry != null && retry.error == null && !Consent.looksLikeConsentWall(rt) && rt.length >= 40) {
+                title = retry.title
+                text = rt
+                wall = false
+                viaPrint = true
+            }
         }
+        if (wall) {
+            return if (Consent.looksLikeConsentWall(text) || rawWall) {
+                ToolResult("Error: could not read $full, consent wall. I skipped it and did not use it as a source. Try another search result.", false)
+            } else {
+                ToolResult("Error: could not read $full, the page had almost no readable text. I skipped it and did not use it as a source.", false)
+            }
+        }
+        val noteLine = if (viaPrint) "Note: the live page wanted a cookie accept, so I read the print view instead.\n" else ""
+        return ToolResult("${noteLine}URL: ${pageUrl.ifBlank { full }}\nTitle: $title\nVisible text:\n${text.take(1200)}", true)
     }
 
     private suspend fun shareFile(raw: String): ToolResult {

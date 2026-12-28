@@ -77,7 +77,7 @@ test('piece 57: a failed step reads as one plain sentence plus the partial resul
     tools: { run: async () => ({ ok: true, text: 'URL: https://example.com\nTitle: Example' }) },
     chatImpl: async () => replies.shift(), maxSteps: 2,
   });
-  assert.match(out, /^i hit my step limit, so i'm stopping here with what i found\./);
+  assert.match(Agent.visibleAnswer(out), /^i hit my step limit, so i am writing the answer now from what i already found\./);
   assert.match(out, /What I found so far:/);
   assert.equal(/Tool output|Step 4 complete|Run finished|The step |stack trace|```/.test(out), false);
 });

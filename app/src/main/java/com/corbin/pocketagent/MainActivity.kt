@@ -3895,6 +3895,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 )
+                finalText = Agent.visibleAnswer(finalText)
                 // The team result block always shows each helper finding with its real links and
                 // one plain line that says how many helpers came back with a real source.
                 if (team != null && team!!.helperCount() > 0) {

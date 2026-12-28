@@ -43,12 +43,21 @@ object TeamRules {
 
     /** One plain finding line from a helper answer, with links and headings removed. */
     fun findingLine(out: String, max: Int = 180): String {
-        val lines = out.lines().map { it.replace(Regex("\\*\\*|__|`"), "").trim() }
-            .filter { it.isNotEmpty() }
-            .filterNot { it.startsWith("Sources opened", true) || it.startsWith("Source:", true) || it.startsWith("Sources:", true) || it.startsWith("Link:", true) || it.startsWith("URL:", true) }
-            .filterNot { it.startsWith("- http", true) || it.startsWith("http", true) }
-        val pick = lines.firstOrNull { it.length >= 8 && Regex("[A-Za-z]").containsMatchIn(it) } ?: lines.firstOrNull().orEmpty()
-        val clean = pick.replace(Regex("https?://\\S+"), "").replace(Regex("\\s+"), " ").trim()
+        var text = out.replace(Regex("\\*\\*|__|`"), " ")
+            .replace(Regex("(?i)\\bLink:\\s*https?://\\S+"), " ")
+            .replace(Regex("https?://\\S+"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+        val idx = text.lowercase().lastIndexOf("visible text:")
+        if (idx >= 0) {
+            text = text.substring(idx + "visible text:".length).trim()
+                .replace(Regex("(?i)^(?:Skip to (?:main )?content|Skip to Main Content)\\s*"), "").trim()
+        }
+        var pick = text
+        if (!Regex("(?i)(\\$\\d|oil change|brake|price|cost|phone|address|open|hours)").containsMatchIn(text.take(max))) {
+            val sentences = text.split(Regex("(?<=[.!?])\\s+|\\s+-\\s+")).map { it.replace(Regex("^[-*]\\s*"), "").trim() }.filter { it.length >= 8 }
+            pick = sentences.firstOrNull { Regex("(?i)(\\$\\d|oil change|brake|price|cost|phone|address|open|hours)").containsMatchIn(it) } ?: sentences.firstOrNull() ?: text
+        }
+        val clean = pick.replace(Regex("\\s+"), " ").trim()
         return if (clean.length <= max) clean else clean.take(max - 1).trimEnd() + "\u2026"
     }
 
@@ -59,6 +68,7 @@ object TeamRules {
         if (out == null) return true
         val t = out.trim()
         if (t.isEmpty()) return true
+        if (t.startsWith(Agent.PARTIAL_PREFIX)) return false
         if (t.startsWith("UNSOURCED HELPER RESULT") || t.startsWith("Error:") || t.startsWith("I stopped after")) return true
         // No real URL, no accepted answer: try once more with a different query.
         return !hasRealSource(t)
@@ -247,7 +257,20 @@ class AgentTeam(
                     safeLog("HELPER $clean RETRY with a different query" + (if (duplicate != null) " (duplicate link)" else ""))
                 }
                 if (lastError != null) {
-                    fail(clean, taskId, lastError.message ?: "unknown error")
+                    val found = partialFor(clean)
+                    if (found.isNotBlank()) {
+                        finished = true
+                        val text = found.take(1200)
+                        if (isNormal) memory.finishTask(taskId, TaskStatus.DONE, "Partial result after provider error.")
+                        val why = oneLine(lastError.message ?: "unknown error", 160)
+                        val line = "Helper '$clean' returned a PARTIAL result (provider error: $why). Partial result: $text"
+                        safeLog("HELPER $clean PARTIAL after error: ${text.take(300).replace("\n", " | ")}")
+                        deliver(clean, "main", line)
+                        synchronized(lock) { helperOutcomes[clean] = TeamRules.hasRealSource(text) to (Agent.PARTIAL_PREFIX + text.take(3000)) }
+                        try { onDone(clean, true, "partial: ${oneLine(text, 300)}") } catch (e: Exception) { }
+                    } else {
+                        fail(clean, taskId, lastError.message ?: "unknown error")
+                    }
                     return@launch
                 }
                 val retried = attempts > 1
@@ -259,16 +282,22 @@ class AgentTeam(
                         val line = "Helper '$clean' ran out of time after ${timeCapMs / 1000} s. Partial result: ${found.take(1000)}"
                         safeLog("HELPER $clean PARTIAL: ${found.take(300).replace("\n", " | ")}")
                         deliver(clean, "main", line)
+                        synchronized(lock) { helperOutcomes[clean] = TeamRules.hasRealSource(found) to (Agent.PARTIAL_PREFIX + found.take(3000)) }
                         try { onDone(clean, true, "partial: ${oneLine(found, 300)}") } catch (e: Exception) { }
                     } else {
                         fail(clean, taskId, "ran out of time after ${timeCapMs / 1000} s and found nothing yet")
                     }
-                } else if (out.startsWith("I stopped after")) {
+                } else if (out.startsWith("I stopped after") || out.startsWith(Agent.PARTIAL_PREFIX)) {
+                    val prefix = out.startsWith(Agent.PARTIAL_PREFIX)
+                    val own = if (prefix) out.removePrefix(Agent.PARTIAL_PREFIX).trim() else out
                     val found = partialFor(clean)
-                    val text = (if (found.isNotBlank()) found else out).take(1000)
+                    val text = (if (own.isNotBlank()) own else if (found.isNotBlank()) found else out).take(1200)
                     finished = true
                     if (isNormal) memory.finishTask(taskId, TaskStatus.DONE, "Partial result at step cap.")
-                    deliver(clean, "main", "Helper '$clean' reached its step cap of $stepCap steps. Partial result: $text")
+                    val label = if (prefix) "returned a PARTIAL result (stopped early" + (if (found.isNotBlank() && own.isNotBlank()) " and kept what it found" else "") + ")" else "reached its step cap of $stepCap steps"
+                    safeLog("HELPER $clean PARTIAL: ${text.take(300).replace("\n", " | ")}")
+                    deliver(clean, "main", "Helper '$clean' $label. Partial result: $text")
+                    synchronized(lock) { helperOutcomes[clean] = TeamRules.hasRealSource(text) to (Agent.PARTIAL_PREFIX + text.take(3000)) }
                     try { onDone(clean, true, "partial: ${oneLine(text, 300)}") } catch (e: Exception) { }
                 } else {
                     finished = true
@@ -427,10 +456,12 @@ class AgentTeam(
             val outcome = entries.second[name]
             val brief = synchronized(lock) { helperBriefs[name].orEmpty() }
             n++
-            if (outcome != null && outcome.first) {
-                val out = outcome.second
+            if (outcome != null && (outcome.first || outcome.second.startsWith(Agent.PARTIAL_PREFIX))) {
+                val outRaw = outcome.second
+                val partial = outRaw.startsWith(Agent.PARTIAL_PREFIX)
+                val out = if (partial) outRaw.removePrefix(Agent.PARTIAL_PREFIX).trim() else outRaw
                 val urls = TeamRules.realUrls(out)
-                lines.add("$n. $name: ${TeamRules.findingLine(out)}")
+                lines.add("$n. $name: ${if (partial) "partial result — " else ""}${TeamRules.findingLine(out)}")
                 if (urls.isNotEmpty()) lines.add("   Link: ${urls.first()}")
                 if (urls.size > 1) lines.add("   Also read: ${urls.drop(1).take(2).joinToString(" ")}")
             } else {

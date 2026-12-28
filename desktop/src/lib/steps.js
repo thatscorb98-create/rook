@@ -92,6 +92,12 @@ function stepLabel(call) {
     }
     case 'send_message': return `Sending a message to ${helperName(a.to || a.name) || 'the team'}`;
     case 'read_inbox': return 'Waiting for the team';
+    case 'plan_run': {
+      const h = Number(a.helpers != null ? a.helpers : a.helper_count) || 3;
+      const st = Number(a.steps != null ? a.steps : a.step_count) || 12;
+      return clean(a.summary || a.plan || '', 60) || `Planning the job: up to ${h} helper${h === 1 ? '' : 's'} and ${st} steps`;
+    }
+    case 'final_answer': return 'Writing the final answer';
     case 'delegate_to_bot': {
       const who = clean(a.bot || a.name || a.agent || 'another bot', 40);
       const what = clean(a.task || a.brief || a.piece || '', 70);
@@ -194,6 +200,7 @@ function resultLine(toolName, ok, text) {
   const raw = String(text == null ? '' : text);
   const pageTool = toolName === 'open_url' || toolName === 'read_page';
   if (!ok) {
+    if (pageTool && /consent wall|cookie accept|cookie wall/i.test(raw)) return 'That shop\'s site wanted a cookie accept, i skipped it.';
     const line = firstLine(raw, 70);
     if (pageTool) return line ? `That page failed: ${line}` : 'That page failed to load.';
     return line ? `That did not work: ${line}` : 'That did not work.';
@@ -360,6 +367,8 @@ function fallbackNote(call) {
     return what ? `i'm asking ${who} to ${what}` : `i'm asking ${who} to help with that`;
   }
   if (name === 'read_inbox' || name === 'join_delegations') return 'checking on the helpers now';
+  if (name === 'plan_run') return 'making a quick plan first';
+  if (name === 'final_answer') return 'writing the answer now';
   if (name === 'send_message') return 'passing a note to the team';
   if (['web_search', 'open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'scroll', 'wait_for', 'go_back', 'search_contacts'].includes(name)) return 'looking that up';
   if (['make_file', 'write_file', 'lrw_save_draft', 'lrw_make_demo', 'lrw_make_demo', 'mail_draft'].includes(name)) return 'writing this up for you';
@@ -386,6 +395,22 @@ function noteGroup(call) {
 function helperReport(text, call) {
   const raw = String(text == null ? '' : text);
   if (!raw.trim() || /^No hand-offs|^No matching hand-offs/i.test(raw.trim())) return '';
+  const partials = [];
+  const pRe = /From\s+(helper[\s_-]*\d+):\s*Helper '[^']+' returned a PARTIAL result(?:\s*\(([^)]*)\))?/ig;
+  let pm;
+  while ((pm = pRe.exec(raw)) !== null) {
+    const whoP = helperWho(pm[1]) || clean(pm[1], 20).toLowerCase();
+    const why = String(pm[2] || '').toLowerCase();
+    const what = why.includes('provider error') ? 'stopped on a provider error' : (why.includes('time') ? 'ran out of time' : 'stopped early');
+    if (!partials.some((x) => x.who === whoP)) partials.push({ who: whoP, what });
+  }
+  if (partials.length) {
+    const names = partials.map((x) => x.who);
+    const whos = names.length === 1 ? names[0] : (names.length === 2 ? `${names[0]} and ${names[1]}` : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+    const kinds = [...new Set(partials.map((x) => x.what))];
+    const what = kinds.length === 1 ? kinds[0] : 'stopped early';
+    return `${whos} ${what}, so i used what ${names.length === 1 ? 'it' : 'they'} already found`;
+  }
   let who = '';
   let body = '';
   const from = raw.match(/From\s+(helper[\s_-]*\d+|[A-Za-z0-9 _-]{2,30}):\s*([^\n]+)/i);
@@ -400,6 +425,11 @@ function helperReport(text, call) {
     }
   }
   if (!body) return '';
+  if (/returned a PARTIAL result|PARTIAL result/i.test(body)) {
+    const why = body.toLowerCase().includes('provider error') ? 'stopped on a provider error' : 'stopped early';
+    return who ? `${who} ${why}, so i used what it already found` : `a helper ${why}, so i used what it already found`;
+  }
+  body = body.replace(/^Helper '[^']+'\s+(?:finished(?: after a retry with a different query)?|reached its step cap[^:]*):\s*/i, '');
   body = body.replace(/https?:\/\/\S+/gi, '').replace(/\bLink:\s*/gi, '').replace(/^\s*[-*]\s*/, '').trim();
   const first = body.split(/(?<=[.!?])\s+/)[0] || body;
   const sentence = cleanNote(first, 92);
@@ -426,6 +456,8 @@ function resultNote(call, ok, text, info) {
     if (name === 'read_inbox' || name === 'join_delegations') return 'the helpers are back and i have their answers';
     return '';
   }
+  if (!ok && /consent wall|cookie accept|cookie wall/i.test(raw)) return "that shop's site wanted a cookie accept, i skipped it";
+  if (name === 'open_url' && ok && /read the print view instead|cookie accept/i.test(raw)) return "that shop's site wanted a cookie accept, so i read its print view instead";
   if (!ok) return "that hit a wall, so i'm trying another way";
   return '';
 }
