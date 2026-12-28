@@ -20,7 +20,7 @@ Date: 2026-12-28. Baseline `d4431bc`; backup branch `backup-before-p67-vault` cr
 ## Unit tests
 
 - Desktop: `cd desktop && npm test` -> **403 tests, 400 pass, 0 fail, 3 skipped** (piece 67 tests in `desktop/test/piece67.test.js`; vault tests and permissions/schema tests updated). Full output `/tmp/p67_desktop_tests.log`.
-- Phone: `gradle testDebugUnitTest --offline` -> see final section below for the run after the last `Tools.kt` edit. Piece 67 tests are in `app/src/test/java/com/corbin/pocketagent/Piece67Test.kt` (PIN rules/hash, lockout, portable export/import, plain refusal, 1Password rules, words/scripts, `vault_use` permission/approval/deny/missing/incognito, wiring and version). Existing `Piece62Test`/`Piece66Test` updated to version 24/85/1.60.0.
+- Phone: `gradle testDebugUnitTest --offline` (after the last `Tools.kt` edit) -> **BUILD SUCCESSFUL**, 639 tests, 0 failures, 0 errors, 0 skipped (all 74 test classes). Piece 67 tests are in `app/src/test/java/com/corbin/pocketagent/Piece67Test.kt` (PIN rules/hash, lockout, portable export/import, plain refusal, 1Password rules, words/scripts, `vault_use` permission/approval/deny/missing/incognito, wiring and version). Existing `Piece62Test`/`Piece66Test` updated to version 24/85/1.60.0.
 
 ## Real Electron proof
 
@@ -64,4 +64,12 @@ For each of `1280x800`, `640x800`, `390x844`:
 
 ## Release artifacts
 
-To be filled after CI finishes: APK (phone 1.60.0 / versionCode 85), desktop Setup .exe and Windows zip (0.44.0) with sizes and sha256.
+Source commit on `main`: `b8ff44345d` (CI apply workflow), desktop build run 52281929127 success, Android build run 52281929450 success. All three assets were downloaded from the public GitHub releases and hashed locally.
+
+| Release | Asset | Size | sha256 |
+|---|---|---|---|
+| phone `v1.60.0` (1.60.0, versionCode 85) | `pocket-agent.apk` | 5,757,053 bytes (5.49 MiB) | `9ce10631b4a3de1fb7ef8ce39c07069cdbe95cac43f2ec4cdee8d049ab7d7d9d` |
+| desktop `desktop-v0.44.0` | `Rook-Setup-0.44.0.exe` | 88,149,115 bytes (84.07 MiB) | `f329f564f8e77ee2050afce2406ab913258545120bf54b0a9071e96c010fa236` |
+| desktop `desktop-v0.44.0` | `Rook-0.44.0-win.zip` | 122,059,355 bytes (116.40 MiB) | `a88d380c13d9aeae9a2c96cd4797589a393494eca05f4a23df96eb64b1eddf0b` |
+
+CI runs also ran the full desktop/phone test suites on the build runner; both build jobs finished green. The APK is signed with the project's normal CI signing flow; the installer and zip were produced by the existing `desktop.yml` release guard flow. The temp apply workflow was removed from `.github/workflows` before the build runs.
