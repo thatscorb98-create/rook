@@ -17,13 +17,14 @@ Desktop: `0.34.0`
 ## Files
 
 - Desktop: `src/lib/steps.js`, `src/lib/agent.js`, `src/lib/prompt.js`, `src/main/main.js`, `src/renderer/app.js`, `src/renderer/styles.css`, `src/lib/whats-new.js`, `package.json`, `package-lock.json`, tests `test/piece57.test.js`, updated `test/agent.test.js`, `test/stuck-run.test.js`, `test/models-center.test.js`, `test/own-email.test.js`.
-- Phone: `Agent.kt`, `StepRules.kt`, `MainActivity.kt`, `ChatAdapter.kt`, `Session.kt`, `ReleaseNotes.kt`, `res/layout/item_step.xml`, `app/build.gradle.kts`, test `Piece57Test.kt`.
+- Phone: `Agent.kt`, `StepRules.kt`, `MainActivity.kt`, `ChatAdapter.kt`, `Session.kt`, `ReleaseNotes.kt`, `res/layout/item_step.xml`, `app/build.gradle.kts`, test `Piece57Test.kt`, and a thread-safe call counter in `Piece30Test.kt`.
 - Docs: `CHANGELOG.md`, `docs/proof-p57/`.
 
 ## Tests
 
 - Desktop: `npm test` -> 317 tests, 314 pass, 0 fail, 3 skipped. New `piece57.test.js` 6/6 covers: multi-step run notes with zero machine text; raw starts closed and is real call JSON; helper ask/report with no `delegat`; missing helper replaced; failed step plain sentence + partial result; merge rule and phone/desktop wording parity.
 - Phone: `gradle testDebugUnitTest` -> 551 tests in 63 classes, 0 failures, 0 errors, 0 skipped. New `Piece57Test` 6/6 mirrors the same six cases.
+- CI note: `Piece30Test.reportBlockShowsEveryFindingLinksAndSourceCount` failed on CI twice because its helper callback counted calls in an unsynchronized list while helpers ran concurrently. Changed the test's call counter to synchronized access; local full suite and Android CI run `52202375315` then passed all 551 tests.
 
 ## Electron GUI proof
 
@@ -42,4 +43,8 @@ Proof app copy `/tmp/p57_gui_app` (current desktop source, safeStorage stub for 
 
 ## Release
 
-Release workflow hashes: pending (updated after CI).
+- Desktop release `desktop-v0.34.0` (CI run `52200993897`, source `a51b7b8`):
+  - `Rook-Setup-0.34.0.exe`: 88,066,138 bytes; sha256 `664f2db8a3fb29a3a8ade467fc85bc4e12a9bf28076f543db67c99d04ecc6a65`
+  - `Rook-0.34.0-win.zip`: 121,955,359 bytes; sha256 `27551cc73f33dd13863fe34ca9a4119c88c7a0a60c144e82c75364bb0974d3eb`
+- Phone release `v1.50.0` (CI run `52202375315`, commit `b890cc4`, includes the test-only race fix):
+  - `pocket-agent.apk`: 5,512,389 bytes; sha256 `51c5c0a85e503dc34b79b8cf9b1fb0c11b956c6cf10499ae5f5ffa51d918200f`
