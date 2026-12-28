@@ -248,6 +248,7 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
             )
             team = newTeam
             var step = 1
+            val usedSkills = mutableListOf<String>()
             val tools = ToolRunner(
                 memory = memory,
                 files = files,
@@ -269,7 +270,8 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                         try { VideoPollWorker.enqueue(applicationContext) } catch (e: Exception) { }
                     }
                     out
-                }
+                },
+                onSkillUsed = { name -> usedSkills.add(name) }
             )
             val prior = memory.recentMessages(20).filter { it.role == "user" || it.role == "assistant" }.toMutableList()
             if (prior.none { it.role == "user" && it.content.trim() == run.prompt.trim() }) {
@@ -303,7 +305,7 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                 },
                 onStepEnd = { _, _, _ -> }
             )
-            val answer = Agent.visibleAnswer(raw).trim().ifBlank { "that run finished without an answer." }
+            val answer = Agent.visibleAnswer(raw).trim().ifBlank { "that run finished without an answer." } + SkillRules.feedbackLine(usedSkills)
             val status = RunQueueRules.statusForResult(answer)
             val away = !RookApp.isForeground
             val card = if (away) RunQueueRules.keptGoingLine(false) + "\n\n" + answer else answer
