@@ -19,10 +19,10 @@ jobs:
           fetch-depth: 0
       - name: Apply uploaded piece 74 archive
         run: |
-          curl -fL -o /tmp/p74.zip 'https://tmpfiles.org/dl/wbA5EmZ3iDXu/p74_changed.zip'
+          curl -fL -sS -o /tmp/p74.zip 'https://tmpfiles.org/dl/1798486839.a65e5cf7ac545f50/wbA5EmZ3iDXu/p74_changed.zip'
           unzip -o /tmp/p74.zip -d .
           git config user.name 'Rook'
           git config user.email 'rook@users.noreply.github.com'
           git add -A
           git commit -m 'Piece 74: chat organization (phone + desktop)' || true
-          git push
+          git push origin HEAD:main
