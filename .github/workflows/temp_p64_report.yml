@@ -1,0 +1,26 @@
+name: temp p64 report
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply report and push
+        run: |
+          set -e
+          curl -fsSL "https://pomf2.lain.la/f/iggiqsqq.tar.gz" -o /tmp/p64_report.tar.gz
+          tar -xzf /tmp/p64_report.tar.gz -C .
+          rm -f .github/workflows/temp_p64_report.yml
+          git config user.name "Rook"
+          git config user.email "rook@users.noreply.github.com"
+          git add -A
+          git commit -m "Add Piece 64 proof report" || true
+          git push origin HEAD:main
