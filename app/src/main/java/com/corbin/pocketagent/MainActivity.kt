@@ -582,7 +582,7 @@ class MainActivity : AppCompatActivity() {
 
         // Pad the whole screen for the status bar, nav bar, cutout and keyboard.
         // When the keyboard opens the inset grows, so the input row and Send button rise with it.
-        Ui.applyEdgeToEdge(this, root, contentView) {
+        Ui.applyEdgeToEdge(this, root, contentView, listOf(updateCard, whatsNewCard)) {
             scrollToBottom()
             applyBrowserSheetInsets()
         }
@@ -2742,6 +2742,14 @@ class MainActivity : AppCompatActivity() {
         menuRow(R.drawable.ic_check, "Approvals" + ApprovalInboxRules.badgeSuffix(approvalCount)) {
             closeSideMenu()
             openMenuActivity(OptionsActivity::class.java, area = OptionsMap.AREA_APPROVALS)
+        }
+        menuRow(R.drawable.ic_folder, "Files") {
+            closeSideMenu()
+            openFiles()
+        }
+        menuRow(R.drawable.ic_apps, "Tools") {
+            closeSideMenu()
+            openTools()
         }
         menuRow(R.drawable.ic_settings, "Settings") {
             closeSideMenu()

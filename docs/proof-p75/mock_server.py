@@ -87,6 +87,10 @@ class Handler(BaseHTTPRequestHandler):
             content = final("Your morning plan is ready. Call at 9, errand at 2, walk at 5.")
         elif "use my morning plan" in low:
             content = tool("use_skill", {"name": "Morning plan"}, "loading the morning plan")
+        elif "tool result" in low and "proof-rook" in " ".join(user_texts).lower():
+            content = final("Here is the picture.")
+        elif "draw a rook on a blue board" in low:
+            content = tool("make_image", {"prompt": "a bold rook chess piece on a dark blue board", "name": "proof-rook"}, "drawing that for you")
         elif "hello from the phone proof" in low:
             content = final("Proof reply from the local scripted model. The chat screen works on this emulator.")
         else:

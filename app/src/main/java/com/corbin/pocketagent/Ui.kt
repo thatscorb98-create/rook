@@ -204,7 +204,7 @@ object Ui {
      * and the on-screen keyboard. The window background stays the palette colour behind the bars.
      * When the keyboard opens, the bottom inset grows, so the input row rises above it.
      */
-    fun applyEdgeToEdge(activity: Activity, root: View, content: View, onInsetsChanged: (() -> Unit)? = null) {
+    fun applyEdgeToEdge(activity: Activity, root: View, content: View, overlays: List<View> = emptyList(), onInsetsChanged: (() -> Unit)? = null) {
         val window = activity.window
         WindowCompat.setDecorFitsSystemWindows(window, false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -224,6 +224,9 @@ object Ui {
         val baseTop = content.paddingTop
         val baseRight = content.paddingRight
         val baseBottom = content.paddingBottom
+        val baseOverlayTops = overlays.associateWith { v ->
+            (v.layoutParams as? ViewGroup.MarginLayoutParams)?.topMargin ?: 0
+        }
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or
@@ -236,6 +239,14 @@ object Ui {
                 baseRight + bars.right,
                 baseBottom + bars.bottom
             )
+            for (v in overlays) {
+                val lp = v.layoutParams as? ViewGroup.MarginLayoutParams ?: continue
+                val want = (baseOverlayTops[v] ?: 0) + bars.top
+                if (lp.topMargin != want) {
+                    lp.topMargin = want
+                    v.layoutParams = lp
+                }
+            }
             onInsetsChanged?.invoke()
             insets
         }
@@ -355,7 +366,11 @@ object Ui {
         card.post {
             val rootH = activity.window?.decorView?.height?.takeIf { it > 0 }
                 ?: activity.resources.displayMetrics.heightPixels
-            val maxH = (rootH - margin * 2).coerceAtLeast((180 * density).toInt())
+            val insets = ViewCompat.getRootWindowInsets(card)
+            val safe = insets?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val safeTop = safe?.top ?: 0
+            val safeBottom = safe?.bottom ?: 0
+            val maxH = (rootH - safeTop - safeBottom - margin * 2).coerceAtLeast((180 * density).toInt())
             val rootW = activity.window?.decorView?.width?.takeIf { it > 0 }
                 ?: activity.resources.displayMetrics.widthPixels
             val width = card.width.takeIf { it > 0 } ?: (rootW - (32 * density).toInt()).coerceAtLeast((200 * density).toInt())
