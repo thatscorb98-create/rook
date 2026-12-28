@@ -1,0 +1,66 @@
+name: tmp p71 report
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Cancel extra Android build from workflow-file push
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SHA="$(git rev-parse HEAD)"
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow android.yml --limit 20 --json databaseId,headSha,status --jq ".[] | select(.headSha == \"$SHA\") | select(.status == \"in_progress\" or .status == \"queued\") | .databaseId" | while read -r id; do if [ -n "$id" ]; then gh run cancel "$id" --repo "$GITHUB_REPOSITORY" || true; fi; done
+
+      - name: Download and verify release assets
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          rm -rf /tmp/p71_assets
+          mkdir -p /tmp/p71_assets
+          gh release download v1.66.0 --repo "$GITHUB_REPOSITORY" --pattern pocket-agent.apk --dir /tmp/p71_assets
+          gh release download desktop-v0.50.0 --repo "$GITHUB_REPOSITORY" --pattern Rook-Setup-0.50.0.exe --pattern Rook-0.50.0-win.zip --dir /tmp/p71_assets
+          cd /tmp/p71_assets
+          test "$(stat -c%s pocket-agent.apk)" = "5926377"
+          echo "d81738f577f79f070e0fbc173fe160327e54c76ecd9bad74b0a1c0f60d622898  pocket-agent.apk" | sha256sum -c -
+          test "$(stat -c%s Rook-Setup-0.50.0.exe)" = "88197001"
+          echo "cc4e4e7c76e7f39aeca066f195e559defdf46604b90117ca192d526546228940  Rook-Setup-0.50.0.exe" | sha256sum -c -
+          test "$(stat -c%s Rook-0.50.0-win.zip)" = "122120069"
+          echo "f0c4b582290624af905784a324de98f60d0075b3ef40f0540d6d0be6d520098f  Rook-0.50.0-win.zip" | sha256sum -c -
+
+      - name: Write release section and remove temporary workflows
+        run: |
+          set -e
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('docs/proof-p71/REPORT.md')
+          s = p.read_text()
+          rel = '''CI builds from `main`: `android.yml` (phone tag `v1.66.0`, asset `pocket-agent.apk`, run 52332137365) and `desktop.yml` (tag `desktop-v0.50.0`, assets `Rook-Setup-0.50.0.exe` and `Rook-0.50.0-win.zip`, run 52332137088). Both hosted builds succeeded on commit `34afdda5821a3c1449b7b5a410c76a362f97d60a` (Piece 71 marketplace and shared teams). Sizes and sha256 below were read from the completed GitHub release assets and checked again by downloading all three assets in the report workflow.
+
+- Phone `pocket-agent.apk` (v1.66.0, versionCode 91): 5,926,377 bytes, sha256 `d81738f577f79f070e0fbc173fe160327e54c76ecd9bad74b0a1c0f60d622898` (release tag `v1.66.0`, commit `34afdda5821a3c1449b7b5a410c76a362f97d60a`).
+- Desktop `Rook-Setup-0.50.0.exe`: 88,197,001 bytes, sha256 `cc4e4e7c76e7f39aeca066f195e559defdf46604b90117ca192d526546228940` (release tag `desktop-v0.50.0`, commit `34afdda5821a3c1449b7b5a410c76a362f97d60a`).
+- Desktop `Rook-0.50.0-win.zip`: 122,120,069 bytes, sha256 `f0c4b582290624af905784a324de98f60d0075b3ef40f0540d6d0be6d520098f` (release tag `desktop-v0.50.0`, commit `34afdda5821a3c1449b7b5a410c76a362f97d60a`).
+
+Both hosted workflow runs include the desktop and phone unit test steps and the desktop release guard self-test. The phone APK and both Windows assets above were attached by CI to their releases.'''
+          assert 'PENDING_RELEASE' in s
+          p.write_text(s.replace('PENDING_RELEASE', rel))
+          PY
+          git rm .github/workflows/tmp-p71-apply.yml .github/workflows/tmp-p71-report.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/proof-p71/REPORT.md
+          git commit -m "Update Piece 71 proof report with test results and release artifact hashes"
+          git push origin HEAD:main
