@@ -1778,16 +1778,31 @@ class MainActivity : AppCompatActivity() {
         val deferred = CompletableDeferred<AttachmentPack?>()
         pickResult = deferred
         var picked = false
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("Attach a file")
-            .setMessage(AttachmentRules.limitsLine())
-            .setItems(arrayOf("Take a photo", "Choose from gallery", "Choose a file")) { _, which ->
-                when (which) {
-                    0 -> launchCamera()
-                    1 -> galleryLauncher.launch("image/*")
-                    else -> attachLauncher.launch(openMimeTypes)
-                }
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(dp(20), dp(4), dp(20), dp(4))
+        }
+        val limits = android.widget.TextView(this).apply {
+            text = AttachmentRules.limitsLine()
+            textSize = 14f
+            setPadding(0, 0, 0, dp(10))
+        }
+        box.addView(limits)
+        lateinit var dialog: AlertDialog
+        fun addChoice(label: String, action: () -> Unit) {
+            val b = android.widget.Button(this).apply {
+                text = label
+                isAllCaps = false
+                setOnClickListener { dialog.dismiss(); action() }
             }
+            box.addView(b)
+        }
+        addChoice("Take a photo") { launchCamera() }
+        addChoice("Choose from gallery") { galleryLauncher.launch("image/*") }
+        addChoice("Choose a file") { attachLauncher.launch(openMimeTypes) }
+        dialog = AlertDialog.Builder(this)
+            .setTitle("Attach a file")
+            .setView(box)
             .setNegativeButton("Cancel") { _, _ -> completePick(null) }
             .setOnCancelListener { completePick(null) }
             .create()
