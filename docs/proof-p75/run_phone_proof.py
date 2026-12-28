@@ -347,9 +347,9 @@ def main():
     for shot, anchor in [
         ("options-routines", "Routines —"),
         ("options-advanced", "Advanced —"),
-        ("options-permissions", "Permissions —"),
-        ("options-apps", "Apps"),
-        ("options-vault", "Vault"),
+        ("options-permissions", "Everything is allowed for this bot."),
+        ("options-apps", "Connected apps and MCP tools this bot may use."),
+        ("options-vault", "Saved logins this bot may read."),
         ("options-skills", "Skills and Memory —"),
         ("options-memory", "Facts Rook remembers."),
     ]:

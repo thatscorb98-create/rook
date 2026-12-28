@@ -150,6 +150,26 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".MarketplaceActivity"
+            android:exported="false"
+            android:label="Marketplace"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".TeamsActivity"
+            android:exported="false"
+            android:label="Teams"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".TeamChatActivity"
+            android:exported="false"
+            android:label="Team chat"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".SkillsActivity"
             android:exported="false"
             android:label="Skills"
