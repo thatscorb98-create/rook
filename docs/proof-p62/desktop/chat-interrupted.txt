@@ -1,0 +1,19 @@
+TODAY
+
+Tray proof: check the tray run and give the answer.
+
+The tray run finished and the answer is 42.
+Copy
+Share
+
+Needs you proof: check whether this needs my choice.
+
+I need you to pick a day before I book the visit.
+Copy
+Share
+
+Interrupted proof: this run will be stopped when Rook closes.
+
+that run stopped when Rook closed, tap to run it again
+
+Run it again

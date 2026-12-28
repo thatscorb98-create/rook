@@ -5,12 +5,20 @@ const { contextBridge, ipcRenderer } = require('electron');
 const Skills = require('../lib/skills');
 const Library = require('../lib/library');
 const Nav = require('../lib/nav');
+const RunQueue = require('../lib/run-queue');
 
 contextBridge.exposeInMainWorld('rook', {
   init: () => ipcRenderer.invoke('rook:init'),
   setMode: (mode) => ipcRenderer.invoke('rook:setMode', { mode }),
   send: (text, attachments, retry) => ipcRenderer.invoke('rook:send', { text, attachments, retry: !!retry }),
   stop: () => ipcRenderer.invoke('rook:stop'),
+  runs: () => ipcRenderer.invoke('rook:runs'),
+  runRetry: (id) => ipcRenderer.invoke('rook:runRetry', { id }),
+  runText: RunQueue.RULES,
+  runRowLine: (run) => RunQueue.rowLine(run, true),
+  runOneLine: (text, max) => RunQueue.oneLine(text, max),
+  runStatusFor: (text) => RunQueue.statusForResult(text),
+  runStatusLabel: (status) => RunQueue.statusLabel(status),
   memory: () => ipcRenderer.invoke('rook:memory'),
   botChat: (botId) => ipcRenderer.invoke('rook:botChat', { botId }),
   botCreate: (payload) => ipcRenderer.invoke('rook:botCreate', payload),

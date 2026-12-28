@@ -2,6 +2,17 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.55.0 - 2026-12-28
+
+Piece 62: jobs and team runs keep going when the app is closed. Phone 1.55.0 (versionCode 80), desktop 0.39.0.
+
+- **Phone background runs:** plain text Normal turns run as a durable foreground WorkManager run. Closing the app, turning the screen off or destroying the activity does not stop it. Unique work and a status check prevent a second copy of the same run. Scheduled jobs already use WorkManager; they now run in the foreground too, and the durable schedule is re-armed at enqueue time, on boot and on app start without resetting existing work.
+- **Phone notifications:** one notification per finished run or scheduled job, with the real result line and the state in the title: `Rook: done`, `Rook: needs you` or `Rook: failed`. Tapping it opens that bot's chat or result. No notification per step. Existing notification settings and per-bot Notify me are respected, and Abliterated mode posts nothing and clears its temporary files as before.
+- **Durable run queue:** the phone's SQLite database moves from version 20 to 21 with a `run_queue` table. Desktop `memory.json` moves from schema 4 to 5 with a `runQueue` list written atomically (temp file, flush, rename); sync files use the same atomic write. Each row keeps id, bot, prompt, started at, step, last note and status.
+- **Restart and quit:** on next start, phone queued runs resume and stale running runs become `that run stopped when the app closed, tap to run it again`. Desktop keeps the tray process alive for running jobs when the window is hidden; explicit Quit aborts cleanly and the next launch shows `that run stopped when Rook closed, tap to run it again` with a Run it again button. Nothing spins forever.
+- **Chat and status:** the chat reads like a person who kept working while away: `I kept going while your phone slept. Here's where I got to:` on phone and `I kept going while Rook stayed in the tray. Here's where I got to:` on desktop. Bots pages and the phone job list show `running in the background` and say plainly what happened to an interrupted run. No tool names, JSON or file paths in bubbles.
+- **Version:** phone 1.55.0 (versionCode 80), desktop 0.39.0. Backup branch `backup-before-p62-background-jobs` at `c0566a8`.
+
 ## 1.54.0 - 2026-12-28
 
 Piece 61: long research runs end with a real answer. Phone 1.54.0 (versionCode 79), desktop 0.38.0.

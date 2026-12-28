@@ -1,0 +1,31 @@
+Bots
+Every contact is a bot. Pick one, or make a new one.
+New bot
+Import bot
+Background runs
+Tray proof: hide now and finish the run in the tray.
+running in the background
+Interrupted proof: this run will be stopped when Rook closes.
+done: The retried run is done and the answer is 7.
+Needs you proof: check whether this needs my choice.
+needs you: I need you to pick a day before I book the visit.
+Tray proof: check the tray run and give the answer.
+done: The tray run finished and the answer is 42.
+CONTACTS
+1
+RO
+Rook
+Primary bot. Runs chat, memory, files and tools.
+running in the background
+RO
+Rook
+Primary bot. Runs chat, memory, files and tools.
+Status: running in the background
+Notify me: on
+Open chat
+Settings
+Library
+Conversations
+Group chats
+2 to 6 bots in one thread, with a lead check-in.
+›

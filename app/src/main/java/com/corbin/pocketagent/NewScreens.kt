@@ -1228,6 +1228,17 @@ class TasksActivity : RookScreen("Tasks") {
         val store = db ?: MemoryDb(this).also { db = it }
         JobApp.context = applicationContext
 
+        // Piece 62: the job list shows background runs and what happened to each one.
+        val bgRuns = try { store.runs(20) } catch (e: Exception) { emptyList() }
+        if (bgRuns.isNotEmpty()) {
+            val bg = card()
+            bg.addView(label("Background runs and jobs", 16f, palette.textPrimary, true))
+            for (r in bgRuns.take(8)) {
+                bg.addView(label("${RunQueueRules.oneLine(r.prompt, 48)}\n${RunQueueRules.rowLine(r)}", 13f, palette.textSecondary).apply { layoutParams = gapTop(6) })
+            }
+            addCard(bg)
+        }
+
         val form = card()
         form.addView(label("New task", 16f, palette.textPrimary, true))
         form.addView(label("Rook runs three chained steps each time: 1) gather the source, 2) compare with the last snapshot and ask the model for a short result, 3) notify you. Minimum repeat is 15 minutes. Runs need a network connection and the built-in model key.", 13f, palette.textSecondary).apply { layoutParams = gapTop(4) })

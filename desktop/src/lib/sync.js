@@ -11,6 +11,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const Groups = require('./groups');
+const { writeFileAtomic } = require('./atomic');
 
 const SyncRules = {
   REPO_NAME: 'pocket-agent-sync',
@@ -154,10 +155,8 @@ class SyncStore {
     } catch (e) { return []; }
   }
   write(kind, records) {
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = this.file(kind) + '.tmp';
-    fs.writeFileSync(tmp, SyncJson.canonicalRecords(kind, records), 'utf8');
-    fs.renameSync(tmp, this.file(kind));
+    // Piece 62: write the temp file, flush, then rename, so a kill never leaves half a sync file.
+    writeFileAtomic(this.file(kind), SyncJson.canonicalRecords(kind, records));
   }
   writeIfMissing(kind) {
     if (!fs.existsSync(this.file(kind))) this.write(kind, []);
@@ -169,10 +168,7 @@ class SyncStore {
     } catch (e) { return { forward: {}, reverse: {} }; }
   }
   writeIds(ids) {
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = path.join(this.dir, 'ids.json.tmp');
-    fs.writeFileSync(tmp, JSON.stringify(ids), 'utf8');
-    fs.renameSync(tmp, path.join(this.dir, 'ids.json'));
+    writeFileAtomic(path.join(this.dir, 'ids.json'), JSON.stringify(ids));
   }
   hash(kind, records) { return SyncJson.sha256(SyncJson.canonicalRecords(kind, records)); }
 }

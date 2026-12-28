@@ -9,7 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** SQLite storage in the app's own folder. No account, no sign-in, no cloud. */
-class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION), MemoryBackend, JobStore, AutomationStore, RoutineStore, ApprovalStore, TimerStore, AutoRuleStore, ProviderBackend {
+class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION), MemoryBackend, JobStore, AutomationStore, RoutineStore, ApprovalStore, TimerStore, AutoRuleStore, ProviderBackend, RunQueueStore {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE facts (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, learned_at INTEGER NOT NULL, source TEXT NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1)")
@@ -27,6 +27,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createAutoReviewTables(db)
         createProviderTable(db)
         createLrwEventsTable(db)
+        createRunQueueTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -87,6 +88,8 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         }
         // Piece 50: Local Reach Workshop event log.
         if (oldVersion < 19) createLrwEventsTable(db)
+        // Piece 62: durable background run queue with per-run state.
+        if (oldVersion < 21) createRunQueueTable(db)
         // Piece 51: per-bot auto-send for LRW follow-ups. Off by default.
         if (oldVersion in 4 until 20) {
             db.execSQL("ALTER TABLE bots ADD COLUMN follow_up_auto_send INTEGER NOT NULL DEFAULT 0")
@@ -1529,8 +1532,87 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         readableDatabase.rawQuery("SELECT COUNT(*) FROM lrw_events", null).use { c -> return if (c.moveToFirst()) c.getInt(0) else 0 }
     }
 
+    private fun createRunQueueTable(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS run_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', prompt TEXT NOT NULL, started_at INTEGER NOT NULL, step INTEGER NOT NULL DEFAULT 0, last_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued', result TEXT NOT NULL DEFAULT '', finished_at INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'chat')")
+        db.execSQL("CREATE INDEX IF NOT EXISTS run_queue_status ON run_queue(status)")
+    }
+
+    private fun readRun(c: Cursor): RunRecord = RunRecord(
+        c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getLong(4), c.getInt(5), c.getString(6),
+        c.getString(7), c.getString(8), c.getLong(9), c.getInt(10) != 0, c.getInt(11) != 0, c.getInt(12) != 0, c.getString(13)
+    )
+
+    private val runCols = arrayOf("id", "bot_id", "bot_name", "prompt", "started_at", "step", "last_note", "status", "result", "finished_at", "notified", "delivered", "away", "source")
+
+    override fun addRun(botId: Long, botName: String, prompt: String, source: String, startedAt: Long): Long {
+        val v = ContentValues().apply {
+            put("bot_id", botId); put("bot_name", botName); put("prompt", prompt); put("started_at", startedAt)
+            put("step", 0); put("last_note", ""); put("status", RunQueueStatus.QUEUED); put("result", "")
+            put("finished_at", 0L); put("notified", 0); put("delivered", 0); put("away", 0); put("source", source)
+        }
+        return writableDatabase.insert("run_queue", null, v)
+    }
+
+    override fun run(id: Long): RunRecord? {
+        readableDatabase.query("run_queue", runCols, "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
+            return if (c.moveToFirst()) readRun(c) else null
+        }
+    }
+
+    override fun activeRuns(): List<RunRecord> {
+        val out = mutableListOf<RunRecord>()
+        readableDatabase.query("run_queue", runCols, "status IN (?, ?)", arrayOf(RunQueueStatus.QUEUED, RunQueueStatus.RUNNING), null, null, "started_at ASC, id ASC").use { c ->
+            while (c.moveToNext()) out.add(readRun(c))
+        }
+        return out
+    }
+
+    override fun runs(limit: Int): List<RunRecord> {
+        val out = mutableListOf<RunRecord>()
+        readableDatabase.query("run_queue", runCols, null, null, null, null, "started_at DESC, id DESC", limit.toString()).use { c ->
+            while (c.moveToNext()) out.add(readRun(c))
+        }
+        return out
+    }
+
+    override fun findActiveRun(botId: Long, prompt: String): RunRecord? {
+        readableDatabase.query("run_queue", runCols, "bot_id = ? AND prompt = ? AND status IN (?, ?)", arrayOf(botId.toString(), prompt, RunQueueStatus.QUEUED, RunQueueStatus.RUNNING), null, null, "id DESC", "1").use { c ->
+            return if (c.moveToFirst()) readRun(c) else null
+        }
+    }
+
+    override fun updateRunProgress(id: Long, step: Int, lastNote: String) {
+        val v = ContentValues().apply {
+            put("step", step); put("last_note", lastNote.take(300)); put("status", RunQueueStatus.RUNNING)
+        }
+        writableDatabase.update("run_queue", v, "id = ? AND status IN (?, ?)", arrayOf(id.toString(), RunQueueStatus.QUEUED, RunQueueStatus.RUNNING))
+    }
+
+    override fun finishRun(id: Long, status: String, result: String, finishedAt: Long, away: Boolean) {
+        val v = ContentValues().apply {
+            put("status", status); put("result", result.take(8000)); put("finished_at", finishedAt); put("away", if (away) 1 else 0)
+        }
+        writableDatabase.update("run_queue", v, "id = ?", arrayOf(id.toString()))
+    }
+
+    override fun markRunNotified(id: Long) {
+        writableDatabase.update("run_queue", ContentValues().apply { put("notified", 1) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    override fun markRunDelivered(id: Long) {
+        writableDatabase.update("run_queue", ContentValues().apply { put("delivered", 1) }, "id = ?", arrayOf(id.toString()))
+    }
+
+    override fun clearRuns() {
+        writableDatabase.delete("run_queue", null, null)
+    }
+
+    fun resetInterruptedDelivery() {
+        writableDatabase.execSQL("UPDATE run_queue SET delivered = 0 WHERE status = ?", arrayOf(RunQueueStatus.INTERRUPTED))
+    }
+
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 20
+        private const val VERSION = 21
     }
 }

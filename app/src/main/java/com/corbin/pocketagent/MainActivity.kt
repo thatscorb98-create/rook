@@ -167,9 +167,21 @@ class MainActivity : AppCompatActivity() {
     private val resultPoll = object : Runnable {
         override fun run() {
             deliverPendingResults()
+            refreshBackgroundRuns()
             mainHandler.postDelayed(this, 2500)
         }
     }
+
+    /** Piece 62: quick poll while a background run is alive so the chat shows plain progress. */
+    private val runPoll = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            refreshBackgroundRuns()
+            mainHandler.postDelayed(this, 900)
+        }
+    }
+    private val runStepIndex = HashMap<Long, Int>()
+    private var runUiBotId: Long = -1L
 
     /** Checks the Local Reach Workshop daily schedule while the app is open. */
     private val lrwPoll = object : Runnable {
@@ -777,6 +789,9 @@ class MainActivity : AppCompatActivity() {
         val target = openResultId
         deliverPendingResults(target)
         if (target > 0) openResultId = -1L
+        refreshBackgroundRuns()
+        mainHandler.removeCallbacks(runPoll)
+        if (store.mode == Mode.NORMAL && !store.isIncognito()) mainHandler.postDelayed(runPoll, 900)
         mainHandler.removeCallbacks(resultPoll)
         mainHandler.postDelayed(resultPoll, 1500)
         if (!store.isIncognito()) {
@@ -803,6 +818,7 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() {
         leftAtMs = System.currentTimeMillis()
         mainHandler.removeCallbacks(resultPoll)
+        mainHandler.removeCallbacks(runPoll)
         mainHandler.removeCallbacks(syncPoll)
         mainHandler.removeCallbacks(lrwPoll)
         browser?.flushCookies()
@@ -828,6 +844,7 @@ class MainActivity : AppCompatActivity() {
         BrowserBridge.launch = null
         BrowserBridge.previewLauncher = null
         mainHandler.removeCallbacks(lrwPoll)
+        mainHandler.removeCallbacks(runPoll)
         adapter.onBrowserTakeOver = null
         adapter.onBrowserDone = null
         adapter.onBrowserExpand = null
@@ -1339,6 +1356,10 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Wait for the current task to finish first.", Toast.LENGTH_SHORT).show()
             return
         }
+        if (newMode == Mode.ABLITERATED && db.activeRuns().isNotEmpty()) {
+            Toast.makeText(this, "Wait for the background run to finish first.", Toast.LENGTH_SHORT).show()
+            return
+        }
         if (newMode == Mode.ABLITERATED && abliteratedEndpoint() == null) {
             // Abliterated mode stays off. Never fall back to the normal model.
             Ui.bottomSheet(
@@ -1488,6 +1509,7 @@ class MainActivity : AppCompatActivity() {
         pendingPrompt = ""
         updateAttachStatus()
         AbliteratedRules.destroy(store, fileStore.tempDir)
+        db.clearRuns()
         ModePrefs.setAbliterated(this, false)
         setLauncherIcon(Mode.NORMAL)
         currentStepIndex = -1
@@ -1848,9 +1870,30 @@ class MainActivity : AppCompatActivity() {
             Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE -> handleShareIntent(intent)
             Notifier.ACTION_OPEN_RESULT -> {
                 val id = intent.getLongExtra(Notifier.EXTRA_RESULT_ID, -1L)
+                val botId = intent.getLongExtra("bot_id", BotRules.ROOK_ID)
+                if (botId > 0 && !store.isIncognito() && !busy) {
+                    BotPrefs.setActive(this, botId)
+                    syncActiveBot()
+                    applyMode(animate = false)
+                }
                 if (id > 0) {
                     openResultId = id
                     lifecycleScope.launch { deliverPendingResults(id) }
+                }
+            }
+            Notifier.ACTION_OPEN_RUN -> {
+                val id = intent.getLongExtra(Notifier.EXTRA_RUN_ID, -1L)
+                val botId = intent.getLongExtra("bot_id", -1L)
+                if (botId > 0 && !store.isIncognito() && !busy) {
+                    BotPrefs.setActive(this, botId)
+                    syncActiveBot()
+                    applyMode(animate = false)
+                }
+                refreshBackgroundRuns()
+                if (id > 0) {
+                    val needle = db.run(id)?.result.orEmpty()
+                    val idx = store.items().indexOfFirst { it is UiItem.Agent && (it as UiItem.Agent).retryRunId == id || (needle.isNotBlank() && it is UiItem.Agent && it.text.contains(RunQueueRules.oneLine(needle, 40))) }
+                    if (idx >= 0) chatList.post { (chatList.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(idx, 0) }
                 }
             }
             Notifier.ACTION_OPEN_TIMER -> {
@@ -2059,6 +2102,77 @@ class MainActivity : AppCompatActivity() {
         db.setSuggestionStatus(id, "dismissed")
         store.items().removeAll { it is UiItem.Suggestion && it.id == id }
         adapter.notifyDataSetChanged()
+    }
+
+    /** Starts one durable background run for this bot. Never starts a second copy of the same active run. */
+    private fun startBackgroundRun(prompt: String, shownText: String, botId: Long = activeBot.id, botName: String = activeBot.name): Long {
+        val existing = db.findActiveRun(botId, prompt)
+        if (existing != null) {
+            if (runUiBotId == botId) {
+                store.items().add(UiItem.Agent("that run is already running in the background.", true))
+                adapter.notifyDataSetChanged()
+                scrollToBottom()
+            }
+            return existing.id
+        }
+        val id = db.addRun(botId, botName, prompt, "chat", System.currentTimeMillis())
+        RunWorker.enqueue(applicationContext, id)
+        if (runUiBotId != botId) { runUiBotId = botId; runStepIndex.clear() }
+        store.items().add(UiItem.Step("working in the background", StepState.RUNNING, note = RunQueueRules.RUNNING_LINE))
+        runStepIndex[id] = store.items().size - 1
+        adapter.notifyDataSetChanged()
+        scrollToBottom()
+        mainHandler.removeCallbacks(runPoll)
+        mainHandler.postDelayed(runPoll, 900)
+        return id
+    }
+
+    /** Shows live plain progress and delivers each finished background run card once per process. */
+    private fun refreshBackgroundRuns() {
+        if (store.mode != Mode.NORMAL || store.isIncognito() || isFinishing || isDestroyed) return
+        if (runUiBotId != activeBot.id) { runUiBotId = activeBot.id; runStepIndex.clear() }
+        val list = try { db.runs(30).filter { it.botId == activeBot.id }.sortedBy { it.startedAt } } catch (e: Exception) { return }
+        var changed = false
+        for (r in list) {
+            val idx = runStepIndex[r.id]
+            val active = r.status == RunQueueStatus.QUEUED || r.status == RunQueueStatus.RUNNING
+            if (active) {
+                val label = r.lastNote.ifBlank { "working in the background" }
+                if (idx != null && idx in store.items().indices && store.items()[idx] is UiItem.Step) {
+                    val cur = store.items()[idx] as UiItem.Step
+                    if (cur.label != label || cur.note != RunQueueRules.RUNNING_LINE) {
+                        store.items()[idx] = cur.copy(label = label, note = RunQueueRules.RUNNING_LINE)
+                        adapter.notifyItemChanged(idx)
+                    }
+                } else if (idx == null) {
+                    store.items().add(UiItem.Step(label, StepState.RUNNING, note = RunQueueRules.RUNNING_LINE))
+                    runStepIndex[r.id] = store.items().size - 1
+                    changed = true
+                    scrollToBottom()
+                }
+            } else if (!r.delivered) {
+                val text = RunQueueRules.chatCardText(r, desktop = false)
+                val card = if (r.status == RunQueueStatus.INTERRUPTED)
+                    UiItem.Agent(text, isError = true, tryAgain = true, retryRunId = r.id)
+                else UiItem.Agent(text)
+                if (idx != null && idx in store.items().indices) store.items()[idx] = card
+                else store.items().add(card)
+                runStepIndex.remove(r.id)
+                if (r.status != RunQueueStatus.INTERRUPTED) {
+                    store.history().add(ChatMessage("assistant", text))
+                    try { memory.saveMessage("assistant", text) } catch (e: Exception) { }
+                }
+                db.markRunDelivered(r.id)
+                changed = true
+                scrollToBottom()
+            } else if (idx != null && idx in store.items().indices && store.items()[idx] is UiItem.Step) {
+                // A finished run from an earlier session: no stale spinner.
+                store.items().removeAt(idx)
+                runStepIndex.clear()
+                changed = true
+            }
+        }
+        if (changed) adapter.notifyDataSetChanged()
     }
 
     private fun deliverPendingResults(targetId: Long = -1L) {
@@ -3095,7 +3209,15 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val items = store.items()
-        if (items.getOrNull(index) !is UiItem.Agent) return
+        val clicked = items.getOrNull(index) as? UiItem.Agent ?: return
+        if (clicked.retryRunId > 0L) {
+            val old = db.run(clicked.retryRunId) ?: return
+            items.removeAt(index)
+            runStepIndex.clear()
+            adapter.notifyDataSetChanged()
+            startBackgroundRun(old.prompt, old.prompt, old.botId, old.botName)
+            return
+        }
         var u = index - 1
         while (u >= 0 && items[u] !is UiItem.User) u--
         if (u < 0) return
@@ -3505,6 +3627,11 @@ class MainActivity : AppCompatActivity() {
         val attachLabel = if (attachments.isEmpty()) null else attachments.joinToString(", ") { it.name }
         ChatDayRules.todayHeaderIfNeeded(store.items())?.let { store.items().add(it) }
         store.items().add(UiItem.User(shownText, attachLabel))
+        if (isNormal && attachments.isEmpty() && db.findActiveRun(activeBot.id, modelText) != null) {
+            store.items().add(UiItem.Agent("that run is already running in the background.", true))
+            notifyAndScroll()
+            return
+        }
         if (autoLine != null) store.items().add(UiItem.Agent(autoLine))
         notifyAndScroll()
         val userMessage = ChatMessage("user", modelText, attachments)
@@ -3557,6 +3684,13 @@ class MainActivity : AppCompatActivity() {
             val msg = "I could not read that $what: no model on this phone can take images."
             store.items().add(UiItem.Agent(msg, true))
             notifyAndScroll()
+            return
+        }
+
+        // Piece 62: plain text Normal turns run as a durable foreground WorkManager run.
+        if (isNormal && !lrwRun && attachments.isEmpty() && !hasImages && !isPdf && !locationNeeded && activeMode == Mode.NORMAL) {
+            memory.saveMessage("user", shownText)
+            startBackgroundRun(modelText, shownText)
             return
         }
 

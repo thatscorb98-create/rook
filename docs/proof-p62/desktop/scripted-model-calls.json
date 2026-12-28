@@ -1,0 +1,16 @@
+[
+  {
+    "at": "2026-12-28T04:54:40.058Z",
+    "mode": "finish",
+    "delay": 0,
+    "prompt": "Interrupted proof: this run will be stopped when Rook closes.",
+    "out": "The retried run is done and the answer is 7."
+  },
+  {
+    "at": "2026-12-28T04:54:43.214Z",
+    "mode": "normal",
+    "delay": 12000,
+    "prompt": "Tray proof: hide now and finish the run in the tray.",
+    "out": "The tray run finished and the answer is 42."
+  }
+]

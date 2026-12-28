@@ -205,6 +205,19 @@ class BotsActivity : RookScreen("Bots") {
         tabs.addView(libTab, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(4) })
         column.addView(tabs, gapTop(10))
 
+        // Piece 62: honest background status place.
+        if (!incognito) {
+            val bgRuns = try { db.runs(20).filter { it.status == RunQueueStatus.QUEUED || it.status == RunQueueStatus.RUNNING || it.status == RunQueueStatus.INTERRUPTED } } catch (e: Exception) { emptyList() }
+            if (bgRuns.isNotEmpty()) {
+                val bgCard = card()
+                bgCard.addView(label("Background runs", 16f, palette.textPrimary, true))
+                for (r in bgRuns.take(5)) {
+                    bgCard.addView(label("${RunQueueRules.oneLine(r.prompt, 48)} · ${RunQueueRules.rowLine(r)}", 13f, palette.textSecondary).apply { layoutParams = gapTop(6) })
+                }
+                addCard(bgCard)
+            }
+        }
+
         if (!incognito) {
             val newBtn = button(if (formOpen) "Close form" else "New bot", !formOpen)
             newBtn.setOnClickListener {
@@ -408,6 +421,9 @@ class BotsActivity : RookScreen("Bots") {
             statusRow.addView(statusDot, LinearLayout.LayoutParams(dp(8), dp(8)))
             statusRow.addView(label(BotPresenceRules.waitingLine(presence), 12f, statusColor).apply { setPadding(dp(5), 0, 0, 0) })
             who.addView(statusRow, gapTop(3))
+            if (!incognito && try { db.activeRuns().any { it.botId == b.id } } catch (e: Exception) { false }) {
+                who.addView(label(RunQueueRules.RUNNING_LINE, 12f, palette.accentTop, true).apply { layoutParams = gapTop(2) })
+            }
             head.addView(who, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
             c.addView(head)
             val tag = when {

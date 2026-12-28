@@ -50,6 +50,7 @@ const AutoReview = require('../lib/auto-review');
 const ApprovalInbox = require('../lib/approval-inbox');
 const ModelCenter = require('../lib/models-center');
 const Groups = require('../lib/groups');
+const RunQueue = require('../lib/run-queue');
 const BotModel = require('../lib/bot-model');
 const Permissions = require('../lib/bot-permissions');
 const { LocationRules, PageRules } = Pages;
@@ -81,6 +82,12 @@ const files = new Files.FileStore({
   incognito: () => mode === ABLITERATED,
 });
 const memory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED });
+const runQueue = new RunQueue.RunQueue(store, { desktop: true });
+let quitCleaned = false;
+function queueRunActive(id) {
+  const r = runQueue.row(id);
+  return !!r && (r.status === RunQueue.STATUS.QUEUED || r.status === RunQueue.STATUS.RUNNING);
+}
 
 // Piece 42: Electron safeStorage cipher for Vault passwords and custom provider keys.
 // No plain password or key is ever logged or returned to the window.
@@ -600,6 +607,7 @@ function state() {
     version: VERSION,
     busy,
     chat: displayItems(),
+    runs: mode === ABLITERATED ? [] : runQueue.recent(50),
     handoffs: mode === ABLITERATED ? [] : syncService.delegationRecords(),
     keys: st,
     localModel: localModel.info(),
@@ -922,10 +930,20 @@ async function runTurn(text, attachments, retry, opts = {}) {
     sessions[activeMode].push({ role: 'user', content: String(text || ''), at: Date.now(), attachments: attachments || [] });
   }
 
+  if (isNormal && !lrwMode && runQueue.findActive(1, shownText || 'Read the attached file')) {
+    sendEvent({ type: 'error', text: 'that run is already running in the background.' });
+    return { ok: false, error: 'that run is already running in the background.' };
+  }
   busy = true;
   abort = new AbortController();
   const taskId = isNormal ? memory.startTask(shownText || 'Read the attached file') : null;
-  if (isNormal) memory.saveMessage('user', shownText || 'Read the attached file');
+  if (isNormal && !opts.retryRun) memory.saveMessage('user', shownText || 'Read the attached file');
+  // Piece 62: persist the run row before any model call, then update step and note as it goes.
+  let queueRow = null;
+  if (isNormal && !lrwMode) {
+    queueRow = runQueue.add({ botId: 1, botName: 'Rook', prompt: shownText || 'Read the attached file', source: 'chat' });
+    runQueue.start(queueRow.id, RunQueue.RULES.RUNNING_LINE);
+  }
 
   let delegationSession = null;
   if (isNormal) {
@@ -1042,15 +1060,17 @@ async function runTurn(text, attachments, retry, opts = {}) {
       onDelta: (t) => sendEvent({ type: 'delta', text: t }),
       onStepStart: (label, info) => {
         if (isNormal) memory.touchTask(taskId, Memory.TASK_STATUS.WORKING, label);
+        if (queueRow) runQueue.progress(queueRow.id, turnSteps.length + 1, (info && info.note) || RunQueue.RULES.RUNNING_LINE);
         sendEvent({
           type: 'step', label, state: 'running',
           thinking: (info && info.thinking) || '', raw: (info && info.raw) || '',
-          note: (info && info.note) || '',
+          note: (info && info.note) || RunQueue.RULES.RUNNING_LINE,
         });
       },
       onStepEnd: (label, ok, snippet, file, info) => {
         turnSteps.push({ label, ok: !!ok });
         if (isNormal) memory.touchTask(taskId, Memory.TASK_STATUS.WORKING, label);
+        if (queueRow) runQueue.progress(queueRow.id, turnSteps.length, (info && info.note) || RunQueue.RULES.RUNNING_LINE);
         sendEvent({
           type: 'step', label, state: ok ? 'done' : 'failed',
           text: (info && info.resultLine) || '',
@@ -1079,30 +1099,40 @@ async function runTurn(text, attachments, retry, opts = {}) {
       offerSkill: modelOffer,
       turnSteps,
     });
-    const meta = { job: shownText || modelText, steps: turnSteps.map((s) => s.label) };
+    // If Rook finished while hidden in the tray, the chat says so in plain words.
+    const away = !win || win.isDestroyed() || !win.isVisible();
+    const chatText = (isNormal && away) ? RunQueue.RULES.DESKTOP_KEPT_GOING + '\n\n' + finalText : finalText;
+    if (queueRow) runQueue.finish(queueRow.id, RunQueue.statusForResult(finalText), finalText, { away });
+    const meta = { job: shownText || modelText, steps: turnSteps.map((s) => s.label), away };
     if (mode === activeMode) {
-      sessions[activeMode].push({ role: 'assistant', content: finalText, at: Date.now(), offerSkill: offer });
-      sendEvent({ type: 'final', text: finalText, offer, meta });
+      sessions[activeMode].push({ role: 'assistant', content: chatText, at: Date.now(), offerSkill: offer });
+      sendEvent({ type: 'final', text: chatText, offer, meta });
     }
     if (isNormal) {
-      memory.saveMessage('assistant', finalText);
+      memory.saveMessage('assistant', chatText);
       memory.finishTask(taskId, Memory.TASK_STATUS.DONE, 'Answered.');
     }
     if (lrwMode) {
       try { const low = String(finalText || '').toLowerCase(); const failedRun = low.includes('stopped early') || low.startsWith('run failed') || low.includes('could not run'); await lrwWorkspace.recordRun({ trigger: opts.lrwTrigger, summary: finalText, durationMs: Date.now() - lrwStartedAt, status: failedRun ? 'failed' : 'done' }); } catch (e) { /* workspace file is best effort here */ }
       if (isNormal) sendEvent({ type: 'lrwUpdated' });
     }
-    return { ok: true, text: finalText };
+    return { ok: true, text: chatText };
   } catch (e) {
     if (e && e.name === 'AbortError') {
-      if (isNormal) memory.finishTask(taskId, Memory.TASK_STATUS.FAILED, 'Cancelled.');
+      if (queueRow) {
+        if (isQuitting) runQueue.finish(queueRow.id, RunQueue.STATUS.INTERRUPTED, RunQueue.RULES.DESKTOP_STOPPED, { away: true });
+        else runQueue.finish(queueRow.id, RunQueue.STATUS.FAILED, 'Stopped.', { away: false });
+      }
+      if (isNormal) memory.finishTask(taskId, Memory.TASK_STATUS.FAILED, isQuitting ? 'Stopped when Rook closed.' : 'Cancelled.');
       if (lrwMode && isNormal) { try { await lrwWorkspace.recordRun({ trigger: opts.lrwTrigger, summary: 'Stopped by Corbin.', durationMs: Date.now() - lrwStartedAt, status: 'failed' }); } catch (e2) {} }
+      if (isQuitting) return { ok: false, error: 'Stopped when Rook closed.' };
       sendEvent({ type: 'error', text: 'Stopped.' });
       return { ok: false, error: 'Stopped by Corbin.' };
     }
     const err = (e && Fallback.isPlainFinal(e))
       ? String(e.message)
       : 'Model call failed: ' + (e && e.message ? e.message : 'unknown error');
+    if (queueRow) runQueue.finish(queueRow.id, RunQueue.STATUS.FAILED, err, { away: true });
     if (isNormal) memory.finishTask(taskId, Memory.TASK_STATUS.FAILED, err);
     if (lrwMode && isNormal) { try { await lrwWorkspace.recordRun({ trigger: opts.lrwTrigger, summary: 'Run failed: ' + err, durationMs: Date.now() - lrwStartedAt, status: 'failed' }); } catch (e2) {} sendEvent({ type: 'lrwUpdated' }); }
     if (mode === activeMode) {
@@ -1113,6 +1143,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
     }
     return { ok: false, error: err };
   } finally {
+    if (queueRow && queueRunActive(queueRow.id)) runQueue.finish(queueRow.id, RunQueue.STATUS.INTERRUPTED, RunQueue.RULES.DESKTOP_STOPPED, { away: true });
     if (delegationSession) { try { await delegationSession.shutdown(); } catch (e) { /* ignore */ } }
     busy = false;
     abort = null;
@@ -1427,6 +1458,8 @@ function registerIpc() {
     const next = wanted === ABLITERATED ? ABLITERATED : NORMAL;
     if (next === mode) return { ok: true, ...state() };
     if (busy) return { ok: false, error: 'Wait for the current task to finish first.' };
+    if (next === ABLITERATED && runQueue.active().length > 0) return { ok: false, error: 'Wait for the background run to finish first.' };
+    if (next === ABLITERATED && mode === ABLITERATED) return { ok: true, ...state() };
     const leaving = mode === ABLITERATED;
     const hadTemp = leaving && files.hasTempFiles();
     if (next === ABLITERATED) {
@@ -1477,6 +1510,17 @@ function registerIpc() {
     return { ok: true };
   });
 
+  ipcMain.handle('rook:runs', () => (mode === ABLITERATED ? [] : runQueue.recent(50)));
+
+  ipcMain.handle('rook:runRetry', async (e, { id } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Abliterated mode never keeps or reruns a background run.' };
+    if (busy) return { ok: false, error: 'Wait for the current task to finish first.' };
+    const old = runQueue.row(id);
+    if (!old) return { ok: false, error: 'that run is gone.' };
+    runQueue.retry(old.id);
+    return runTurn(old.prompt, [], true, { retryRun: true });
+  });
+
   ipcMain.handle('rook:memory', () => {
     const inc = mode === ABLITERATED;
     const db = store.load();
@@ -1489,7 +1533,7 @@ function registerIpc() {
     const handoffs = inc ? [] : syncService.delegationRecords();
     const listedFiles = files.newestFirst().map((f) => ({ name: path.basename(f), path: f, bytes: fs.statSync(f).size, createdAt: fs.statSync(f).mtimeMs }));
     const fileRecords = inc ? [] : (Array.isArray(db.files) ? db.files : []);
-    return { facts, botFacts, tasks, bots, skills, chats, handoffs, files: listedFiles, fileRecords, path: path.join(appDataDir(), 'memory.json'), syncFolder: path.join(appDataDir(), 'sync'), incognito: inc };
+    return { facts, botFacts, tasks, bots, skills, chats, handoffs, files: listedFiles, fileRecords, runs: inc ? [] : runQueue.recent(50), path: path.join(appDataDir(), 'memory.json'), syncFolder: path.join(appDataDir(), 'sync'), incognito: inc };
   });
 
   ipcMain.handle('rook:botPermissionOptions', () => {
@@ -2632,8 +2676,26 @@ if (!gotSingleLock) {
 }
 
 // Abliterated mode deletes its temp files and history when the app exits. Nothing is saved to memory.
-app.on('before-quit', () => {
+// Piece 62: on quit, abort a running turn cleanly and persist the plain interrupted card before exit.
+app.on('before-quit', (e) => {
   isQuitting = true;
+  if (!quitCleaned && busy && abort) {
+    e.preventDefault();
+    try { abort.abort(); } catch (e2) { /* ignore */ }
+    const startedAt = Date.now();
+    const wait = setInterval(() => {
+      if (!busy || Date.now() - startedAt > 2000) {
+        clearInterval(wait);
+        if (app && app.quit) app.quit();
+      }
+    }, 25);
+    return;
+  }
+  if (quitCleaned) return;
+  quitCleaned = true;
+  if (mode === NORMAL) {
+    for (const r of runQueue.active()) runQueue.finish(r.id, RunQueue.STATUS.INTERRUPTED, RunQueue.RULES.DESKTOP_STOPPED, { away: true });
+  }
   if (lrwTimer) { clearInterval(lrwTimer); lrwTimer = null; }
   if (groupCheckTimer) { clearInterval(groupCheckTimer); groupCheckTimer = null; }
   stopTriggersTimer();
@@ -2655,6 +2717,8 @@ app.on('before-quit', () => {
 
 app.whenReady().then(() => {
   if (!gotSingleLock) return;
+  // Piece 62: any queued or running row from a dead process becomes the plain interrupted card.
+  try { if (mode === NORMAL) runQueue.recoverOnStart(); } catch (e) { /* recovery never blocks launch */ }
   registerIpc();
   initWhatsNew();
   createTray();

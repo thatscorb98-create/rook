@@ -1,0 +1,25 @@
+Bots
+Every contact is a bot. Pick one, or make a new one.
+New bot
+Import bot
+Background runs
+Interrupted proof: this run will be stopped when Rook closes.
+running in the background
+CONTACTS
+1
+RO
+Rook
+Primary bot. Runs chat, memory, files and tools.
+running in the background
+RO
+Rook
+Primary bot. Runs chat, memory, files and tools.
+Status: running in the background
+Notify me: on
+Open chat
+Settings
+Library
+Conversations
+Group chats
+2 to 6 bots in one thread, with a lead check-in.
+›

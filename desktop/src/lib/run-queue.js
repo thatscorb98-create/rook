@@ -1,0 +1,189 @@
+'use strict';
+// Piece 62: durable run queue for desktop. Same wording and states as the phone.
+// Stored in memory.json (schema 5) and written atomically by MemoryFile.save().
+
+const STATUS = {
+  QUEUED: 'queued',
+  RUNNING: 'running',
+  DONE: 'done',
+  NEEDS_YOU: 'needs_you',
+  FAILED: 'failed',
+  INTERRUPTED: 'interrupted',
+};
+
+const RULES = {
+  RUNNING_LINE: 'running in the background',
+  PHONE_STOPPED: 'that run stopped when the app closed, tap to run it again',
+  DESKTOP_STOPPED: 'that run stopped when Rook closed, tap to run it again',
+  PHONE_KEPT_GOING: "I kept going while your phone slept. Here's where I got to:",
+  DESKTOP_KEPT_GOING: "I kept going while Rook stayed in the tray. Here's where I got to:",
+  RETRY_LABEL: 'Run it again',
+};
+
+function stoppedLine(desktop = true) {
+  return desktop ? RULES.DESKTOP_STOPPED : RULES.PHONE_STOPPED;
+}
+
+function keptGoingLine(desktop = true) {
+  return desktop ? RULES.DESKTOP_KEPT_GOING : RULES.PHONE_KEPT_GOING;
+}
+
+function statusForResult(text) {
+  const t = String(text || '').trim();
+  const low = t.toLowerCase();
+  if (low.startsWith('error:') || low.startsWith('run failed') || low.startsWith('failed:')) return STATUS.FAILED;
+  if (/\bneeds? you\b/.test(low) || /\bneeds? your approval\b/.test(low) || low.includes('waiting on you') || low.includes('waiting for your approval')) return STATUS.NEEDS_YOU;
+  return STATUS.DONE;
+}
+
+function statusLabel(status) {
+  if (status === STATUS.QUEUED || status === STATUS.RUNNING) return RULES.RUNNING_LINE;
+  if (status === STATUS.DONE) return 'done';
+  if (status === STATUS.NEEDS_YOU) return 'needs you';
+  if (status === STATUS.FAILED) return 'failed';
+  if (status === STATUS.INTERRUPTED) return 'interrupted';
+  return String(status || '');
+}
+
+function oneLine(text, max = 160) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  let end = max;
+  for (let i = cut.length - 1; i >= Math.floor(max / 2); i--) {
+    if ('.!? '.includes(cut[i])) { end = i; break; }
+  }
+  return cut.slice(0, end).trimEnd().replace(/[.,;:]+$/, '') + '…';
+}
+
+function rowLine(run, desktop = true) {
+  const r = run || {};
+  const st = String(r.status || '');
+  if (st === STATUS.QUEUED || st === STATUS.RUNNING) return RULES.RUNNING_LINE;
+  if (st === STATUS.INTERRUPTED) return String(r.result || '').trim() || stoppedLine(desktop);
+  if (st === STATUS.DONE) return 'done: ' + oneLine(r.result, 120);
+  if (st === STATUS.NEEDS_YOU) return 'needs you: ' + oneLine(r.result, 120);
+  if (st === STATUS.FAILED) return 'failed: ' + oneLine(r.result, 120);
+  return st;
+}
+
+function chatCardText(run, desktop = true) {
+  const r = run || {};
+  if (r.status === STATUS.INTERRUPTED) return String(r.result || '').trim() || stoppedLine(desktop);
+  const raw = String(r.result || '').trim() || 'that run finished without an answer.';
+  return r.away ? keptGoingLine(desktop) + '\n\n' + raw : raw;
+}
+
+function normalizeRun(r) {
+  const x = r && typeof r === 'object' ? r : {};
+  return {
+    id: Number(x.id) || 0,
+    botId: Number(x.botId) || 1,
+    botName: String(x.botName || 'Rook'),
+    prompt: String(x.prompt || ''),
+    startedAt: Number(x.startedAt) || 0,
+    step: Number(x.step) || 0,
+    lastNote: String(x.lastNote || ''),
+    status: String(x.status || STATUS.QUEUED),
+    result: String(x.result || ''),
+    finishedAt: Number(x.finishedAt) || 0,
+    away: !!x.away,
+    retried: !!x.retried,
+    source: String(x.source || 'chat'),
+  };
+}
+
+class RunQueue {
+  constructor(store, { clock = () => Date.now(), desktop = true } = {}) {
+    this.store = store;
+    this.clock = clock;
+    this.desktop = desktop;
+  }
+
+  db() { return this.store.load(); }
+
+  rows() {
+    const db = this.db();
+    if (!Array.isArray(db.runQueue)) db.runQueue = [];
+    return db.runQueue.map(normalizeRun);
+  }
+
+  recent(limit = 50) {
+    return this.rows().sort((a, b) => a.startedAt - b.startedAt || a.id - b.id).slice(-limit);
+  }
+
+  row(id) {
+    const found = this.db().runQueue.find((r) => Number(r.id) === Number(id));
+    return found ? normalizeRun(found) : null;
+  }
+
+  active() {
+    return this.rows().filter((r) => r.status === STATUS.QUEUED || r.status === STATUS.RUNNING);
+  }
+
+  findActive(botId, prompt) {
+    const clean = String(prompt || '').trim();
+    return this.rows().find((r) => (r.status === STATUS.QUEUED || r.status === STATUS.RUNNING) && Number(r.botId) === Number(botId || 1) && r.prompt.trim() === clean) || null;
+  }
+
+  add({ botId = 1, botName = 'Rook', prompt, source = 'chat', startedAt = this.clock() } = {}) {
+    const db = this.db();
+    if (!Array.isArray(db.runQueue)) db.runQueue = [];
+    const id = this.store.nextId(db.runQueue, 'runs');
+    const row = normalizeRun({ id, botId, botName, prompt, source, startedAt, status: STATUS.QUEUED });
+    db.runQueue.push(row);
+    this.store.save();
+    return row;
+  }
+
+  update(id, patch) {
+    const db = this.db();
+    const i = db.runQueue.findIndex((r) => Number(r.id) === Number(id));
+    if (i < 0) return null;
+    db.runQueue[i] = normalizeRun({ ...db.runQueue[i], ...patch });
+    this.store.save();
+    return normalizeRun(db.runQueue[i]);
+  }
+
+  start(id, note = '') {
+    return this.update(id, { status: STATUS.RUNNING, step: Math.max(1, Number((this.row(id) || {}).step) || 0), lastNote: String(note || RULES.RUNNING_LINE) });
+  }
+
+  progress(id, step, lastNote) {
+    const row = this.row(id);
+    if (!row || (row.status !== STATUS.QUEUED && row.status !== STATUS.RUNNING)) return row;
+    return this.update(id, { status: STATUS.RUNNING, step: Math.max(1, Number(step) || 1), lastNote: oneLine(lastNote || RULES.RUNNING_LINE, 160) });
+  }
+
+  finish(id, status, result, { away = false, finishedAt = this.clock() } = {}) {
+    return this.update(id, { status, result: String(result || ''), finishedAt, away: !!away });
+  }
+
+  interruptStale(now = this.clock()) {
+    const changed = [];
+    for (const r of this.rows()) {
+      if (r.status !== STATUS.QUEUED && r.status !== STATUS.RUNNING) continue;
+      const row = this.finish(r.id, STATUS.INTERRUPTED, stoppedLine(this.desktop), { away: true, finishedAt: now });
+      changed.push(row);
+    }
+    return changed;
+  }
+
+  recoverOnStart(now = this.clock()) {
+    if (this.desktop) {
+      for (const r of this.rows()) {
+        if (r.status === STATUS.INTERRUPTED) this.update(r.id, { retried: false });
+      }
+    }
+    return this.interruptStale(now);
+  }
+
+  retry(id) {
+    const row = this.row(id);
+    if (!row) return null;
+    this.update(id, { retried: true });
+    return row;
+  }
+}
+
+module.exports = { STATUS, RULES, stoppedLine, keptGoingLine, statusForResult, statusLabel, oneLine, rowLine, chatCardText, normalizeRun, RunQueue };

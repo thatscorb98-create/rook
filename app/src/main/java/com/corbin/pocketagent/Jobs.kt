@@ -1,8 +1,16 @@
 package com.corbin.pocketagent
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import android.util.Log
+import androidx.core.app.NotificationCompat
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
@@ -201,7 +209,7 @@ object WorkManagerOps : WorkOps {
             .setInitialDelay(delayMs.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
             .setInputData(workDataOf("job_id" to jobId))
             .build()
-        WorkManager.getInstance(ctx).enqueueUniqueWork(uniqueName, ExistingWorkPolicy.REPLACE, req)
+        WorkManager.getInstance(ctx).enqueueUniqueWork(uniqueName, ExistingWorkPolicy.KEEP, req)
     }
 
     override fun enqueuePeriodic(uniqueName: String, jobId: Long, intervalMinutes: Long, delayMs: Long) {
@@ -211,7 +219,7 @@ object WorkManagerOps : WorkOps {
             .setInitialDelay(delayMs.coerceAtLeast(0L), TimeUnit.MILLISECONDS)
             .setInputData(workDataOf("job_id" to jobId))
             .build()
-        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(uniqueName, ExistingPeriodicWorkPolicy.UPDATE, req)
+        WorkManager.getInstance(ctx).enqueueUniquePeriodicWork(uniqueName, ExistingPeriodicWorkPolicy.KEEP, req)
     }
 
     override fun cancel(uniqueName: String) {
@@ -335,10 +343,12 @@ class JobWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         JobApp.context = applicationContext
         val jobId = inputData.getLong("job_id", -1L)
+        if (ModePrefs.isAbliterated(applicationContext)) return Result.success()
         val db = MemoryDb(applicationContext)
         val job = db.job(jobId) ?: return Result.success()
         if (!job.active) return Result.success()
         if (db.isBotPaused(BotRules.ROOK_ID)) return Result.success()
+        try { setForeground(jobForegroundInfo(job)) } catch (e: Exception) { Log.i(TAG, "JOB FOREGROUND unavailable: ${e.message}") }
         Log.i(TAG, "JOB START id=${job.id} what=${job.what.take(80)} periodic=${job.periodic}")
         val resultText = try {
             JobRunner().run { steps ->
@@ -352,7 +362,8 @@ class JobWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
         Log.i(TAG, "JOB DONE id=${job.id} resultId=$resultId text=${resultText.take(240).replace("\n", " | ")}")
         val allowed = Notifier.canNotify(applicationContext)
         if (allowed) {
-            val posted = Notifier.postJobResult(applicationContext, resultId, job.what, JobText.brief(resultText))
+            val status = RunQueueRules.statusForResult(resultText)
+            val posted = Notifier.postJobResult(applicationContext, resultId, job.what, JobText.brief(resultText), status = status)
             if (posted) db.markResultNotified(resultId)
         } else {
             Log.i(TAG, "JOB NOTIFY skipped: permission off, result waits in app resultId=$resultId")
@@ -362,7 +373,34 @@ class JobWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
         } else {
             db.deactivateJob(job.id)
         }
+        try {
+            val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            nm?.cancel(JOB_FOREGROUND_ID)
+        } catch (e: Exception) { }
         return Result.success()
+    }
+
+    private fun jobForegroundInfo(job: ScheduledJob): ForegroundInfo {
+        val ctx = applicationContext
+        if (Build.VERSION.SDK_INT >= 26) {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+            val ch = NotificationChannel(RunWorker.CHANNEL_FOREGROUND, "Rook background work", NotificationManager.IMPORTANCE_LOW)
+            ch.description = "Shows while Rook keeps working with the app closed"
+            nm?.createNotificationChannel(ch)
+        }
+        val open = Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val pi = PendingIntent.getActivity(ctx, JOB_FOREGROUND_ID, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(ctx, RunWorker.CHANNEL_FOREGROUND)
+            .setSmallIcon(R.drawable.ic_stat_fixer)
+            .setContentTitle("Rook is working on a scheduled job in the background")
+            .setContentText("I kept going while you were away.")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(pi)
+            .build()
+        return if (Build.VERSION.SDK_INT >= 29) {
+            ForegroundInfo(JOB_FOREGROUND_ID, n, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else ForegroundInfo(JOB_FOREGROUND_ID, n)
     }
 
     private suspend fun runJobModel(context: Context, db: MemoryDb, job: ScheduledJob, steps: Int): String {
@@ -403,6 +441,7 @@ class JobWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
 
     companion object {
         const val TAG = "FixerJob"
+        const val JOB_FOREGROUND_ID = 6241
     }
 }
 

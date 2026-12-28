@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.39.0': [
+    "Jobs and long runs keep going when the app is closed. Hiding the Rook window keeps the tray process alive, so a long research run or team run finishes in the tray and the chat says I kept going while Rook stayed in the tray. Here's where I got to.",
+    'A durable run queue survives a restart. If Rook is quit or killed mid-run, the next start shows one plain card: that run stopped when Rook closed, tap to run it again, with a Run it again button. Never spins forever. Memory and sync files are written atomically, so a kill cannot leave half a file.',
+    'Bots shows a small honest Background runs place: a live run says running in the background and an interrupted one says what happened. Phone 1.55.0 (versionCode 80) has the same queue, a foreground WorkManager run, one notification per finished job with the real result, and tapping it opens that chat. Nothing comes from Abliterated mode and there are no per-step notifications.',
+  ],
   '0.38.0': [
     'Long research runs now end with a real answer. Cookie and consent overlays are stripped before reading a page, and if a consent wall remains Rook tries the print view and then skips the page with a plain could not read note. The model never gets only we value your privacy.',
     'Helpers that hit their step limit or a provider error return what they already found marked partial, and the main bot keeps going with it. The main bot plans helper count and step budget, ends early with final_answer, and at the step limit writes the answer from what it has with a plain list of what it could not check. Progress notes stay in the same person voice.',

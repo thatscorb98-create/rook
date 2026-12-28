@@ -49,6 +49,7 @@ let hubArea = '';
 let approvalInboxState = null;
 let approvalsRenderSeq = 0;
 let botSettings = null;
+let runRows = [];
 let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null, template: 'blank', instructions: '', model: '', denyApps: new Set(), denyTools: new Set(), selectedId: null };
 function applyBotTemplate(t) {
   const tpl = t || { key: 'blank', label: 'Blank', job: '', instructions: '', color: 'blue', model: '', denyApps: [], denyTools: [], notify: true };
@@ -972,6 +973,9 @@ async function renderBotsHub(body) {
     return;
   }
   const bots = Array.isArray(m.bots) ? m.bots : [];
+  const runs = Array.isArray(m.runs) ? m.runs : [];
+  const runText = window.rook.runText || {};
+  const activeRunsFor = (botId) => runs.some((r) => (r.status === 'queued' || r.status === 'running') && Number(r.botId) === Number(botId));
   const templates = (tplRes && tplRes.templates) || [];
   const waitingAll = (inbox && !inbox.off && Array.isArray(inbox.waiting)) ? inbox.waiting : [];
   const sorted = [...bots].sort((a, b) => (Number(a.id) === 1 ? -1 : 0) - (Number(b.id) === 1 ? -1 : 0) || String(a.name).localeCompare(String(b.name)));
@@ -1103,6 +1107,22 @@ async function renderBotsHub(body) {
   body.appendChild(topActions);
   if (botsUi.message) body.appendChild(el('p', 'status-ok', botsUi.message));
   if (botsUi.error) body.appendChild(el('p', 'status-bad', botsUi.error));
+  // Piece 62: small honest status place for background runs and interrupted runs.
+  const activeNow = runs.filter((r) => r.status === 'queued' || r.status === 'running');
+  const otherRuns = runs.filter((r) => r.status !== 'queued' && r.status !== 'running' && !(r.status === 'interrupted' && r.retried)).sort((a, b) => (Number(b.startedAt) || 0) - (Number(a.startedAt) || 0));
+  const shownRuns = [...activeNow, ...otherRuns].slice(0, 6);
+  if (shownRuns.length) {
+    const runCard = el('div', 'card run-list');
+    runCard.appendChild(el('h3', null, 'Background runs'));
+    for (const r of shownRuns) {
+      const line = el('div', 'run-row');
+      line.appendChild(el('div', 'run-prompt', window.rook.runOneLine(r.prompt, 80)));
+      line.appendChild(el('div', 'muted run-line', window.rook.runRowLine(r)));
+      runCard.appendChild(line);
+    }
+    body.appendChild(runCard);
+  }
+  const thrown = runs.find((r) => Number(r.botId) === Number(selected.id) && r.status === 'interrupted' && !r.retried);
 
   const layout = el('div', 'bots-layout');
   const sidebar = el('aside', 'bot-sidebar');
@@ -1114,8 +1134,11 @@ async function renderBotsHub(body) {
 
   const presenceFor = (b) => {
     const waiting = typeof BotPresence !== 'undefined' ? BotPresence.waitingFor(waitingAll, b) : 0;
-    const working = !!busy && (Number(b.id) === 1 || (botChat && botChat.bot && Number(botChat.bot.id) === Number(b.id)));
-    return typeof BotPresence !== 'undefined' ? BotPresence.status(b, waiting, working) : { key: 'idle', label: 'Idle', waiting };
+    const bgActive = activeRunsFor(b.id);
+    const working = (!!busy && (Number(b.id) === 1 || (botChat && botChat.bot && Number(botChat.bot.id) === Number(b.id)))) || bgActive;
+    const st = typeof BotPresence !== 'undefined' ? BotPresence.status(b, waiting, working) : { key: 'idle', label: 'Idle', waiting };
+    if (bgActive && !st.paused) return { ...st, key: 'working', label: runText.RUNNING_LINE || 'running in the background', waiting };
+    return st;
   };
 
   for (const b of sorted) {
@@ -1164,6 +1187,7 @@ async function renderBotsHub(body) {
   statusLine.textContent = `Status: ${selSt.label}${selSt.waiting > 0 ? ' · ' + selSt.waiting + ' approval' + (selSt.waiting === 1 ? '' : 's') + ' waiting' : ''}`;
   c.appendChild(statusLine);
   c.appendChild(el('div', 'muted', selected.notify === false ? 'Notify me: off' : 'Notify me: on'));
+  if (thrown) c.appendChild(el('div', 'muted run-line', window.rook.runRowLine(thrown)));
   if (selected.paused) c.appendChild(el('div', 'muted', 'Paused. Its schedules, triggers, workflows and lead check-ins do not start until you resume it.'));
   const row = el('div', 'bot-detail-actions');
   const chat = el('button', 'primary-btn', 'Open chat'); chat.type = 'button'; chat.onclick = () => openBotChat(selected.id);
@@ -1574,8 +1598,49 @@ function renderChat(items) {
     for (const h of currentHandoffs) {
       if (Number(h.callerBotId) === 1) addHandoffLine(h);
     }
+    for (const r of runRows) {
+      if (r.status === 'interrupted' && !r.retried) addInterruptedRunCard(r);
+    }
   }
   scrollToBottom();
+}
+
+function addInterruptedRunCard(r) {
+  const text = window.rook.runText || {};
+  const row = el('div', 'bubble-row agent run-card-row');
+  const b = el('div', 'bubble agent-bubble run-card interrupted');
+  b.appendChild(el('p', 'bubble-text', r.result || text.DESKTOP_STOPPED || 'that run stopped when Rook closed, tap to run it again'));
+  const btn = el('button', 'primary-btn run-retry-btn', text.RETRY_LABEL || 'Run it again');
+  btn.type = 'button';
+  btn.dataset.runId = String(r.id);
+  btn.onclick = async () => {
+    if (busy) { toast('Wait for the current task to finish first.'); return; }
+    oldRunStatus();
+    row.remove();
+    setBusy(true);
+    const st = el('div', 'run-status running', (window.rook.runText || {}).RUNNING_LINE || 'running in the background');
+    st.id = 'runStatusLine';
+    $('messages').appendChild(st);
+    scrollToBottom();
+    const res = await window.rook.runRetry(r.id);
+    if (!res || !res.ok) { setBusy(false); toast((res && res.error) || 'Could not run it again.'); }
+  };
+  b.appendChild(btn);
+  row.appendChild(b);
+  $('messages').appendChild(row);
+  return row;
+}
+
+function oldRunStatus() {
+  const s = document.getElementById('runStatusLine');
+  if (s) s.remove();
+}
+
+function updateRunStatus(status, label) {
+  const s = document.getElementById('runStatusLine');
+  if (!s) return;
+  s.className = 'run-status ' + String(status || '');
+  s.textContent = label || String(status || '');
 }
 
 function setBusy(v) {
@@ -1597,8 +1662,15 @@ async function send(text, attachments, retry) {
   if (!t && atts.length === 0) return;
   setBusy(true);
   live = null;
+  if (mode === 'NORMAL') {
+    oldRunStatus();
+    const st = el('div', 'run-status running', (window.rook.runText || {}).RUNNING_LINE || 'running in the background');
+    st.id = 'runStatusLine';
+    $('messages').appendChild(st);
+    scrollToBottom();
+  }
   const r = await window.rook.send(t, atts, !!retry);
-  if (!r.ok) { setBusy(false); toast(r.error || 'Could not send.'); }
+  if (!r.ok) { updateRunStatus('failed', 'failed'); setBusy(false); toast(r.error || 'Could not send.'); }
 }
 
 async function retryLast(agentText) {
@@ -1624,6 +1696,8 @@ function handleEvent(ev) {
   if (ev.type === 'user') {
     hideBubbleMenu(); hideSkillSheet();
     addUserBubble(ev.text, ev.attachments);
+    const st = document.getElementById('runStatusLine');
+    if (st) $('messages').appendChild(st);
   } else if (ev.type === 'delta') {
     if (!live) {
       live = addAgentBubble('', false, false);
@@ -1679,10 +1753,13 @@ function handleEvent(ev) {
     addActions(finalBubble, ev.text, true);
     markLastAgentRetry();
     live = null;
+    const doneStatus = window.rook.runStatusFor(ev.text);
+    updateRunStatus(doneStatus, window.rook.runStatusLabel(doneStatus));
     scrollToBottom();
   } else if (ev.type === 'error') {
     if (live && !live.step) { live.row.remove(); live = null; }
     live = null;
+    if (ev.text === 'Stopped.') oldRunStatus(); else updateRunStatus('failed', 'failed');
     addAgentBubble(ev.text, true, false);
   } else if (ev.type === 'handoff') {
     if (mode === 'NORMAL' && ev.handoff) {
@@ -4833,6 +4910,7 @@ async function init() {
 
   window.rook.onEvent(handleEvent);
   const s = await window.rook.init();
+  runRows = Array.isArray(s.runs) ? s.runs : [];
   syncState = s.sync || null;
   currentHandoffs = s.handoffs || [];
   updateState = s.update || null;

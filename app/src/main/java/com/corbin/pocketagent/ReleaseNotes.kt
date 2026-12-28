@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.55.0" to listOf(
+            "Jobs and long runs keep going when the app is closed. On the phone a long run or team run continues with a small ongoing background note, survives the screen going off and the app being closed, and never starts a second copy. Scheduled jobs fire on time through WorkManager and show a foreground note while they work.",
+            "One notification per finished job or run with the real result line: Rook: done, Rook: needs you or Rook: failed. Tapping it opens that chat. No step notifications; your notification settings and per-bot Notify me are respected, and nothing comes from Abliterated mode.",
+            "A durable queue keeps each run's id, bot, prompt, started at, step, last note and status. If a run is killed mid-way, next start either continues it or shows the plain line that run stopped when the app closed, tap to run it again. On desktop hiding the window keeps Rook in the tray and working; quitting closes the run cleanly and shows the same card on next launch. Bots pages and the job list say running in the background or what happened. Version 1.55.0 (versionCode 80) on phone, 0.39.0 on desktop."
+        ),
         "1.54.0" to listOf(
             "Long research runs now end with a real answer. Cookie and consent overlays are stripped before reading a page, and if a consent wall remains Rook tries the print view and then skips the page with a plain could not read note. The model never gets only we value your privacy.",
             "Helpers that hit their step limit or a provider error return what they already found marked partial, and the main bot keeps going with it. The main bot plans helper count and step budget, ends early with final_answer, and at the step limit writes the answer from what it has with a plain list of what it could not check. Progress notes stay in the same person voice.",

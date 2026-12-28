@@ -18,6 +18,23 @@ class RookApp : Application(), Application.ActivityLifecycleCallbacks {
         JobApp.context = applicationContext
         AppLock.init(AppLockPrefs.enabled(this))
         registerActivityLifecycleCallbacks(this)
+        // Piece 62: durable background runs and scheduled work do not depend on the activity.
+        RunQueueRecovery.recoverOnStart(this)
+        Thread {
+            try {
+                val db = MemoryDb(applicationContext)
+                if (!ModePrefs.isAbliterated(applicationContext)) {
+                    val now = System.currentTimeMillis()
+                    for (job in db.activeJobs()) {
+                        try {
+                            val delay = (job.nextRunAt - now).coerceAtLeast(0L)
+                            if (job.periodic) WorkManagerOps.enqueuePeriodic(job.uniqueName, job.id, job.intervalMinutes, delay)
+                            else WorkManagerOps.enqueueOnce(job.uniqueName, job.id, delay)
+                        } catch (e: Exception) { }
+                    }
+                }
+            } catch (e: Exception) { }
+        }.start()
     }
 
     override fun onActivityStarted(activity: Activity) {

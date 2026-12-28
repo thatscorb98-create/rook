@@ -1046,3 +1046,28 @@ body.mode-abliterated {
 .hub-row:hover { border-color: var(--accent-top); }
 .lib-card { border-radius: var(--radius-card); }
 .section-title { font-size: var(--font-heading); }
+
+/* Piece 62: plain background-run state in the chat and on the Bots page. */
+.run-status {
+  align-self: flex-start; max-width: 100%; margin: 10px 0; padding: 9px 12px;
+  border-radius: 12px; border: 1px solid var(--card-stroke); background: var(--step-fill);
+  color: var(--text-secondary); font-size: 13px; font-weight: 600; line-height: 1.35;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.run-status.running { color: var(--accent-top); }
+.run-status.done { color: var(--success-text); }
+.run-status.needs_you { color: var(--warning-text); }
+.run-status.failed { color: var(--warning-text); }
+.run-card .bubble { max-width: min(78%, 620px); }
+.run-retry-btn { margin-top: 10px; min-height: 36px; white-space: normal; }
+.run-list { margin-top: 12px; }
+.run-list h3 { margin: 0 0 8px; font-size: var(--font-heading); color: var(--text-primary); }
+.run-row { padding: 8px 0; border-top: 1px solid var(--card-stroke); min-width: 0; }
+.run-row:first-of-type { border-top: none; padding-top: 0; }
+.run-prompt { font-size: var(--font-body); color: var(--text-primary); overflow-wrap: anywhere; }
+.run-line { margin-top: 2px; font-size: var(--font-small); line-height: 1.4; overflow-wrap: anywhere; }
+@media (max-width: 520px) {
+  .run-status { font-size: 12.5px; padding: 8px 10px; }
+  .run-card .bubble { max-width: 100%; }
+  .run-retry-btn { width: 100%; }
+}

@@ -21,6 +21,8 @@ object Notifier {
 
     const val ACTION_OPEN_RESULT = "com.corbin.pocketagent.OPEN_RESULT"
     const val EXTRA_RESULT_ID = "open_result_id"
+    const val ACTION_OPEN_RUN = "com.corbin.pocketagent.OPEN_RUN"
+    const val EXTRA_RUN_ID = "open_run_id"
 
     const val CHANNEL_TIMERS = "rook_timers"
     const val CHANNEL_TIMERS_NAME = "Rook timers"
@@ -67,17 +69,19 @@ object Notifier {
     }
 
     /** Posts a finished scheduled job notification. Tapping it opens that result line in the chat. */
-    fun postJobResult(context: Context, resultId: Long, what: String, brief: String, botId: Long = BotRules.ROOK_ID): Boolean {
+    fun postJobResult(context: Context, resultId: Long, what: String, brief: String, botId: Long = BotRules.ROOK_ID, status: String = RunQueueStatus.DONE): Boolean {
         if (!canNotify(context) || !BotNotifyRules.allows(context, botId)) return false
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
         val channel = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT)
         channel.description = "Notifications from Rook"
         manager.createNotificationChannel(channel)
-        val title = "Rook: " + JobText.shortLine(what)
+        val title = RunQueueRules.notificationTitle(status) + " · " + JobText.shortLine(what)
         val body = brief.ifBlank { "Finished." }
         val intent = Intent(context, MainActivity::class.java).apply {
             action = ACTION_OPEN_RESULT
             putExtra(EXTRA_RESULT_ID, resultId)
+            putExtra("bot_id", botId)
+            putExtra("job_what", what)
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         }
         val pi = PendingIntent.getActivity(
@@ -94,6 +98,41 @@ object Notifier {
             .build()
         return try {
             manager.notify((3000 + resultId).toInt(), notification)
+            true
+        } catch (e: SecurityException) {
+            false
+        }
+    }
+
+    /** One notification per finished run (done / needs you / failed). Tapping it opens that run's chat. */
+    fun postRunFinished(context: Context, runId: Long, botId: Long, status: String, result: String): Boolean {
+        if (!canNotify(context) || !BotNotifyRules.allows(context, botId)) return false
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return false
+        val channel = NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_DEFAULT)
+        channel.description = "Notifications from Rook"
+        manager.createNotificationChannel(channel)
+        val body = RunQueueRules.notificationLine(result).ifBlank { "Finished." }
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = ACTION_OPEN_RUN
+            putExtra(EXTRA_RUN_ID, runId)
+            putExtra("bot_id", botId)
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val notifyId = (6000 + runId).toInt()
+        val pi = PendingIntent.getActivity(
+            context, notifyId, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_fixer)
+            .setContentTitle(RunQueueRules.notificationTitle(status))
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .build()
+        return try {
+            manager.notify(notifyId, notification)
             true
         } catch (e: SecurityException) {
             false

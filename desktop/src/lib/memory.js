@@ -7,8 +7,11 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { writeFileAtomic } = require('./atomic');
+const { normalizeRun } = require('./run-queue');
 
-const SCHEMA_VERSION = 4;
+// Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
+const SCHEMA_VERSION = 5;
 const ROOK_ID = 1;
 const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false };
 
@@ -30,6 +33,7 @@ function emptyStore(now = Date.now()) {
     providers: [],
     groups: [],
     groupMessages: [],
+    runQueue: [],
     checkin: { enabled: false, hour: 8, minute: 0, threadId: -1, updatedAt: 0 },
     nextIds: {},
   };
@@ -67,6 +71,8 @@ function normalize(store, now = Date.now()) {
     providers: Array.isArray(out.providers) ? out.providers : [],
     groups: Array.isArray(out.groups) ? out.groups : [],
     groupMessages: Array.isArray(out.groupMessages) ? out.groupMessages : [],
+    // Piece 62 migration: old memory.json (schema 4 and older) starts with an empty durable run queue.
+    runQueue: Array.isArray(out.runQueue) ? out.runQueue.map(normalizeRun) : [],
     checkin: normalizeCheckin(out.checkin),
     nextIds: out.nextIds && typeof out.nextIds === 'object' ? out.nextIds : {},
   };
@@ -96,19 +102,21 @@ class MemoryFile {
   }
   load() {
     if (this.data) return this.data;
+    let oldSchema = false;
     try {
-      this.data = normalize(JSON.parse(fs.readFileSync(this.file, 'utf8')));
+      const raw = JSON.parse(fs.readFileSync(this.file, 'utf8'));
+      oldSchema = !!raw && typeof raw === 'object' && Number(raw.schema) !== SCHEMA_VERSION;
+      this.data = normalize(raw);
     } catch (e) {
       this.data = emptyStore();
     }
+    // Migrate an older file in place once, atomically, so the new table survives restarts.
+    if (oldSchema) { try { this.save(); } catch (e) { /* next save will persist it */ } }
     return this.data;
   }
   save() {
     if (!this.data) return;
-    fs.mkdirSync(this.dir, { recursive: true });
-    const tmp = this.file + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), 'utf8');
-    fs.renameSync(tmp, this.file);
+    writeFileAtomic(this.file, JSON.stringify(this.data, null, 2));
   }
   // ---- Timers (piece 25). Local only; Abliterated never reaches these helpers. ----
   timers() {

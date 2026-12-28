@@ -1,0 +1,10 @@
+Emulator: AVD p59, wm size 390x844, wm density 160, Android 35
+Installed over old app: com.corbin.pocketagent versionCode 78 versionName 1.53.0
+New debug APK: versionCode 80 versionName 1.55.0
+21
+CREATE TABLE run_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', prompt TEXT NOT NULL, started_at INTEGER NOT NULL, step INTEGER NOT NULL DEFAULT 0, last_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued', result TEXT NOT NULL DEFAULT '', finished_at INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'chat')
+1|done|Find the best bike shop in Cleveland that is open on Sunday.|The best shop is Ohio City Bikes. They open at 10 on Sunday.|1|1
+2|needs_you|Compare two bike repair quotes and book the cheaper one.|I need you to pick a day before I book the repair.|1|1
+3|interrupted|Check which campgrounds near Cleveland still have July weekends free.|that run stopped when the app closed, tap to run it again|1|1
+4|interrupted|Look up the Saturday hours for three bike shops near me.|that run stopped when the app closed, tap to run it again|1|1
+5|running|Look up the Saturday hours for three bike shops near me.||0|0

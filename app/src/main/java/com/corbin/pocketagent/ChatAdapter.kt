@@ -369,7 +369,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 val tryAgain = holder.itemView.findViewById<Button>(R.id.agentTryAgain)
                 tryAgain.visibility = if (item.tryAgain) View.VISIBLE else View.GONE
                 if (item.tryAgain) {
-                    tryAgain.text = "Try again"
+                    tryAgain.text = if (item.retryRunId > 0L) RunQueueRules.RETRY_LABEL else "Try again"
                     Ui.quietButton(tryAgain, palette, density, 12f)
                     tryAgain.setTextColor(palette.accentTop)
                     tryAgain.setOnClickListener { onRetryItem?.invoke(position) }
