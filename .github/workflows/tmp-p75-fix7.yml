@@ -1,0 +1,97 @@
+name: tmp-p75-fix7
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tmp-p75-fix7.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Patch driver and push
+        run: |
+          set -e
+          git clone --depth 1 "https://x-access-token:$GH_TOKEN@github.com/thatscorb98-create/rook.git" repo
+          cd repo
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('docs/proof-p75/run_phone_proof.py')
+          s = p.read_text()
+          old0 = '''def scroll_to_text(target, max_swipes=16):
+    for _ in range(max_swipes):
+        if find_text(target):
+            return True
+        adb("shell", "input", "swipe", "540", "1750", "540", "800", "260")
+        time.sleep(0.7)
+    return find_text(target) is not None
+'''
+          new0 = old0 + '''
+
+def scroll_to_desc(target, max_swipes=24):
+    for _ in range(max_swipes):
+        if find_desc(target):
+            return True
+        adb("shell", "input", "swipe", "540", "1750", "540", "800", "260")
+        time.sleep(0.6)
+    return find_desc(target) is not None
+'''
+          if old0 not in s: raise SystemExit('missing scroll helper anchor')
+          s = s.replace(old0, new0, 1)
+          old = '''    # 4. Side menu + chats list.
+    tap_desc("Menu.")
+    wait_desc("Find in chat")
+    time.sleep(0.6)
+    screenshot("side-menu")
+    tap_desc("Chats")
+    wait_text("Today", timeout=20)
+    time.sleep(0.8)
+    screenshot("chats-list")
+    back()  # close chats dialog
+    time.sleep(0.5)
+    if find_desc("Find in chat"):
+        back()  # close menu
+    time.sleep(0.6)
+
+    # 5. Find in chat with a real match count.
+    tap_desc("Menu.")
+    tap_desc("Find in chat")
+'''
+          new = '''    # 4. Side menu + chats list.
+    tap_desc("Menu.")
+    wait_desc("Side menu")
+    time.sleep(0.6)
+    screenshot("side-menu")
+    if not scroll_to_desc("Chats"):
+        raise RuntimeError("side menu has no Chats row")
+    time.sleep(0.4)
+    tap_desc("Chats")
+    wait_text("Today", timeout=20)
+    time.sleep(0.8)
+    screenshot("chats-list")
+    back()  # close chats dialog; side menu stays open
+    time.sleep(0.5)
+
+    # 5. Find in chat with a real match count.
+    if not scroll_to_desc("Find in chat"):
+        raise RuntimeError("side menu has no Find in chat row")
+    time.sleep(0.4)
+    tap_desc("Find in chat")
+'''
+          if old not in s: raise SystemExit('missing side menu anchor')
+          s = s.replace(old, new, 1)
+          old2 = '        ("options-memory", "What I remember"),'
+          new2 = '        ("options-memory", "Facts Rook remembers."),'
+          if old2 not in s: raise SystemExit('missing options memory anchor')
+          s = s.replace(old2, new2, 1)
+          p.write_text(s)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/proof-p75/run_phone_proof.py
+          git commit -m 'Piece 75: scroll the side menu to Chats and Find in chat in the phone proof driver'
+          git pull --rebase origin main
+          git push origin HEAD:main
