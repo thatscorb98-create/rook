@@ -10,4 +10,4 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - run: curl -fsSL -o /tmp/p69.zip https://tmpfiles.org/dl/w0AV8BFpO9Ym/p69_changed.zip && unzip -o /tmp/p69.zip -d . && git config user.name 'Rook CI' && git config user.email 'rook-ci@users.noreply.github.com' && git add -A && git commit -m 'Piece 69 real video generation on desktop and phone' && git push origin HEAD:main
+      - run: curl -fsSL -o /tmp/p69.zip 'https://tmpfiles.org/dl/1798462943.c2e4843427521138/w0AV8BFpO9Ym/p69_changed.zip' && unzip -o /tmp/p69.zip -d . && git config user.name 'Rook CI' && git config user.email 'rook-ci@users.noreply.github.com' && git add -A && git commit -m 'Piece 69 real video generation on desktop and phone' && git push origin HEAD:main
