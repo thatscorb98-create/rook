@@ -621,12 +621,13 @@ object LibraryRules {
     const val SLIDE = "slide"
     const val LINK = "link"
     const val RESULT = "result"
+    const val VIDEO = "video"
     const val OTHER = "other"
 
     val chips = listOf(ALL to "All", IMAGE to "Images", DOC to "Docs", SHEET to "Sheets", SLIDE to "Slides", LINK to "Links", OTHER to "Other")
 
     /** Per-bot Library type filters, in screen order. */
-    val typeChips = listOf(ALL to "All", FILE to "Files", PAGE to "Pages", IMAGE to "Images", LINK to "Links", RESULT to "Results")
+    val typeChips = listOf(ALL to "All", FILE to "Files", PAGE to "Pages", IMAGE to "Images", LINK to "Links", RESULT to "Results", VIDEO to "Videos")
 
     val groupOrder = listOf("Today", "Yesterday", "This week", "Earlier")
 
@@ -639,6 +640,7 @@ object LibraryRules {
         PAGE -> "Page"
         LINK -> "Link"
         RESULT -> "Result"
+        VIDEO -> "Video"
         else -> "File"
     }
 
@@ -700,7 +702,7 @@ object LibraryRules {
     fun counts(items: List<LibraryEntry>): Map<String, Int> {
         val out = HashMap<String, Int>()
         out[ALL] = items.size
-        for (k in listOf(FILE, PAGE, IMAGE, LINK, RESULT)) out[k] = items.count { it.kind == k }
+        for (k in listOf(FILE, PAGE, IMAGE, LINK, RESULT, VIDEO)) out[k] = items.count { it.kind == k }
         return out
     }
 

@@ -7,6 +7,7 @@ const Library = require('../lib/library');
 const Nav = require('../lib/nav');
 const RunQueue = require('../lib/run-queue');
 const Media = require('../lib/media');
+const Video = require('../lib/video');
 
 contextBridge.exposeInMainWorld('rook', {
   init: () => ipcRenderer.invoke('rook:init'),
@@ -33,6 +34,15 @@ contextBridge.exposeInMainWorld('rook', {
   botRows: (bot) => Nav.botRows(bot),
   botColors: Nav.BOT_COLORS,
   tabForView: (view) => Nav.tabForView(view),
+  videoSettings: () => ipcRenderer.invoke('rook:videoSettings'),
+  videoSettingsSave: (payload) => ipcRenderer.invoke('rook:videoSettingsSave', payload || {}),
+  videoJobs: () => ipcRenderer.invoke('rook:videoJobs'),
+  videoData: (payload) => ipcRenderer.invoke('rook:videoData', payload || {}),
+  videoOpen: (payload) => ipcRenderer.invoke('rook:videoOpen', payload || {}),
+  videoShare: (payload) => ipcRenderer.invoke('rook:videoShare', payload || {}),
+  videoPickSource: () => ipcRenderer.invoke('rook:videoPickSource'),
+  videoRules: Video.RULES,
+  videoProviders: Video.PROVIDER_LIST,
   libraryGet: () => ipcRenderer.invoke('rook:library'),
   libraryPin: (id, pinned) => ipcRenderer.invoke('rook:libraryPin', { id, pinned: !!pinned }),
   libraryRename: (id, title) => ipcRenderer.invoke('rook:libraryRename', { id, title }),

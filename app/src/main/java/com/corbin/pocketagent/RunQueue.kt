@@ -41,8 +41,16 @@ data class RunRecord(
     val delivered: Boolean,
     val away: Boolean,
     val source: String,
-    val actionLog: String = ""
+    val actionLog: String = "",
+    val kind: String = "run",
+    val videoJson: String = ""
 )
+
+interface VideoRunStore {
+    fun addVideoRun(botId: Long, botName: String, prompt: String, source: String, startedAt: Long, status: String, videoJson: String): Long
+    fun activeVideoRuns(): List<RunRecord>
+    fun videoRuns(limit: Int = 20): List<RunRecord>
+}
 
 interface RunQueueStore {
     fun addRun(botId: Long, botName: String, prompt: String, source: String, startedAt: Long): Long
@@ -252,6 +260,15 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                 jobs = object : JobOps {
                     override suspend fun schedule(whenText: String, what: String): String =
                         "Error: cannot schedule another job from a background run."
+                },
+                videoStart = { prompt, secs, source ->
+                    val out = try {
+                        VideoService(VideoSettingsStore(db), db, files, mode = { Mode.NORMAL }).start(prompt, secs, source, bot.id, bot.name)
+                    } catch (e: Exception) { VideoStartResult(false, "error", "Error: " + (e.message ?: "the video job could not start."), "Error: " + (e.message ?: "the video job could not start.")) }
+                    if (out.ok) {
+                        try { VideoPollWorker.enqueue(applicationContext) } catch (e: Exception) { }
+                    }
+                    out
                 }
             )
             val prior = memory.recentMessages(20).filter { it.role == "user" || it.role == "assistant" }.toMutableList()

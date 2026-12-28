@@ -1049,6 +1049,7 @@ class LibraryActivity : RookScreen("Library") {
             LibraryRules.PAGE -> LibraryRules.pageFact(item.ref.ifBlank { item.preview })
             LibraryRules.LINK -> LibraryRules.linkFact(item.ref)
             LibraryRules.RESULT -> "Result · " + (item.preview.ifBlank { LibraryRules.previewLine(item.ref) })
+            LibraryRules.VIDEO -> if (item.preview.isNotBlank()) item.preview else "Video · ${LibraryRules.sizeText(item.bytes)}"
             else -> item.preview
         }
     }
@@ -1112,9 +1113,13 @@ class LibraryActivity : RookScreen("Library") {
 
     private fun openItem(item: LibraryEntry) {
         when (item.kind) {
-            LibraryRules.FILE, LibraryRules.IMAGE -> {
+            LibraryRules.FILE, LibraryRules.IMAGE, LibraryRules.VIDEO -> {
                 if (item.ref.isBlank()) { message = "That file has no name."; renderNow() }
-                else startActivity(Intent(this, FileViewerActivity::class.java).putExtra("name", item.ref).putExtra("mode", mode.name))
+                else if (item.kind == LibraryRules.VIDEO) {
+                    val f = fileStore.find(item.ref)
+                    if (f == null) { message = "That clip is no longer in Rook's folder."; renderNow() }
+                    else { val r = FileIntents.open(this, f); if (r.startsWith("Could not") || r.startsWith("No app")) { message = r; renderNow() } }
+                } else startActivity(Intent(this, FileViewerActivity::class.java).putExtra("name", item.ref).putExtra("mode", mode.name))
             }
             LibraryRules.PAGE, LibraryRules.LINK -> {
                 if (item.ref.isBlank()) { message = "That link is empty."; renderNow() }
@@ -1128,7 +1133,7 @@ class LibraryActivity : RookScreen("Library") {
 
     private fun shareItem(item: LibraryEntry) {
         when (item.kind) {
-            LibraryRules.FILE, LibraryRules.IMAGE -> {
+            LibraryRules.FILE, LibraryRules.IMAGE, LibraryRules.VIDEO -> {
                 val f = fileStore.find(item.ref)
                 if (f == null) { message = "That file is no longer in Rook's folder."; renderNow(); return }
                 message = FileIntents.share(this, f)
@@ -1220,11 +1225,11 @@ class LibraryActivity : RookScreen("Library") {
             return
         }
         val messageText = when (item.kind) {
-            LibraryRules.FILE, LibraryRules.IMAGE -> "Delete \"${item.title}\" from this bot's Library and from the Files folder?"
+            LibraryRules.FILE, LibraryRules.IMAGE, LibraryRules.VIDEO -> "Delete \"${item.title}\" from this bot's Library and from the Files folder?"
             else -> "Remove \"${item.title}\" from this bot's Library?"
         }
         AlertDialog.Builder(this)
-            .setTitle(if (item.kind == LibraryRules.FILE || item.kind == LibraryRules.IMAGE) "Delete file?" else "Delete item?")
+            .setTitle(if (item.kind == LibraryRules.FILE || item.kind == LibraryRules.IMAGE || item.kind == LibraryRules.VIDEO) "Delete file?" else "Delete item?")
             .setMessage(messageText)
             .setPositiveButton("Delete") { _, _ -> deleteItem(item, deletePublicPage = false) }
             .setNegativeButton("Cancel", null)
@@ -1261,7 +1266,7 @@ class LibraryActivity : RookScreen("Library") {
             return
         }
         try {
-            if (item.kind == LibraryRules.FILE || item.kind == LibraryRules.IMAGE) {
+            if (item.kind == LibraryRules.FILE || item.kind == LibraryRules.IMAGE || item.kind == LibraryRules.VIDEO) {
                 fileStore.find(item.ref)?.delete()
                 db.syncFileDelete(item.ref)
             }

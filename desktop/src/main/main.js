@@ -56,6 +56,7 @@ const ApprovalInbox = require('../lib/approval-inbox');
 const ModelCenter = require('../lib/models-center');
 const Groups = require('../lib/groups');
 const RunQueue = require('../lib/run-queue');
+const Video = require('../lib/video');
 const BotModel = require('../lib/bot-model');
 const Permissions = require('../lib/bot-permissions');
 const { LocationRules, PageRules } = Pages;
@@ -103,6 +104,7 @@ const safeStorageCipher = {
 };
 const vaultStore = new Vault.VaultStore({ file: path.join(appDataDir(), 'vault.json'), cipher: safeStorageCipher });
 const paymentCardStore = new Bookings.PaymentCardStore({ file: path.join(appDataDir(), 'payment-card.json'), cipher: safeStorageCipher });
+const videoSettingsStore = new Video.VideoSettingsStore({ file: path.join(appDataDir(), 'video-settings.json'), cipher: safeStorageCipher });
 const vaultSession = new Vault.VaultLockMachine();
 const vaultPin = new Vault.VaultPin({ file: path.join(appDataDir(), 'vault-pin.json') });
 const vaultClipboard = new Vault.VaultClipboard({
@@ -263,6 +265,33 @@ const syncService = new SyncService({
     sendEvent({ type: 'syncStatus', sync: syncService.status() });
   },
 });
+const toolVideoStart = (job) => videoStartFor(Number(job && job.botId) || 1, 'Rook')(job);
+const videoService = new Video.VideoService({
+  settingsStore: videoSettingsStore,
+  runQueue,
+  files,
+  memory,
+  libraryAdd: (item) => syncService.recordLibraryItem(item),
+  clock: () => Date.now(),
+  mode: () => mode,
+  onEvent: (ev) => { sendEvent(ev); },
+});
+function videoStartFor(botId = 1, botName = 'Rook') {
+  return async (job) => {
+    const out = await videoService.start({ ...(job || {}), botId: Number(botId) || 1, botName: botName || 'Rook' });
+    if (out && out.card) sendEvent({ type: 'videoCard', card: out.card });
+    else sendEvent({ type: 'videoCard', card: videoService.blockedCard(job || {}, out || {}) });
+    return out;
+  };
+}
+let videoPollTimer = null;
+function startVideoPolling() {
+  if (videoPollTimer) return;
+  videoPollTimer = setInterval(() => { videoService.pollAll().catch(() => {}); }, 3000);
+  if (videoPollTimer.unref) videoPollTimer.unref();
+  if (mode === NORMAL) videoService.pollAll().catch(() => {});
+}
+
 
 // Local Reach Workshop workspace (piece 27): separate memory file + shared sync record.
 lrwWorkspace = new Lrw.LrwWorkspace({
@@ -1547,6 +1576,7 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
   targetMemory.saveMessage('user', taskMessage);
   const history = [...prior, { role: 'user', content: taskMessage, attachments: [] }];
   const targetRunner = new Tools.ToolRunner({
+    videoStart: toolVideoStart,
     memory: targetMemory,
     files,
     readers: Readers,
@@ -1728,6 +1758,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
   const locBlock = locNeeded ? (locCity ? LocationRules.contextLine(locCity) : LocationRules.unknownContextLine()) : '';
   let team = null;
   const makeHelperRunner = (helperName, depth) => new Tools.ToolRunner({
+    videoStart: toolVideoStart,
     memory,
     files,
     readers: Readers,
@@ -1770,6 +1801,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
     onDone: (name, ok, line) => { try { console.log(`HELPER ${name} ${ok ? 'DONE' : 'FAILED'}: ${String(line || '').slice(0, 200)}`); } catch (e) { /* ignore */ } },
   });
   const runner = new Tools.ToolRunner({
+    videoStart: toolVideoStart,
     memory,
     files,
     readers: Readers,
@@ -1976,6 +2008,7 @@ async function runCustomWorkflow(id) {
   if (!wf0) return { ok: false, error: 'That workflow was not found.' };
   const started = Date.now();
   const runner = new Tools.ToolRunner({
+    videoStart: toolVideoStart,
     memory, files, readers: Readers, keys, lrw: lrwWorkspace, ownEmail,
     libraryAdd: (item) => syncService.recordLibraryItem(item),
     approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Workflow' }),
@@ -2141,6 +2174,7 @@ async function runGroupTurn(threadId, text) {
         const system = Prompt.groupSystem(bot, botMemory.promptBlock(incoming), skills, bots.filter((b) => Number(b.id) !== Number(bot.id)),
           Math.max(0, Groups.GroupRules.MAX_HANDOFFS - team.handoffs.length), historyBlock);
         const runner = new Tools.ToolRunner({
+    videoStart: toolVideoStart,
           memory: botMemory, files, readers: Readers, keys, ownEmail, timers: timerService, alarms: alarmService, team, agentName: bot.name, depth: 1,
           approve: (details) => askApproval(details && details.action, details, { botId: Number(bot.id), botName: bot.name, chat: 'Group chat' }),
           web: webBrowser,
@@ -2408,6 +2442,57 @@ function registerIpc() {
     const bots = (db.bots || []).map((b) => ({ id: b.id, name: b.name, color: b.color, archived: !!b.archived }));
     return { ok: true, incognito: false, items: syncService.libraryItems(), bots };
   });
+  ipcMain.handle('rook:videoSettings', () => {
+    if (mode === ABLITERATED) return { ok: true, off: true, line: Video.RULES.ABL_OFF, body: Video.RULES.ABL_BODY, providers: Video.PROVIDER_LIST, rules: Video.RULES, state: null };
+    return { ok: true, off: false, ...videoSettingsStore.state() };
+  });
+  ipcMain.handle('rook:videoSettingsSave', (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Video.RULES.ABL_OFF };
+    const r = videoSettingsStore.save(payload || {});
+    return r.ok ? { ok: true, ...r.state } : r;
+  });
+  ipcMain.handle('rook:videoJobs', () => {
+    if (mode === ABLITERATED) return { ok: true, off: true, items: [], line: Video.RULES.ABL_OFF };
+    return { ok: true, off: false, items: videoService.rows() };
+  });
+  ipcMain.handle('rook:videoData', (e, { path: filePath, name } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Video.RULES.ABL_OFF };
+    let target = null;
+    if (filePath) target = filePath;
+    else if (name) target = files.find(name);
+    if (!target || !fs.existsSync(target)) return { ok: false, error: 'That clip is no longer in Rook\'s folder.' };
+    try {
+      const bytes = fs.readFileSync(target);
+      if (bytes.length > 60 * 1024 * 1024) return { ok: false, error: 'That clip is too large to play inline. Use Open.' };
+      const ext = path.extname(target).slice(1).toLowerCase();
+      const mime = ext === 'webm' ? 'video/webm' : 'video/mp4';
+      return { ok: true, dataUrl: `data:${mime};base64,${bytes.toString('base64')}`, bytes: bytes.length };
+    } catch (err) { return { ok: false, error: 'Could not read that clip.' }; }
+  });
+  ipcMain.handle('rook:videoOpen', async (e, { path: filePath, name } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Video.RULES.ABL_OFF };
+    const target = filePath || (name ? files.find(name) : null);
+    if (!target) return { ok: false, error: 'That clip is no longer in Rook\'s folder.' };
+    const err = await shell.openPath(target);
+    return err ? { ok: false, error: 'Could not open that clip.' } : { ok: true };
+  });
+  ipcMain.handle('rook:videoShare', async (e, { path: filePath, name } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Video.RULES.ABL_OFF };
+    const target = filePath || (name ? files.find(name) : null);
+    if (!target) return { ok: false, error: 'That clip is no longer in Rook\'s folder.' };
+    shell.showItemInFolder(target);
+    return { ok: true, message: 'Shown in its folder so you can share it.' };
+  });
+  ipcMain.handle('rook:videoPickSource', async () => {
+    if (mode === ABLITERATED) return { ok: false, error: Video.RULES.ABL_OFF };
+    const out = await dialog.showOpenDialog(win, { title: 'Pick a picture', properties: ['openFile'], filters: [{ name: 'Pictures', extensions: ['png', 'jpg', 'jpeg', 'webp'] }] });
+    if (out.canceled || !out.filePaths.length) return { ok: false, canceled: true };
+    try {
+      const bytes = fs.readFileSync(out.filePaths[0]);
+      const ext = path.extname(out.filePaths[0]).slice(1).toLowerCase();
+      return { ok: true, name: path.basename(out.filePaths[0]), bytes, mime: ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg' };
+    } catch (err) { return { ok: false, error: 'Could not read that picture.' }; }
+  });
   ipcMain.handle('rook:libraryPin', async (e, { id, pinned } = {}) => syncService.libraryPin(id, !!pinned));
   ipcMain.handle('rook:libraryRename', async (e, { id, title } = {}) => syncService.libraryRename(id, title));
   ipcMain.handle('rook:libraryDelete', async (e, { id } = {}) => {
@@ -2415,8 +2500,8 @@ function registerIpc() {
     if (!id) return { ok: false, error: 'That Library item was not found.' };
     const item = syncService.libraryItems().find((x) => String(x.id) === String(id));
     const res = await syncService.libraryDelete(id);
-    if (res && res.ok && item && (item.kind === Library.FILE || item.kind === Library.IMAGE) && item.ref) {
-      const stillUsed = syncService.libraryItems().some((x) => x.ref === item.ref && (x.kind === Library.FILE || x.kind === Library.IMAGE));
+    if (res && res.ok && item && (item.kind === Library.FILE || item.kind === Library.IMAGE || item.kind === Library.VIDEO) && item.ref) {
+      const stillUsed = syncService.libraryItems().some((x) => x.ref === item.ref && (x.kind === Library.FILE || x.kind === Library.IMAGE || x.kind === Library.VIDEO));
       const target = files.find(item.ref);
       if (!stillUsed && target) { try { fs.unlinkSync(target); } catch (err) { /* file may already be gone */ } }
       try {
@@ -2442,6 +2527,13 @@ function registerIpc() {
     }
     const target = item.ref ? files.find(item.ref) : null;
     if (!target) return { ok: false, error: 'That file is no longer in Rook\'s folder.' };
+    if (item.kind === Library.VIDEO) {
+      try {
+        const bytes = fs.readFileSync(target);
+        const ext = path.extname(target).slice(1).toLowerCase();
+        return { ok: true, kind: 'video', name: item.title, type: 'Video', bytes: bytes.length, dataUrl: `data:${ext === 'webm' ? 'video/webm' : 'video/mp4'};base64,${bytes.toString('base64')}`, text: item.preview || '' };
+      } catch (err) { return { ok: false, error: 'Could not read that clip.' }; }
+    }
     const r = await Viewer.viewFile(target);
     return r && r.ok === false ? r : { ...r, ok: true, title: item.title };
   });
@@ -2476,7 +2568,7 @@ function registerIpc() {
     if (mode === ABLITERATED) return { ok: false, error: 'Library is off in Abliterated mode.' };
     const item = syncService.libraryItems().find((x) => String(x.id) === String(id));
     if (!item) return { ok: false, error: 'That Library item was not found.' };
-    const target = (item.kind === Library.FILE || item.kind === Library.IMAGE) && item.ref ? files.find(item.ref) : null;
+    const target = (item.kind === Library.FILE || item.kind === Library.IMAGE || item.kind === Library.VIDEO) && item.ref ? files.find(item.ref) : null;
     if (!target && item.kind !== Library.RESULT && item.kind !== Library.PAGE && item.kind !== Library.LINK) return { ok: false, error: 'That file is no longer in Rook\'s folder.' };
     try {
       const out = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: item.ref || item.title || 'file' });
@@ -3026,6 +3118,7 @@ function registerIpc() {
     const db = store.load();
     const bot = (db.bots || []).find((b) => Number(b.id) === 1) || { followUpAutoSend: false };
     return new Tools.ToolRunner({
+    videoStart: toolVideoStart,
       memory, files, readers: Readers, keys, lrw: lrwWorkspace, ownEmail,
       libraryAdd: (item) => syncService.recordLibraryItem(item),
       approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Local Reach Workshop' }),
@@ -3797,6 +3890,7 @@ app.whenReady().then(() => {
   // Piece 64: load alarms, recompute repeats in the current time zone and ring anything due while closed.
   try { alarmService.start(); } catch (e) { /* alarm start never blocks launch */ }
   startAlarmsTimer();
+  startVideoPolling();
   startGroupCheckTimer();
   // Check for updates on app ready (throttled, never during a turn or a download).
   maybeCheckForUpdate('ready');

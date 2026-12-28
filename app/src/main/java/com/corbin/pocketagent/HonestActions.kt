@@ -116,6 +116,7 @@ object HonestActions {
         if (has(ctx, "email", "mail")) return listOf("gmail_send", "mail_send")
         if (has(ctx, "remember", "memory", "fact", "note")) return listOf("remember", "save_result", "lrw_note")
         if (has(ctx, "file", "document", "pdf", "document")) return listOf("make_file", "write_file")
+        if (has(ctx, "video", "clip", "animate")) return listOf("make_video")
         if (has(ctx, "picture", "image", "draw")) return listOf("make_image")
         return listOf(ANY)
     }

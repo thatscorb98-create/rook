@@ -77,6 +77,11 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     /** Finds a file so picture cards can show their picture. */
     var imageLoader: ((String) -> File?)? = null
+    /** Piece 69: chat video card callbacks. */
+    var onOpenVideoSettings: (() -> Unit)? = null
+    var onVideoSave: ((String) -> Unit)? = null
+    var onVideoShare: ((String) -> Unit)? = null
+    var onVideoOpen: ((String) -> Unit)? = null
 
     /** Gives file cards their kind, size and a short preview. */
     var previewLoader: ((String) -> FilePreview?)? = null
@@ -113,6 +118,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         is UiItem.Handoff -> 11
         is UiItem.ClockCard -> 12
         is UiItem.Day -> 13
+        is UiItem.VideoCard -> 14
         UiItem.Typing -> 7
     }
 
@@ -141,6 +147,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             10 -> R.layout.item_browser_card
             11 -> R.layout.item_handoff
             12 -> R.layout.item_clock
+            14 -> R.layout.item_video_card
             else -> R.layout.item_typing
         }
         val view = inflater.inflate(layout, parent, false)
@@ -569,6 +576,52 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 val button = holder.itemView.findViewById<Button>(R.id.phoneSetupButton)
                 Ui.primaryButton(button, palette, density, 12f)
                 button.setOnClickListener { onOpenPhoneSettings?.invoke() }
+            }
+            is UiItem.VideoCard -> {
+                val card = holder.itemView.findViewById<LinearLayout>(R.id.videoCard)
+                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
+                Ui.elevate(card, density, 1f, null)
+                val o = runCatching { org.json.JSONObject(item.cardJson) }.getOrDefault(org.json.JSONObject())
+                val status = o.optString("status", "")
+                holder.itemView.findViewById<TextView>(R.id.videoStatus).apply { text = o.optString("statusLabel", status); setTextColor(palette.textSecondary) }
+                holder.itemView.findViewById<TextView>(R.id.videoPrompt).apply { text = o.optString("prompt", "Video clip"); setTextColor(palette.textOnCard) }
+                val metaBits = listOf(o.optString("lengthLine", o.optInt("seconds", 0).toString() + " seconds"), o.optString("size"), o.optString("providerLabel")).filter { it.isNotBlank() }
+                holder.itemView.findViewById<TextView>(R.id.videoMeta).apply { text = metaBits.joinToString(" · "); setTextColor(palette.textSecondary) }
+                holder.itemView.findViewById<TextView>(R.id.videoPlan).apply { text = listOf(o.optString("maxLine"), o.optString("costLine")).filter { it.isNotBlank() }.joinToString(" · "); setTextColor(palette.textSecondary) }
+                holder.itemView.findViewById<TextView>(R.id.videoVoice).apply {
+                    text = o.optString("voiceLine", o.optString("line"))
+                    setTextColor(if (status == "failed" || status == "blocked" || status == "abliterated") palette.errorText else if (status == "done") palette.successText else palette.textOnCard)
+                }
+                val video = holder.itemView.findViewById<android.widget.VideoView>(R.id.videoPlayer)
+                val file = if (status == "done" && o.optBoolean("saved", false)) o.optString("file").takeIf { it.isNotBlank() } else null
+                if (file != null) {
+                    val f = imageLoader?.invoke(file)
+                    if (f != null && f.exists()) {
+                        video.visibility = View.VISIBLE
+                        try {
+                            val uri = androidx.core.content.FileProvider.getUriForFile(holder.itemView.context, holder.itemView.context.packageName + ".files", f)
+                            video.setVideoURI(uri)
+                            video.setMediaController(android.widget.MediaController(holder.itemView.context).also { it.setAnchorView(video) })
+                        } catch (e: Exception) { video.visibility = View.GONE }
+                    } else video.visibility = View.GONE
+                } else video.visibility = View.GONE
+                val openSettings = holder.itemView.findViewById<Button>(R.id.videoOpenSettings)
+                val save = holder.itemView.findViewById<Button>(R.id.videoSave)
+                val share = holder.itemView.findViewById<Button>(R.id.videoShare)
+                val open = holder.itemView.findViewById<Button>(R.id.videoOpen)
+                val missing = o.optBoolean("missingProvider", false)
+                openSettings.visibility = if (missing) View.VISIBLE else View.GONE
+                if (missing) { openSettings.text = "Open Video Settings"; Ui.primaryButton(openSettings, palette, density, 12f); openSettings.setOnClickListener { onOpenVideoSettings?.invoke() } }
+                val done = status == "done"
+                save.visibility = if (done) View.VISIBLE else View.GONE
+                share.visibility = if (done) View.VISIBLE else View.GONE
+                open.visibility = if (done) View.VISIBLE else View.GONE
+                if (done) {
+                    Ui.quietButton(save, palette, density, 11f); Ui.quietButton(share, palette, density, 11f); Ui.quietButton(open, palette, density, 11f)
+                    save.setOnClickListener { onVideoSave?.invoke(item.jobId.toString()) }
+                    share.setOnClickListener { onVideoShare?.invoke(o.optString("file")) }
+                    open.setOnClickListener { onVideoOpen?.invoke(o.optString("file")) }
+                }
             }
             is UiItem.FileOffer -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.fileOfferCard)

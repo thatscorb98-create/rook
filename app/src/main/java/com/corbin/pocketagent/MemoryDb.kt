@@ -9,7 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** SQLite storage in the app's own folder. No account, no sign-in, no cloud. */
-class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION), MemoryBackend, JobStore, AutomationStore, RoutineStore, ApprovalStore, TimerStore, AutoRuleStore, ProviderBackend, RunQueueStore {
+class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION), MemoryBackend, JobStore, AutomationStore, RoutineStore, ApprovalStore, TimerStore, AutoRuleStore, ProviderBackend, RunQueueStore, VideoRunStore {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE facts (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, learned_at INTEGER NOT NULL, source TEXT NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1)")
@@ -105,6 +105,11 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         }
         // Piece 68: bookings and payments tables (My details and the payment card live encrypted/plain in vault_meta).
         if (oldVersion < 25) createBookingsTables(db)
+        // Piece 69: video jobs reuse run_queue with kind and video metadata JSON (durable poll).
+        if (oldVersion < 26) {
+            try { db.execSQL("ALTER TABLE run_queue ADD COLUMN kind TEXT NOT NULL DEFAULT 'run'") } catch (e: Exception) { }
+            try { db.execSQL("ALTER TABLE run_queue ADD COLUMN video_json TEXT NOT NULL DEFAULT ''") } catch (e: Exception) { }
+        }
         // Piece 67: Vault per bot, key/token entries, last used and encrypted vault_meta.
         if (oldVersion >= 9 && oldVersion < 24) {
             db.execSQL("ALTER TABLE vault_items ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1")
@@ -1673,17 +1678,59 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     private fun createRunQueueTable(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS run_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', prompt TEXT NOT NULL, started_at INTEGER NOT NULL, step INTEGER NOT NULL DEFAULT 0, last_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued', result TEXT NOT NULL DEFAULT '', finished_at INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'chat', action_log TEXT NOT NULL DEFAULT '')")
+        db.execSQL("CREATE TABLE IF NOT EXISTS run_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', prompt TEXT NOT NULL, started_at INTEGER NOT NULL, step INTEGER NOT NULL DEFAULT 0, last_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued', result TEXT NOT NULL DEFAULT '', finished_at INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'chat', action_log TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'run', video_json TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE INDEX IF NOT EXISTS run_queue_status ON run_queue(status)")
     }
 
     private fun readRun(c: Cursor): RunRecord = RunRecord(
         c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getLong(4), c.getInt(5), c.getString(6),
         c.getString(7), c.getString(8), c.getLong(9), c.getInt(10) != 0, c.getInt(11) != 0, c.getInt(12) != 0, c.getString(13),
-        try { c.getString(14) ?: "" } catch (e: Exception) { "" }
+        try { c.getString(14) ?: "" } catch (e: Exception) { "" },
+        try { c.getString(15) ?: "run" } catch (e: Exception) { "run" },
+        try { c.getString(16) ?: "" } catch (e: Exception) { "" }
     )
 
-    private val runCols = arrayOf("id", "bot_id", "bot_name", "prompt", "started_at", "step", "last_note", "status", "result", "finished_at", "notified", "delivered", "away", "source", "action_log")
+    private val runCols = arrayOf("id", "bot_id", "bot_name", "prompt", "started_at", "step", "last_note", "status", "result", "finished_at", "notified", "delivered", "away", "source", "action_log", "kind", "video_json")
+
+
+    override fun addVideoRun(botId: Long, botName: String, prompt: String, source: String, startedAt: Long, status: String, videoJson: String): Long {
+        val v = ContentValues().apply {
+            put("bot_id", botId); put("bot_name", botName); put("prompt", prompt); put("started_at", startedAt)
+            put("step", 0); put("last_note", VideoRules.PROGRESS); put("status", status); put("result", "")
+            put("finished_at", 0L); put("notified", 0); put("delivered", 0); put("away", 0); put("source", source)
+            put("kind", "video"); put("video_json", videoJson)
+        }
+        return writableDatabase.insert("run_queue", null, v)
+    }
+
+    override fun activeVideoRuns(): List<RunRecord> {
+        val out = mutableListOf<RunRecord>()
+        readableDatabase.query("run_queue", runCols, "kind = ? AND status IN (?, ?)", arrayOf("video", RunQueueStatus.QUEUED, RunQueueStatus.RUNNING), null, null, "id ASC").use { c ->
+            while (c.moveToNext()) out.add(readRun(c))
+        }
+        return out
+    }
+
+    override fun videoRuns(limit: Int): List<RunRecord> {
+        val out = mutableListOf<RunRecord>()
+        readableDatabase.query("run_queue", runCols, "kind = ?", arrayOf("video"), null, null, "id DESC", limit.toString()).use { c ->
+            while (c.moveToNext()) out.add(readRun(c))
+        }
+        return out
+    }
+
+    fun updateVideoJob(id: Long, status: String, result: String, finishedAt: Long, lastNote: String, videoJson: String) {
+        val v = ContentValues().apply {
+            put("status", status); put("result", result.take(8000)); put("last_note", lastNote.take(300))
+            put("video_json", videoJson.take(80000))
+            if (finishedAt > 0L) put("finished_at", finishedAt)
+        }
+        writableDatabase.update("run_queue", v, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun updateVideoLastNote(id: Long, lastNote: String) {
+        writableDatabase.update("run_queue", ContentValues().apply { put("last_note", lastNote.take(300)) }, "id = ?", arrayOf(id.toString()))
+    }
 
     override fun addRun(botId: Long, botName: String, prompt: String, source: String, startedAt: Long): Long {
         val v = ContentValues().apply {
@@ -1702,7 +1749,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     override fun activeRuns(): List<RunRecord> {
         val out = mutableListOf<RunRecord>()
-        readableDatabase.query("run_queue", runCols, "status IN (?, ?)", arrayOf(RunQueueStatus.QUEUED, RunQueueStatus.RUNNING), null, null, "started_at ASC, id ASC").use { c ->
+        readableDatabase.query("run_queue", runCols, "status IN (?, ?) AND kind != ?", arrayOf(RunQueueStatus.QUEUED, RunQueueStatus.RUNNING, "video"), null, null, "started_at ASC, id ASC").use { c ->
             while (c.moveToNext()) out.add(readRun(c))
         }
         return out
@@ -1717,7 +1764,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     override fun findActiveRun(botId: Long, prompt: String): RunRecord? {
-        readableDatabase.query("run_queue", runCols, "bot_id = ? AND prompt = ? AND status IN (?, ?)", arrayOf(botId.toString(), prompt, RunQueueStatus.QUEUED, RunQueueStatus.RUNNING), null, null, "id DESC", "1").use { c ->
+        readableDatabase.query("run_queue", runCols, "bot_id = ? AND prompt = ? AND status IN (?, ?) AND kind != ?", arrayOf(botId.toString(), prompt, RunQueueStatus.QUEUED, RunQueueStatus.RUNNING, "video"), null, null, "id DESC", "1").use { c ->
             return if (c.moveToFirst()) readRun(c) else null
         }
     }
@@ -1758,6 +1805,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 25
+        private const val VERSION = 26
     }
 }

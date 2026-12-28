@@ -21,6 +21,7 @@ sealed class UiItem {
     data class Ask(val id: Long, val question: String, var answer: String? = null) : UiItem()
     data class PhoneSetup(val text: String) : UiItem()
     data class FileOffer(val name: String) : UiItem()
+    data class VideoCard(val jobId: Long, val cardJson: String) : UiItem()
     data class Welcome(val text: String) : UiItem()
     data class Suggestion(val id: Long, val text: String) : UiItem()
     data class Browser(

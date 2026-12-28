@@ -141,6 +141,10 @@ object StepRules {
                 if (what.isBlank()) "Running a command" else "Running $what"
             }
             "cloud_run" -> "Running the cloud computer"
+            "make_video" -> {
+                val prompt = short(s("prompt", "text", "description"), 44)
+                if (s("source", "image").isNotEmpty()) "Turning the picture into a video: $prompt" else "Making the video: $prompt"
+            }
             "make_image" -> {
                 val prompt = short(s("prompt", "text", "description"), 44)
                 if (s("source", "image").isNotEmpty()) "Editing the picture: $prompt" else "Making the picture: $prompt"
@@ -282,6 +286,7 @@ object StepRules {
             "make_file", "write_file", "lrw_save_draft", "lrw_make_demo", "mail_draft" -> "writing this up for you"
             "remember", "lrw_note", "lrw_save_lead" -> "saving that"
             "make_image" -> "making that picture for you"
+            "make_video" -> "making the clip now, this takes a minute"
             "open_file" -> "opening that for you"
             "ask" -> "i need one quick answer from you"
             else -> "working on that"
@@ -542,6 +547,7 @@ object StepRules {
             "run_command", "run_shell", "shell", "terminal", "command" -> "Command finished"
             "make_file" -> Regex("(?i)([\\w .-]+\\.(?:pdf|docx|csv|txt|md|xlsx|pptx))").find(t)?.groupValues?.get(1)?.let { "Made ${short(it, 36)}" } ?: "File made"
             "make_image" -> "Picture saved"
+            "make_video" -> if (t.contains(VideoRules.NO_PROVIDER)) "No video provider set up" else if (t.startsWith("Error", true)) "Video did not start" else "Video job started"
             "write_file" -> "Note saved"
             "list_files" -> "Listed the files"
             "share_file" -> "Share sheet opened"

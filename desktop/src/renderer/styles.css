@@ -1263,3 +1263,26 @@ body.abliterated .browser-card { background: var(--card); border-color: var(--ca
   .browser-status { font-size: 11px; }
   .browser-frame { height: clamp(160px, 27vh, 250px); }
 }
+
+/* Piece 69: video card and Video settings */
+.video-card { margin: 10px auto; max-width: 640px; padding: 14px; }
+.video-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.video-kicker { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.video-status { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(128,128,128,.4); }
+.video-prompt { font-weight: 600; margin-bottom: 4px; }
+.video-meta, .video-plan { font-size: 13px; opacity: .82; margin-top: 2px; }
+.video-voice { margin-top: 8px; font-size: 14px; }
+.video-voice.ok { font-weight: 600; }
+.video-voice.bad { font-weight: 600; }
+.video-player-box { margin-top: 8px; }
+.video-player, .lib-video { display: block; width: 100%; max-height: 360px; border-radius: 10px; background: #000; margin-top: 8px; }
+.video-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.video-error { font-size: 13px; padding: 8px 0; }
+.video-settings-card input { width: 100%; box-sizing: border-box; margin: 4px 0 10px; }
+.video-provider-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.video-provider-btn.active { font-weight: 700; outline: 2px solid currentColor; }
+.video-limit-line, .video-cost-line, .video-settings-line { font-size: 13px; margin: 4px 0; }
+@media (max-width: 520px) {
+  .video-card { margin: 8px 0; padding: 12px; }
+  .video-player { max-height: 260px; }
+}

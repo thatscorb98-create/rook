@@ -856,6 +856,116 @@ function addFileCard(name, path, bytes) {
   scrollToBottom();
 }
 
+
+// =====================================================================================
+// Piece 69: chat video card, progress updates and Library handoff
+// =====================================================================================
+const videoCardNodes = new Map();
+function videoElCard(card) {
+  const wrap = el('div', 'video-card card');
+  wrap.dataset.jobId = String(card.jobId || 0);
+  const head = el('div', 'video-card-head');
+  head.appendChild(el('span', 'video-kicker', 'Video clip'));
+  head.appendChild(el('span', 'video-status', String(card.statusLabel || card.status || '')));
+  wrap.appendChild(head);
+  wrap.appendChild(el('div', 'video-prompt', card.prompt || 'Video clip'));
+  const meta = el('div', 'video-meta', [card.lengthLine || `${card.seconds || 0} seconds`, card.size, card.providerLabel].filter(Boolean).join(' · '));
+  wrap.appendChild(meta);
+  const plan = el('div', 'video-plan', [card.maxLine || '', card.costLine || ''].filter(Boolean).join(' · '));
+  wrap.appendChild(plan);
+  const voice = el('div', 'video-voice', card.voiceLine || card.line || '');
+  wrap.appendChild(voice);
+  const playerBox = el('div', 'video-player-box');
+  wrap.appendChild(playerBox);
+  const actions = el('div', 'video-actions');
+  wrap.appendChild(actions);
+  return wrap;
+}
+
+function paintVideoCard(card, node) {
+  if (!card) return;
+  const wrap = node || videoCardNodes.get(String(card.jobId || 0));
+  if (!wrap) return;
+  wrap.dataset.status = String(card.status || '');
+  wrap.dataset.jobId = String(card.jobId || 0);
+  const status = wrap.querySelector('.video-status');
+  if (status) status.textContent = String(card.statusLabel || card.status || '');
+  const prompt = wrap.querySelector('.video-prompt');
+  if (prompt) prompt.textContent = card.prompt || 'Video clip';
+  const meta = wrap.querySelector('.video-meta');
+  if (meta) meta.textContent = [card.lengthLine || `${card.seconds || 0} seconds`, card.size, card.providerLabel].filter(Boolean).join(' · ');
+  const plan = wrap.querySelector('.video-plan');
+  if (plan) plan.textContent = [card.maxLine || '', card.costLine || ''].filter(Boolean).join(' · ');
+  const voice = wrap.querySelector('.video-voice');
+  if (voice) { voice.textContent = card.voiceLine || card.line || ''; voice.className = 'video-voice' + (card.status === 'failed' || card.status === 'blocked' || card.status === 'abliterated' ? ' bad' : card.status === 'done' ? ' ok' : ''); }
+  const playerBox = wrap.querySelector('.video-player-box');
+  const actions = wrap.querySelector('.video-actions');
+  if (actions) actions.innerHTML = '';
+  if (playerBox) {
+    if (card.status === 'done' && card.saved && card.file) {
+      let vid = playerBox.querySelector('video');
+      if (!vid) { vid = document.createElement('video'); vid.className = 'video-player'; vid.controls = true; vid.playsInline = true; vid.preload = 'metadata'; playerBox.appendChild(vid); }
+      if (!vid.dataset.loaded) {
+        vid.dataset.loaded = '1';
+        window.rook.videoData({ name: card.file, path: card.filePath }).then((r) => {
+          if (r && r.ok && r.dataUrl) vid.src = r.dataUrl;
+          else { playerBox.innerHTML = '<div class="video-error">' + ((r && r.error) || 'Could not load that clip.') + '</div>'; }
+        }).catch(() => { playerBox.innerHTML = '<div class="video-error">Could not load that clip.</div>'; });
+      }
+    } else {
+      playerBox.innerHTML = '';
+    }
+  }
+  if (actions) {
+    if (card.missingProvider) {
+      const btn = el('button', 'primary-btn video-open-settings', 'Open Video Settings');
+      btn.type = 'button';
+      btn.onclick = async () => {
+        await showView('settings');
+        const target = document.getElementById('videoSettingsCard');
+        if (target && target.scrollIntoView) target.scrollIntoView({ block: 'center' });
+      };
+      actions.appendChild(btn);
+    } else if (card.status === 'done') {
+      const save = el('button', 'mini-btn video-save', 'Save to Library');
+      save.type = 'button';
+      save.onclick = async (ev) => { if (ev) ev.stopPropagation(); toast(card.saved ? 'Saved in this bot\'s Library.' : 'Saving...'); if (card.saved) showView('library'); };
+      actions.appendChild(save);
+      const share = el('button', 'mini-btn video-share', 'Share');
+      share.type = 'button';
+      share.onclick = async (ev) => { if (ev) ev.stopPropagation(); const r = await window.rook.videoShare({ name: card.file, path: card.filePath }); toast((r && r.ok ? (r.message || 'Shared.') : (r && r.error) || 'Could not share that clip.')); };
+      actions.appendChild(share);
+      const open = el('button', 'mini-btn video-open', 'Open');
+      open.type = 'button';
+      open.onclick = async (ev) => { if (ev) ev.stopPropagation(); const r = await window.rook.videoOpen({ name: card.file, path: card.filePath }); if (!r || !r.ok) toast((r && r.error) || 'Could not open that clip.'); };
+      actions.appendChild(open);
+    }
+  }
+}
+
+function addOrUpdateVideoCard(card, persist) {
+  if (!card) return;
+  const key = String(card.jobId || 0);
+  if (key !== '0' && videoCardNodes.has(key)) {
+    paintVideoCard(card);
+    return videoCardNodes.get(key);
+  }
+  const node = videoElCard(card);
+  if (key !== '0') videoCardNodes.set(key, node);
+  $('messages').appendChild(node);
+  paintVideoCard(card, node);
+  scrollToBottom();
+  return node;
+}
+
+async function loadVideoCards() {
+  try {
+    const r = await window.rook.videoJobs();
+    const items = (r && Array.isArray(r.items)) ? r.items : [];
+    for (const card of items.slice(-5)) addOrUpdateVideoCard(card, false);
+  } catch (e) { /* no saved video jobs */ }
+}
+
 function markLastAgentRetry() {
   const rows = $('messages').querySelectorAll('.bubble-row.agent .bubble-actions');
   rows.forEach((r) => { const b = r.querySelector('.mini-btn:last-child'); if (b && b.textContent === 'Retry') b.remove(); });
@@ -1917,6 +2027,8 @@ function handleEvent(ev) {
     if (card) card.classList.add('hidden');
     const v = $('browserView');
     if (v && v.parentNode) v.parentNode.removeChild(v);
+  } else if (ev.type === 'videoCard' || ev.type === 'videoUpdate') {
+    addOrUpdateVideoCard(ev.card, ev.type === 'videoCard');
   } else if (ev.type === 'file') {
     if (live && !live.step) { live.row.remove(); live = null; }
     addFileCard(ev.name, ev.path, ev.bytes);
@@ -5964,6 +6076,78 @@ async function renderSettings() {
   upCard.appendChild(checkOut);
   body.appendChild(upCard);
 
+  // Piece 69: Video provider settings. Key lives encrypted in video-settings.json; never in memory.json.
+  try {
+    const vs = await window.rook.videoSettings();
+    const vc = el('div', 'card video-settings-card');
+    vc.id = 'videoSettingsCard';
+    vc.appendChild(el('h3', null, 'Video'));
+    if (vs && vs.off) {
+      vc.appendChild(el('p', 'video-settings-line', vs.line || 'Abliterated mode: video is off and no video provider is called'));
+      vc.appendChild(el('p', 'muted', vs.body || 'No video provider is used in Abliterated mode.'));
+      body.appendChild(vc);
+    } else if (vs && vs.available === false) {
+      vc.appendChild(el('p', 'status-bad', vs.line || 'Video encryption is unavailable on this machine. Nothing was stored.'));
+      body.appendChild(vc);
+    } else {
+      const rules = (vs && vs.rules) || window.rook.videoRules || {};
+      vc.appendChild(el('p', 'muted', 'Paste a video provider key and pick one supported provider. The key stays encrypted on this laptop. No fake clips: if no key is set, a video card says no video provider set up.'));
+      const pRow = el('div', 'video-provider-row');
+      let picked = (vs && vs.provider) || '';
+      const paintProviders = () => {
+        pRow.querySelectorAll('.video-provider-btn').forEach((b) => b.classList.toggle('active', b.dataset.provider === picked));
+      };
+      const providers = (vs && vs.providers) || window.rook.videoProviders || [];
+      for (const prov of providers) {
+        const b = el('button', 'mini-btn video-provider-btn', prov.label);
+        b.type = 'button'; b.dataset.provider = prov.key;
+        b.onclick = () => { picked = prov.key; paintProviders(); };
+        pRow.appendChild(b);
+      }
+      paintProviders();
+      vc.appendChild(pRow);
+      const provHelp = el('p', 'muted video-provider-help', (providers.find((x) => x.key === picked) || {}).note || 'Pick a provider.');
+      vc.appendChild(provHelp);
+      const keyLabel = el('label', null, 'Provider key'); keyLabel.htmlFor = 'videoKeyInput'; vc.appendChild(keyLabel);
+      const keyInput = document.createElement('input'); keyInput.type = 'password'; keyInput.id = 'videoKeyInput'; keyInput.autocomplete = 'off'; keyInput.spellcheck = false;
+      keyInput.placeholder = vs && vs.hasKey ? `Key saved (${vs.keyHint}). Type a new key to replace it.` : 'Paste the provider key';
+      vc.appendChild(keyInput);
+      const baseLabel = el('label', null, 'Base URL (OpenAI-compatible shape only; leave blank for the documented default)'); baseLabel.htmlFor = 'videoBaseUrlInput'; vc.appendChild(baseLabel);
+      const baseInput = document.createElement('input'); baseInput.type = 'text'; baseInput.id = 'videoBaseUrlInput'; baseInput.autocomplete = 'off'; baseInput.spellcheck = false; baseInput.value = (vs && vs.baseUrl) || '';
+      vc.appendChild(baseInput);
+      const modelLabel = el('label', null, 'Model (optional; leave blank for the default)'); modelLabel.htmlFor = 'videoModelInput'; vc.appendChild(modelLabel);
+      const modelInput = document.createElement('input'); modelInput.type = 'text'; modelInput.id = 'videoModelInput'; modelInput.autocomplete = 'off'; modelInput.spellcheck = false; modelInput.value = (vs && vs.model) || '';
+      vc.appendChild(modelInput);
+      const limitLabel = el('label', null, 'Clips at a time per bot (default 1)'); limitLabel.htmlFor = 'videoLimitInput'; vc.appendChild(limitLabel);
+      const limitInput = document.createElement('input'); limitInput.type = 'number'; limitInput.min = '1'; limitInput.max = '5'; limitInput.id = 'videoLimitInput'; limitInput.value = String((vs && vs.perBotLimit) || 1);
+      vc.appendChild(limitInput);
+      vc.appendChild(el('div', 'video-limit-line', (vs && vs.maxLine) || ''));
+      vc.appendChild(el('div', 'video-cost-line', (vs && vs.costLine) || 'Cost: not reported by provider'));
+      vc.appendChild(el('div', 'muted', 'Limits: ' + (rules.MAX_LINE || 'Max 8 seconds for Google Gemini / Veo, 12 seconds for OpenAI-compatible video.') + ' ' + (rules.CAP_LINE || '')));
+      const row = el('div', 'card-actions');
+      const saveBtn = el('button', 'primary-btn', 'Save video settings'); saveBtn.type = 'button'; saveBtn.id = 'videoSettingsSaveBtn';
+      const clearBtn = el('button', 'mini-btn', 'Remove key'); clearBtn.type = 'button'; clearBtn.id = 'videoSettingsClearBtn';
+      const outLine = el('p', 'muted', vs && vs.line ? 'Current: ' + vs.line : 'Current: no video provider set up');
+      outLine.id = 'videoSettingsStatus';
+      saveBtn.onclick = async () => {
+        saveBtn.disabled = true;
+        const r = await window.rook.videoSettingsSave({ provider: picked, key: keyInput.value, baseUrl: baseInput.value, model: modelInput.value, perBotLimit: Number(limitInput.value) || 1 });
+        saveBtn.disabled = false;
+        if (r && r.ok) { toast('Video settings saved.'); await renderSettings(); }
+        else { outLine.className = 'status-bad'; outLine.textContent = (r && r.error) || 'Could not save video settings.'; }
+      };
+      clearBtn.onclick = async () => {
+        clearBtn.disabled = true;
+        const r = await window.rook.videoSettingsSave({ provider: picked, clearKey: true, baseUrl: baseInput.value, model: modelInput.value, perBotLimit: Number(limitInput.value) || 1 });
+        clearBtn.disabled = false;
+        if (r && r.ok) { toast('Video key removed.'); await renderSettings(); }
+        else { outLine.className = 'status-bad'; outLine.textContent = (r && r.error) || 'Could not remove the key.'; }
+      };
+      row.appendChild(saveBtn); row.appendChild(clearBtn); vc.appendChild(row); vc.appendChild(outLine);
+      body.appendChild(vc);
+    }
+  } catch (e) { /* video settings card is best effort */ }
+
   const about = el('div', 'card');
   about.appendChild(el('h3', null, `Rook desktop ${s.version}`));
   about.appendChild(el('p', null, 'Same look, prompts, models, tools and shared encrypted memory as the Rook Android app. One Rook identity for now; named bots come later.'));
@@ -5998,6 +6182,7 @@ async function init() {
   whatsNewState = s.whatsNew || whatsNewState;
   applyMode(s.mode);
   renderChat(s.chat);
+  loadVideoCards();
   refreshApprovalBadges();
   renderUpdate();
   renderWhatsNew();
@@ -6125,7 +6310,7 @@ document.addEventListener('DOMContentLoaded', init);
 // Piece 34: per-bot Library view
 // =====================================================================================
 function libBadge(kind) {
-  return ({ file: 'FILE', page: 'PAGE', image: 'IMAGE', link: 'LINK', result: 'RESULT' })[kind] || 'FILE';
+  return ({ file: 'FILE', page: 'PAGE', image: 'IMAGE', link: 'LINK', result: 'RESULT', video: 'VIDEO' })[kind] || 'FILE';
 }
 
 function libDate(at) {
@@ -6144,6 +6329,7 @@ async function openLibraryPreview(item) {
   }
   const r = await window.rook.libraryView(item.id);
   if (!r || !r.ok) { toast((r && r.error) || 'Could not preview that item.'); return; }
+  if (r.kind === 'video') { toast('Use Play on the video card to watch the clip.'); return; }
   showViewerData(r);
 }
 
@@ -6163,7 +6349,7 @@ function libCard(item, botName, compact, onChanged) {
   }
   head.appendChild(el('span', 'lib-title', item.title));
   card.appendChild(head);
-  const typeLabel = ({ file: 'File', page: 'Page', image: 'Image', link: 'Link', result: 'Result' })[item.kind] || 'File';
+  const typeLabel = ({ file: 'File', page: 'Page', image: 'Image', link: 'Link', result: 'Result', video: 'Video' })[item.kind] || 'File';
   card.appendChild(el('div', 'lib-meta', `${typeLabel} · ${botName} · ${libDate(item.createdAt)}`));
   const detailBits = [];
   if (Number(item.bytes) > 0) detailBits.push(sizeText(item.bytes));
@@ -6176,11 +6362,24 @@ function libCard(item, botName, compact, onChanged) {
   let fact = '';
   try { fact = window.rook.libraryFact(item) || ''; } catch (e) { fact = item.preview || ''; }
   if (fact && item.kind !== 'image') card.appendChild(el('div', 'lib-fact', fact));
+  let libVideoEl = null;
+  if (item.kind === 'video' && item.ref) {
+    libVideoEl = document.createElement('video');
+    libVideoEl.className = 'lib-video';
+    libVideoEl.controls = true;
+    libVideoEl.playsInline = true;
+    libVideoEl.preload = 'metadata';
+    card.appendChild(libVideoEl);
+    window.rook.videoData({ name: item.ref }).then((r) => {
+      if (r && r.ok && r.dataUrl) libVideoEl.src = r.dataUrl;
+      else libVideoEl.remove();
+    }).catch(() => libVideoEl.remove());
+  }
   const actions = el('div', 'lib-actions');
   if (item.kind !== 'page' && item.kind !== 'link') {
-    const prev = el('button', 'mini-btn', 'Preview');
+    const prev = el('button', 'mini-btn', item.kind === 'video' ? 'Play' : 'Preview');
     prev.type = 'button';
-    prev.onclick = (ev) => { if (ev) ev.stopPropagation(); openLibraryPreview(item); };
+    prev.onclick = (ev) => { if (ev) ev.stopPropagation(); if (item.kind === 'video' && libVideoEl) { try { libVideoEl.play(); } catch (e) { openLibraryPreview(item); } } else openLibraryPreview(item); };
     actions.appendChild(prev);
     const open = el('button', 'mini-btn', 'Open');
     open.type = 'button';

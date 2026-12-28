@@ -4,8 +4,11 @@ import android.app.KeyguardManager
 import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
 import android.widget.Button
+import android.widget.ScrollView
 import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -248,5 +251,110 @@ class SettingsActivity : AppCompatActivity() {
                     .putExtra("mode", mode.name)
             )
         }
+        addVideoSection(findViewById<ScrollView>(R.id.settingsRoot), mode, p, d)
+    }
+
+    /** Piece 69: Video provider settings. Same words as desktop. Key encrypted in vault_meta. */
+    private fun addVideoSection(scroll: android.widget.ScrollView, mode: Mode, p: Palette, d: Float) {
+        val parent = scroll.getChildAt(0) as? LinearLayout ?: return
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (12 * d).toInt() }
+            background = Ui.cardBackground(d, p.cardTop, p.cardBottom, p.cardStroke, 18f)
+            id = View.generateViewId()
+            tag = "videoSettingsCard"
+        }
+        val title = TextView(this).apply { text = "Video"; textSize = 17f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(p.textPrimary) }
+        card.addView(title)
+        val db = MemoryDb(this)
+        val store = VideoSettingsStore(db)
+        if (mode == Mode.ABLITERATED) {
+            val line = TextView(this).apply { text = VideoRules.ABL_OFF; textSize = 14f; setTextColor(p.textPrimary); setPadding(0, (8 * d).toInt(), 0, 0) }
+            card.addView(line)
+            val body = TextView(this).apply { text = VideoRules.ABL_BODY; textSize = 13f; setTextColor(p.textSecondary); setPadding(0, (4 * d).toInt(), 0, 0) }
+            card.addView(body)
+        } else {
+            val state = store.state(mode)
+            val help = TextView(this).apply { text = "Paste a video provider key and pick one supported provider. The key stays encrypted on this phone. If no key is set, a video card says no video provider set up."; textSize = 13f; setTextColor(p.textSecondary); setPadding(0, (4 * d).toInt(), 0, 0) }
+            card.addView(help)
+            val pRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, (10 * d).toInt(), 0, 0) }
+            var picked = state.optString("provider")
+            val buttons = mutableListOf<Pair<String, Button>>()
+            fun paint() { buttons.forEach { (k, b) -> b.alpha = if (k == picked) 1f else 0.55f } }
+            for ((key, label) in VideoRules.providers) {
+                val b = Button(this).apply {
+                    text = label; isAllCaps = false; textSize = 12f
+                    setOnClickListener { picked = key; paint() }
+                }
+                Ui.quietButton(b, p, d, 10f)
+                val lp = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                if (buttons.isNotEmpty()) lp.marginStart = (6 * d).toInt()
+                pRow.addView(b, lp)
+                buttons.add(key to b)
+            }
+            paint()
+            card.addView(pRow)
+            val note = TextView(this).apply { text = VideoRules.providerNote(picked); textSize = 12f; setTextColor(p.textSecondary); setPadding(0, (4 * d).toInt(), 0, 0) }
+            card.addView(note)
+
+            val key = EditText(this).apply {
+                hint = if (state.optBoolean("hasKey", false)) "Key saved (${state.optString("keyHint")}). Type a new key to replace it." else "Paste the provider key"
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setTextColor(p.textPrimary); setHintTextColor(p.textSecondary)
+            }
+            card.addView(key)
+            val base = EditText(this).apply {
+                hint = "Base URL (OpenAI-compatible shape only; blank for default)"
+                setText(state.optString("baseUrl")); setTextColor(p.textPrimary); setHintTextColor(p.textSecondary)
+            }
+            card.addView(base)
+            val model = EditText(this).apply {
+                hint = "Model (optional; blank for default)"
+                setText(state.optString("model")); setTextColor(p.textPrimary); setHintTextColor(p.textSecondary)
+            }
+            card.addView(model)
+            val limit = EditText(this).apply {
+                hint = "Clips at a time per bot (default 1)"
+                inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                setText(state.optInt("perBotLimit", 1).toString()); setTextColor(p.textPrimary); setHintTextColor(p.textSecondary)
+            }
+            card.addView(limit)
+            val limitLine = TextView(this).apply { text = state.optString("maxLine") + " · " + state.optString("costLine"); textSize = 12f; setTextColor(p.textSecondary); setPadding(0, (4 * d).toInt(), 0, 0) }
+            card.addView(limitLine)
+            val limits = TextView(this).apply { text = VideoRules.MAX_LINE + " " + VideoRules.CAP_LINE; textSize = 12f; setTextColor(p.textSecondary); setPadding(0, (2 * d).toInt(), 0, 0) }
+            card.addView(limits)
+            val status = TextView(this).apply { text = "Current: " + state.optString("line"); textSize = 13f; setTextColor(p.textSecondary); setPadding(0, (8 * d).toInt(), 0, 0) }
+            card.addView(status)
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, (8 * d).toInt(), 0, 0) }
+            val save = Button(this).apply { text = "Save video settings"; isAllCaps = false }
+            Ui.primaryButton(save, p, d, 12f)
+            save.setOnClickListener {
+                val payload = org.json.JSONObject()
+                    .put("provider", picked).put("key", key.text.toString()).put("baseUrl", base.text.toString())
+                    .put("model", model.text.toString()).put("perBotLimit", limit.text.toString().toIntOrNull() ?: 1)
+                val r = store.save(mode, payload)
+                if (r.optBoolean("ok", false)) {
+                    Toast.makeText(this, "Video settings saved.", Toast.LENGTH_SHORT).show()
+                    status.text = "Current: " + r.optString("line")
+                    key.setText("")
+                } else { status.text = r.optString("error", "Could not save video settings.") }
+            }
+            val clear = Button(this).apply { text = "Remove key"; isAllCaps = false }
+            Ui.quietButton(clear, p, d, 12f)
+            clear.setOnClickListener {
+                val payload = org.json.JSONObject().put("provider", picked).put("clearKey", true)
+                    .put("baseUrl", base.text.toString()).put("model", model.text.toString()).put("perBotLimit", limit.text.toString().toIntOrNull() ?: 1)
+                val r = store.save(mode, payload)
+                if (r.optBoolean("ok", false)) { Toast.makeText(this, "Video key removed.", Toast.LENGTH_SHORT).show(); status.text = "Current: " + r.optString("line") }
+                else status.text = r.optString("error", "Could not remove the key.")
+            }
+            row.addView(save, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(clear, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = (6 * d).toInt() })
+            card.addView(row)
+        }
+        // Keep the about line last.
+        val aboutIdx = parent.indexOfChild(findViewById<TextView>(R.id.aboutText))
+        if (aboutIdx >= 0) parent.addView(card, aboutIdx) else parent.addView(card)
     }
 }

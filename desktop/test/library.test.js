@@ -13,7 +13,7 @@ const at = (daysAgo, hour) => new Date(2026, 11, 26 - daysAgo, hour, 0, 0, 0).ge
 const item = (id, botId, kind, title, ref = '', createdAt = NOW, pinned = false) => ({ id: String(id), botId, kind, title, ref, preview: '', createdAt, pinned, updatedAt: createdAt });
 
 test('type chips, counts and filters follow the phone rules', () => {
-  assert.deepEqual(Library.TYPE_CHIPS.map((x) => x[1]), ['All', 'Files', 'Pages', 'Images', 'Links', 'Results']);
+  assert.deepEqual(Library.TYPE_CHIPS.map((x) => x[1]), ['All', 'Files', 'Pages', 'Images', 'Links', 'Results', 'Videos']);
   assert.equal(Library.kindOfFile('rook.jpg'), Library.IMAGE);
   assert.equal(Library.kindOfFile('brief.pdf'), Library.FILE);
   const items = [

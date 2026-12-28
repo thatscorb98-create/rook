@@ -77,6 +77,29 @@ class FileStore(
         }
     }
 
+
+    /** Saves a real provider video clip in the active folder, capped at 100 MB. */
+    fun saveVideoBytes(rawName: String, bytes: ByteArray): MakeFileResult {
+        if (bytes.isEmpty()) return MakeFileResult(false, null, "Error: the video was empty.")
+        if (bytes.size > 100L * 1024L * 1024L) return MakeFileResult(false, null, "Error: that clip is too large to save (over 100 MB).")
+        val safe = sanitize(rawName) ?: "clip-${System.currentTimeMillis()}.mp4"
+        val lower = safe.lowercase(Locale.US)
+        val ext = if (lower.endsWith(".webm") || (bytes.size > 4 && bytes[0] == 0x1a.toByte() && bytes[1] == 0x45.toByte())) "webm" else "mp4"
+        val base = safe.replace(Regex("\\.(mp4|webm|mov)$", RegexOption.IGNORE_CASE), "").trim().ifBlank { "clip-${System.currentTimeMillis()}" }
+        val fileName = "$base.$ext"
+        val dir = activeDir()
+        dir.mkdirs()
+        val file = runCatching { uniqueFile(dir, fileName) }.getOrNull()
+            ?: return MakeFileResult(false, null, "Error: could not write $fileName.")
+        return try {
+            file.writeBytes(bytes)
+            MakeFileResult(true, file, "Saved ${file.name} (${file.length()} bytes, ${ext.uppercase(Locale.US)} clip) in the app's files folder.")
+        } catch (e: Exception) {
+            runCatching { file.delete() }
+            MakeFileResult(false, null, "Error: could not write $fileName: ${e.message ?: "unknown error"}")
+        }
+    }
+
     /** Saves generated image bytes in the active folder (temp folder in Abliterated mode). */
     fun saveImageBytes(rawName: String, bytes: ByteArray): MakeFileResult {
         if (bytes.isEmpty()) return MakeFileResult(false, null, "Error: the image was empty.")

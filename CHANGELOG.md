@@ -2,6 +2,11 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.62.0 / desktop 0.46.0 (Piece 69) - video generation
+- Video generation is real now. Ask in plain words for a short clip, like make me a 5 second video of a neon highway at night, or turn that picture into a video. Rook shows a video card in chat with the prompt, size, length, a progress line in its own voice, and the finished clip plays inline with Save to Library, Share and Open. No fake clips and no placeholder video.
+- Video lives in Settings > Video. Paste a provider key and pick Google Gemini / Veo (predictLongRunning long-running operation) or an OpenAI-compatible video provider (POST /videos then poll GET /videos/{id}, Sora shape). Both are documented API shapes. Missing key card says no video provider set up and opens Settings > Video. No-video-access key gets a plain refusal line; max length, any provider cost line and one clip at a time per bot (adjustable) show before starting.
+- Durable polling reuses the Piece 62 run queue, so jobs survive closing the app and the clip lands in that bot's Library with prompt, length, date, provider and size, with play, share and delete. Abliterated mode never calls a video provider. Phone DB user_version 25 -> 26 and desktop memory.json schema 7 -> 8 add run queue video fields. Proof in docs/proof-p69/REPORT.md.
+
 ## 1.61.0 - 2026-12-28
 
 Piece 68: bookings and real payments, with Corbin in control of every dollar. Phone 1.61.0 (versionCode 86), desktop 0.45.0. Backup branch `backup-before-p68-bookings` at `5483a1f`.

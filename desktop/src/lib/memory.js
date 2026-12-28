@@ -11,10 +11,11 @@ const { writeFileAtomic } = require('./atomic');
 const { normalizeRun } = require('./run-queue');
 const Bookings = require('./bookings');
 
+// Schema 8 (piece 69): runQueue rows carry kind and video job metadata; no video provider key is stored here.
 // Schema 7 (piece 68): adds myDetails, bookings and payments (no card secrets ever stored here).
 // Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 7;
+const SCHEMA_VERSION = 8;
 const ROOK_ID = 1;
 const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false };
 

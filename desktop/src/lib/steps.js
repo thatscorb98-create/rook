@@ -111,6 +111,10 @@ function stepLabel(call) {
     case 'read_file': return `Reading the file ${clean(shortName(a.name || a.path), 50)}`;
     case 'write_file': return `Writing the note ${clean(shortName(a.name), 50)}`;
     case 'make_file': return `Writing the file ${clean(shortName(a.name || a.file) || 'file', 60)}`;
+    case 'make_video': {
+      const prompt = clean(a.prompt || a.text || a.description || 'that clip', 44);
+      return a.source || a.image ? `Turning the picture into a video: ${prompt}` : `Making the video: ${prompt}`;
+    }
     case 'make_image': {
       const prompt = clean(a.prompt || a.text || a.description || '', 70);
       const source = String(a.source || a.image || '').trim();
@@ -229,6 +233,7 @@ function resultLine(toolName, ok, text) {
     case 'send_message': return 'Message sent';
     case 'remember': return 'Saved';
     case 'make_image': return 'Picture saved';
+    case 'make_video': return raw.includes('no video provider set up') ? 'No video provider set up' : raw.toLowerCase().includes('error') ? 'Video did not start' : 'Video job started';
     case 'make_file':
     case 'write_file': return 'Saved';
     case 'use_skill': return 'Skill loaded';
@@ -376,6 +381,7 @@ function fallbackNote(call) {
   if (['make_file', 'write_file', 'lrw_save_draft', 'lrw_make_demo', 'lrw_make_demo', 'mail_draft'].includes(name)) return 'writing this up for you';
   if (name === 'remember' || name === 'lrw_note' || name === 'lrw_save_lead') return 'saving that';
   if (name === 'make_image') return 'making that picture for you';
+  if (name === 'make_video') return 'making the clip now, this takes a minute';
   if (name === 'open_file') return 'opening that for you';
   if (name === 'ask') return 'i need one quick answer from you';
   return 'working on that';

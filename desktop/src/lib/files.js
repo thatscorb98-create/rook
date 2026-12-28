@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 
 function sanitizeForFile(name) {
   const base = String(name || '').trim().substring(String(name || '').trim().lastIndexOf('/') + 1).substring(String(name || '').trim().lastIndexOf('\\') + 1);
@@ -48,6 +49,8 @@ function mimeFor(name) {
     case 'jpg': case 'jpeg': return 'image/jpeg';
     case 'webp': return 'image/webp';
     case 'gif': return 'image/gif';
+    case 'mp4': return 'video/mp4';
+    case 'webm': return 'video/webm';
     case 'pdf': return 'application/pdf';
     case 'docx': return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
     case 'xlsx': return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -176,6 +179,26 @@ class FileStore {
       return { ok: true, file, message: `Made ${path.basename(file)} (${bytes.length} bytes, ${ext.toUpperCase()} image) in ${where}` };
     } catch (e) {
       return { ok: false, message: `Error: could not write ${fileName}: ${e.message}` };
+    }
+  }
+
+
+  saveVideoBytes(rawName, bytes) {
+    if (!bytes || bytes.length === 0) return { ok: false, message: 'Error: the video was empty.' };
+    if (bytes.length > MAX_VIDEO_BYTES) return { ok: false, message: 'Error: that clip is too large to save (over 100 MB).' };
+    const raw = String(rawName || '').trim() || `clip-${Date.now()}.mp4`;
+    const safe = sanitizeForFile(raw) || `clip-${Date.now()}.mp4`;
+    const lower = safe.toLowerCase();
+    const ext = lower.endsWith('.webm') || (bytes[0] === 0x1a && bytes[1] === 0x45) ? 'webm' : 'mp4';
+    let base = safe.replace(/\.(mp4|webm|mov)$/i, '').trim() || `clip-${Date.now()}`;
+    const dir = this.activeDir();
+    fs.mkdirSync(dir, { recursive: true });
+    const file = uniqueFile(dir, `${base}.${ext}`);
+    try {
+      fs.writeFileSync(file, bytes);
+      return { ok: true, file, message: `Saved ${path.basename(file)} (${bytes.length} bytes, ${ext.toUpperCase()} clip) in ${this.incognito() ? 'the temporary incognito folder.' : "Rook's folder under Documents."}` };
+    } catch (e) {
+      return { ok: false, message: `Error: could not write ${base}.${ext}: ${e.message}` };
     }
   }
 

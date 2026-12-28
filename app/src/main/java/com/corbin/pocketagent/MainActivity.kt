@@ -502,6 +502,18 @@ class MainActivity : AppCompatActivity() {
         }
         adapter.onOpenPhoneSettings = { openPhoneSettings() }
         adapter.onOpenFile = { name -> openFileViewer(name) }
+        adapter.onOpenVideoSettings = { openVideoSettings() }
+        adapter.onVideoSave = { id -> Toast.makeText(this, "Saved in this bot's Library.", Toast.LENGTH_SHORT).show() }
+        adapter.onVideoShare = { name ->
+            val f = fileStore.find(name)?.takeIf { it.exists() }
+            if (f == null) Toast.makeText(this, "That clip is no longer in Rook's folder.", Toast.LENGTH_SHORT).show()
+            else { val r = FileIntents.share(this, f); if (r.startsWith("Could not")) Toast.makeText(this, r, Toast.LENGTH_LONG).show() }
+        }
+        adapter.onVideoOpen = { name ->
+            val f = fileStore.find(name)?.takeIf { it.exists() }
+            if (f == null) Toast.makeText(this, "That clip is no longer in Rook's folder.", Toast.LENGTH_SHORT).show()
+            else { val r = FileIntents.open(this, f); if (r.startsWith("Could not") || r.startsWith("No app")) Toast.makeText(this, r, Toast.LENGTH_LONG).show() }
+        }
         adapter.onSheetAction = { kind, name ->
             if (!busy) {
                 val prompt = if (kind == "extract") "Extract the table from $name" else "Summarize this sheet: $name"
@@ -849,6 +861,9 @@ class MainActivity : AppCompatActivity() {
         deliverPendingResults(target)
         if (target > 0) openResultId = -1L
         refreshBackgroundRuns()
+        refreshVideoCards()
+        mainHandler.removeCallbacks(videoPoll)
+        if (store.mode == Mode.NORMAL && !store.isIncognito()) mainHandler.postDelayed(videoPoll, 1500)
         mainHandler.removeCallbacks(runPoll)
         if (store.mode == Mode.NORMAL && !store.isIncognito()) mainHandler.postDelayed(runPoll, 900)
         mainHandler.removeCallbacks(resultPoll)
@@ -881,6 +896,7 @@ class MainActivity : AppCompatActivity() {
         leftAtMs = System.currentTimeMillis()
         mainHandler.removeCallbacks(resultPoll)
         mainHandler.removeCallbacks(runPoll)
+        mainHandler.removeCallbacks(videoPoll)
         mainHandler.removeCallbacks(syncPoll)
         mainHandler.removeCallbacks(lrwPoll)
         mainHandler.removeCallbacks(alarmTick)
@@ -1109,6 +1125,7 @@ class MainActivity : AppCompatActivity() {
                                 agentName = "main",
                                 depth = 0,
                                 onFileMade = { file -> offerMadeFile(file) },
+                                videoStart = { p, sec, src -> runVideoStart(p, sec, src) },
                                 onSkillUsed = { },
                                 libraryAdd = { b, k, t, r, p, at -> db.addLibrary(b, k, t, r, p, at).also { SyncHooks.saved() } },
                                 lrwStore = lrwStore,
@@ -3562,6 +3579,69 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Adds a real Open/Share card for a file just made by make_file. */
+
+    private fun openVideoSettings() {
+        try {
+            startActivity(Intent(this, SettingsActivity::class.java).putExtra("mode", store.mode.name).putExtra("focus_video", true))
+        } catch (e: Exception) { Toast.makeText(this, "Could not open Settings.", Toast.LENGTH_SHORT).show() }
+    }
+
+    private fun videoServiceFor(botId: Long = activeBot.id): VideoService =
+        VideoService(VideoSettingsStore(db), db, fileStore, mode = { store.mode })
+
+    private suspend fun runVideoStart(prompt: String, seconds: Int, source: String, botId: Long = activeBot.id, botName: String = activeBot.name): VideoStartResult {
+        val out = withContext(Dispatchers.IO) {
+            try { videoServiceFor(botId).start(prompt, seconds, source, botId, botName) }
+            catch (e: Exception) { VideoStartResult(false, "error", "Error: " + (e.message ?: "the video job could not start."), "Error: " + (e.message ?: "the video job could not start.")) }
+        }
+        if (out.ok) {
+            try { SyncHooks.saved() } catch (e: Exception) { }
+            try { VideoPollWorker.enqueue(applicationContext) } catch (e: Exception) { }
+        }
+        val json = out.cardJson
+        if (json.isNotBlank()) {
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    store.items().add(UiItem.VideoCard(out.jobId, json))
+                    notifyAndScroll()
+                }
+            }
+        }
+        return out
+    }
+
+    /** Refreshes real status/cards for video jobs from the durable queue. */
+    private fun refreshVideoCards() {
+        if (store.isIncognito() || store.mode != Mode.NORMAL) return
+        try {
+            val svc = videoServiceFor()
+            val cards = svc.cards().reversed()
+            if (cards.isEmpty()) return
+            val items = store.items()
+            var changed = false
+            for (card in cards) {
+                val id = card.optLong("jobId", 0L)
+                if (id <= 0L) continue
+                val idx = items.indexOfFirst { it is UiItem.VideoCard && it.jobId == id }
+                val json = card.toString()
+                if (idx >= 0) {
+                    val old = items[idx] as UiItem.VideoCard
+                    if (old.cardJson != json) { items[idx] = old.copy(cardJson = json); changed = true }
+                } else if (card.optString("status") != "done" || card.optBoolean("saved", false)) {
+                    items.add(UiItem.VideoCard(id, json)); changed = true
+                }
+            }
+            if (changed) adapter.notifyDataSetChanged()
+        } catch (e: Exception) { }
+    }
+
+    private val videoPoll = object : Runnable {
+        override fun run() {
+            refreshVideoCards()
+            if (store.mode == Mode.NORMAL && !store.isIncognito()) mainHandler.postDelayed(this, 3000)
+        }
+    }
+
     private fun offerMadeFile(file: File, botId: Long = activeBot.id) {
         if (isFinishing || isDestroyed) return
         if (!store.isIncognito()) {
@@ -4110,6 +4190,7 @@ class MainActivity : AppCompatActivity() {
                                 depth = depth,
                                 chatLabel = "Handed-out task",
                                 onFileMade = { file -> offerMadeFile(file, target.id) },
+                                videoStart = { p, sec, src -> runVideoStart(p, sec, src, target.id, target.name) },
                                 libraryAdd = { b, k, t, r, p, at -> db.addLibrary(b, k, t, r, p, at).also { SyncHooks.saved() } },
                                 onSkillUsed = { name -> usedSkills.add(name) },
                                 onBlocked = { line -> permissionBlocked(line) }
@@ -4181,6 +4262,7 @@ class MainActivity : AppCompatActivity() {
                             depth = depth,
                             chatLabel = "Helper bot",
                             onFileMade = { file -> offerMadeFile(file) },
+                            videoStart = { p, sec, src -> runVideoStart(p, sec, src) },
                             libraryAdd = { b, k, t, r, p, at -> db.addLibrary(b, k, t, r, p, at).also { SyncHooks.saved() } },
                             onSkillUsed = { name -> usedSkills.add(name) },
                             locationQuery = locationQuery,
@@ -4286,6 +4368,7 @@ class MainActivity : AppCompatActivity() {
                     agentName = "main",
                     depth = 0,
                     onFileMade = { file -> offerMadeFile(file) },
+                    videoStart = { p, sec, src -> runVideoStart(p, sec, src) },
                     libraryAdd = { b, k, t, r, p, at -> db.addLibrary(b, k, t, r, p, at).also { SyncHooks.saved() } },
                     onSkillUsed = { name -> usedSkills.add(name) },
                     lrwStore = lrwStore,

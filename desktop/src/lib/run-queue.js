@@ -90,6 +90,8 @@ function normalizeRun(r) {
     away: !!x.away,
     retried: !!x.retried,
     source: String(x.source || 'chat'),
+    kind: x.kind === 'video' ? 'video' : 'run',
+    video: (x.video && typeof x.video === 'object') ? { ...x.video } : null,
     actionLog: Array.isArray(x.actionLog) ? x.actionLog.slice(-200).map((a) => ({ at: Number(a && a.at) || 0, action: String((a && a.action) || ''), ok: !!(a && a.ok), line: String((a && a.line) || '').slice(0, 300), label: String((a && a.label) || '').slice(0, 80) })) : [],
   };
 }
@@ -127,11 +129,11 @@ class RunQueue {
     return this.rows().find((r) => (r.status === STATUS.QUEUED || r.status === STATUS.RUNNING) && Number(r.botId) === Number(botId || 1) && r.prompt.trim() === clean) || null;
   }
 
-  add({ botId = 1, botName = 'Rook', prompt, source = 'chat', startedAt = this.clock() } = {}) {
+  add({ botId = 1, botName = 'Rook', prompt, source = 'chat', startedAt = this.clock(), kind = 'run', status = STATUS.QUEUED, video = null, result = '', lastNote = '' } = {}) {
     const db = this.db();
     if (!Array.isArray(db.runQueue)) db.runQueue = [];
     const id = this.store.nextId(db.runQueue, 'runs');
-    const row = normalizeRun({ id, botId, botName, prompt, source, startedAt, status: STATUS.QUEUED });
+    const row = normalizeRun({ id, botId, botName, prompt, source, startedAt, status, kind, video, result, lastNote });
     db.runQueue.push(row);
     this.store.save();
     return row;
@@ -165,6 +167,7 @@ class RunQueue {
   interruptStale(now = this.clock()) {
     const changed = [];
     for (const r of this.rows()) {
+      if (r.kind === 'video') continue; // video jobs resume polling after a restart
       if (r.status !== STATUS.QUEUED && r.status !== STATUS.RUNNING) continue;
       const row = this.finish(r.id, STATUS.INTERRUPTED, stoppedLine(this.desktop), { away: true, finishedAt: now });
       changed.push(row);

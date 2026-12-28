@@ -130,15 +130,15 @@ class Piece62Test {
             ?: error("repo root not found from " + java.io.File(".").absolutePath)
         val root = java.io.File(repo, "app/src/main")
         val db = java.io.File(root, "java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("private const val VERSION = 25"))
+        assertTrue(db.contains("private const val VERSION = 26"))
         assertTrue(db.contains("if (oldVersion < 21) createRunQueueTable(db)"))
         assertTrue(db.contains("CREATE TABLE IF NOT EXISTS run_queue"))
         for (col in listOf("bot_id", "prompt", "started_at", "step", "last_note", "status")) {
             assertTrue("run_queue persists $col", db.contains(col))
         }
         val gradle = java.io.File(repo, "app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 86"))
-        assertTrue(gradle.contains("versionName = \"1.61.0\""))
+        assertTrue(gradle.contains("versionCode = 87"))
+        assertTrue(gradle.contains("versionName = \"1.62.0\""))
         val worker = java.io.File(root, "java/com/corbin/pocketagent/RunQueue.kt").readText()
         assertTrue(worker.contains("setForeground(foregroundInfo(run))"))
         assertTrue(worker.contains("ExistingWorkPolicy.KEEP"))

@@ -14,7 +14,7 @@ class Piece34Test {
     @Test
     fun typeChipsAreTheSixLibraryFiltersInOrder() {
         assertEquals(
-            listOf("All", "Files", "Pages", "Images", "Links", "Results"),
+            listOf("All", "Files", "Pages", "Images", "Links", "Results", "Videos"),
             LibraryRules.typeChips.map { it.second }
         )
         assertEquals(LibraryRules.IMAGE, LibraryRules.libraryKindOf("rook-picture.jpg"))

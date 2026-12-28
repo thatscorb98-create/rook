@@ -8,6 +8,7 @@ const PAGE = 'page';
 const IMAGE = 'image';
 const LINK = 'link';
 const RESULT = 'result';
+const VIDEO = 'video';
 
 const TYPE_CHIPS = [
   [ALL, 'All'],
@@ -16,6 +17,7 @@ const TYPE_CHIPS = [
   [IMAGE, 'Images'],
   [LINK, 'Links'],
   [RESULT, 'Results'],
+  [VIDEO, 'Videos'],
 ];
 
 const GROUP_ORDER = ['Today', 'Yesterday', 'This week', 'Earlier'];
@@ -34,6 +36,7 @@ function kindLabel(kind) {
     case PAGE: return 'Page';
     case LINK: return 'Link';
     case RESULT: return 'Result';
+    case VIDEO: return 'Video';
     default: return 'File';
   }
 }
@@ -86,6 +89,7 @@ function factFor(item, extra = {}) {
     return kindLabel(kind);
   }
   if (kind === RESULT) return 'Result · ' + previewLine(item.ref || item.preview || '');
+  if (kind === VIDEO) return String(item.preview || 'Video');
   return String(item.preview || '');
 }
 
@@ -119,7 +123,7 @@ function filterEntries(items, kind, query, names) {
 }
 
 function counts(items) {
-  const out = { [ALL]: 0, [FILE]: 0, [PAGE]: 0, [IMAGE]: 0, [LINK]: 0, [RESULT]: 0 };
+  const out = { [ALL]: 0, [FILE]: 0, [PAGE]: 0, [IMAGE]: 0, [LINK]: 0, [RESULT]: 0, [VIDEO]: 0 };
   for (const it of Array.isArray(items) ? items : []) {
     out[ALL]++;
     if (Object.prototype.hasOwnProperty.call(out, it.kind)) out[it.kind]++;
@@ -175,7 +179,7 @@ function fromRecord(rec) {
   const d = rec.data || {};
   const title = String(d.title || '').trim();
   if (!title) return null;
-  const kind = [FILE, PAGE, IMAGE, LINK, RESULT].includes(String(d.kind)) ? String(d.kind) : FILE;
+  const kind = [FILE, PAGE, IMAGE, LINK, RESULT, VIDEO].includes(String(d.kind)) ? String(d.kind) : FILE;
   return {
     id: String(rec.id || ''),
     botId: Number(d.botId) || 1,
@@ -190,7 +194,7 @@ function fromRecord(rec) {
 }
 
 module.exports = {
-  ALL, FILE, PAGE, IMAGE, LINK, RESULT, TYPE_CHIPS, GROUP_ORDER,
+  ALL, FILE, PAGE, IMAGE, LINK, RESULT, VIDEO, TYPE_CHIPS, GROUP_ORDER,
   kindOfFile, kindLabel, titleFromText, previewLine, host, sizeText, fileLabel, fileFact,
   pageFact, linkFact, factFor, visibleTo, typeMatches, searchMatches, botNames,
   filterEntries, counts, groupFor, grouped, pinned, unpinned, fromRecord,

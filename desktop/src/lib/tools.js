@@ -17,7 +17,7 @@ const WebActions = require('./web-actions');
 const Vault = require('./vault');
 const Bookings = require('./bookings');
 
-const TOOL_NAMES = ['open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'delegate_to_bot', 'join_delegations', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
+const TOOL_NAMES = ['open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'make_video', 'delegate_to_bot', 'join_delegations', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
 const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL, Permissions.VAULT_USE_TOOL, Bookings.BookingRules.BOOKING_TOOL, Bookings.BookingRules.PAYMENT_TOOL])];
 
 const IMAGE_EDIT_SYSTEM =
@@ -136,13 +136,14 @@ async function rewriteEditPrompt(instruction, sourceBytes, mime, { keys = null, 
 }
 
 class ToolRunner {
-  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, vault = null, payment = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null }) {
+  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, videoStart = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, vault = null, payment = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null }) {
     this.memory = memory;
     this.files = files;
     this.readers = readers;
     this.fetchImpl = fetchImpl;
     this.networkTimeoutMs = networkTimeoutMs;
     this.imageBytes = imageBytes;
+    this.videoStart = videoStart;
     this.imageEditBytes = imageEditBytes;
     this.keys = keys;
     this.imageGen = (prompt, width, height) => fetchImage(prompt, { width, height, fetchImpl });
@@ -705,6 +706,19 @@ class ToolRunner {
           const r = this.files.makeFile(String(a.name || a.file || ''), String(a.format || a.type || ''), a.content == null ? '' : String(a.content));
           if (r.ok) await this.notifyFile(r.file);
           return { text: r.message, ok: r.ok, file: r.ok ? r.file : undefined };
+        }
+        case 'make_video': {
+          const prompt = String((a && (a.prompt || a.text || a.description)) || '').trim();
+          if (!prompt) return { text: 'Error: make_video needs a prompt that describes the clip.', ok: false };
+          if (!this.videoStart) return { text: 'no video provider set up', ok: false };
+          const seconds = Number(a && (a.seconds || a.length || a.duration)) || 5;
+          const source = String((a && (a.source || a.image)) || '').trim();
+          const out = await this.videoStart({ prompt, seconds, sourceName: source, botId: this.memory && this.memory.botId ? Number(this.memory.botId) : 1, botName: 'Rook' });
+          if (!out || !out.ok) {
+            const line = (out && (out.line || out.text)) || 'no video provider set up';
+            return { text: out && out.kind === 'refused' ? line : (out && out.kind === 'no_provider' ? 'no video provider set up' : 'Error: ' + line), ok: false };
+          }
+          return { text: out.text || 'making the clip now, this takes a minute', ok: true, video: out.card || null };
         }
         case 'make_image': {
           const prompt = String(a.prompt || a.text || a.description || '').trim();
