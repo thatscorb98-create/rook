@@ -50,11 +50,11 @@ What the real app did:
 
 ## Release artifacts
 
-CI builds from `main`: `android.yml` (phone tag `v1.61.0`, asset `pocket-agent.apk`) and `desktop.yml` (tag `desktop-v0.45.0`, assets `Rook-Setup-0.45.0.exe` and `Rook-0.45.0-win.zip`). Artifact sizes and sha256 are listed below after the CI runs complete.
+CI builds from `main`: `android.yml` (phone tag `v1.61.0`, asset `pocket-agent.apk`) and `desktop.yml` (tag `desktop-v0.45.0`, assets `Rook-Setup-0.45.0.exe` and `Rook-0.45.0-win.zip`). Artifact sizes and sha256 from the completed CI runs (both hosted builds, commit `995e5e9a`).
 
-- Phone `pocket-agent.apk` (v1.61.0, versionCode 86): PENDING_CI
-- Desktop `Rook-Setup-0.45.0.exe`: PENDING_CI
-- Desktop `Rook-0.45.0-win.zip`: PENDING_CI
+- Phone `pocket-agent.apk` (v1.61.0, versionCode 86): 5,791,257 bytes, sha256 `f59e4b9d403c424c0907a7e5d21d7d3c565947a2616aae6433d7781a1491850f` (release tag `v1.61.0`, commit `995e5e9a`).
+- Desktop `Rook-Setup-0.45.0.exe`: 88,160,464 bytes, sha256 `f7aab943f78640b42fa27a8583abf6d91e3041a1ab546ffd2b6c6d83ef967444` (release tag `desktop-v0.45.0`, commit `995e5e9a`).
+- Desktop `Rook-0.45.0-win.zip`: 122,072,827 bytes, sha256 `13ba3c090bc8e3f46e8855b16e3c95bad25eb3d68e003a47fd1d096c3a407cb7` (release tag `desktop-v0.45.0`, commit `995e5e9a`).
 
 ## Still unverified
 
