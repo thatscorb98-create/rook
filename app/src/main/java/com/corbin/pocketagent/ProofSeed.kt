@@ -110,6 +110,16 @@ object ProofSeed {
             File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: File(context.filesDir, "documents"), "morning-plan.txt").writeText("1. Call at 9:00\n2. Errand at 2:00\n3. Walk at 5:00\n")
         } catch (e: Exception) { }
 
+        // The daily Local Reach Workshop auto-run is turned off for the proof walk so it does not
+        // open a background failure in the middle of chat shots.
+        try {
+            val store = LrwStore(File(context.filesDir, "lrw"), incognito = { false }, mirror = db)
+            val ws = store.load()
+            val sched = ws.optJSONObject("schedule") ?: JSONObject().also { ws.put("schedule", it) }
+            sched.put("enabled", false)
+            store.save(ws)
+        } catch (e: Exception) { }
+
         // Marketplace history: one added and one shared pack.
         try {
             val store = MarketplaceStore(context)
