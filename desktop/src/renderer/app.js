@@ -331,10 +331,11 @@ function renderUpdate() {
   const wrap = $('updateWrap');
   if (!wrap) return;
   const u = updateState;
-  const visible = !!(mode !== 'ABLITERATED' && u && u.available && !updateDismissed);
+  const checkFailed = !!(u && u.phase === 'check-error' && u.error);
+  const visible = !!(mode !== 'ABLITERATED' && u && (u.available || checkFailed) && !updateDismissed);
   wrap.classList.toggle('hidden', !visible);
   if (!visible) return;
-  $('updateTitle').textContent = `Rook ${u.version} is ready`;
+  $('updateTitle').textContent = checkFailed ? 'Could not check for updates' : `Rook ${u.version} is ready`;
   const line = $('updateLine');
   const err = $('updateError');
   const prog = $('updateProgress');
@@ -343,6 +344,19 @@ function renderUpdate() {
   const later = $('updateLaterBtn');
   const skip = $('updateSkipBtn');
   const active = u.phase === 'downloading' || u.phase === 'installing';
+  if (checkFailed) {
+    line.textContent = u.error;
+    prog.classList.add('hidden');
+    err.textContent = '';
+    err.classList.add('hidden');
+    btn.textContent = 'Retry';
+    btn.disabled = false;
+    later.classList.add('hidden');
+    skip.classList.add('hidden');
+    return;
+  }
+  later.classList.remove('hidden');
+  skip.classList.remove('hidden');
   if (u.phase === 'downloading') {
     const pct = u.total ? Math.max(0, Math.min(100, Math.round((u.received * 100) / u.total))) : 0;
     line.textContent = `Downloading Rook ${u.version}... ${pct}% of ${fmtBytes(u.total || u.size)}`;
@@ -357,6 +371,10 @@ function renderUpdate() {
     line.textContent = 'A job is running. Rook will update when the job finishes.';
     prog.classList.add('hidden');
     err.classList.add('hidden');
+  } else if (u.phase === 'ready') {
+    line.textContent = 'Update downloaded and verified. Tap Update to install in place and keep your chats.';
+    prog.classList.add('hidden');
+    err.classList.add('hidden');
   } else {
     line.textContent = `Version ${u.version} · Download size ${fmtBytes(u.size)}`;
     prog.classList.add('hidden');
@@ -367,7 +385,7 @@ function renderUpdate() {
       err.classList.add('hidden');
     }
   }
-  btn.textContent = u.phase === 'error' ? 'Try again' : (active ? 'Updating...' : 'Update');
+  btn.textContent = u.phase === 'error' ? 'Retry' : (active ? 'Updating...' : 'Update');
   btn.disabled = active;
   later.disabled = active;
   skip.disabled = active;
@@ -4832,7 +4850,19 @@ async function init() {
     renderWhatsNew();
   };
 
+  if ($('whatsNewRelease')) $('whatsNewRelease').onclick = async () => {
+    const w = whatsNewState || {};
+    const url = w.releaseUrl || `https://github.com/thatscorb98-create/rook/releases/tag/desktop-v${w.version || ''}`;
+    try { await window.rook.openUrl(url); } catch (e) { /* ignore */ }
+  };
   $('updateBtn').onclick = async () => {
+    if (updateState && updateState.phase === 'check-error') {
+      const r = await window.rook.checkUpdate();
+      if (r && r.update) updateState = r.update;
+      updateDismissed = false;
+      renderUpdate();
+      return;
+    }
     const r = await window.rook.startUpdate();
     if (r && r.update) updateState = r.update;
     renderUpdate();

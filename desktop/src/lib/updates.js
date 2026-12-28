@@ -4,8 +4,9 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
-const REPO = 'thatscorb98-create/pocket-agent';
+const REPO = 'thatscorb98-create/rook';
 const RELEASES_PATH = `/repos/${REPO}/releases?per_page=100`;
 const ASSET_PREFIX = 'Rook-Setup-';
 
@@ -19,6 +20,18 @@ function describeError(e) {
   const detail = cause && (cause.code || cause.message);
   const line = detail && !base.includes(String(detail)) ? `${base} (${detail})` : base;
   return line.slice(0, 300);
+}
+
+function digestHex(value) {
+  const m = /^sha256:([0-9a-f]{64})$/i.exec(String(value || '').trim());
+  return m ? m[1].toLowerCase() : '';
+}
+
+function sha256File(file) {
+  const hash = crypto.createHash('sha256');
+  const buf = fs.readFileSync(file);
+  hash.update(buf);
+  return hash.digest('hex');
 }
 
 function parseVersion(value) {
@@ -70,6 +83,8 @@ function pickUpdate(releases, currentVersion) {
     size: Number(best.asset.size) || 0,
     name: best.wanted,
     downloadUrl: String(best.asset.browser_download_url),
+    assetId: Number(best.asset.id) || 0,
+    sha256: digestHex(best.asset.digest),
     ignored,
   };
 }
@@ -90,6 +105,17 @@ async function checkForUpdate(currentVersion, opts = {}) {
     const releases = await res.json();
     const picked = pickUpdate(releases, currentVersion);
     if (picked.error) return { error: picked.error };
+    if (picked.available && !picked.sha256) {
+      if (!picked.assetId) return { error: 'Update check failed: GitHub did not publish a sha256 for this file.' };
+      const assetRes = await fetchImpl(`${base}/repos/${REPO}/releases/assets/${picked.assetId}`, {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': `Rook-Desktop/${currentVersion}` },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!assetRes.ok) return { error: `Update check failed: GitHub asset API answered HTTP ${assetRes.status}.` };
+      const assetJson = await assetRes.json();
+      picked.sha256 = digestHex(assetJson && assetJson.digest);
+      if (!picked.sha256) return { error: 'Update check failed: GitHub did not publish a sha256 for this file.' };
+    }
     return picked;
   } catch (e) {
     return { error: `Could not check for updates: ${describeError(e)}` };
@@ -97,7 +123,7 @@ async function checkForUpdate(currentVersion, opts = {}) {
 }
 
 /** Downloads the installer to dest, reporting byte progress. Never throws. */
-async function downloadUpdate({ url, dest, fetchImpl = fetch, onProgress, timeoutMs = 120000 }) {
+async function downloadUpdate({ url, dest, expectedSha256 = '', fetchImpl = fetch, onProgress, timeoutMs = 120000 }) {
   let handle = null;
   const part = `${dest}.part`;
   try {
@@ -132,8 +158,15 @@ async function downloadUpdate({ url, dest, fetchImpl = fetch, onProgress, timeou
       await fs.promises.rm(part, { force: true });
       return { ok: false, error: 'Download failed: the file was empty.' };
     }
+    if (expectedSha256) {
+      const got = sha256File(part);
+      if (got.toLowerCase() !== String(expectedSha256).toLowerCase()) {
+        await fs.promises.rm(part, { force: true });
+        return { ok: false, error: 'Update failed: the downloaded file did not match the published sha256.' };
+      }
+    }
     await fs.promises.rename(part, dest);
-    return { ok: true, path: dest, bytes: received };
+    return { ok: true, path: dest, bytes: received, sha256: sha256File(dest), verified: !!expectedSha256 };
   } catch (e) {
     if (handle) { try { await handle.close(); } catch (err) { /* ignore */ } }
     try { await fs.promises.rm(part, { force: true }); } catch (err) { /* ignore */ }
@@ -151,14 +184,47 @@ function installerScript(setupPath, exePath) {
   ].join('\r\n');
 }
 
-function runInstaller({ setupPath, exePath, spawnImpl, fsImpl = fs }) {
+function runInstaller({ setupPath, exePath, spawnImpl, fsImpl = fs, platform = process.platform }) {
   const spawn = spawnImpl || require('node:child_process').spawn;
-  if (process.platform !== 'win32') return { ok: false, error: 'Update install is available on Windows only.' };
+  if (platform !== 'win32') return { ok: false, error: 'Update install is available on Windows only.' };
   const scriptPath = path.join(path.dirname(setupPath), 'apply-update.cmd');
   fsImpl.writeFileSync(scriptPath, installerScript(setupPath, exePath), 'utf8');
   const child = spawn('cmd.exe', ['/d', '/c', scriptPath], { detached: true, windowsHide: true, stdio: 'ignore' });
   child.unref();
   return { ok: true };
+}
+
+function verifyFile(file, expectedSha256) {
+  try {
+    if (!fs.existsSync(file)) return { ok: false, error: 'Update failed: the downloaded installer is missing.' };
+    const got = sha256File(file);
+    if (!expectedSha256 || got.toLowerCase() !== String(expectedSha256).toLowerCase()) {
+      return { ok: false, sha256: got, error: 'Update failed: the downloaded file did not match the published sha256.' };
+    }
+    return { ok: true, sha256: got };
+  } catch (e) {
+    return { ok: false, error: `Update failed: ${describeError(e)}` };
+  }
+}
+
+/** The install plan only touches the setup file and starts the installer. Chat data lives outside the install folder. */
+function installPlan({ setupPath, exePath, expectedSha256 = '', appDataDir = '', docsDir = '', spawnImpl, platform = process.platform } = {}) {
+  const check = expectedSha256 ? verifyFile(setupPath, expectedSha256) : { ok: fs.existsSync(setupPath), error: 'Update failed: the downloaded installer is missing.' };
+  if (!check.ok) return { ok: false, error: check.error || 'Update failed: the downloaded installer is missing.' };
+  const script = installerScript(setupPath, exePath);
+  const start = runInstaller({ setupPath, exePath: exePath || '', spawnImpl, fsImpl: { writeFileSync: () => {} }, platform });
+  return {
+    ok: !!start.ok,
+    error: start.ok ? '' : start.error,
+    script,
+    setupPath,
+    exePath: exePath || '',
+    dataPaths: {
+      memory: appDataDir ? path.join(appDataDir, 'memory.json') : '',
+      sqlite: appDataDir ? path.join(appDataDir, 'sync', 'rook.db') : '',
+      documents: docsDir || '',
+    },
+  };
 }
 
 function readSkipped(file) {
@@ -191,13 +257,12 @@ function shouldCheck({ lastCheckAt = 0, leftAt = 0, now = Date.now(), busy = fal
   if (busy || updating) return false;
   if (String(mode).toUpperCase() === 'ABLITERATED') return false;
   if (!lastCheckAt) return true;
-  if (now - lastCheckAt >= TEN_MINUTES) return true;
-  if (leftAt && now - leftAt >= AWAY_30S) return true;
-  return false;
+  // Piece 60: at most one check every 10 minutes, even after a short return to the window.
+  return now - lastCheckAt >= TEN_MINUTES;
 }
 
 module.exports = {
   REPO, ASSET_PREFIX, apiBase, describeError, parseVersion, compareVersions, pickUpdate,
-  checkForUpdate, downloadUpdate, installerScript, runInstaller, readSkipped, writeSkipped,
+  checkForUpdate, downloadUpdate, verifyFile, sha256File, installPlan, installerScript, runInstaller, readSkipped, writeSkipped,
   shouldCheck, TEN_MINUTES, AWAY_30S,
 };

@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.53.0" to listOf(
+            "Updates install themselves: Rook checks the real thatscorb98-create/rook releases on open and on return, at most once every 10 minutes. In Normal mode a newer APK is downloaded, its sha256 is checked against GitHub, then Android's installer opens.",
+            "If Android needs permission to install unknown apps, the card says so plainly and the Allow installs button opens the exact settings page. Every check, download and install failure shows one sentence and a Retry button. Skip is remembered per version and the card never blocks the app.",
+            "The What's new card shows once after an update, with Close and a Full release link. Desktop 0.37.0 downloads and verifies the Windows setup in the background. Version 1.53.0 (versionCode 78)."
+        ),
         "1.52.0" to listOf(
             "Look pass: Bots is now a real contact list with a name-and-colour avatar, one-line purpose and live status (Working, Waiting on you with a count, Paused, Idle). Chat has a bot name and status header, tidy day separators, cleaner bubbles and quiet person-voice notes; the tiny ... raw-call icon is unchanged.",
             "Cards share one radius, padding, border and shadow on every screen, and empty states show a short line with one clear next-action button instead of zeros or blank space. Normal stays dark black-blue and Abliterated stays dark red with no pink on both phone and desktop.",

@@ -1,0 +1,27 @@
+{
+  "ranAt": "2026-12-28T03:13:46.696Z",
+  "repo": "thatscorb98-create/rook",
+  "desktop": {
+    "available": false,
+    "version": "0.36.0",
+    "ignored": []
+  },
+  "phone": {
+    "newestTag": "v1.52.0",
+    "newestVersion": "1.52.0",
+    "assetName": "pocket-agent.apk",
+    "assetSize": 5538529,
+    "assetId": 955867208,
+    "downloadUrl": "https://github.com/thatscorb98-create/rook/releases/download/v1.52.0/pocket-agent.apk",
+    "publishedDigest": "sha256:5bda9c3f9a62083aa5b9362bd468652eed250f577e714105c00d90201eb1632a"
+  },
+  "download": {
+    "asset": "pocket-agent.apk",
+    "url": "https://github.com/thatscorb98-create/rook/releases/download/v1.52.0/pocket-agent.apk",
+    "bytes": 5538529,
+    "sha256": "5bda9c3f9a62083aa5b9362bd468652eed250f577e714105c00d90201eb1632a",
+    "publishedDigest": "sha256:5bda9c3f9a62083aa5b9362bd468652eed250f577e714105c00d90201eb1632a",
+    "matches": true,
+    "localPath": "/tmp/p60-live-pocket-agent.apk"
+  }
+}

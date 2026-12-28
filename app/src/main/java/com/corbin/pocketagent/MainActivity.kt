@@ -110,6 +110,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var updateTitle: TextView
     private lateinit var updateStatus: TextView
     private lateinit var updateButton: Button
+    private lateinit var whatsNewRelease: Button
     private lateinit var updateSkipButton: Button
     private lateinit var whatsNewCard: LinearLayout
     private lateinit var whatsNewTitle: TextView
@@ -119,6 +120,7 @@ class MainActivity : AppCompatActivity() {
     private var deferredUpdate: Updater.Release? = null
     private var updateBusy = false
     private var updateCheckRunning = false
+    private var updateCheckFailed = false
     private var leftAtMs = 0L
 
     private val store = SessionStore()
@@ -341,6 +343,7 @@ class MainActivity : AppCompatActivity() {
         updateTitle = findViewById(R.id.updateTitle)
         updateStatus = findViewById(R.id.updateStatus)
         updateButton = findViewById(R.id.updateButton)
+        whatsNewRelease = findViewById(R.id.whatsNewRelease)
         updateSkipButton = findViewById(R.id.updateSkipButton)
         whatsNewCard = findViewById(R.id.whatsNewCard)
         whatsNewTitle = findViewById(R.id.whatsNewTitle)
@@ -566,9 +569,32 @@ class MainActivity : AppCompatActivity() {
 
         settingsButton.setOnClickListener { openSettings() }
         approvalsButton.setOnClickListener { openApprovalInbox() }
-        updateButton.setOnClickListener { startUpdate() }
+        updateButton.setOnClickListener {
+            if (updateCheckFailed) {
+                updateCheckFailed = false
+                updateCard.visibility = View.GONE
+                maybeCheckForUpdate("retry")
+                return@setOnClickListener
+            }
+            if (pendingUpdate != null && Updater.needsInstallPermission(this)) {
+                updateStatus.setTextColor(Palettes.forMode(store.mode).textSecondary)
+                updateStatus.text = "Rook needs permission to install updates. Tap Allow installs, turn it on, then come back here."
+                updateButton.text = "Allow installs"
+                if (!Updater.openInstallPermission(this)) {
+                    updateStatus.setTextColor(Palettes.forMode(store.mode).errorText)
+                    updateStatus.text = "Could not open the install permission page."
+                }
+            } else {
+                startUpdate()
+            }
+        }
         updateSkipButton.setOnClickListener { skipPendingUpdate() }
         whatsNewClose.setOnClickListener { whatsNewCard.visibility = View.GONE }
+        whatsNewRelease.setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(Updater.releaseUrl(BuildConfig.VERSION_NAME))))
+            } catch (e: Exception) { }
+        }
         titleText.setOnClickListener { openSideMenu() }
         pausedResume.setOnClickListener {
             if (busy) { Toast.makeText(this, "Wait for the current task to finish first.", Toast.LENGTH_SHORT).show() }
@@ -736,6 +762,9 @@ class MainActivity : AppCompatActivity() {
             maybeCheckForUpdate(if (leftAtMs > 0L && nowResume - leftAtMs >= UpdateRules.AWAY_MS) "return" else "resume")
         } else {
             maybeShowPendingUpdate()
+        }
+        if (pendingUpdate != null && updateCard.visibility == View.VISIBLE && !updateBusy && updateButton.text == "Allow installs" && !Updater.needsInstallPermission(this)) {
+            showUpdateCard(pendingUpdate!!)
         }
         if (!store.isIncognito() && store.mode == Mode.NORMAL && !busy) {
             // Keep a clock card and its step visible after returning from the Clock app.
@@ -1080,12 +1109,25 @@ class MainActivity : AppCompatActivity() {
             }
             try { Log.i("RookUpdate", "check ($reason) at $startedAt: $line") } catch (e: Exception) { }
             if (result is Updater.Check.Available) {
+                updateCheckFailed = false
                 if (UpdateRules.isSkipped(result.release.version, UpdatePrefs.skipped(this@MainActivity))) {
                     deferredUpdate = null
                 } else {
                     deferredUpdate = result.release
                     maybeShowPendingUpdate()
                 }
+            } else if (result is Updater.Check.Failed && !busy && !store.isIncognito()) {
+                updateCheckFailed = true
+                pendingUpdate = null
+                deferredUpdate = null
+                val p = Palettes.forMode(store.mode)
+                updateTitle.text = "Could not check for updates"
+                updateStatus.setTextColor(p.errorText)
+                updateStatus.text = result.error
+                updateButton.text = "Retry"
+                updateButton.isEnabled = true
+                updateSkipButton.visibility = View.GONE
+                updateCard.visibility = View.VISIBLE
             }
         }
     }
@@ -1105,9 +1147,16 @@ class MainActivity : AppCompatActivity() {
         val p = Palettes.forMode(store.mode)
         updateTitle.text = "Rook ${release.version} is ready"
         updateStatus.setTextColor(p.textSecondary)
-        updateStatus.text = "Download size ${Updater.formatSize(release.size)}. Tap Update to install in place and keep your chats."
-        updateButton.text = "Update"
+        if (Updater.needsInstallPermission(this)) {
+            updateStatus.text = "Rook needs permission to install updates. Tap Allow installs, turn it on, then come back here."
+            updateButton.text = "Allow installs"
+        } else {
+            updateStatus.text = "Download size ${Updater.formatSize(release.size)}. Tap Update to install in place and keep your chats."
+            updateButton.text = "Update"
+        }
+        updateCheckFailed = false
         updateButton.isEnabled = true
+        updateSkipButton.visibility = View.VISIBLE
         updateSkipButton.isEnabled = true
         updateCard.visibility = View.VISIBLE
     }
@@ -1162,7 +1211,7 @@ class MainActivity : AppCompatActivity() {
             val err = withContext(Dispatchers.IO) {
                 dir.mkdirs()
                 dir.listFiles()?.forEach { if (it.name != apk.name) it.delete() }
-                Updater.download(release.apkUrl, apk) { got, total ->
+                Updater.download(release.apkUrl, apk, release.sha256) { got, total ->
                     if (total > 0L) {
                         val pct = (got * 100L) / total
                         if (pct != lastPct) {
@@ -1178,7 +1227,7 @@ class MainActivity : AppCompatActivity() {
             }
             if (err != null) {
                 updateBusy = false
-                updateButton.text = "Try again"
+                updateButton.text = "Retry"
                 updateButton.isEnabled = true
                 updateStatus.setTextColor(Palettes.forMode(store.mode).errorText)
                 updateStatus.text = err
@@ -1189,6 +1238,7 @@ class MainActivity : AppCompatActivity() {
             updateButton.text = "Update"
             updateButton.isEnabled = true
             if (installErr != null) {
+                updateButton.text = if (Updater.needsInstallPermission(this@MainActivity)) "Allow installs" else "Retry"
                 updateStatus.setTextColor(Palettes.forMode(store.mode).errorText)
                 updateStatus.text = installErr
             } else {
@@ -1517,6 +1567,7 @@ class MainActivity : AppCompatActivity() {
         whatsNewTitle.setTextColor(p.textPrimary)
         whatsNewBody.setTextColor(p.textSecondary)
         Ui.quietButton(whatsNewClose, p, d, 12f)
+        Ui.quietButton(whatsNewRelease, p, d, 12f)
         if (store.isIncognito()) {
             updateCard.visibility = View.GONE
             whatsNewCard.visibility = View.GONE

@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.37.0': [
+    'Updates install themselves: Rook now checks the real thatscorb98-create/rook releases on open, on window focus and on return, at most once every 10 minutes. In Normal mode it downloads the newer Windows setup in the background, checks its sha256 against GitHub, then installs over the old version when you tap Update. Chats, memory, the database, the vault and documents stay outside the install folder.',
+    'The update card shows one plain sentence with Retry when a check, download or install fails, never blocks the app, and Skip is remembered for that version. The full release link opens the release notes. The What\'s new card shows once after a restart.',
+    'Phone 1.53.0 (versionCode 78) has the same Rook releases check, sha256 check and an Allow installs button that opens the exact unknown-apps page.'
+  ],
   '0.36.0': [
     'Look pass: Bots is now a contact list with a name-and-colour avatar, one-line purpose and live status (Working, Waiting on you with a count, Paused, Idle), beside the selected bot detail on desktop and in the bot list on phone.',
     'Chat has a clear bot name and status header, tidy day separators, cleaner bubbles and quiet person-voice notes as small notes instead of user bubbles. The tiny ... raw-call icon is unchanged.',

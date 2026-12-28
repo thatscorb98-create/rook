@@ -1,0 +1,65 @@
+{
+  "ranAt": "2026-12-28T03:17:08.317Z",
+  "results": [
+    {
+      "name": "auto check found 0.99.0 and background download verified",
+      "pass": true,
+      "detail": "{\"mode\":\"mode-normal\",\"updateHidden\":false,\"updateTitle\":\"Rook 0.99.0 is ready\",\"updateLine\":\"Update downloaded and verified. Tap Update to install in place and keep your chats.\",\"updateBtn\":\"Update\",\"updateError\":\"\",\"whatsHidden\":false,\"whatsTitle\":\"What's new in Rook 0.37.0\",\"whatsNotes\":[\"Updates install themselves: Rook now checks the real thatscorb98-create/rook releases on open, on window focus and on return, at most once every 10 minutes. In Normal mode it downloads the newer Windows setup in the background, checks its sha256 against GitHub, then installs over the old version when you tap Update. Chats, memory, the database, the vault and documents stay outside the install folder.\",\"The update card shows one plain sentence with Retry when a check, download or install fails, never blocks the app, and Skip is remembered for that version. The full release link opens the release notes. The What's new card shows once after a restart.\",\"Phone 1.53.0 (versionCode 78) has the same Rook releases check, sha256 check and an Allow installs button that opens the exact unknown-apps page.\"],\"releaseBtn\":\"Full release\",\"docOverflow\":false}"
+    },
+    {
+      "name": "setup downloaded into app folder and hash matches fake feed digest",
+      "pass": true,
+      "detail": "/tmp/p60home/.config/Rook/updates/Rook-Setup-0.99.0.exe"
+    },
+    {
+      "name": "memory.json untouched by check/download",
+      "pass": true,
+      "detail": "4d115008a8f9f7295a00c7a63fa5edca4dc47ad161b788aaf461e738965fc852"
+    },
+    {
+      "name": "SQLite file untouched by check/download",
+      "pass": true,
+      "detail": "c09948523793a92d0e1385282574af2bff8fa0bf7cd5464fe2ff9ff4bf6ea08c"
+    },
+    {
+      "name": "whatsnew normal 1280x800 visible, notes + Close + Full release, fits",
+      "pass": true,
+      "detail": "{\"mode\":\"mode-normal\",\"updateHidden\":true,\"updateTitle\":\"Rook 0.99.0 is ready\",\"updateLine\":\"Update downloaded and verified. Tap Update to install in place and keep your chats.\",\"updateBtn\":\"Update\",\"updateError\":\"\",\"whatsHidden\":false,\"whatsTitle\":\"What's new in Rook 0.37.0\",\"whatsNotes\":[\"Updates install themselves: Rook now checks the real thatscorb98-create/rook releases on open, on window focus and on return, at most once every 10 minutes. In Normal mode it downloads the newer Windows setup in the background, checks its sha256 against GitHub, then installs over the old version when you tap Update. Chats, memory, the database, the vault and documents stay outside the install folder.\",\"The update card shows one plain sentence with Retry when a check, download or install fails, never blocks the app, and Skip is remembered for that version. The full release link opens the release notes. The What's new card shows once after a restart.\",\"Phone 1.53.0 (versionCode 78) has the same Rook releases check, sha256 check and an Allow installs button that opens the exact unknown-apps page.\"],\"releaseBtn\":\"Full release\",\"docOverflow\":false}"
+    },
+    {
+      "name": "whatsnew normal 640x800 visible, notes + Close + Full release, fits",
+      "pass": true,
+      "detail": "{\"mode\":\"mode-normal\",\"updateHidden\":true,\"updateTitle\":\"Rook 0.99.0 is ready\",\"updateLine\":\"Update downloaded and verified. Tap Update to install in place and keep your chats.\",\"updateBtn\":\"Update\",\"updateError\":\"\",\"whatsHidden\":false,\"whatsTitle\":\"What's new in Rook 0.37.0\",\"whatsNotes\":[\"Updates install themselves: Rook now checks the real thatscorb98-create/rook releases on open, on window focus and on return, at most once every 10 minutes. In Normal mode it downloads the newer Windows setup in the background, checks its sha256 against GitHub, then installs over the old version when you tap Update. Chats, memory, the database, the vault and documents stay outside the install folder.\",\"The update card shows one plain sentence with Retry when a check, download or install fails, never blocks the app, and Skip is remembered for that version. The full release link opens the release notes. The What's new card shows once after a restart.\",\"Phone 1.53.0 (versionCode 78) has the same Rook releases check, sha256 check and an Allow installs button that opens the exact unknown-apps page.\"],\"releaseBtn\":\"Full release\",\"docOverflow\":false}"
+    },
+    {
+      "name": "whats-new title uses installed 0.37.0",
+      "pass": true,
+      "detail": "What's new in Rook 0.37.0"
+    },
+    {
+      "name": "update normal 1280x800 ready card visible and fits",
+      "pass": true,
+      "detail": "{\"mode\":\"mode-normal\",\"updateHidden\":false,\"updateTitle\":\"Rook 0.99.0 is ready\",\"updateLine\":\"Update downloaded and verified. Tap Update to install in place and keep your chats.\",\"updateBtn\":\"Update\",\"updateError\":\"\",\"whatsHidden\":true,\"whatsTitle\":\"What's new in Rook 0.37.0\",\"whatsNotes\":[\"Updates install themselves: Rook now checks the real thatscorb98-create/rook releases on open, on window focus and on return, at most once every 10 minutes. In Normal mode it downloads the newer Windows setup in the background, checks its sha256 against GitHub, then installs over the old version when you tap Update. Chats, memory, the database, the vault and documents stay outside the install folder.\",\"The update card shows one plain sentence with Retry when a check, download or install fails, never blocks the app, and Skip is remembered for that version. The full release link opens the release notes. The What's new card shows once after a restart.\",\"Phone 1.53.0 (versionCode 78) has the same Rook releases check, sha256 check and an Allow installs button that opens the exact unknown-apps page.\"],\"releaseBtn\":\"Full release\",\"docOverflow\":false}"
+    },
+    {
+      "name": "update normal 640x800 ready card visible and fits",
+      "pass": true,
+      "detail": "{\"mode\":\"mode-normal\",\"updateHidden\":false,\"updateTitle\":\"Rook 0.99.0 is ready\",\"updateLine\":\"Update downloaded and verified. Tap Update to install in place and keep your chats.\",\"updateBtn\":\"Update\",\"updateError\":\"\",\"whatsHidden\":true,\"whatsTitle\":\"What's new in Rook 0.37.0\",\"whatsNotes\":[\"Updates install themselves: Rook now checks the real thatscorb98-create/rook releases on open, on window focus and on return, at most once every 10 minutes. In Normal mode it downloads the newer Windows setup in the background, checks its sha256 against GitHub, then installs over the old version when you tap Update. Chats, memory, the database, the vault and documents stay outside the install folder.\",\"The update card shows one plain sentence with Retry when a check, download or install fails, never blocks the app, and Skip is remembered for that version. The full release link opens the release notes. The What's new card shows once after a restart.\",\"Phone 1.53.0 (versionCode 78) has the same Rook releases check, sha256 check and an Allow installs button that opens the exact unknown-apps page.\"],\"releaseBtn\":\"Full release\",\"docOverflow\":false}"
+    },
+    {
+      "name": "abliterated 1280x800 has no update or What's new card and fits",
+      "pass": true,
+      "detail": "{\"mode\":\"mode-abliterated\",\"updateHidden\":true,\"updateTitle\":\"Rook 0.99.0 is ready\",\"updateLine\":\"Update downloaded and verified. Tap Update to install in place and keep your chats.\",\"updateBtn\":\"Update\",\"updateError\":\"\",\"whatsHidden\":true,\"whatsTitle\":\"What's new in Rook 0.37.0\",\"whatsNotes\":[\"Updates install themselves: Rook now checks the real thatscorb98-create/rook releases on open, on window focus and on return, at most once every 10 minutes. In Normal mode it downloads the newer Windows setup in the background, checks its sha256 against GitHub, then installs over the old version when you tap Update. Chats, memory, the database, the vault and documents stay outside the install folder.\",\"The update card shows one plain sentence with Retry when a check, download or install fails, never blocks the app, and Skip is remembered for that version. The full release link opens the release notes. The What's new card shows once after a restart.\",\"Phone 1.53.0 (versionCode 78) has the same Rook releases check, sha256 check and an Allow installs button that opens the exact unknown-apps page.\"],\"releaseBtn\":\"Full release\",\"docOverflow\":false}"
+    },
+    {
+      "name": "abliterated 640x800 has no update or What's new card and fits",
+      "pass": true,
+      "detail": "{\"mode\":\"mode-abliterated\",\"updateHidden\":true,\"updateTitle\":\"Rook 0.99.0 is ready\",\"updateLine\":\"Update downloaded and verified. Tap Update to install in place and keep your chats.\",\"updateBtn\":\"Update\",\"updateError\":\"\",\"whatsHidden\":true,\"whatsTitle\":\"What's new in Rook 0.37.0\",\"whatsNotes\":[\"Updates install themselves: Rook now checks the real thatscorb98-create/rook releases on open, on window focus and on return, at most once every 10 minutes. In Normal mode it downloads the newer Windows setup in the background, checks its sha256 against GitHub, then installs over the old version when you tap Update. Chats, memory, the database, the vault and documents stay outside the install folder.\",\"The update card shows one plain sentence with Retry when a check, download or install fails, never blocks the app, and Skip is remembered for that version. The full release link opens the release notes. The What's new card shows once after a restart.\",\"Phone 1.53.0 (versionCode 78) has the same Rook releases check, sha256 check and an Allow installs button that opens the exact unknown-apps page.\"],\"releaseBtn\":\"Full release\",\"docOverflow\":false}"
+    },
+    {
+      "name": "memory.json and SQLite still untouched after full flow",
+      "pass": true,
+      "detail": "4d115008a8f9f7295a00c7a63fa5edca4dc47ad161b788aaf461e738965fc852 c09948523793a92d0e1385282574af2bff8fa0bf7cd5464fe2ff9ff4bf6ea08c"
+    }
+  ]
+}

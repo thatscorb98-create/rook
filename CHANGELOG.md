@@ -2,6 +2,19 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.53.0 - 2026-12-28
+
+Piece 60: updates that install themselves. Phone 1.53.0 (versionCode 78), desktop 0.37.0.
+
+- **Root cause fixed:** both updaters asked GitHub for `thatscorb98-create/pocket-agent` instead of `thatscorb98-create/rook`, so real checks could never find a Rook release. Both now read the real repository and the matching tags (`desktop-vX.Y.Z` for Windows, `vX.Y.Z` for Android).
+- **Open, return and focus checks:** phone checks on open and on resume; desktop checks on ready, window focus, activate and second launch. The throttle is now strictly at most one check every 10 minutes, even after a short return. Checks never run during a turn or a download, and never show a card in Abliterated mode.
+- **Desktop background download and verify:** when a newer version exists, Rook downloads `Rook-Setup-<version>.exe` in the background into `AppData/Roaming/Rook/updates`, checks its sha256 against the GitHub release digest (falling back to the asset digest API), and only then shows the verified Update button. Tapping Update re-checks the hash, runs the silent installer over the old version and starts Rook again. Chats (`memory.json`), the SQLite file, the vault and documents stay outside the install folder.
+- **Phone download and verify:** the APK is downloaded with timeouts, its sha256 is checked against the GitHub digest, and only a verified file is handed to the system installer. If Android needs the "install unknown apps" permission, the card says so plainly and one `Allow installs` button opens the exact settings page for Rook.
+- **Failure and Skip:** every check, download and install failure ends with one plain sentence and a Retry button, never a silent hang. A failed download leaves no file behind. Skip is remembered per version and the card never blocks the app.
+- **What's new:** shown once per new version in Normal mode from bundled release notes (same words as this file), with Close and a `Full release` link to the GitHub release. Desktop now keeps the one-time card after restart.
+- **Proof:** live GitHub API check for both feeds (`docs/proof-p60/live-check.json`), a real APK download with sha256 matched to the published digest, a full check-download-verify-install-plan Electron test against a local fake feed with `memory.json` and SQLite byte-for-byte unchanged, phone unit tests for version compare, throttle and hash check, and screenshots of update and What's new cards at desktop 1280x800/640x800 and phone 390x844 in Normal and Abliterated.
+- **Version:** phone 1.53.0 (versionCode 78), desktop 0.37.0. Backup branch `backup-before-p60-updater` at `55d8ba4`. Proof in `docs/proof-p60/`.
+
 ## 1.52.0 - 2026-12-28
 
 Piece 59: look pass on phone and desktop. Phone 1.52.0 (versionCode 77), desktop 0.36.0.

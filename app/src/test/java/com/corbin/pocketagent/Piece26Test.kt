@@ -179,7 +179,8 @@ class Piece26Test {
         assertTrue(UpdateRules.shouldCheck(now, 0L, 0L, busy = false, updateBusy = false))
         assertFalse(UpdateRules.shouldCheck(now, now - 60_000L, 0L, busy = false, updateBusy = false))
         assertFalse(UpdateRules.shouldCheck(now, now - 60_000L, now - 20_000L, busy = false, updateBusy = false))
-        assertTrue(UpdateRules.shouldCheck(now, now - 60_000L, now - 30_000L, busy = false, updateBusy = false))
+        // Piece 60: a short return does not bypass the 10-minute throttle.
+        assertFalse(UpdateRules.shouldCheck(now, now - 60_000L, now - 30_000L, busy = false, updateBusy = false))
         assertTrue(UpdateRules.shouldCheck(now, now - 10 * 60_000L, 0L, busy = false, updateBusy = false))
         assertFalse(UpdateRules.shouldCheck(now, 0L, 0L, busy = true, updateBusy = false))
         assertFalse(UpdateRules.shouldCheck(now, 0L, 0L, busy = false, updateBusy = true))

@@ -11,7 +11,7 @@ function release(version, extra = {}) {
     tag_name: `desktop-v${version}`,
     draft: false,
     assets: [
-      { name: `Rook-Setup-${version}.exe`, size: 80123456, browser_download_url: `https://example.test/Rook-Setup-${version}.exe` },
+      { id: 77, name: `Rook-Setup-${version}.exe`, size: 80123456, browser_download_url: `https://example.test/Rook-Setup-${version}.exe`, digest: 'sha256:' + 'a'.repeat(64) },
       { name: `Rook-${version}-win.zip`, size: 70123456, browser_download_url: `https://example.test/Rook-${version}-win.zip` },
     ],
     ...extra,
@@ -50,7 +50,7 @@ test('pickUpdate ignores a stale tag with no matching Setup exe and picks the ne
 
 test('checkForUpdate reads the public releases API and maps HTTP failures to one line', async () => {
   const fetchImpl = async (url, opts) => {
-    assert.match(url, /\/repos\/thatscorb98-create\/pocket-agent\/releases\?per_page=100$/);
+    assert.match(url, /\/repos\/thatscorb98-create\/rook\/releases\?per_page=100$/);
     assert.equal(opts.headers.Accept, 'application/vnd.github+json');
     return { ok: true, status: 200, json: async () => [release('0.8.0')] };
   };
@@ -103,13 +103,13 @@ test('installerScript waits for the silent installer then starts Rook again', ()
   assert.match(s, /start "" "C:\\Users\\Corbin\\AppData\\Local\\Programs\\Rook\\Rook\.exe"/);
 });
 
-test('auto check throttle: 10 minutes since last check or 30 seconds away, never during busy or update', () => {
+test('auto check throttle: at most once every 10 minutes, never during busy or update or Abliterated', () => {
   const T0 = 1000000;
   assert.equal(Updates.shouldCheck({ lastCheckAt: 0, leftAt: 0, now: T0, busy: false, updating: false }), true);
   assert.equal(Updates.shouldCheck({ lastCheckAt: T0, leftAt: 0, now: T0 + 60 * 1000 }), false);
   assert.equal(Updates.shouldCheck({ lastCheckAt: T0, leftAt: 0, now: T0 + 10 * 60 * 1000 }), true);
   assert.equal(Updates.shouldCheck({ lastCheckAt: T0, leftAt: T0 + 20 * 1000, now: T0 + 45 * 1000 }), false);
-  assert.equal(Updates.shouldCheck({ lastCheckAt: T0, leftAt: T0 + 20 * 1000, now: T0 + 50 * 1000 }), true);
+  assert.equal(Updates.shouldCheck({ lastCheckAt: T0, leftAt: T0 + 20 * 1000, now: T0 + 50 * 1000 }), false);
   assert.equal(Updates.shouldCheck({ lastCheckAt: 0, busy: true, now: T0 }), false);
   assert.equal(Updates.shouldCheck({ lastCheckAt: 0, updating: true, now: T0 }), false);
   assert.equal(Updates.shouldCheck({ lastCheckAt: 0, mode: 'ABLITERATED', now: T0 }), false);

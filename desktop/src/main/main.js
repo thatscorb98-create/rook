@@ -153,7 +153,8 @@ const skippedFile = path.join(appDataDir(), 'update-skip.json');
 let skippedVersion = Updates.readSkipped(skippedFile);
 let pendingUpdate = false;
 let updating = false;
-let update = { available: false, version: '', size: 0, name: '', downloadUrl: '', phase: 'idle', received: 0, total: 0, error: '' };
+let update = { available: false, version: '', size: 0, name: '', downloadUrl: '', sha256: '', phase: 'idle', received: 0, total: 0, error: '', verifiedPath: '' };
+let backgroundPromise = null;
 // Auto update check throttle (piece 26): 10 minutes since last check, or 30 s away.
 let lastUpdateCheckAt = 0;
 let leftAt = 0;
@@ -421,6 +422,7 @@ function publicUpdate() {
     total: update.total || update.size || 0,
     error: update.error || '',
     scheduled: !!pendingUpdate,
+    sha256: update.sha256 || '',
     skippedVersion,
   };
 }
@@ -436,7 +438,7 @@ function emitUpdateQuietWhileBusy() {
 }
 
 async function checkForUpdate() {
-  if (updating) return { ok: true, update: publicUpdate() };
+  if (updating || (update.phase === 'downloading' && backgroundPromise)) return { ok: true, update: publicUpdate() };
   if (mode === ABLITERATED) return { ok: true, update: publicUpdate() };
   const r = await Updates.checkForUpdate(VERSION);
   if (r.error) {
@@ -445,12 +447,13 @@ async function checkForUpdate() {
     return { ok: false, error: r.error, update: publicUpdate() };
   }
   if (!r.available) {
-    update = { available: false, version: '', size: 0, name: '', downloadUrl: '', phase: 'idle', received: 0, total: 0, error: '' };
+    update = { available: false, version: '', size: 0, name: '', downloadUrl: '', sha256: '', phase: 'idle', received: 0, total: 0, error: '', verifiedPath: '' };
+    backgroundPromise = null;
     emitUpdateQuietWhileBusy();
     return { ok: true, upToDate: true, update: publicUpdate() };
   }
   if (skippedVersion && Updates.compareVersions(r.version, skippedVersion) <= 0) {
-    update = { available: false, version: r.version, size: r.size, name: r.name, downloadUrl: r.downloadUrl, phase: 'skipped', received: 0, total: 0, error: '' };
+    update = { available: false, version: r.version, size: r.size, name: r.name, downloadUrl: r.downloadUrl, sha256: r.sha256 || '', phase: 'skipped', received: 0, total: 0, error: '', verifiedPath: '' };
     emitUpdateQuietWhileBusy();
     return { ok: true, skipped: true, update: publicUpdate() };
   }
@@ -460,20 +463,66 @@ async function checkForUpdate() {
     size: r.size,
     name: r.name,
     downloadUrl: r.downloadUrl,
+    sha256: r.sha256 || '',
     phase: 'available',
     received: 0,
     total: r.size,
     error: '',
+    verifiedPath: '',
   };
   emitUpdateQuietWhileBusy();
+  // Start the download in the background right away. Nothing installs until Update is tapped.
+  if (!busy && mode === NORMAL) beginBackgroundDownload();
   return { ok: true, update: publicUpdate() };
+}
+
+function beginBackgroundDownload() {
+  if (backgroundPromise || !update.available || !update.downloadUrl || update.phase === 'ready' || update.phase === 'installing') return backgroundPromise;
+  backgroundPromise = downloadUpdateFor(update).finally(() => { backgroundPromise = null; });
+  return backgroundPromise;
+}
+
+async function downloadUpdateFor(u) {
+  update = { ...u, phase: 'downloading', received: 0, total: u.size || 0, error: '', verifiedPath: '' };
+  emitUpdate();
+  const dir = path.join(appDataDir(), 'updates');
+  const setupPath = path.join(dir, u.name || `Rook-Setup-${u.version}.exe`);
+  const result = await Updates.downloadUpdate({
+    url: u.downloadUrl,
+    dest: setupPath,
+    expectedSha256: u.sha256 || '',
+    onProgress: (received, total) => {
+      update.received = received;
+      if (total) update.total = total;
+      emitUpdate();
+    },
+  });
+  if (!result.ok) {
+    update = { ...update, phase: 'error', error: result.error || 'Download failed.' };
+    emitUpdate();
+    return { ok: false, error: update.error };
+  }
+  if (!u.sha256) {
+    update = { ...update, phase: 'error', error: 'Update failed: no published sha256 to verify the download.' };
+    emitUpdate();
+    return { ok: false, error: update.error };
+  }
+  const check = Updates.verifyFile(result.path, u.sha256);
+  if (!check.ok) {
+    update = { ...update, phase: 'error', error: check.error || 'Update failed: sha256 mismatch.' };
+    emitUpdate();
+    return { ok: false, error: update.error };
+  }
+  update = { ...update, phase: 'ready', received: result.bytes, total: result.bytes, error: '', verifiedPath: result.path };
+  emitUpdate();
+  return { ok: true, path: result.path, bytes: result.bytes };
 }
 
 /** Automatic check on ready, focus, activate and second-instance, throttled and quiet. */
 function maybeCheckForUpdate(reason) {
   if (mode === ABLITERATED) return;
   const okay = Updates.shouldCheck({
-    lastCheckAt: lastUpdateCheckAt, leftAt, now: Date.now(), busy, updating, mode,
+    lastCheckAt: lastUpdateCheckAt, leftAt, now: Date.now(), busy, updating: updating || update.phase === 'downloading', mode,
   });
   if (!okay) return;
   lastUpdateCheckAt = Date.now();
@@ -497,30 +546,34 @@ async function startUpdate() {
   }
   updating = true;
   pendingUpdate = false;
-  update = { ...update, phase: 'downloading', received: 0, total: update.size, error: '' };
-  emitUpdate();
-  const dir = path.join(appDataDir(), 'updates');
-  const setupPath = path.join(dir, update.name || `Rook-Setup-${update.version}.exe`);
-  const result = await Updates.downloadUpdate({
-    url: update.downloadUrl,
-    dest: setupPath,
-    onProgress: (received, total) => {
-      update.received = received;
-      if (total) update.total = total;
-      emitUpdate();
-    },
-  });
-  if (!result.ok) {
-    updating = false;
-    update = { ...update, phase: 'error', error: result.error };
-    emitUpdate();
-    return { ok: false, error: result.error, update: publicUpdate() };
+  let downloaded = update.phase === 'ready' && update.verifiedPath ? { ok: true, path: update.verifiedPath, bytes: update.received } : null;
+  if (!downloaded) {
+    if (backgroundPromise) await backgroundPromise;
+    if (update.phase === 'ready' && update.verifiedPath) downloaded = { ok: true, path: update.verifiedPath, bytes: update.received };
+    else downloaded = await downloadUpdateFor(update);
   }
-  update = { ...update, phase: 'installing', received: result.bytes, total: result.bytes, error: '' };
+  if (!downloaded.ok) {
+    updating = false;
+    return { ok: false, error: downloaded.error || update.error || 'Update failed.', update: publicUpdate() };
+  }
+  const recheck = Updates.verifyFile(downloaded.path, update.sha256 || '');
+  if (!recheck.ok) {
+    updating = false;
+    update = { ...update, phase: 'error', error: recheck.error || 'Update failed: sha256 mismatch.' };
+    emitUpdate();
+    return { ok: false, error: update.error, update: publicUpdate() };
+  }
+  update = { ...update, phase: 'installing', received: downloaded.bytes, total: downloaded.bytes, error: '' };
   emitUpdate();
   let started;
   try {
-    started = Updates.runInstaller({ setupPath: result.path, exePath: process.execPath });
+    started = Updates.installPlan({
+      setupPath: downloaded.path,
+      exePath: process.execPath,
+      expectedSha256: update.sha256 || '',
+      appDataDir: appDataDir(),
+      docsDir: docsDir(),
+    });
   } catch (e) {
     started = { ok: false, error: 'Could not start the installer: ' + Updates.describeError(e) };
   }

@@ -330,6 +330,19 @@
                 android:textSize="12.5sp" />
 
             <Button
+                android:id="@+id/whatsNewRelease"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:minHeight="40dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp"
+                android:stateListAnimator="@null"
+                android:text="Full release"
+                android:textAllCaps="false"
+                android:textSize="13sp" />
+
+            <Button
                 android:id="@+id/whatsNewClose"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

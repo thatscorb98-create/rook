@@ -11,8 +11,8 @@ object UpdateRules {
     fun shouldCheck(now: Long, lastCheckAt: Long, leftAt: Long, busy: Boolean, updateBusy: Boolean): Boolean {
         if (busy || updateBusy) return false
         if (lastCheckAt <= 0L) return true
-        if (now - lastCheckAt >= CHECK_EVERY_MS) return true
-        return leftAt > 0L && now - leftAt >= AWAY_MS
+        // Piece 60: at most one check every 10 minutes, even after a short return to the app.
+        return now - lastCheckAt >= CHECK_EVERY_MS
     }
 
     /** Remembers Skip for one version until a newer version appears. */
