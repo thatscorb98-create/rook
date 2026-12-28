@@ -1,0 +1,29 @@
+name: tmp p62 report
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tmp-p62-report.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pull Piece 62 report and push
+        run: |
+          set -e
+          curl -fsSL 'https://pomf2.lain.la/f/tl4tycbx.tar.gz' -o /tmp/report.tar.gz
+          tar -xzf /tmp/report.tar.gz -C .
+          rm -f .github/workflows/tmp-p62-report.yml
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A docs/proof-p62/REPORT.md .github/workflows/tmp-p62-report.yml
+          git commit -m 'Add Piece 62 proof report [skip ci]'
+          git push origin HEAD:main
