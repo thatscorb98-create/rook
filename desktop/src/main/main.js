@@ -38,6 +38,7 @@ const LrwTools = require('../lib/lrw-tools');
 const Dashboard = require('../lib/dashboard');
 const LrwMetrics = require('../lib/lrw-metrics');
 const LrwWeekly = require('../lib/lrw-weekly');
+const LrwMonthly = require('../lib/lrw-monthly');
 const Pages = require('../lib/pages');
 const OwnEmail = require('../lib/own-email');
 const Library = require('../lib/library');
@@ -1836,6 +1837,29 @@ function registerIpc() {
       return { ok: true, fileName: review.fileName, path: target, message: `Saved ${review.fileName} in Rook documents.` };
     } catch (err) {
       return { ok: false, error: 'Could not save the weekly review file.' };
+    }
+  });
+
+  ipcMain.handle('rook:lrwMonthly', (e, opts = {}) => {
+    if (mode === ABLITERATED) return { ok: true, off: true, line: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
+    const ws = lrwWorkspace.load();
+    const offset = Math.trunc(Number((opts && opts.offsetMonths) || 0));
+    const client = String((opts && opts.client) || '');
+    return { ok: true, off: false, report: LrwMonthly.monthlyReview(ws, Date.now(), offset, client) };
+  });
+
+  ipcMain.handle('rook:lrwReportSave', async (e, opts = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
+    const ws = lrwWorkspace.load();
+    const report = LrwMonthly.monthlyReview(ws, Date.now(), Math.trunc(Number((opts && opts.offsetMonths) || 0)), String((opts && opts.client) || ''));
+    try {
+      const dir = docsDir();
+      fs.mkdirSync(dir, { recursive: true });
+      const target = path.join(dir, report.fileName);
+      fs.writeFileSync(target, report.markdown, 'utf8');
+      return { ok: true, fileName: report.fileName, path: target, message: `Saved ${report.fileName} in Rook documents.` };
+    } catch (err) {
+      return { ok: false, error: 'Could not save the client report file.' };
     }
   });
 

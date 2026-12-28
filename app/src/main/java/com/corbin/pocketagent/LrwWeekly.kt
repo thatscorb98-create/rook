@@ -19,16 +19,17 @@ object LrwWeekly {
     const val NOTHING_NEEDED = "Nothing needs you this week."
     const val NOT_ENOUGH = "Not enough data yet"
     private val MONTHS = arrayOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
-    private val SEND_KINDS = listOf("message_sent", "email_sent", "follow_up_sent")
+    val FULL_MONTHS = arrayOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+    val SEND_KINDS = listOf("message_sent", "email_sent", "follow_up_sent")
     private val CONTACT_KINDS = listOf("email_sent", "message_sent", "follow_up_sent", "call_made", "visit_made", "meeting_booked", "reply_received")
 
-    private fun clean(v: String?, max: Int = 300): String = (v ?: "").replace(Regex("\\s+"), " ").trim().take(max)
-    private fun num(v: Long): Long = v.coerceAtLeast(0L)
+    fun clean(v: String?, max: Int = 300): String = (v ?: "").replace(Regex("\\s+"), " ").trim().take(max)
+    fun num(v: Long): Long = v.coerceAtLeast(0L)
     fun money(cents: Long): String = "$" + String.format(Locale.US, "%.2f", num(cents) / 100.0)
-    private fun plural(n: Int, one: String, many: String): String = if (n == 1) one else many
-    private fun plural(n: Long, one: String, many: String): String = if (n == 1L) one else many
+    fun plural(n: Int, one: String, many: String): String = if (n == 1) one else many
+    fun plural(n: Long, one: String, many: String): String = if (n == 1L) one else many
     private fun pad2(n: Int): String = if (n < 10) "0$n" else "$n"
-    private fun slug(s: String?): String {
+    fun slug(s: String?): String {
         val t = (s ?: "").lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "-").trim('-').take(40)
         return t.ifBlank { "lead" }
     }
@@ -53,6 +54,40 @@ object LrwWeekly {
 
     fun weekStartForOffset(now: Long, offsetWeeks: Int = 0): Long = addDaysLocal(startOfWeekLocal(now), offsetWeeks * 7)
 
+    fun startOfMonthLocal(ts: Long): Long {
+        val cal = Calendar.getInstance().apply { timeInMillis = ts }
+        cal.set(Calendar.DAY_OF_MONTH, 1)
+        cal.set(Calendar.HOUR_OF_DAY, 0); cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
+        return cal.timeInMillis
+    }
+
+    fun addMonthsLocal(ts: Long, months: Int): Long {
+        val cal = Calendar.getInstance().apply { timeInMillis = ts }
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        cal.set(Calendar.DAY_OF_MONTH, 1)
+        cal.add(Calendar.MONTH, months)
+        val last = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+        cal.set(Calendar.DAY_OF_MONTH, minOf(day, last))
+        return cal.timeInMillis
+    }
+
+    fun monthStartForOffset(now: Long, offsetMonths: Int = 0): Long = addMonthsLocal(startOfMonthLocal(now), offsetMonths)
+
+    fun monthKey(ts: Long): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = ts }
+        return "${cal.get(Calendar.YEAR)}-${pad2(cal.get(Calendar.MONTH) + 1)}"
+    }
+
+    fun monthLabel(ts: Long): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = ts }
+        return "${FULL_MONTHS[cal.get(Calendar.MONTH)]} ${cal.get(Calendar.YEAR)}"
+    }
+
+    fun monthShortLabel(ts: Long): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = ts }
+        return "${MONTHS[cal.get(Calendar.MONTH)]} ${cal.get(Calendar.YEAR)}"
+    }
+
     fun localDateKey(ts: Long): String {
         val cal = Calendar.getInstance().apply { timeInMillis = ts }
         return "${cal.get(Calendar.YEAR)}-${pad2(cal.get(Calendar.MONTH) + 1)}-${pad2(cal.get(Calendar.DAY_OF_MONTH))}"
@@ -75,12 +110,12 @@ object LrwWeekly {
         return out
     }
 
-    private fun countKind(evs: List<JSONObject>, kinds: List<String>): Int = evs.count { it.optString("kind") in kinds }
+    fun countKind(evs: List<JSONObject>, kinds: List<String>): Int = evs.count { it.optString("kind") in kinds }
 
-    private fun sumAmount(evs: List<JSONObject>, kind: String): Long =
+    fun sumAmount(evs: List<JSONObject>, kind: String): Long =
         evs.filter { it.optString("kind") == kind }.sumOf { it.optLong("amountCents", 0L).coerceAtLeast(0L) }
 
-    private fun dealValueForEvent(ws: JSONObject, e: JSONObject): Long {
+    fun dealValueForEvent(ws: JSONObject, e: JSONObject): Long {
         if (e.has("amountCents") && !e.isNull("amountCents")) return num(e.optLong("amountCents", 0L))
         val ref = e.optString("ref")
         val m = Regex("^deal:(.+):won$").find(ref)
@@ -130,7 +165,7 @@ object LrwWeekly {
         return if (diff > 0) "+$diff" else if (diff < 0) diff.toString() else "same"
     }
 
-    private fun rateCard(key: String, title: String, numerator: Int, denominator: Int, one: String, many: String, missing: String): JSONObject {
+    fun rateCard(key: String, title: String, numerator: Int, denominator: Int, one: String, many: String, missing: String): JSONObject {
         if (denominator <= 0) {
             return JSONObject().put("key", key).put("title", title).put("value", "—").put("pct", JSONObject.NULL)
                 .put("counts", "").put("sub", "$NOT_ENOUGH — $missing.").put("reason", missing)
@@ -142,6 +177,32 @@ object LrwWeekly {
             .put("counts", counts).put("sub", counts).put("reason", "")
     }
 
+    fun moneyRows(cur: Totals, unpaidCents: Long, unpaidCount: Int, period: String = "week"): List<JSONObject> {
+        val word = if (period == "month") "month" else "week"
+        return listOf(
+            card("invoiced", "Invoiced this $word", money(cur.invoicedCents), if (cur.invoicesSent > 0) "${cur.invoicesSent} ${plural(cur.invoicesSent, "invoice", "invoices")} sent" else "No invoices sent"),
+            card("paid", "Paid this $word", money(cur.paidCents), if (cur.paymentsReceived > 0) "${cur.paymentsReceived} ${plural(cur.paymentsReceived, "payment", "payments")} received" else "No payments received"),
+            card("unpaid", "Still unpaid", money(unpaidCents), "All open invoices · $unpaidCount open"),
+            card("deals", "Deals closed this $word", money(cur.dealsValueCents), if (cur.dealsClosed > 0) "${cur.dealsClosed} ${plural(cur.dealsClosed, "deal", "deals")} closed" else "No deals closed"),
+            card("average", "Average deal value", if (cur.dealsClosed > 0) money(Math.round(cur.dealsValueCents.toDouble() / cur.dealsClosed)) else NOT_ENOUGH, if (cur.dealsClosed > 0) "From ${cur.dealsClosed} closed ${plural(cur.dealsClosed, "deal", "deals")}" else "No closed deals this $word.")
+        )
+    }
+
+    fun workRows(cur: Totals, prev: Totals): List<JSONObject> = listOf(
+        workCard("leads", "Leads found", cur.leadsFound, changeText(cur.leadsFound, prev.leadsFound)),
+        workCard("sent", "Emails or drafts sent", cur.sent, changeText(cur.sent, prev.sent)),
+        workCard("replies", "Replies", cur.replies, changeText(cur.replies, prev.replies)),
+        workCard("interested", "Interested replies", cur.interestedReplies, changeText(cur.interestedReplies, prev.interestedReplies)),
+        workCard("calls_visits", "Calls and visits logged", cur.callsVisits, changeText(cur.callsVisits, prev.callsVisits))
+    )
+
+    fun rateRows(cur: Totals): List<JSONObject> = listOf(
+        rateCard("reply_rate", "Reply rate", cur.replies, cur.sent, "sent", "sent", "no emails or drafts sent yet"),
+        rateCard("interested_rate", "Interested rate of replies", cur.interestedReplies, cur.replies, "reply", "replies", "no replies yet"),
+        rateCard("close_rate", "Close rate", cur.dealsClosed, cur.replies, "reply", "replies", "no replies yet"),
+        rateCard("lead_conversion", "Lead to closed deal", cur.dealsClosed, cur.leadsFound, "lead", "leads", "no leads yet")
+    )
+
     fun summarySentence(t: Totals): String {
         if (!t.hasActivity) return NO_ACTIVITY
         return "${t.leadsFound} ${plural(t.leadsFound, "new lead", "new leads")}, " +
@@ -150,13 +211,13 @@ object LrwWeekly {
             "${money(t.invoicedCents)} invoiced, ${money(t.paidCents)} paid."
     }
 
-    private fun ageWords(ms: Long): String {
+    fun ageWords(ms: Long): String {
         val days = (ms.coerceAtLeast(0L) / DAY_MS).toInt()
         if (days < 1) return "less than a day"
         return "$days ${plural(days, "day", "days")}"
     }
 
-    private fun needsWork(ws: JSONObject, now: Long): JSONArray {
+    fun needsWork(ws: JSONObject, now: Long): JSONArray {
         val items = JSONArray()
         val leads = ws.optJSONArray("leads") ?: JSONArray()
         val deals = ws.optJSONArray("deals") ?: JSONArray()
@@ -368,26 +429,9 @@ object LrwWeekly {
         val unpaidRows = LrwDeals.unpaidList(w, now)
         val unpaidCents = unpaidRows.sumOf { it.optLong("priceCents", 0L).coerceAtLeast(0L) }
 
-        val moneyRows = listOf(
-            card("invoiced", "Invoiced this week", money(cur.invoicedCents), if (cur.invoicesSent > 0) "${cur.invoicesSent} ${plural(cur.invoicesSent, "invoice", "invoices")} sent" else "No invoices sent"),
-            card("paid", "Paid this week", money(cur.paidCents), if (cur.paymentsReceived > 0) "${cur.paymentsReceived} ${plural(cur.paymentsReceived, "payment", "payments")} received" else "No payments received"),
-            card("unpaid", "Still unpaid", money(unpaidCents), "All open invoices · ${unpaidRows.size} open"),
-            card("deals", "Deals closed this week", money(cur.dealsValueCents), if (cur.dealsClosed > 0) "${cur.dealsClosed} ${plural(cur.dealsClosed, "deal", "deals")} closed" else "No deals closed"),
-            card("average", "Average deal value", if (cur.dealsClosed > 0) money(Math.round(cur.dealsValueCents.toDouble() / cur.dealsClosed)) else NOT_ENOUGH, if (cur.dealsClosed > 0) "From ${cur.dealsClosed} closed ${plural(cur.dealsClosed, "deal", "deals")}" else "No closed deals this week.")
-        )
-        val workRows = listOf(
-            workCard("leads", "Leads found", cur.leadsFound, changeText(cur.leadsFound, prev.leadsFound)),
-            workCard("sent", "Emails or drafts sent", cur.sent, changeText(cur.sent, prev.sent)),
-            workCard("replies", "Replies", cur.replies, changeText(cur.replies, prev.replies)),
-            workCard("interested", "Interested replies", cur.interestedReplies, changeText(cur.interestedReplies, prev.interestedReplies)),
-            workCard("calls_visits", "Calls and visits logged", cur.callsVisits, changeText(cur.callsVisits, prev.callsVisits))
-        )
-        val rateRows = listOf(
-            rateCard("reply_rate", "Reply rate", cur.replies, cur.sent, "sent", "sent", "no emails or drafts sent yet"),
-            rateCard("interested_rate", "Interested rate of replies", cur.interestedReplies, cur.replies, "reply", "replies", "no replies yet"),
-            rateCard("close_rate", "Close rate", cur.dealsClosed, cur.replies, "reply", "replies", "no replies yet"),
-            rateCard("lead_conversion", "Lead to closed deal", cur.dealsClosed, cur.leadsFound, "lead", "leads", "no leads yet")
-        )
+        val moneyRows = moneyRows(cur, unpaidCents, unpaidRows.size, "week")
+        val workRows = workRows(cur, prev)
+        val rateRows = rateRows(cur)
         val currentWeekStart = startOfWeekLocal(now)
         val table = mutableListOf<JSONObject>()
         for (i in 0 until TABLE_WEEKS) {

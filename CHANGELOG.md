@@ -2,6 +2,16 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.51.0 - 2026-12-28
+
+Piece 58: Local Reach Workshop monthly client report on phone and desktop. Phone 1.51.0 (versionCode 76), desktop 0.35.0.
+
+- **Client report view:** `Computer -> Local Reach Workshop -> Client report` sits next to Dashboard and This week on phone and desktop. It builds one report for one real client and one local calendar month. The client picker lists only names that have real rows; the month picker has `<` and `>` to step one month and `This month` to jump back, with the month and year in the header.
+- **Reused weekly primitives:** the monthly report imports the weekly local calendar helpers, integer-cents money formatter, eight metric definitions, zero-base rate wording, needs/export/markdown builders, and shares the Rook documents write path. Month helpers and month labels extend the same shared code; weekly behavior is unchanged.
+- **Report order:** cover line with client name, month and one sentence from real totals; month at a glance with the same money and work cards and words as This week; What we did for you from real events only (found shops, sent emails, logged calls and visits, built demo sites); Results with a plain sentence each and counts behind every rate; Where the month ended with pipeline totals by stage, open deals with value and unpaid invoices with amounts and ages; What we did not get to only when real follow-ups are due or drafts wait; the last 6 months newest first; and the footer `Everything above comes from our own workspace records for <month>. No numbers are estimated.` or one plain line naming missing figures and why. An empty month says `No activity recorded this month.` and a client with no rows gets no zeros or praise.
+- **Export:** `Copy as text` and `Save as a file` match the screen numbers exactly. The markdown file is `lrw-report-<client>-<YYYY-MM>.md` in Rook documents; odd client names lose unsafe characters and stay readable. No Send to client button is added because the existing approval path can only carry persisted outreach drafts, not a report file.
+- **Version:** phone 1.51.0 (versionCode 76), desktop 0.35.0. Backup branch `backup-before-p58-monthly-report` at `908bff5`. Proof in `docs/proof-p58/`.
+
 ## 1.50.0 - 2026-12-28
 
 Piece 57: Rook talks like a person working, not a command log, on phone and desktop. Phone 1.50.0 (versionCode 75), desktop 0.34.0.

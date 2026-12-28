@@ -1,0 +1,90 @@
+{
+  "note": "Shared Piece 58 fixture. Month arrays are local [year, monthIndex0, day, hour, minute, second, ms]. Both desktop and phone tests hydrate them with local calendar time.",
+  "nowLocal": [2026, 10, 23, 12, 0, 0, 0],
+  "primaryClient": "Bob's Auto",
+  "otherClient": "Ann's Diner",
+  "leads": [
+    { "id": "lead-bob", "name": "Bob's Auto", "foundAtLocal": [2026, 10, 1, 0, 0, 0, 0], "followUpState": "active", "nextFollowUpAtLocal": [2026, 10, 25, 0, 0, 0, 0], "followUpCount": 0 },
+    { "id": "lead-ann", "name": "Ann's Diner", "foundAtLocal": [2026, 10, 2, 0, 0, 0, 0], "sorter": "not_now" }
+  ],
+  "deals": [
+    { "id": "deal-bob-paid", "leadId": "lead-bob", "lead": "Bob's Auto", "sold": "Website", "priceCents": 45000, "wonAtLocal": [2026, 10, 10, 9, 0, 0, 0], "status": "paid", "invoiceStatus": "paid", "invoiceSentAtLocal": [2026, 10, 12, 9, 0, 0, 0], "paidAtLocal": [2026, 10, 14, 9, 0, 0, 0], "paidCents": 45000, "paymentLinkId": "pl_bob_paid", "paymentLink": "https://example.test/pl_bob_paid" },
+    { "id": "deal-bob-open", "leadId": "lead-bob", "lead": "Bob's Auto", "sold": "Website", "priceCents": 34900, "wonAtLocal": [2026, 10, 20, 9, 0, 0, 0], "status": "won", "invoiceStatus": "none" },
+    { "id": "deal-bob-unpaid", "leadId": "lead-bob", "lead": "Bob's Auto", "sold": "Website", "priceCents": 19900, "wonAtLocal": [2026, 10, 5, 9, 0, 0, 0], "invoiceSentAtLocal": [2026, 10, 8, 9, 0, 0, 0], "status": "invoice_sent", "invoiceStatus": "unpaid", "paymentLinkId": "pl_bob_unpaid", "paymentLink": "https://example.test/pl_bob_unpaid" },
+    { "id": "deal-ann-open", "leadId": "lead-ann", "lead": "Ann's Diner", "sold": "Website", "priceCents": 12000, "wonAtLocal": [2026, 10, 5, 9, 0, 0, 0], "status": "won", "invoiceStatus": "none" }
+  ],
+  "drafts": [
+    { "id": "draft-bob-pending", "lead": "Bob's Auto", "to": "bob@example.test", "subject": "A simple site for Bob's", "text": "Hi Bob", "status": "pending", "createdAtLocal": [2026, 10, 20, 12, 0, 0, 0] },
+    { "id": "draft-ann-pending", "lead": "Ann's Diner", "to": "ann@example.test", "subject": "A simple site for Ann's", "text": "Hi Ann", "status": "pending", "createdAtLocal": [2026, 10, 20, 12, 0, 0, 0] }
+  ],
+  "events": [
+    { "id": "edge-oct", "atLocal": [2026, 9, 31, 23, 59, 59, 999], "name": "Bob's Auto", "kind": "lead_found" },
+    { "id": "edge-nov", "atLocal": [2026, 10, 1, 0, 0, 0, 0], "name": "Bob's Auto", "kind": "lead_found" },
+    { "id": "nov-lead-2", "atLocal": [2026, 10, 3, 9, 0, 0, 0], "name": "Bob's Auto", "kind": "lead_found" },
+    { "id": "nov-lead-3", "atLocal": [2026, 10, 5, 9, 0, 0, 0], "name": "Bob's Auto", "kind": "lead_found" },
+    { "id": "nov-lead-4", "atLocal": [2026, 10, 7, 9, 0, 0, 0], "name": "Bob's Auto", "kind": "lead_found" },
+    { "id": "nov-lead-5", "atLocal": [2026, 10, 9, 9, 0, 0, 0], "name": "Bob's Auto", "kind": "lead_found" },
+    { "id": "nov-lead-6", "atLocal": [2026, 10, 11, 9, 0, 0, 0], "name": "Bob's Auto", "kind": "lead_found" },
+    { "id": "nov-email-1", "atLocal": [2026, 10, 2, 10, 0, 0, 0], "name": "Bob's Auto", "kind": "email_sent" },
+    { "id": "nov-email-2", "atLocal": [2026, 10, 4, 10, 0, 0, 0], "name": "Bob's Auto", "kind": "email_sent" },
+    { "id": "nov-email-3", "atLocal": [2026, 10, 6, 10, 0, 0, 0], "name": "Bob's Auto", "kind": "email_sent" },
+    { "id": "nov-email-4", "atLocal": [2026, 10, 8, 10, 0, 0, 0], "name": "Bob's Auto", "kind": "email_sent" },
+    { "id": "nov-reply-1", "atLocal": [2026, 10, 6, 14, 0, 0, 0], "name": "Bob's Auto", "kind": "reply_received", "sorter": "interested" },
+    { "id": "nov-reply-2", "atLocal": [2026, 10, 8, 14, 0, 0, 0], "name": "Bob's Auto", "kind": "reply_received", "sorter": "not_now" },
+    { "id": "nov-demo-1", "atLocal": [2026, 10, 5, 15, 0, 0, 0], "name": "Bob's Auto", "kind": "demo_built" },
+    { "id": "nov-demo-2", "atLocal": [2026, 10, 9, 15, 0, 0, 0], "name": "Bob's Auto", "kind": "demo_built" },
+    { "id": "nov-call-1", "atLocal": [2026, 10, 10, 11, 0, 0, 0], "name": "Bob's Auto", "kind": "call_made" },
+    { "id": "nov-call-2", "atLocal": [2026, 10, 12, 11, 0, 0, 0], "name": "Bob's Auto", "kind": "call_made" },
+    { "id": "nov-call-3", "atLocal": [2026, 10, 14, 11, 0, 0, 0], "name": "Bob's Auto", "kind": "call_made" },
+    { "id": "nov-visit", "atLocal": [2026, 10, 13, 11, 0, 0, 0], "name": "Bob's Auto", "kind": "visit_made" },
+    { "id": "nov-deal", "atLocal": [2026, 10, 10, 16, 0, 0, 0], "name": "Bob's Auto", "kind": "deal_won", "amountCents": 45000, "ref": "deal:deal-bob-paid:won" },
+    { "id": "nov-invoice", "atLocal": [2026, 10, 12, 16, 0, 0, 0], "name": "Bob's Auto", "kind": "invoice_sent", "amountCents": 45000 },
+    { "id": "nov-paid", "atLocal": [2026, 10, 14, 16, 0, 0, 0], "name": "Bob's Auto", "kind": "invoice_paid", "amountCents": 45000 },
+    { "id": "sep-lead", "atLocal": [2026, 8, 15, 10, 0, 0, 0], "name": "Bob's Auto", "kind": "lead_found" },
+    { "id": "sep-paid", "atLocal": [2026, 8, 20, 10, 0, 0, 0], "name": "Bob's Auto", "kind": "invoice_paid", "amountCents": 12000 },
+    { "id": "edge-dec", "atLocal": [2026, 11, 1, 0, 0, 0, 0], "name": "Bob's Auto", "kind": "lead_found" },
+    { "id": "ann-lead", "atLocal": [2026, 10, 2, 9, 0, 0, 0], "name": "Ann's Diner", "kind": "lead_found" },
+    { "id": "ann-email", "atLocal": [2026, 10, 3, 9, 0, 0, 0], "name": "Ann's Diner", "kind": "email_sent" },
+    { "id": "ann-reply", "atLocal": [2026, 10, 4, 14, 0, 0, 0], "name": "Ann's Diner", "kind": "reply_received", "sorter": "not_now" },
+    { "id": "ann-deal", "atLocal": [2026, 10, 5, 16, 0, 0, 0], "name": "Ann's Diner", "kind": "deal_won", "amountCents": 12000 },
+    { "id": "ann-invoice", "atLocal": [2026, 10, 6, 16, 0, 0, 0], "name": "Ann's Diner", "kind": "invoice_sent", "amountCents": 12000 }
+  ],
+  "expected": {
+    "primaryClient": "Bob's Auto",
+    "monthKey": "2026-11",
+    "monthLabel": "November 2026",
+    "coverSentence": "in november you got 6 new leads, 2 replies and 1 closed deal for $450.00 paid.",
+    "fileName": "lrw-report-bobs-auto-2026-11.md",
+    "totals": {
+      "leadsFound": 6,
+      "sent": 4,
+      "replies": 2,
+      "interestedReplies": 1,
+      "callsVisits": 4,
+      "dealsClosed": 1,
+      "dealsValueCents": 45000,
+      "invoicesSent": 1,
+      "paymentsReceived": 1,
+      "invoicedCents": 45000,
+      "paidCents": 45000
+    },
+    "previousTotals": {
+      "leadsFound": 1
+    },
+    "stillUnpaidCents": 19900,
+    "did": [
+      "found 6 shops with weak websites in your area",
+      "sent 4 approved emails",
+      "logged 3 calls and 1 visit",
+      "built 2 demo sites"
+    ],
+    "strip": [
+      { "key": "2026-11", "leads": 6, "replies": 2, "dealsClosed": 1, "invoicedCents": 45000, "paidCents": 45000 },
+      { "key": "2026-10", "leads": 1, "replies": 0, "dealsClosed": 0, "invoicedCents": 0, "paidCents": 0 },
+      { "key": "2026-09", "leads": 1, "replies": 0, "dealsClosed": 0, "invoicedCents": 0, "paidCents": 12000 },
+      { "key": "2026-08", "leads": 0, "replies": 0, "dealsClosed": 0, "invoicedCents": 0, "paidCents": 0 },
+      { "key": "2026-07", "leads": 0, "replies": 0, "dealsClosed": 0, "invoicedCents": 0, "paidCents": 0 },
+      { "key": "2026-06", "leads": 0, "replies": 0, "dealsClosed": 0, "invoicedCents": 0, "paidCents": 0 }
+    ]
+  }
+}

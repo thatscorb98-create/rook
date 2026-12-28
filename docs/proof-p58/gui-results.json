@@ -1,0 +1,167 @@
+{
+  "checks": 32,
+  "passed": 32,
+  "failed": 0,
+  "results": [
+    {
+      "name": "Computer hub has Client report next to Dashboard and This week",
+      "pass": true,
+      "detail": "{\"key\":\"report\",\"title\":\"Client report\",\"sub\":\"One Local Reach Workshop client report for one month.\"}"
+    },
+    {
+      "name": "Client report opens from the hub and other LRW views stay hidden",
+      "pass": true,
+      "detail": "{\"report\":true,\"workshop\":false,\"week\":false}"
+    },
+    {
+      "name": "month header shows the chosen month and year",
+      "pass": true,
+      "detail": "November 2026"
+    },
+    {
+      "name": "client picker lists only real clients with rows",
+      "pass": true,
+      "detail": "[\"Ann's Diner\",\"Bob's Auto\"]"
+    },
+    {
+      "name": "cover line has client, month and real totals sentence",
+      "pass": true,
+      "detail": "in november you got 6 new leads, 2 replies and 1 closed deal for $450.00 paid."
+    },
+    {
+      "name": "money cards match the monthly real cents exactly",
+      "pass": true,
+      "detail": "[[\"Invoiced this month\",\"$450.00\",\"1 invoice sent\"],[\"Paid this month\",\"$450.00\",\"1 payment received\"],[\"Still unpaid\",\"$199.00\",\"All open invoices · 1 open\"],[\"Deals closed this month\",\"$450.00\",\"1 deal closed\"],[\"Average deal value\",\"$450.00\",\"From 1 closed deal\"]]"
+    },
+    {
+      "name": "work cards match weekly words with month changes",
+      "pass": true,
+      "detail": "[[\"Leads found\",\"6\",\"Change from last month: +5\"],[\"Emails or drafts sent\",\"4\",\"Change from last month: +4\"],[\"Replies\",\"2\",\"Change from last month: +2\"],[\"Interested replies\",\"1\",\"Change from last month: +1\"],[\"Calls and visits logged\",\"4\",\"Change from last month: +4\"]]"
+    },
+    {
+      "name": "What we did for you lists event-only client lines",
+      "pass": true,
+      "detail": "[\"found 6 shops with weak websites in your area\",\"sent 4 approved emails\",\"logged 3 calls and 1 visit\",\"built 2 demo sites\"]"
+    },
+    {
+      "name": "Results has five plain sentences with counts behind rates",
+      "pass": true,
+      "detail": "[[\"Replies\",\"2\",\"2 replies. Reply rate 50% (2 of 4 sent).\"],[\"Interested replies\",\"1\",\"1 interested reply. Interested rate of replies 50% (1 of 2 replies).\"],[\"Deals closed\",\"1\",\"1 closed deal for $450.00. Close rate 50% (1 of 2 replies).\"],[\"Dollars invoiced\",\"$450.00\",\"$450.00 invoiced across 1 invoice.\"],[\"Dollars paid\",\"$450.00\",\"$450.00 paid across 1 payment.\"]]"
+    },
+    {
+      "name": "Where the month ended shows pipeline by stage, open deals and unpaid ages",
+      "pass": true,
+      "detail": "{\"pipeline\":[{\"stage\":\"paid\",\"title\":\"Paid\",\"value\":\"1\",\"sub\":\"1 lead · $450.00\"}],\"rows\":[{\"name\":\"Bob's Auto\",\"detail\":\"$349.00 · Won\",\"kind\":\"\"},{\"name\":\"Bob's Auto\",\"detail\":\"$199.00 · Invoice sent\",\"kind\":\"\"},{\"name\":\"Bob's Auto\",\"detail\":\"$199.00 · Unpaid for 22 days\",\"kind\":\"\"},{\"name\":\"Bob's Auto\",\"detail\":\"Follow-up due for 5 days\",\"kind\":\"followup\"},{\"name\":\"Bob's Auto\",\"detail\":\"Draft not sent · Waiting 10 days · A simple site for Bob's\",\"kind\":\"draft\"}],\"empty\":[]}"
+    },
+    {
+      "name": "What we did not get to lists only real follow-up and draft rows",
+      "pass": true,
+      "detail": "[{\"kind\":\"followup\",\"name\":\"Bob's Auto\",\"detail\":\"Follow-up due for 5 days\"},{\"kind\":\"draft\",\"name\":\"Bob's Auto\",\"detail\":\"Draft not sent · Waiting 10 days · A simple site for Bob's\"}]"
+    },
+    {
+      "name": "6-month strip is newest first with exact rows",
+      "pass": true,
+      "detail": "[[\"Nov 2026\",\"6\",\"2\",\"1\",\"$450.00\",\"$450.00\"],[\"Oct 2026\",\"1\",\"0\",\"0\",\"$0.00\",\"$0.00\"],[\"Sep 2026\",\"1\",\"0\",\"0\",\"$0.00\",\"$120.00\"],[\"Aug 2026\",\"0\",\"0\",\"0\",\"$0.00\",\"$0.00\"],[\"Jul 2026\",\"0\",\"0\",\"0\",\"$0.00\",\"$0.00\"],[\"Jun 2026\",\"0\",\"0\",\"0\",\"$0.00\",\"$0.00\"]]"
+    },
+    {
+      "name": "footer is the exact complete source line",
+      "pass": true,
+      "detail": "Everything above comes from our own workspace records for November 2026. No numbers are estimated."
+    },
+    {
+      "name": "no Send to client button is present",
+      "pass": true,
+      "detail": "sendButton=false"
+    },
+    {
+      "name": "export buttons are present and This month is enabled on a past month",
+      "pass": true,
+      "detail": "Copy as text / Save as a file / disabled=false"
+    },
+    {
+      "name": "no NaN or placeholder text appears on screen",
+      "pass": true,
+      "detail": "chars=2093"
+    },
+    {
+      "name": "no page horizontal overflow at 1280",
+      "pass": true,
+      "detail": "1280 <= 1280"
+    },
+    {
+      "name": "Copy as text copies the same numbers as the screen",
+      "pass": true,
+      "detail": "Client report copied as text.; lines=53"
+    },
+    {
+      "name": "Save as a file writes markdown with the exact screen numbers",
+      "pass": true,
+      "detail": "/tmp/p58home/Rook/lrw-report-bobs-auto-2026-11.md"
+    },
+    {
+      "name": "ending section scrolls into view at 1280",
+      "pass": true,
+      "detail": "scrollTop=1091"
+    },
+    {
+      "name": "no page horizontal overflow at 640",
+      "pass": true,
+      "detail": "640 <= 640"
+    },
+    {
+      "name": "ending section scrolls into view at 640",
+      "pass": true,
+      "detail": "scrollTop=1475"
+    },
+    {
+      "name": "a client with only some rows gets a correct report and right empty lines",
+      "pass": true,
+      "detail": "{\"summary\":\"in november you got 1 new lead, 1 reply and 1 closed deal for $0.00 paid.\",\"did\":[\"found 1 shop with a weak website in your area\",\"sent 1 approved email\"],\"endingEmpty\":[\"No unpaid invoices at month end.\"],\"notDone\":[{\"kind\":\"draft\",\"name\":\"Ann's Diner\",\"detail\":\"Draft not sent · Waiting 10 days · A simple site for Ann's\"}]}"
+    },
+    {
+      "name": "6-month strip scrolls into view at 640",
+      "pass": true,
+      "detail": "scrollTop=1919"
+    },
+    {
+      "name": "picker steps forward into December 2026 and marks This month disabled",
+      "pass": true,
+      "detail": "December 2026 / disabled=true"
+    },
+    {
+      "name": "picker steps forward across December into January 2027",
+      "pass": true,
+      "detail": "January 2027"
+    },
+    {
+      "name": "empty month says exactly No activity recorded this month.",
+      "pass": true,
+      "detail": "{\"summary\":\"No activity recorded this month.\",\"didEmpty\":\"Nothing recorded this month.\",\"footer\":\"Figures missing from this report: average deal value (no closed deals this month); reply rate (no emails or drafts sent yet); interested rate of replies (no replies yet); close rate (no replies yet); lead to closed deal (no leads yet).\",\"notDoneSection\":true}"
+    },
+    {
+      "name": "empty month cards show real zeros, Not enough data yet and no NaN",
+      "pass": true,
+      "detail": "{\"money\":[{\"key\":\"invoiced\",\"title\":\"Invoiced this month\",\"value\":\"$0.00\",\"sub\":\"No invoices sent\"},{\"key\":\"paid\",\"title\":\"Paid this month\",\"value\":\"$0.00\",\"sub\":\"No payments received\"},{\"key\":\"unpaid\",\"title\":\"Still unpaid\",\"value\":\"$199.00\",\"sub\":\"All open invoices · 1 open\"},{\"key\":\"deals\",\"title\":\"Deals closed this month\",\"value\":\"$0.00\",\"sub\":\"No deals closed\"},{\"key\":\"average\",\"title\":\"Average deal value\",\"value\":\"Not enough data yet\",\"sub\":\"No closed deals this month.\"}],\"results\":[\"0 replies. Not enough data yet — no emails or drafts sent yet.\",\"0 interested replies. Not enough data yet — no replies yet.\",\"0 closed deals. Not enough data yet — no replies yet.\",\"No invoices were sent this month.\",\"No payments were received this month.\"]}"
+    },
+    {
+      "name": "picker steps back across January into December 2026",
+      "pass": true,
+      "detail": "December 2026"
+    },
+    {
+      "name": "This month returns to the current month and disables itself",
+      "pass": true,
+      "detail": "December 2026 / disabled=true"
+    },
+    {
+      "name": "6-month strip scrolls into view at 1280",
+      "pass": true,
+      "detail": "scrollTop=1401"
+    },
+    {
+      "name": "6-month strip is fully visible at 1280 with 6 rows",
+      "pass": true,
+      "detail": "[[\"Nov 2026\",\"6\",\"2\",\"1\",\"$450.00\",\"$450.00\"],[\"Oct 2026\",\"1\",\"0\",\"0\",\"$0.00\",\"$0.00\"],[\"Sep 2026\",\"1\",\"0\",\"0\",\"$0.00\",\"$120.00\"],[\"Aug 2026\",\"0\",\"0\",\"0\",\"$0.00\",\"$0.00\"],[\"Jul 2026\",\"0\",\"0\",\"0\",\"$0.00\",\"$0.00\"],[\"Jun 2026\",\"0\",\"0\",\"0\",\"$0.00\",\"$0.00\"]]"
+    }
+  ]
+}

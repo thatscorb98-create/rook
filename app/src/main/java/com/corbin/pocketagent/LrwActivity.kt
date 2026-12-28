@@ -119,6 +119,12 @@ class LrwActivity : AppCompatActivity() {
                 startActivity(Intent(this, LrwWeekActivity::class.java).putExtra("mode", Mode.NORMAL.name))
             }
             quickRow.addView(weekBtn, LinearLayout.LayoutParams(0, dp(44), 1f).apply { topMargin = dp(2); marginStart = dp(6) })
+            val reportBtn = Button(this).apply { text = "Client report"; isAllCaps = false }
+            Ui.primaryButton(reportBtn, palette, d, 13f)
+            reportBtn.setOnClickListener {
+                startActivity(Intent(this, LrwReportActivity::class.java).putExtra("mode", Mode.NORMAL.name))
+            }
+            quickRow.addView(reportBtn, LinearLayout.LayoutParams(0, dp(44), 1f).apply { topMargin = dp(2); marginStart = dp(6) })
             column.addView(quickRow)
             val shortcuts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(6)) }
             val workflowsBtn = Button(this).apply { text = "Workflows"; isAllCaps = false }

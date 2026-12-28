@@ -142,6 +142,7 @@ class OptionsActivity : RookScreen("Settings") {
             OptionsMap.TARGET_WORKSHOP -> launch(LrwActivity::class.java)
             OptionsMap.TARGET_DASHBOARD -> launch(DashboardActivity::class.java)
             OptionsMap.TARGET_WEEK -> launch(LrwWeekActivity::class.java)
+            OptionsMap.TARGET_REPORT -> launch(LrwReportActivity::class.java)
             OptionsMap.TARGET_LAPTOP -> launch(LaptopActivity::class.java)
             OptionsMap.TARGET_CONNECTORS -> launch(ConnectorsActivity::class.java)
             OptionsMap.TARGET_CLOUD -> launch(CloudActivity::class.java)

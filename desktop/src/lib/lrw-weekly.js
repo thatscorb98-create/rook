@@ -15,6 +15,7 @@ const NO_ACTIVITY = 'No activity recorded this week.';
 const NOTHING_NEEDED = 'Nothing needs you this week.';
 const NOT_ENOUGH = 'Not enough data yet';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const SEND_KINDS = ['message_sent', 'email_sent', 'follow_up_sent'];
 const CONTACT_KINDS = ['email_sent', 'message_sent', 'follow_up_sent', 'call_made', 'visit_made', 'meeting_booked', 'reply_received'];
 
@@ -57,6 +58,36 @@ function weekLabel(start) {
     return `${MONTHS[s.getMonth()]} ${s.getDate()} – ${MONTHS[e.getMonth()]} ${e.getDate()}, ${s.getFullYear()}`;
   }
   return `${MONTHS[s.getMonth()]} ${s.getDate()} – ${e.getDate()}, ${s.getFullYear()}`;
+}
+function startOfMonthLocal(ts) {
+  const d = new Date(Number(ts) || Date.now());
+  d.setHours(0, 0, 0, 0);
+  d.setDate(1);
+  return d.getTime();
+}
+function addMonthsLocal(ts, months) {
+  const d = new Date(Number(ts) || 0);
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + Number(months || 0));
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, last));
+  return d.getTime();
+}
+function monthStartForOffset(now, offsetMonths = 0) {
+  return addMonthsLocal(startOfMonthLocal(now), Number(offsetMonths) || 0);
+}
+function monthKey(ts) {
+  const d = new Date(Number(ts) || 0);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
+}
+function monthLabel(ts) {
+  const d = new Date(Number(ts) || 0);
+  return `${FULL_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+function monthShortLabel(ts) {
+  const d = new Date(Number(ts) || 0);
+  return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 function slug(s) {
   const t = String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
@@ -113,6 +144,33 @@ function rateCard(key, title, numerator, denominator, unit, missing) {
   const unitText = denominator === 1 ? unit.one : unit.many;
   const counts = `${numerator} of ${denominator} ${unitText}`;
   return { key, title, value: pct + '%', pct, counts, sub: counts, reason: '' };
+}
+function moneyRowsFor(cur, unpaidCents, unpaidRows, period = 'week') {
+  const word = period === 'month' ? 'month' : 'week';
+  return [
+    { key: 'invoiced', title: `Invoiced this ${word}`, value: money(cur.invoicedCents), sub: cur.invoicesSent ? `${cur.invoicesSent} ${plural(cur.invoicesSent, 'invoice', 'invoices')} sent` : 'No invoices sent' },
+    { key: 'paid', title: `Paid this ${word}`, value: money(cur.paidCents), sub: cur.paymentsReceived ? `${cur.paymentsReceived} ${plural(cur.paymentsReceived, 'payment', 'payments')} received` : 'No payments received' },
+    { key: 'unpaid', title: 'Still unpaid', value: money(unpaidCents), sub: `All open invoices · ${unpaidRows.length} open` },
+    { key: 'deals', title: `Deals closed this ${word}`, value: money(cur.dealsValueCents), sub: cur.dealsClosed ? `${cur.dealsClosed} ${plural(cur.dealsClosed, 'deal', 'deals')} closed` : 'No deals closed' },
+    { key: 'average', title: 'Average deal value', value: cur.dealsClosed > 0 ? money(Math.round(cur.dealsValueCents / cur.dealsClosed)) : NOT_ENOUGH, sub: cur.dealsClosed > 0 ? `From ${cur.dealsClosed} closed ${plural(cur.dealsClosed, 'deal', 'deals')}` : `No closed deals this ${word}.` },
+  ];
+}
+function workRowsFor(cur, prev) {
+  return [
+    { key: 'leads', title: 'Leads found', value: String(cur.leadsFound), change: changeText(cur.leadsFound, prev.leadsFound) },
+    { key: 'sent', title: 'Emails or drafts sent', value: String(cur.sent), change: changeText(cur.sent, prev.sent) },
+    { key: 'replies', title: 'Replies', value: String(cur.replies), change: changeText(cur.replies, prev.replies) },
+    { key: 'interested', title: 'Interested replies', value: String(cur.interestedReplies), change: changeText(cur.interestedReplies, prev.interestedReplies) },
+    { key: 'calls_visits', title: 'Calls and visits logged', value: String(cur.callsVisits), change: changeText(cur.callsVisits, prev.callsVisits) },
+  ];
+}
+function rateRowsFor(cur) {
+  return [
+    rateCard('reply_rate', 'Reply rate', cur.replies, cur.sent, { one: 'sent', many: 'sent' }, 'no emails or drafts sent yet'),
+    rateCard('interested_rate', 'Interested rate of replies', cur.interestedReplies, cur.replies, { one: 'reply', many: 'replies' }, 'no replies yet'),
+    rateCard('close_rate', 'Close rate', cur.dealsClosed, cur.replies, { one: 'reply', many: 'replies' }, 'no replies yet'),
+    rateCard('lead_conversion', 'Lead to closed deal', cur.dealsClosed, cur.leadsFound, { one: 'lead', many: 'leads' }, 'no leads yet'),
+  ];
 }
 function summarySentence(cur) {
   if (!cur.hasActivity) return NO_ACTIVITY;
@@ -274,26 +332,9 @@ function weeklyReview(ws, now = Date.now(), offsetWeeks = 0) {
   const unpaidCents = unpaidRows.reduce((sum, u) => sum + num(u.deal.priceCents), 0);
 
   const summary = summarySentence(cur);
-  const moneyRows = [
-    { key: 'invoiced', title: 'Invoiced this week', value: money(cur.invoicedCents), sub: cur.invoicesSent ? `${cur.invoicesSent} ${plural(cur.invoicesSent, 'invoice', 'invoices')} sent` : 'No invoices sent' },
-    { key: 'paid', title: 'Paid this week', value: money(cur.paidCents), sub: cur.paymentsReceived ? `${cur.paymentsReceived} ${plural(cur.paymentsReceived, 'payment', 'payments')} received` : 'No payments received' },
-    { key: 'unpaid', title: 'Still unpaid', value: money(unpaidCents), sub: `All open invoices · ${unpaidRows.length} open` },
-    { key: 'deals', title: 'Deals closed this week', value: money(cur.dealsValueCents), sub: cur.dealsClosed ? `${cur.dealsClosed} ${plural(cur.dealsClosed, 'deal', 'deals')} closed` : 'No deals closed' },
-    { key: 'average', title: 'Average deal value', value: cur.dealsClosed > 0 ? money(Math.round(cur.dealsValueCents / cur.dealsClosed)) : NOT_ENOUGH, sub: cur.dealsClosed > 0 ? `From ${cur.dealsClosed} closed ${plural(cur.dealsClosed, 'deal', 'deals')}` : 'No closed deals this week.' },
-  ];
-  const workRows = [
-    { key: 'leads', title: 'Leads found', value: String(cur.leadsFound), change: changeText(cur.leadsFound, prev.leadsFound) },
-    { key: 'sent', title: 'Emails or drafts sent', value: String(cur.sent), change: changeText(cur.sent, prev.sent) },
-    { key: 'replies', title: 'Replies', value: String(cur.replies), change: changeText(cur.replies, prev.replies) },
-    { key: 'interested', title: 'Interested replies', value: String(cur.interestedReplies), change: changeText(cur.interestedReplies, prev.interestedReplies) },
-    { key: 'calls_visits', title: 'Calls and visits logged', value: String(cur.callsVisits), change: changeText(cur.callsVisits, prev.callsVisits) },
-  ];
-  const rates = [
-    rateCard('reply_rate', 'Reply rate', cur.replies, cur.sent, { one: 'sent', many: 'sent' }, 'no emails or drafts sent yet'),
-    rateCard('interested_rate', 'Interested rate of replies', cur.interestedReplies, cur.replies, { one: 'reply', many: 'replies' }, 'no replies yet'),
-    rateCard('close_rate', 'Close rate', cur.dealsClosed, cur.replies, { one: 'reply', many: 'replies' }, 'no replies yet'),
-    rateCard('lead_conversion', 'Lead to closed deal', cur.dealsClosed, cur.leadsFound, { one: 'lead', many: 'leads' }, 'no leads yet'),
-  ];
+  const moneyRows = moneyRowsFor(cur, unpaidCents, unpaidRows, 'week');
+  const workRows = workRowsFor(cur, prev);
+  const rates = rateRowsFor(cur);
   const currentWeekStart = startOfWeekLocal(nowMs);
   const table = [];
   for (let i = 0; i < TABLE_WEEKS; i += 1) {
@@ -347,6 +388,10 @@ function weeklyReview(ws, now = Date.now(), offsetWeeks = 0) {
 
 module.exports = {
   DAY_MS, TABLE_WEEKS, UNPAID_DAYS, NO_CONTACT_DAYS, NO_ACTIVITY, NOTHING_NEEDED, NOT_ENOUGH,
+  MONTHS, FULL_MONTHS, SEND_KINDS, CONTACT_KINDS,
+  clean, num, money, plural, slug, countKind, sumAmount, dealValueForEvent, ageWords,
   startOfWeekLocal, addDaysLocal, weekStartForOffset, weekLabel, localDateKey,
-  totals, changeText, rateCard, summarySentence, weeklyReview, copyLines, markdownFor,
+  startOfMonthLocal, addMonthsLocal, monthStartForOffset, monthKey, monthLabel, monthShortLabel,
+  totals, changeText, rateCard, moneyRowsFor, workRowsFor, rateRowsFor, summarySentence, needsWork,
+  weeklyReview, copyLines, markdownFor,
 };

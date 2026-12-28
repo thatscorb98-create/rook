@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.35.0': [
+    'Client report: Computer → Local Reach Workshop → Client report sits next to Dashboard and This week. Pick one real client and one local calendar month with < and >, or This month. The header shows the month and year.',
+    'The report follows the month in order: cover line with client name, month and real totals; the same money and work cards as This week; What we did for you from real events only; Results with a plain sentence and the counts behind every rate; Where the month ended with pipeline by stage, open deals and unpaid invoices with ages; What we did not get to only when real follow-ups or drafts exist; and the last 6 months newest first. An empty month says No activity recorded this month.',
+    'Copy as text and Save as a file match the screen numbers exactly. The file is lrw-report-<client>-<YYYY-MM>.md in Rook documents, with unsafe client-name characters removed. The footer gives the honest source line, or one plain line naming any missing figures. Phone shows the same words and numbers.',
+  ],
   '0.34.0': [
     "Rook now talks while it works, in its own first-person voice. Short notes appear under Rook's avatar like 'let me look up the shops around cleveland', 'found 10. now checking which ones have a weak site' and 'writing this up for you', with a quiet working marker and no bubble border. No tool names, paths or JSON appear in the chat by default.",
     "Rook merges calls: several searches in a row get one note, not one per call. Asking a helper sounds like a coworker: 'i'm asking helper 2 to check the opening hours' and later 'helper 2 says two of them are closed on sundays'. Never delegating or helper is not available. If a helper is missing, Rook says 'no helper for that, i'll do it' and does the work itself.",

@@ -32,6 +32,7 @@ const AREA_ROWS = {
     { key: 'workshop', title: 'Local Reach Workshop', subtitle: 'The local workspace and its daily run.', target: 'workshop' },
     { key: 'dashboard', title: 'Dashboard', subtitle: 'The Local Reach Workshop overview.', target: 'dashboard' },
     { key: 'week', title: 'This week', subtitle: 'The Local Reach Workshop weekly money review.', target: 'lrwWeek' },
+    { key: 'report', title: 'Client report', subtitle: 'One Local Reach Workshop client report for one month.', target: 'lrwReport' },
   ],
   apps: [
     { key: 'connected-apps', title: 'Connected apps', subtitle: 'GitHub sign-in and app connections.', target: 'settings' },
@@ -146,7 +147,7 @@ function tabForView(view) {
   const map = {
     chat: 'chat', botChat: 'chat', groupChat: 'hub-bots', groups: 'hub-bots',
     bots: 'hub-bots', botSettings: 'hub-bots', memory: 'hub-bots',
-    models: 'hub-ai', vault: 'hub-computer', library: 'hub-computer', workshop: 'hub-computer', dashboard: 'hub-computer', timers: 'hub-automations', triggers: 'hub-automations', workflows: 'hub-automations', approvals: 'hub-approvals', rules: 'hub-approvals', settings: 'hub-settings',
+    models: 'hub-ai', vault: 'hub-computer', library: 'hub-computer', workshop: 'hub-computer', dashboard: 'hub-computer', lrwWeek: 'hub-computer', lrwReport: 'hub-computer', timers: 'hub-automations', triggers: 'hub-automations', workflows: 'hub-automations', approvals: 'hub-approvals', rules: 'hub-approvals', settings: 'hub-settings',
   };
   return map[view] || view;
 }

@@ -1369,7 +1369,7 @@ async function openBotChat(botId) {
   if (!r.ok) { toast(r.error || 'Could not open that bot chat.'); return; }
   botChat = r;
   currentView = 'botChat';
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
     $(v + 'View').classList.toggle('hidden', v !== 'botChat');
   }
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
@@ -1533,6 +1533,7 @@ function handleEvent(ev) {
     if (currentView === 'workshop') renderWorkshop();
     if (currentView === 'dashboard') renderDashboard();
     if (currentView === 'lrwWeek') renderLrwWeek();
+    if (currentView === 'lrwReport') renderLrwReport();
     if (currentView === 'workflows') refreshWorkflowLive();
   } else if (ev.type === 'triggersUpdated') {
     if (currentView === 'triggers') renderTriggers();
@@ -1639,7 +1640,7 @@ function showView(view) {
   // Piece 44: an area tab opens its hub. Feature views still open directly from a hub card.
   if (String(view).startsWith('hub-')) {
     currentView = 'hub';
-    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
+    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
       $(v + 'View').classList.toggle('hidden', v !== 'hub');
     }
     botChat = null;
@@ -1653,7 +1654,7 @@ function showView(view) {
     return;
   }
   currentView = view;
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
     $(v + 'View').classList.toggle('hidden', v !== view);
   }
   if (view !== 'botChat') { botChat = null; }
@@ -1669,6 +1670,7 @@ function showView(view) {
   if (view === 'workshop') renderWorkshop();
   if (view === 'dashboard') renderDashboard();
   if (view === 'lrwWeek') renderLrwWeek();
+  if (view === 'lrwReport') renderLrwReport();
   if (view === 'workflows') renderWorkflows();
   if (view === 'triggers') renderTriggers();
   if (view === 'vault') renderVault();
@@ -2217,6 +2219,14 @@ async function renderWorkshop() {
     return;
   }
   const ws = r.workspace;
+  const quickNav = el('div', 'card lrw-quick-nav');
+  for (const [label, view] of [['Dashboard', 'dashboard'], ['This week', 'lrwWeek'], ['Client report', 'lrwReport']]) {
+    const b = el('button', 'mini-btn lrw-quick-btn', label);
+    b.type = 'button';
+    b.onclick = () => showView(view);
+    quickNav.appendChild(b);
+  }
+  body.appendChild(quickNav);
   const bres = await window.rook.lrwPipelineBoard(lrwBoardFilter);
   const board = bres && bres.ok ? bres.board : { filter: 'all', total: 0, filters: [], rows: [] };
   lrwBoardFilter = board.filter || 'all';
@@ -2809,6 +2819,229 @@ async function renderLrwWeek() {
   exp.appendChild(copyBtn);
   exp.appendChild(saveBtn);
   exp.appendChild(el('span', 'muted', 'The file is saved as markdown in Rook documents.'));
+  body.appendChild(exp);
+}
+
+/* ---------- Piece 58: Local Reach Workshop monthly client report ---------- */
+let lrwReportOffset = 0;
+let lrwReportClient = '';
+
+function lrwReportSection(body, title) {
+  body.appendChild(el('div', 'page-section-title', title));
+}
+
+function lrwReportRows(card, rows, emptyLine, className) {
+  if (!rows.length) {
+    card.appendChild(el('div', 'lrw-needs-empty lrw-report-empty', emptyLine));
+    return;
+  }
+  for (const row of rows) {
+    const r = el('div', 'lrw-report-line ' + (className || ''));
+    r.appendChild(el('b', null, row.name));
+    if (row.detail) r.appendChild(el('span', 'muted', row.detail));
+    else if (row.value) r.appendChild(el('span', 'muted', row.value));
+    card.appendChild(r);
+  }
+}
+
+async function renderLrwReport() {
+  const body = $('lrwReportBody');
+  if (!body) return;
+  body.innerHTML = '';
+  body.appendChild(el('div', 'page-lead', 'Local Reach Workshop monthly client report. One real client, one local calendar month. Every number comes from real events, deals and invoices in this workspace.'));
+  if (mode === 'ABLITERATED') {
+    body.appendChild(el('div', 'card', 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.'));
+    return;
+  }
+  let res = null;
+  try { res = await window.rook.lrwMonthly(lrwReportOffset, lrwReportClient); } catch (e) { res = null; }
+  if (!res || res.off || !res.report) {
+    body.appendChild(el('div', 'card', (res && res.line) || 'Could not load the client report.'));
+    return;
+  }
+  const rep = res.report;
+  lrwReportOffset = rep.offsetMonths;
+  if (!rep.clients.length) {
+    body.appendChild(el('div', 'card', 'No clients with rows yet. Run Local Reach Workshop first, then a report will have real rows to show.'));
+    return;
+  }
+  if (!lrwReportClient || !rep.clients.some((c) => c.toLowerCase() === String(lrwReportClient).toLowerCase())) lrwReportClient = rep.client;
+
+  const top = el('div', 'card lrw-report-top');
+  const clientRow = el('div', 'lrw-report-picker-row');
+  const clientLabel = el('label', 'muted', 'Client');
+  clientLabel.htmlFor = 'lrwReportClient';
+  clientRow.appendChild(clientLabel);
+  const select = document.createElement('select');
+  select.className = 'lrw-report-select';
+  select.id = 'lrwReportClient';
+  for (const name of rep.clients) {
+    const opt = document.createElement('option');
+    opt.value = name;
+    opt.textContent = name;
+    opt.selected = name.toLowerCase() === String(rep.client).toLowerCase();
+    select.appendChild(opt);
+  }
+  select.onchange = () => { lrwReportClient = select.value; renderLrwReport(); };
+  clientRow.appendChild(select);
+  top.appendChild(clientRow);
+  body.appendChild(top);
+
+  const nav = el('div', 'lrw-week-nav lrw-report-nav');
+  const prev = el('button', 'mini-btn lrw-week-prev lrw-report-prev', '<');
+  prev.type = 'button'; prev.id = 'lrwReportPrev'; prev.setAttribute('aria-label', 'Previous month');
+  prev.onclick = () => { lrwReportOffset = rep.offsetMonths - 1; renderLrwReport(); };
+  nav.appendChild(prev);
+  const range = el('b', 'lrw-week-range lrw-report-month', rep.month.label);
+  range.id = 'lrwReportMonth';
+  nav.appendChild(range);
+  const next = el('button', 'mini-btn lrw-week-next lrw-report-next', '>');
+  next.type = 'button'; next.id = 'lrwReportNext'; next.setAttribute('aria-label', 'Next month');
+  next.onclick = () => { lrwReportOffset = rep.offsetMonths + 1; renderLrwReport(); };
+  nav.appendChild(next);
+  const thisMonth = el('button', 'mini-btn lrw-week-today lrw-report-today', 'This month');
+  thisMonth.type = 'button'; thisMonth.id = 'lrwReportThisMonth'; thisMonth.disabled = !!rep.isCurrentMonth;
+  thisMonth.onclick = () => { lrwReportOffset = 0; renderLrwReport(); };
+  nav.appendChild(thisMonth);
+  body.appendChild(nav);
+
+  // 1. Cover line: client name, month, sentence from real totals.
+  const cover = el('div', 'card lrw-week-head lrw-report-cover');
+  cover.appendChild(el('h3', null, `${rep.clientLabel} · ${rep.month.label}`));
+  const sum = el('div', 'lrw-week-summary lrw-report-summary', rep.cover.sentence);
+  sum.id = 'lrwReportSummary';
+  if (rep.empty) sum.classList.add('lrw-week-empty');
+  cover.appendChild(sum);
+  body.appendChild(cover);
+
+  // 2. The month at a glance: same money and work cards as the weekly view.
+  lrwReportSection(body, 'The month at a glance');
+  const money = el('div', 'lrw-week-grid lrw-week-money lrw-report-money');
+  for (const c of rep.money) lrwWeekCard(money, c, c.key);
+  body.appendChild(money);
+  const work = el('div', 'lrw-week-grid lrw-week-work lrw-report-work');
+  for (const c of rep.work) lrwWeekCard(work, { ...c, sub: `Change from last month: ${c.change}` }, c.key);
+  body.appendChild(work);
+
+  // 3. What we did for you, counted from real events only.
+  lrwReportSection(body, 'What we did for you');
+  const didCard = el('div', 'card lrw-report-card lrw-report-did');
+  if (!rep.did.length) didCard.appendChild(el('div', 'lrw-needs-empty lrw-report-empty', rep.didEmptyLine || 'Nothing recorded this month.'));
+  else {
+    const list = el('ul', 'lrw-report-list');
+    for (const line of rep.did) list.appendChild(el('li', null, line));
+    didCard.appendChild(list);
+  }
+  body.appendChild(didCard);
+
+  // 4. Results: plain sentence for each, counts behind every rate.
+  lrwReportSection(body, 'Results');
+  const resultsCard = el('div', 'card lrw-report-card lrw-report-results');
+  for (const x of rep.results) {
+    const row = el('div', 'lrw-report-result');
+    row.dataset.result = x.key;
+    const head = el('div', 'lrw-report-result-head');
+    head.appendChild(el('b', null, x.title));
+    head.appendChild(el('span', 'lrw-report-result-value', x.value));
+    row.appendChild(head);
+    row.appendChild(el('div', 'muted lrw-report-result-line', x.sentence));
+    resultsCard.appendChild(row);
+  }
+  body.appendChild(resultsCard);
+
+  // 5. Where the month ended: pipeline by stage, open deals, unpaid invoices.
+  lrwReportSection(body, 'Where the month ended');
+  const endCard = el('div', 'card lrw-report-card lrw-report-ending');
+  endCard.appendChild(el('h4', null, 'Pipeline at month end'));
+  if (!rep.ending.pipelineRows.length) endCard.appendChild(el('div', 'lrw-needs-empty lrw-report-empty', rep.ending.pipelineEmptyLine));
+  else {
+    const grid = el('div', 'lrw-week-grid lrw-report-pipeline');
+    for (const p of rep.ending.pipelineRows) {
+      const tile = el('div', 'lrw-metric lrw-week-card');
+      tile.dataset.stage = p.key;
+      tile.appendChild(el('span', 'lrw-metric-title', p.label));
+      tile.appendChild(el('b', 'lrw-metric-value', String(p.count)));
+      tile.appendChild(el('span', 'lrw-metric-sub', `${p.count} ${p.count === 1 ? 'lead' : 'leads'} · ${lrwMoney(p.valueCents)}`));
+      grid.appendChild(tile);
+    }
+    endCard.appendChild(grid);
+  }
+  endCard.appendChild(el('h4', null, 'Open deals'));
+  const openRows = rep.ending.openDeals.map((d) => ({ name: d.name, detail: `${d.value} · ${d.statusLabel}` }));
+  lrwReportRows(endCard, openRows, rep.ending.openDealsEmptyLine, 'lrw-report-open');
+  endCard.appendChild(el('h4', null, 'Unpaid invoices'));
+  const unpaidRows = rep.ending.unpaidInvoices.map((u) => ({ name: u.name, detail: u.detail }));
+  lrwReportRows(endCard, unpaidRows, rep.ending.unpaidEmptyLine, 'lrw-report-unpaid');
+  body.appendChild(endCard);
+
+  // 6. What we did not get to, only when real rows say so.
+  if (rep.showNotDone) {
+    lrwReportSection(body, 'What we did not get to');
+    const notCard = el('div', 'card lrw-report-card lrw-report-notdone');
+    for (const n of rep.notDone) {
+      const row = el('div', 'lrw-report-line lrw-report-notdone-row');
+      row.dataset.kind = n.kind;
+      row.appendChild(el('b', null, n.name));
+      row.appendChild(el('span', 'muted', n.detail));
+      notCard.appendChild(row);
+    }
+    body.appendChild(notCard);
+  }
+
+  // 7. Last 6 months, newest first.
+  lrwReportSection(body, 'Month by month');
+  const tableCard = el('div', 'card lrw-week-table-card lrw-report-table-card');
+  tableCard.appendChild(el('div', 'muted', 'Last 6 months, newest first. Chosen month at the top.'));
+  const wrap = el('div', 'lrw-week-table-wrap lrw-report-table-wrap');
+  const table = el('table', 'lrw-week-table lrw-report-table');
+  const thead = document.createElement('thead');
+  const htr = document.createElement('tr');
+  for (const h of ['Month', 'Leads', 'Replies', 'Deals closed', 'Invoiced', 'Paid']) htr.appendChild(el('th', null, h));
+  thead.appendChild(htr); table.appendChild(thead);
+  const tbody = document.createElement('tbody');
+  for (const row of rep.strip) {
+    const tr = document.createElement('tr');
+    tr.dataset.month = row.key;
+    if (row.isCurrent) tr.classList.add('current');
+    tr.appendChild(el('td', null, row.label));
+    tr.appendChild(el('td', null, String(row.leads)));
+    tr.appendChild(el('td', null, String(row.replies)));
+    tr.appendChild(el('td', null, String(row.dealsClosed)));
+    tr.appendChild(el('td', null, lrwMoney(row.invoicedCents)));
+    tr.appendChild(el('td', null, lrwMoney(row.paidCents)));
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody); wrap.appendChild(table); tableCard.appendChild(wrap);
+  body.appendChild(tableCard);
+
+  // 8. Footer: complete source line, or one plain line naming missing figures.
+  const footerCard = el('div', 'card lrw-report-footer-card');
+  const footer = el('div', 'lrw-report-footer' + (rep.footerComplete ? '' : ' lrw-report-footer-missing'), rep.footer);
+  footer.id = 'lrwReportFooter';
+  footerCard.appendChild(footer);
+  body.appendChild(footerCard);
+
+  const exp = el('div', 'card lrw-week-export lrw-report-export');
+  const copyBtn = el('button', 'primary-btn lrw-report-copy', 'Copy as text');
+  copyBtn.type = 'button'; copyBtn.id = 'lrwReportCopy';
+  copyBtn.onclick = async () => {
+    try {
+      const c = await window.rook.copy(rep.copyText);
+      if (c && c.ok) toast('Client report copied as text.');
+      else toast('Could not copy the client report.');
+    } catch (e) { toast('Could not copy the client report.'); }
+  };
+  const saveBtn = el('button', 'mini-btn lrw-report-save', 'Save as a file');
+  saveBtn.type = 'button'; saveBtn.id = 'lrwReportSave';
+  saveBtn.onclick = async () => {
+    saveBtn.disabled = true;
+    const saved = await window.rook.lrwReportSave(rep.offsetMonths, rep.client);
+    saveBtn.disabled = false;
+    toast(saved && saved.ok ? (saved.message || 'Saved the client report file.') : ((saved && saved.error) || 'Could not save the client report file.'));
+  };
+  exp.appendChild(copyBtn);
+  exp.appendChild(saveBtn);
+  exp.appendChild(el('span', 'muted', `The file is saved as markdown in Rook documents as ${rep.fileName}.`));
   body.appendChild(exp);
 }
 

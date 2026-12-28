@@ -325,6 +325,11 @@
             android:exported="false"
             android:label="Local Reach Workshop weekly review"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".LrwReportActivity"
+            android:exported="false"
+            android:label="Local Reach Workshop client report"
+            android:windowSoftInputMode="adjustResize" />
 
         <activity
             android:name=".SharedPagesActivity"

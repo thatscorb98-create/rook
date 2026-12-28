@@ -71,6 +71,8 @@ contextBridge.exposeInMainWorld('rook', {
   lrwDashboard: (period) => ipcRenderer.invoke('rook:lrwDashboard', { period: period || '7d' }),
   lrwWeekly: (offsetWeeks) => ipcRenderer.invoke('rook:lrwWeekly', { offsetWeeks: Number(offsetWeeks) || 0 }),
   lrwWeeklySave: (offsetWeeks) => ipcRenderer.invoke('rook:lrwWeeklySave', { offsetWeeks: Number(offsetWeeks) || 0 }),
+  lrwMonthly: (offsetMonths, client) => ipcRenderer.invoke('rook:lrwMonthly', { offsetMonths: Number(offsetMonths) || 0, client: String(client || '') }),
+  lrwReportSave: (offsetMonths, client) => ipcRenderer.invoke('rook:lrwReportSave', { offsetMonths: Number(offsetMonths) || 0, client: String(client || '') }),
   dashboardDetail: (key) => ipcRenderer.invoke('rook:dashboardDetail', { key }),
   lrwSetSchedule: (time) => ipcRenderer.invoke('rook:lrwSetSchedule', { time }),
   lrwRunNow: () => ipcRenderer.invoke('rook:lrwRunNow'),

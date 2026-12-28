@@ -821,3 +821,32 @@ pre.path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; c
 .lrw-perf-label { font-weight: 700; }
 .lrw-perf-state { font-weight: 600; }
 .lrw-perf-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+
+/* Piece 58: Local Reach Workshop monthly client report */
+.lrw-quick-nav { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 14px; margin-bottom: 12px; }
+.lrw-report-top { padding: 10px 14px; margin-bottom: 8px; }
+.lrw-report-picker-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lrw-report-select { background: #050A12; color: #E8EEF9; border: 1px solid #1B2A44; border-radius: 10px; padding: 8px 10px; font-size: 14px; max-width: 100%; min-width: 0; flex: 1 1 180px; }
+.lrw-report-card { padding: 12px 14px; min-width: 0; max-width: 100%; }
+.lrw-report-card h4 { margin: 12px 0 6px; font-size: 14px; }
+.lrw-report-card h4:first-child { margin-top: 0; }
+.lrw-report-list { margin: 0; padding-left: 18px; line-height: 1.55; }
+.lrw-report-list li { margin: 2px 0; overflow-wrap: anywhere; }
+.lrw-report-result { padding: 7px 0; border-bottom: 1px solid #1B2A44; min-width: 0; }
+.lrw-report-result:last-child { border-bottom: 0; }
+.lrw-report-result-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.lrw-report-result-value { color: var(--text-primary); font-weight: 700; }
+.lrw-report-result-line { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.lrw-report-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 5px 0; min-width: 0; overflow-wrap: anywhere; }
+.lrw-report-line .muted { min-width: 0; overflow-wrap: anywhere; }
+.lrw-report-empty { padding: 2px 0; color: #9AA9BF; }
+.lrw-report-footer-card { padding: 12px 14px; margin-top: 10px; }
+.lrw-report-footer { font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.lrw-report-footer-missing { color: #F0C36D; }
+.lrw-report-table-wrap { margin-top: 8px; width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.lrw-report-table { width: 100%; min-width: 560px; }
+.lrw-report-export { margin-top: 10px; }
+@media (max-width: 760px) {
+  .lrw-report-table { min-width: 540px; }
+  .lrw-report-select { flex-basis: 100%; }
+}
