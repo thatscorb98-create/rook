@@ -28,7 +28,7 @@ jobs:
           apk_n, apk_h = info('pocket-agent.apk')
           exe_n, exe_h = info('Rook-Setup-0.46.0.exe')
           zip_n, zip_h = info('Rook-0.46.0-win.zip')
-          sha = os.environ['GITHUB_SHA']
+          sha = '9ff85558e419afbf3fd727ba6b786cace8a9acfd'
           text = open('docs/proof-p69/REPORT.md', encoding='utf-8').read()
           head = text.split('## Release artifacts')[0]
           section = f'''## Release artifacts
