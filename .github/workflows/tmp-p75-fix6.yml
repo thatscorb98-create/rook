@@ -1,0 +1,52 @@
+name: tmp-p75-fix6
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tmp-p75-fix6.yml'
+permissions:
+  contents: write
+  actions: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Patch RunWorker and push
+        run: |
+          set -e
+          git clone --depth 1 "https://x-access-token:$GH_TOKEN@github.com/thatscorb98-create/rook.git" repo
+          cd repo
+          python3 - <<'PY'
+          import pathlib
+          p = pathlib.Path('app/src/main/java/com/corbin/pocketagent/RunQueue.kt')
+          s = p.read_text()
+          old = '            var step = 1\n            val tools = ToolRunner('
+          new = '            var step = 1\n            val usedSkills = mutableListOf<String>()\n            val tools = ToolRunner('
+          if old not in s: raise SystemExit('missing step anchor')
+          s = s.replace(old, new, 1)
+          old2 = '                    out\n                }\n            )\n            val prior = memory.recentMessages(20)'
+          new2 = '                    out\n                },\n                onSkillUsed = { name -> usedSkills.add(name) }\n            )\n            val prior = memory.recentMessages(20)'
+          if old2 not in s: raise SystemExit('missing tools anchor')
+          s = s.replace(old2, new2, 1)
+          old3 = '            val answer = Agent.visibleAnswer(raw).trim().ifBlank { "that run finished without an answer." }'
+          new3 = '            val answer = Agent.visibleAnswer(raw).trim().ifBlank { "that run finished without an answer." } + SkillRules.feedbackLine(usedSkills)'
+          if old3 not in s: raise SystemExit('missing answer anchor')
+          s = s.replace(old3, new3, 1)
+          p.write_text(s)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/java/com/corbin/pocketagent/RunQueue.kt
+          git commit -m 'Piece 75: keep the Skill used line on background run replies'
+          git pull --rebase origin main
+          git push origin HEAD:main
+  dispatch:
+    needs: apply
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch Phone proof
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run phone-proof.yml --repo thatscorb98-create/rook --ref main
