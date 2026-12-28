@@ -6,6 +6,10 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.71.0" to listOf(
+            "Real phone proof is here. A manual GitHub Actions workflow now boots a real Android 15 emulator, installs the release APK and walks every screen with a scripted local model, then saves one screenshot per screen at 1080x2340 (density 440). The workflow fails if the emulator cannot boot or any screen is missing from the shot set.",
+            "The real screen walk found and fixed small-phone layout problems: the What's new card, the composer above the keyboard, small tap targets and low-contrast labels. Normal stays black-blue, Abliterated stays dark red and writes no sessions. Desktop 0.55.0, phone 1.71.0 (versionCode 96)."
+        ),
         "1.70.0" to listOf(
             "Chat organization is here. Every chat has a title suggested from your first real message, and you can rename it by long pressing the title. New chat starts a fresh session for the bot while that bot keeps its memory.",
             "Chats are grouped into Today, Yesterday, This week and Older, with bot avatar, title, last line, time and unread dot. Long press a chat to rename, pin, hide or delete it. Delete asks once and says plainly the bot's memory stays.",

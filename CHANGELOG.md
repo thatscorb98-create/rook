@@ -2,6 +2,13 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.71.0 / desktop 0.55.0 (Piece 75) - real phone proof
+
+- Manual GitHub Actions workflow Phone proof boots a real Android API 35 emulator (google_apis, x86_64, KVM, headless, no snapshot), sets 1080x2340 at density 440, installs the freshly built release APK and walks every screen with adb/uiautomator. It also runs after a successful Android build and never slows normal unit tests.
+- A small adb driver walks start, bot list, chat with a scripted local reply, image card, skill chip, options per bot with each section, marketplace, teams, team run, approvals, vault, library, settings, about, what's new, chats list and find in chat. A local Python mock server supplies the model and image, so no live key or network is needed.
+- One PNG per screen at 1080x2340 is saved as the phone-proof-shots workflow artifact and committed under docs/proof-p75/shots. check_shots.py fails the workflow if the emulator did not boot, phone-result.json is missing or any required screen is absent or not 1080x2340.
+- Real phone screenshots exposed small-phone layout issues; the fixes are listed in docs/proof-p75/REPORT.md. Normal stays black-blue, Abliterated stays dark red. Phone 1.71.0 (versionCode 96), desktop 0.55.0.
+
 ## 1.70.0 / desktop 0.54.0 (Piece 74) - chat organization
 
 - Named chat sessions with a suggested short title from the first real exchange, rename by long press or the header, and New chat keeps the bot's memory.

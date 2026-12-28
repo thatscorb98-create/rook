@@ -202,7 +202,7 @@ test('45 second budget cancels a hanging call and testOne records results', asyn
 test('desktop Models wiring: version 0.43.0, preload, IPC, renderer and tests present', () => {
   const root = path.join(__dirname, '..');
   const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.54.0');
+  assert.equal(pkg.version, '0.55.0');
   const main = fs.readFileSync(path.join(root, 'src/main/main.js'), 'utf8');
   const preload = fs.readFileSync(path.join(root, 'src/main/preload.js'), 'utf8');
   const html = fs.readFileSync(path.join(root, 'src/renderer/index.html'), 'utf8');

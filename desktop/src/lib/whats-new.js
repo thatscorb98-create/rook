@@ -6,6 +6,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.55.0': [
+    "Real phone proof now runs on a real Android 15 emulator in GitHub Actions. The manual phone-proof workflow installs the release APK, walks every screen with a scripted local model and saves one screenshot per screen at 1080x2340 (density 440). It fails if the emulator does not boot or a screen is missing.",
+    "The real screen walk fixed small-phone layout problems in the What's new card, the composer above the keyboard, tap target sizes and low-contrast labels. Normal stays black-blue, Abliterated stays dark red and writes no sessions. Desktop 0.55.0, phone 1.71.0 (versionCode 96)."
+  ],
   '0.54.0': [
     "Chat organization is here. Every chat has a title suggested from your first real message, and you can rename it from the header or long press. New chat starts a fresh session while the bot keeps its memory.",
     "Chats are grouped into Today, Yesterday, This week and Older, with bot avatar, title, last line, time and unread dot. Long press or the row menu to rename, pin, hide or delete; delete says plainly the bot's memory stays. Find in chat jumps to real matches, highlights them and shows the count.",
