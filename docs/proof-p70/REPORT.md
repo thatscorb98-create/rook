@@ -89,4 +89,9 @@ Extra shots: `boot-1280x800.png`, `slack-sent-*`, `teams-sent-*`, `x-posted-*`.
 
 ## Release artifacts
 
-Pending CI builds from `main`: phone tag `v1.65.0` (asset `pocket-agent.apk`) and desktop tag `desktop-v0.49.0` (assets `Rook-Setup-0.49.0.exe`, `Rook-0.49.0-win.zip`). Real sizes and sha256 will be filled in after both builds succeed.
+CI builds from `main`: `android.yml` (phone tag `v1.65.0`, asset `pocket-agent.apk`, run 52324929433) and `desktop.yml` (tag `desktop-v0.49.0`, assets `Rook-Setup-0.49.0.exe` and `Rook-0.49.0-win.zip`, run 52324929357). Both hosted builds succeeded; artifact sizes and sha256 from the completed CI runs (commit `d6cb5621`).
+
+- Phone `pocket-agent.apk` (v1.65.0, versionCode 90): 5,897,181 bytes, sha256 `41a2c2c10b0ded7f4e390af9f037ee8523201b67f1fc33cdd37cb5324d45f2dc` (release tag `v1.65.0`, commit `d6cb5621`).
+- Desktop `Rook-Setup-0.49.0.exe`: 88,188,291 bytes, sha256 `8bf1331cec92c73453ef30d7d05375249074168b31ad38e87554ef009698b3d5` (release tag `desktop-v0.49.0`, commit `d6cb5621`).
+- Desktop `Rook-0.49.0-win.zip`: 122,108,459 bytes, sha256 `59544e0d30cf2ee3e2d812a4d5cc01415236638e184055794a09a7e2cccce871` (release tag `desktop-v0.49.0`, commit `d6cb5621`).
+
