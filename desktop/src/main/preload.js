@@ -8,6 +8,7 @@ const Nav = require('../lib/nav');
 const RunQueue = require('../lib/run-queue');
 const Media = require('../lib/media');
 const Video = require('../lib/video');
+const ChatOrg = require('../lib/chat-org');
 
 contextBridge.exposeInMainWorld('rook', {
   init: () => ipcRenderer.invoke('rook:init'),
@@ -22,7 +23,18 @@ contextBridge.exposeInMainWorld('rook', {
   runStatusFor: (text) => RunQueue.statusForResult(text),
   runStatusLabel: (status) => RunQueue.statusLabel(status),
   memory: () => ipcRenderer.invoke('rook:memory'),
-  botChat: (botId) => ipcRenderer.invoke('rook:botChat', { botId }),
+  botChat: (botId, sessionId) => ipcRenderer.invoke('rook:botChat', { botId, sessionId }),
+  chatsList: (opts) => ipcRenderer.invoke('rook:chatsList', opts || {}),
+  chatNew: (botId) => ipcRenderer.invoke('rook:chatNew', { botId }),
+  chatOpen: (id) => ipcRenderer.invoke('rook:chatOpen', { id }),
+  chatRename: (id, title) => ipcRenderer.invoke('rook:chatRename', { id, title }),
+  chatPin: (id, pinned) => ipcRenderer.invoke('rook:chatPin', { id, pinned: !!pinned }),
+  chatHide: (id, hidden) => ipcRenderer.invoke('rook:chatHide', { id, hidden: !!hidden }),
+  chatDelete: (id) => ipcRenderer.invoke('rook:chatDelete', { id }),
+  chatMarkRead: (id) => ipcRenderer.invoke('rook:chatMarkRead', { id }),
+  botOrg: (id, payload) => ipcRenderer.invoke('rook:botOrg', { id, ...(payload || {}) }),
+  botMove: (id, dir) => ipcRenderer.invoke('rook:botMove', { id, dir }),
+  chatOrgRules: ChatOrg,
   botCreate: (payload) => ipcRenderer.invoke('rook:botCreate', payload),
   botUpdate: (id, payload) => ipcRenderer.invoke('rook:botUpdate', { id, ...(payload || {}) }),
   botTemplates: () => ipcRenderer.invoke('rook:botTemplates'),

@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.54.0': [
+    "Chat organization is here. Every chat has a title suggested from your first real message, and you can rename it from the header or long press. New chat starts a fresh session while the bot keeps its memory.",
+    "Chats are grouped into Today, Yesterday, This week and Older, with bot avatar, title, last line, time and unread dot. Long press or the row menu to rename, pin, hide or delete; delete says plainly the bot's memory stays. Find in chat jumps to real matches, highlights them and shows the count.",
+    "Bots live in sidebar sections (Daily, Work, Team, Bots) with pin, hide and order controls, live Working, Waiting for you or Idle lines, and app-level unread totals. Normal stays black-blue, Abliterated stays dark red and writes no sessions. Desktop 0.54.0, phone 1.70.0 (versionCode 95)."
+  ],
   '0.53.0': [
     "A calmer messenger look. Chat bubbles read like messages with sender avatars, quiet timestamps, layered soft shadows and a clear working state. Image and file cards have real corners and shadow, the composer is a rounded bar with a shadow, and a jump-to-latest button appears when you scroll up.",
     "Bots open as a grouped contact list with search (Lead, Bots, Paused and Archived). Each bot has one options screen with section chips and plain one-line help for Model, Apps, Skills, Routines, Memory, Permissions, Vault and Advanced. Normal stays black-blue, Abliterated stays dark red, no pink. Desktop 0.53.0, phone 1.69.0 (versionCode 94)."

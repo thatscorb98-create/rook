@@ -36,7 +36,21 @@ interface MemoryBackend {
     fun addTaskFor(botId: Long, text: String, at: Long): Long = addTask(text, at)
     fun openTasksFor(botId: Long): List<TaskItem> = openTasks()
     fun addMessageFor(botId: Long, role: String, content: String, at: Long) = addMessage(role, content, at)
+    fun addMessageForSession(botId: Long, sessionId: Long, role: String, content: String, at: Long) = addMessageFor(botId, role, content, at)
     fun recentMessagesFor(botId: Long, limit: Int): List<ChatMessage> = recentMessages(limit)
+    fun recentMessagesInSession(sessionId: Long, limit: Int): List<ChatMessage> = emptyList()
+
+    // Piece 74: named chat sessions and bot sidebar organisation. Defaults keep older fakes working.
+    fun sessions(includeHidden: Boolean = false): List<ChatSession> = emptyList()
+    fun session(id: Long): ChatSession? = null
+    fun ensureSession(botId: Long, at: Long): Long = 0L
+    fun createSession(botId: Long, title: String, at: Long): Long = 0L
+    fun renameSession(id: Long, title: String, at: Long) {}
+    fun pinSession(id: Long, pinned: Boolean, at: Long) {}
+    fun hideSession(id: Long, hidden: Boolean, at: Long) {}
+    fun markSessionRead(id: Long) {}
+    fun deleteSession(id: Long) {}
+    fun markSessionUnread(id: Long, unread: Int, at: Long) {}
 
     // Per-bot permissions (piece 46). Null keeps everything allowed for in-memory tests.
     fun permissionBot(id: Long): Bot? = null
@@ -54,12 +68,15 @@ interface MemoryBackend {
 class InMemoryBackend : MemoryBackend {
     private data class StoredFact(val id: Long, val text: String, val source: String, val at: Long)
     private data class StoredTask(val id: Long, var text: String, var status: String, var done: String, var at: Long)
-    private data class StoredMessage(val role: String, val content: String)
+    private data class StoredMessage(val role: String, val content: String, val sessionId: Long = 0L)
+    private data class StoredSession(val id: Long, val botId: Long, var title: String, var pinned: Boolean = false, var hidden: Boolean = false, var unread: Int = 0, val createdAt: Long, var updatedAt: Long, var lastLine: String = "")
     private data class StoredNote(val id: Long, val text: String, val at: Long)
 
     private val factList = mutableListOf<StoredFact>()
     private val taskList = mutableListOf<StoredTask>()
     private val messageList = mutableListOf<StoredMessage>()
+    private val sessionList = mutableListOf<StoredSession>()
+    private var sessionSeq = 0L
     private val noteList = mutableListOf<StoredNote>()
     private var factSeq = 0L
     private var taskSeq = 0L
@@ -103,6 +120,44 @@ class InMemoryBackend : MemoryBackend {
 
     override fun recentMessages(limit: Int): List<ChatMessage> =
         messageList.takeLast(limit).map { ChatMessage(it.role, it.content) }
+
+    override fun addMessageForSession(botId: Long, sessionId: Long, role: String, content: String, at: Long) {
+        messageList.add(StoredMessage(role, content, sessionId))
+        val s = sessionList.firstOrNull { it.id == sessionId } ?: return
+        s.updatedAt = at
+        s.lastLine = content
+        if (s.title == "New chat" && role == "user") s.title = ChatOrgRules.suggestTitle(content)
+        if (role == "assistant") s.unread += 1
+    }
+
+    override fun recentMessagesInSession(sessionId: Long, limit: Int): List<ChatMessage> =
+        messageList.filter { it.sessionId == sessionId }.takeLast(limit).map { ChatMessage(it.role, it.content) }
+
+    override fun sessions(includeHidden: Boolean): List<ChatSession> = sessionList
+        .filter { includeHidden || !it.hidden }
+        .sortedWith(compareByDescending<StoredSession> { it.pinned }.thenByDescending { it.updatedAt }.thenByDescending { it.id })
+        .map { ChatSession(it.id, it.botId, it.title, it.pinned, it.hidden, it.unread, it.createdAt, it.updatedAt, it.lastLine) }
+
+    override fun session(id: Long): ChatSession? = sessionList.firstOrNull { it.id == id }?.let { ChatSession(it.id, it.botId, it.title, it.pinned, it.hidden, it.unread, it.createdAt, it.updatedAt, it.lastLine) }
+
+    override fun ensureSession(botId: Long, at: Long): Long {
+        val existing = sessionList.filter { it.botId == botId && !it.hidden }.maxByOrNull { it.updatedAt }
+        if (existing != null) return existing.id
+        return createSession(botId, "New chat", at)
+    }
+
+    override fun createSession(botId: Long, title: String, at: Long): Long {
+        val id = ++sessionSeq
+        sessionList.add(StoredSession(id, botId, title.ifBlank { "New chat" }, false, false, 0, at, at))
+        return id
+    }
+
+    override fun renameSession(id: Long, title: String, at: Long) { sessionList.firstOrNull { it.id == id }?.let { it.title = title.trim().take(ChatOrgRules.MAX_TITLE).ifBlank { "New chat" }; it.updatedAt = at } }
+    override fun pinSession(id: Long, pinned: Boolean, at: Long) { sessionList.firstOrNull { it.id == id }?.let { it.pinned = pinned; it.updatedAt = at } }
+    override fun hideSession(id: Long, hidden: Boolean, at: Long) { sessionList.firstOrNull { it.id == id }?.let { it.hidden = hidden; it.updatedAt = at } }
+    override fun markSessionRead(id: Long) { sessionList.firstOrNull { it.id == id }?.let { it.unread = 0 } }
+    override fun deleteSession(id: Long) { sessionList.removeAll { it.id == id }; messageList.removeAll { it.sessionId == id } }
+    override fun markSessionUnread(id: Long, unread: Int, at: Long) { sessionList.firstOrNull { it.id == id }?.let { it.unread = unread.coerceAtLeast(0); it.updatedAt = at } }
 
     override fun addNote(text: String, at: Long) {
         noteList.add(StoredNote(++noteSeq, text, at))
@@ -150,6 +205,9 @@ class MemoryService(
     val botId: Long = BotRules.ROOK_ID,
     private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
+    /** Piece 74: the session that new messages go into. 0 means the active chat is not session-scoped yet. */
+    var activeSessionId: Long = 0L
+
     fun isIncognito(): Boolean = incognito()
 
     /** This bot's saved row for permission checks; null means all allowed (older tests). */
@@ -262,11 +320,33 @@ class MemoryService(
 
     fun saveMessage(role: String, content: String) {
         if (incognito()) return
-        backend.addMessageFor(botId, role, content.take(MAX_MESSAGE_CHARS), clock())
+        var sid = activeSessionId
+        if (sid <= 0L) { sid = backend.ensureSession(botId, clock()); activeSessionId = sid }
+        backend.addMessageForSession(botId, sid, role, content.take(MAX_MESSAGE_CHARS), clock())
     }
 
     fun recentMessages(limit: Int = 40): List<ChatMessage> =
-        if (incognito()) emptyList() else backend.recentMessagesFor(botId, limit)
+        if (incognito()) emptyList()
+        else if (activeSessionId > 0L) backend.recentMessagesInSession(activeSessionId, limit)
+        else backend.recentMessagesFor(botId, limit)
+
+    fun sessions(includeHidden: Boolean = false): List<ChatSession> = if (incognito()) emptyList() else backend.sessions(includeHidden)
+    fun currentSession(): ChatSession? = if (incognito() || activeSessionId <= 0L) null else backend.session(activeSessionId)
+    fun newSession(): Long {
+        if (incognito()) return 0L
+        val id = backend.createSession(botId, "New chat", clock())
+        activeSessionId = id
+        return id
+    }
+    fun openSession(id: Long) { activeSessionId = id; if (!incognito()) backend.markSessionRead(id) }
+    fun renameSession(id: Long, title: String) { if (!incognito()) backend.renameSession(id, title, clock()) }
+    fun pinSession(id: Long, pinned: Boolean) { if (!incognito()) backend.pinSession(id, pinned, clock()) }
+    fun hideSession(id: Long, hidden: Boolean) { if (!incognito()) backend.hideSession(id, hidden, clock()) }
+    fun deleteSession(id: Long) {
+        if (incognito()) return
+        backend.deleteSession(id)
+        if (activeSessionId == id) activeSessionId = 0L
+    }
 
     /** One short line per session so a new session can catch up fast. */
     fun logSession() {

@@ -56,7 +56,9 @@ let approvalInboxState = null;
 let approvalsRenderSeq = 0;
 let botSettings = null;
 let runRows = [];
-let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null, template: 'blank', instructions: '', model: '', denyApps: new Set(), denyTools: new Set(), selectedId: null, query: '' };
+let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null, template: 'blank', instructions: '', model: '', denyApps: new Set(), denyTools: new Set(), selectedId: null, query: '', showHidden: false };
+// Piece 74: chats list, find in chat, bot sidebar sections and live states.
+let chatOrgUi = { sessions: [], activeSessionId: 0, panelOpen: false, showHiddenChats: false, findOpen: false, findQuery: '', findMatches: [], findIndex: -1, botSections: [] };
 // Piece 71: Marketplace packs, shared teams and the built-in gallery.
 let marketplaceUi = { preview: null, packText: '', error: '', message: '', pendingPick: false };
 function applyBotTemplate(t) {
@@ -101,8 +103,10 @@ function updateChatHeader() {
   const status = document.getElementById('chatHeaderStatus');
   const av = document.getElementById('chatHeaderAvatar');
   if (!name || !status || !av) return;
-  name.textContent = 'Rook';
-  status.textContent = mode === 'ABLITERATED' ? 'Abliterated · incognito' : 'Online · ready to help';
+  const active = chatOrgUi.sessions.find((s) => Number(s.id) === Number(chatOrgUi.activeSessionId));
+  name.textContent = mode === 'ABLITERATED' ? 'Rook' : (active && active.title ? active.title : 'Rook');
+  name.title = mode === 'ABLITERATED' ? '' : 'Rename this chat';
+  status.textContent = mode === 'ABLITERATED' ? 'Abliterated · incognito' : (busy ? 'Working on it...' : 'Online · ready to help');
   if (av) {
     av.textContent = (typeof BotPresence !== 'undefined' ? BotPresence.initials('Rook') : 'R');
     av.style.background = botColor('blue');
@@ -1552,40 +1556,58 @@ async function renderBotsHub(body) {
   };
 
   const q = String(botsUi.query || '').trim().toLowerCase();
-  const visible = sorted.filter((b) => !q || `${b.name || ''} ${b.job || ''}`.toLowerCase().includes(q));
-  const groups = [
-    ['Lead', visible.filter((b) => b.lead)],
-    ['Bots', visible.filter((b) => !b.lead && !b.paused)],
-    ['Paused', visible.filter((b) => !b.lead && b.paused)],
-  ];
+  const matching = sorted.filter((b) => !q || `${b.name || ''} ${b.job || ''} ${b.section || ''}`.toLowerCase().includes(q));
+  const rules = chatRules();
+  const sectionOrder = (Array.isArray(m.botSections) && m.botSections.length ? m.botSections : chatOrgUi.botSections);
+  const sections = rules ? rules.organizeBots(matching, { sectionOrder, includeHidden: !!botsUi.showHidden }) : [{ name: 'Bots', bots: matching.filter((b) => !b.hidden) }];
+  const allSessions = chatOrgUi.sessions || [];
   const addContact = (b) => {
     const st = presenceFor(b);
-    const contact = el('button', 'bot-contact' + (Number(b.id) === Number(selected.id) ? ' active' : ''));
+    const live = rules ? rules.liveState(b, runs.filter((r) => Number(r.botId) === Number(b.id)), st.waiting, !!busy && Number(b.id) === 1) : { key: st.key, label: st.label, line: (typeof BotPresence !== 'undefined' ? BotPresence.purpose(b.job) : (b.job || '')) };
+    const contactState = live;
+    const unread = (rules ? rules.unreadForBot(allSessions, b.id) : 0) + (Number(st.waiting) || 0);
+    const contact = el('button', 'bot-contact' + (Number(b.id) === Number(selected.id) ? ' active' : '') + (b.hidden ? ' hidden-bot' : ''));
     contact.type = 'button';
     contact.dataset.botId = String(b.id);
-    contact.dataset.status = st.key;
+    contact.dataset.status = contactState.key;
+    contact.dataset.section = b.section || 'Bots';
     contact.setAttribute('aria-pressed', Number(b.id) === Number(selected.id) ? 'true' : 'false');
     contact.appendChild(botAvatarEl(b));
     const txt = el('span', 'bot-contact-text');
-    txt.appendChild(el('span', 'bot-contact-name', b.name || 'Bot'));
-    txt.appendChild(el('span', 'bot-contact-job', typeof BotPresence !== 'undefined' ? BotPresence.purpose(b.job) : (b.job || '')));
+    const nameLine = el('span', 'bot-contact-name');
+    nameLine.appendChild(document.createTextNode(b.name || 'Bot'));
+    if (b.pinned) nameLine.appendChild(el('span', 'chat-row-pin', ' · Pinned'));
+    if (b.hidden) nameLine.appendChild(el('span', 'bot-contact-meta', ' · Hidden'));
+    txt.appendChild(nameLine);
+    txt.appendChild(el('span', 'bot-contact-job bot-live-line ' + (contactState.key || 'idle'), contactState.line || ''));
     const meta = el('span', 'bot-contact-meta');
-    meta.appendChild(el('span', 'bot-status-dot ' + st.key));
-    meta.appendChild(el('span', null, st.label));
+    meta.appendChild(el('span', 'bot-status-dot ' + contactState.key));
+    meta.appendChild(el('span', null, contactState.label || 'Idle'));
     txt.appendChild(meta);
     contact.appendChild(txt);
-    if (st.waiting > 0) contact.appendChild(el('span', 'bot-wait-badge', String(st.waiting)));
-    else if (st.key === 'working') contact.appendChild(el('span', 'bot-unread-dot', ''));
-    contact.title = `${b.name || 'Bot'} — ${st.label}${st.waiting > 0 ? ' · ' + st.waiting + ' waiting' : ''}`;
+    if (unread > 0) contact.appendChild(el('span', 'bot-wait-badge', String(unread)));
+    else if (contactState.key === 'working') contact.appendChild(el('span', 'bot-unread-dot', ''));
+    contact.title = `${b.name || 'Bot'} — ${contactState.label} · ${contactState.line || ''}${unread > 0 ? ' · ' + unread + ' unread' : ''}`;
     contact.onclick = () => { botsUi.selectedId = b.id; renderHub('bots'); };
     sidebar.appendChild(contact);
   };
-  for (const [label, list] of groups) {
-    if (!list.length) continue;
-    sidebar.appendChild(el('div', 'bot-group-label', label));
-    list.forEach(addContact);
+  for (const sec of sections) {
+    if (!sec.bots.length) continue;
+    sidebar.appendChild(el('div', 'bot-group-label', sec.name));
+    sec.bots.forEach(addContact);
   }
-  if (!visible.length) sidebar.appendChild(el('div', 'bot-search-empty', 'No bots match that search.'));
+  if (!matching.length) sidebar.appendChild(el('div', 'bot-search-empty', 'No bots match that search.'));
+  const hiddenCount = sorted.filter((b) => b.hidden).length;
+  if (hiddenCount > 0) {
+    const toggle = el('button', 'p74-side-toggle', botsUi.showHidden ? `Hide hidden bots (${hiddenCount})` : `Show hidden bots (${hiddenCount})`);
+    toggle.type = 'button'; toggle.id = 'botsShowHidden';
+    toggle.onclick = () => { botsUi.showHidden = !botsUi.showHidden; renderHub('bots'); };
+    sidebar.appendChild(toggle);
+  }
+  if (rules) {
+    const total = rules.totalUnread(allSessions) + waitingAll.length;
+    if (total > 0) sidebar.appendChild(el('div', 'bot-sidebar-unread', `${total} unread across your chats`));
+  }
   searchIn.oninput = () => {
     botsUi.query = searchIn.value;
     const pos = searchIn.selectionStart;
@@ -1614,18 +1636,50 @@ async function renderBotsHub(body) {
   head.appendChild(title);
   if (selSt.waiting > 0) head.appendChild(el('span', 'bot-wait-badge', String(selSt.waiting)));
   c.appendChild(head);
+  const selLive = rules ? rules.liveState(selected, runs.filter((r) => Number(r.botId) === Number(selected.id)), selSt.waiting, !!busy && Number(selected.id) === 1) : { key: selSt.key, label: selSt.label, line: '' };
   const statusLine = el('div', 'muted');
   statusLine.id = 'botSelectedStatus';
-  statusLine.textContent = `Status: ${selSt.label}${selSt.waiting > 0 ? ' · ' + selSt.waiting + ' approval' + (selSt.waiting === 1 ? '' : 's') + ' waiting' : ''}`;
+  statusLine.dataset.liveState = selLive.key;
+  statusLine.textContent = `Status: ${selLive.label}${selSt.waiting > 0 ? ' · ' + selSt.waiting + ' approval' + (selSt.waiting === 1 ? '' : 's') + ' waiting' : ''}${selLive.line ? ' · ' + selLive.line : ''}`;
   c.appendChild(statusLine);
   c.appendChild(el('div', 'muted', selected.notify === false ? 'Notify me: off' : 'Notify me: on'));
   if (thrown) c.appendChild(el('div', 'muted run-line', window.rook.runRowLine(thrown)));
   if (selected.paused) c.appendChild(el('div', 'muted', 'Paused. Its schedules, triggers, workflows and lead check-ins do not start until you resume it.'));
   const row = el('div', 'bot-detail-actions');
   const chat = el('button', 'primary-btn', 'Open chat'); chat.type = 'button'; chat.onclick = () => openBotChat(selected.id);
+  const newChat = el('button', 'mini-btn', 'New chat'); newChat.type = 'button'; newChat.id = 'botNewChat'; newChat.onclick = () => newChatForBot(selected.id);
   const settings = el('button', 'mini-btn', 'Settings'); settings.type = 'button'; settings.dataset.botSettings = String(selected.id); settings.onclick = () => openBotSettings(selected.id);
   const lib = el('button', 'mini-btn', 'Library'); lib.type = 'button'; lib.onclick = () => { libState = { kind: 'all', botId: Number(selected.id), query: '' }; showView('library'); };
-  row.appendChild(chat); row.appendChild(settings); row.appendChild(lib); c.appendChild(row);
+  row.appendChild(chat); row.appendChild(newChat); row.appendChild(settings); row.appendChild(lib); c.appendChild(row);
+  const org = el('div', 'p74-bot-org'); org.id = 'botSidebarOrg';
+  org.appendChild(el('div', 'p74-bot-org-title', 'Sidebar'));
+  const secRow = el('div', 'p74-org-row');
+  const sectionNames = [...new Set([...(sectionOrder || []), 'Daily', 'Work', 'Team', 'Bots', selected.section || 'Bots'].map((x) => (rules ? rules.sectionName(x) : String(x || 'Bots'))))];
+  for (const name of sectionNames) {
+    const chip = el('button', 'p74-org-chip' + ((selected.section || 'Bots') === name ? ' active' : ''), name);
+    chip.type = 'button'; chip.dataset.orgSection = name;
+    chip.onclick = async () => {
+      const r = await window.rook.botOrg(selected.id, { section: name });
+      if (!r || !r.ok) { toast((r && r.error) || 'Could not move that bot.'); return; }
+      toast(`Moved ${selected.name} to ${name}.`);
+      await refreshChatList();
+      renderHub('bots');
+    };
+    secRow.appendChild(chip);
+  }
+  org.appendChild(secRow);
+  const pickRow = el('div', 'p74-org-row'); pickRow.style.marginTop = '8px';
+  const pinBtn = el('button', 'p74-org-chip' + (selected.pinned ? ' active' : ''), selected.pinned ? 'Unpin' : 'Pin'); pinBtn.type = 'button'; pinBtn.id = 'botOrgPin';
+  pinBtn.onclick = async () => { const r = await window.rook.botOrg(selected.id, { pinned: !selected.pinned }); if (!r || !r.ok) toast((r && r.error) || 'Could not pin that bot.'); else { toast(selected.pinned ? 'Unpinned.' : 'Pinned to the top of its section.'); renderHub('bots'); } };
+  const hideBtn = el('button', 'p74-org-chip' + (selected.hidden ? ' active' : ''), selected.hidden ? 'Show bot' : 'Hide'); hideBtn.type = 'button'; hideBtn.id = 'botOrgHide';
+  hideBtn.onclick = async () => { const r = await window.rook.botOrg(selected.id, { hidden: !selected.hidden }); if (!r || !r.ok) toast((r && r.error) || 'Could not hide that bot.'); else { toast(selected.hidden ? 'Bot is visible again.' : 'Bot hidden from the contact list.'); renderHub('bots'); } };
+  const upBtn = el('button', 'p74-org-chip', '↑ Up'); upBtn.type = 'button'; upBtn.id = 'botOrgUp';
+  upBtn.onclick = async () => { const r = await window.rook.botMove(selected.id, -1); if (!r || !r.ok) toast((r && r.error) || 'Could not move that bot.'); else renderHub('bots'); };
+  const downBtn = el('button', 'p74-org-chip', '↓ Down'); downBtn.type = 'button'; downBtn.id = 'botOrgDown';
+  downBtn.onclick = async () => { const r = await window.rook.botMove(selected.id, 1); if (!r || !r.ok) toast((r && r.error) || 'Could not move that bot.'); else renderHub('bots'); };
+  pickRow.appendChild(pinBtn); pickRow.appendChild(hideBtn); pickRow.appendChild(upBtn); pickRow.appendChild(downBtn); org.appendChild(pickRow);
+  org.appendChild(el('div', 'p74-org-note', 'Pinned bots sit first in their section. Hidden bots leave the contact list until you show them. Up and Down set the order you see.'));
+  c.appendChild(org);
   detail.appendChild(c);
   detail.appendChild(formHolder);
   layout.appendChild(detail);
@@ -2017,6 +2071,353 @@ function renderBotSettings() {
   body.appendChild(skillCard);
 }
 
+// Piece 74: chats list, find in chat and bot organisation helpers.
+function chatRules() { return (window.rook && window.rook.chatOrgRules) || null; }
+function activeChatSession() { return chatOrgUi.sessions.find((s) => Number(s.id) === Number(chatOrgUi.activeSessionId)) || null; }
+
+async function refreshChatList() {
+  if (!window.rook.chatsList || mode === 'ABLITERATED') {
+    chatOrgUi.sessions = [];
+    updateChatUnreadBadge();
+    if (chatOrgUi.panelOpen) renderChatsPanel();
+    return;
+  }
+  let r = null;
+  try { r = await window.rook.chatsList({ includeHidden: true }); } catch (e) { r = null; }
+  if (!r || !r.ok) return;
+  chatOrgUi.sessions = Array.isArray(r.sessions) ? r.sessions : [];
+  if (Number(r.activeSessionId) && currentView === 'chat') chatOrgUi.activeSessionId = Number(r.activeSessionId);
+  if (Array.isArray(r.botSections)) chatOrgUi.botSections = r.botSections;
+  updateChatHeader();
+  updateChatUnreadBadge();
+  if (chatOrgUi.panelOpen) renderChatsPanel();
+}
+
+function updateChatUnreadBadge() {
+  const rules = chatRules();
+  const total = rules ? rules.totalUnread(chatOrgUi.sessions) : 0;
+  const badge = $('chatsUnreadBadge');
+  if (badge) {
+    badge.textContent = total > 99 ? '99+' : String(total);
+    badge.classList.toggle('hidden', total <= 0);
+  }
+  const line = $('chatsPanelUnread');
+  if (line) line.textContent = total > 0 ? `${total} unread` : 'All caught up';
+  const btn = $('chatsToggleBtn');
+  if (btn) btn.title = total > 0 ? `Chats list · ${total} unread` : 'Chats list';
+}
+
+function closeP74Modal() { const m = $('p74Modal'); if (m) m.remove(); }
+function p74ModalShell(title, build, id) {
+  closeP74Modal();
+  const overlay = el('div', 'p74-modal');
+  overlay.id = id || 'p74Modal';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  const card = el('div', 'p74-modal-card');
+  card.appendChild(el('h3', null, title));
+  build(card, overlay);
+  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) closeP74Modal(); });
+  document.body.appendChild(overlay);
+  return overlay;
+}
+
+function openRenameDialog(session, done) {
+  if (!session) return;
+  p74ModalShell('Rename chat', (card) => {
+    card.appendChild(el('p', 'p74-modal-line', 'Give this chat a short name. Only this chat changes.'));
+    const input = document.createElement('input');
+    input.type = 'text'; input.id = 'p74RenameInput'; input.maxLength = 60; input.value = session.title || '';
+    input.placeholder = 'Chat name';
+    card.appendChild(input);
+    const actions = el('div', 'p74-modal-actions');
+    const cancel = el('button', 'mini-btn', 'Cancel'); cancel.type = 'button'; cancel.id = 'p74RenameCancel'; cancel.onclick = closeP74Modal;
+    const save = el('button', 'primary-btn', 'Save name'); save.type = 'button'; save.id = 'p74RenameSave';
+    const commit = async () => {
+      const title = input.value.trim();
+      if (!title) { input.focus(); return; }
+      const r = await window.rook.chatRename(session.id, title);
+      if (!r || !r.ok) { toast((r && r.error) || 'Could not rename that chat.'); return; }
+      closeP74Modal();
+      toast('Renamed.');
+      if (typeof done === 'function') done();
+      await refreshChatList();
+      if (currentView === 'botChat' && botChat && Number(botChat.bot.id) === Number(session.botId)) openBotChat(session.botId, session.id);
+    };
+    save.onclick = commit;
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
+    actions.appendChild(cancel); actions.appendChild(save); card.appendChild(actions);
+    setTimeout(() => { try { input.focus(); input.select(); } catch (e) {} }, 0);
+  });
+}
+
+function openDeleteChatConfirm(session) {
+  if (!session) return;
+  p74ModalShell('Delete this chat?', (card) => {
+    card.appendChild(el('p', 'p74-modal-line', `Delete "${session.title}" and its messages? ${session.botName || 'The bot'}'s memory stays. Facts, tasks and skills are not touched.`));
+    const actions = el('div', 'p74-modal-actions');
+    const cancel = el('button', 'mini-btn', 'Cancel'); cancel.type = 'button'; cancel.id = 'p74DeleteCancel'; cancel.onclick = closeP74Modal;
+    const del = el('button', 'primary-btn danger', 'Delete chat'); del.type = 'button'; del.id = 'p74DeleteConfirm';
+    del.onclick = async () => {
+      const r = await window.rook.chatDelete(session.id);
+      if (!r || !r.ok) { toast((r && r.error) || 'Could not delete that chat.'); return; }
+      closeP74Modal();
+      toast(r.message || `${session.botName}'s memory stays.`);
+      await refreshChatList();
+      if (Number(session.botId) === 1 && Number(session.id) === Number(chatOrgUi.activeSessionId)) {
+        const open = await window.rook.chatOpen(chatOrgUi.activeSessionId);
+        if (open && open.ok) { chatOrgUi.activeSessionId = open.session.id; renderChat(open.chat || []); }
+      }
+      await refreshChatList();
+    };
+    actions.appendChild(cancel); actions.appendChild(del); card.appendChild(actions);
+  }, 'p74DeleteModal');
+}
+
+async function toggleChatPin(session) {
+  const r = await window.rook.chatPin(session.id, !session.pinned);
+  if (!r || !r.ok) { toast((r && r.error) || 'Could not pin that chat.'); return; }
+  toast(session.pinned ? 'Unpinned.' : 'Pinned to the top.');
+  await refreshChatList();
+}
+async function toggleChatHide(session) {
+  const r = await window.rook.chatHide(session.id, !session.hidden);
+  if (!r || !r.ok) { toast((r && r.error) || 'Could not hide that chat.'); return; }
+  toast(session.hidden ? 'Chat is visible again.' : 'Chat hidden.');
+  await refreshChatList();
+}
+function openChatRowMenu(session) {
+  p74ModalShell(session.title || 'Chat', (card) => {
+    const list = el('div', 'p74-menu-list');
+    const mk = (label, id, fn, cls) => { const b = el('button', 'p74-menu-btn' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.id = id; b.onclick = async () => { closeP74Modal(); await fn(); }; list.appendChild(b); };
+    mk('Rename', 'p74MenuRename', () => openRenameDialog(session));
+    mk(session.pinned ? 'Unpin' : 'Pin to top', 'p74MenuPin', () => toggleChatPin(session));
+    mk(session.hidden ? 'Show chat' : 'Hide chat', 'p74MenuHide', () => toggleChatHide(session));
+    mk('Delete chat', 'p74MenuDelete', () => openDeleteChatConfirm(session), 'danger');
+    card.appendChild(list);
+    const actions = el('div', 'p74-modal-actions');
+    const cancel = el('button', 'mini-btn', 'Cancel'); cancel.type = 'button'; cancel.onclick = closeP74Modal; actions.appendChild(cancel); card.appendChild(actions);
+  }, 'p74ChatMenu');
+}
+
+function closeChatsPanel() {
+  chatOrgUi.panelOpen = false;
+  const p = $('chatsPanel'); if (p) p.classList.add('hidden');
+}
+async function openChatsPanel() {
+  if (mode === 'ABLITERATED') { toast('Chats list is off in Abliterated mode.'); return; }
+  if (currentView !== 'chat') showView('chat');
+  chatOrgUi.panelOpen = true;
+  const p = $('chatsPanel'); if (p) p.classList.remove('hidden');
+  await refreshChatList();
+  renderChatsPanel();
+}
+
+function renderChatsPanel() {
+  const box = $('chatsPanelList');
+  if (!box) return;
+  box.innerHTML = '';
+  const rules = chatRules();
+  if (!rules) { box.appendChild(el('div', 'chats-empty', 'Chats could not load.')); return; }
+  const sessions = chatOrgUi.sessions || [];
+  const groups = rules.groupChats(sessions, Date.now(), { includeHidden: chatOrgUi.showHiddenChats });
+  if (!groups.length) {
+    box.appendChild(el('div', 'chats-empty', sessions.length ? 'All chats are hidden right now. Use Show hidden below.' : 'No chats yet. Start one with + New.'));
+  }
+  for (const group of groups) {
+    box.appendChild(el('div', 'chats-group-label', group.label));
+    for (const s of group.items) {
+      const active = Number(s.id) === Number(chatOrgUi.activeSessionId) && currentView === 'chat';
+      const row = el('div', 'chat-row' + (active ? ' active' : '') + (s.hidden ? ' hidden-chat' : ''));
+      row.dataset.chatId = String(s.id);
+      row.dataset.botId = String(s.botId);
+      row.tabIndex = 0;
+      row.setAttribute('role', 'button');
+      row.setAttribute('aria-label', `${s.title}, ${s.botName}, ${s.unread ? s.unread + ' unread' : 'read'}`);
+      row.appendChild(botAvatarEl({ name: s.botName || 'Rook', color: s.botColor || 'blue' }));
+      const body = el('div', 'chat-row-body');
+      const top = el('div', 'chat-row-top');
+      top.appendChild(el('span', 'chat-row-title', s.title || 'New chat'));
+      top.appendChild(el('span', 'chat-row-time', rules.timeLabel(s.lastAt || s.updatedAt || s.createdAt, Date.now())));
+      body.appendChild(top);
+      const prev = el('div', 'chat-row-preview');
+      if (s.pinned) prev.appendChild(el('span', 'chat-row-pin', 'Pinned'));
+      prev.appendChild(el('span', null, s.lastLine || 'No messages yet.'));
+      body.appendChild(prev);
+      row.appendChild(body);
+      if (Number(s.unread) > 0) row.appendChild(el('span', 'chat-row-unread has-count', String(s.unread)));
+      const more = el('button', 'chat-more', '⋯'); more.type = 'button'; more.title = 'Chat actions'; more.setAttribute('aria-label', `Actions for ${s.title}`);
+      more.onclick = (e) => { e.stopPropagation(); openChatRowMenu(s); };
+      row.appendChild(more);
+      let pressTimer = null; let longPressed = false;
+      const clearPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
+      row.addEventListener('pointerdown', (e) => { if (e.target && e.target.closest && e.target.closest('.chat-more')) return; longPressed = false; clearPress(); pressTimer = setTimeout(() => { longPressed = true; openChatRowMenu(s); }, 550); });
+      ['pointerup', 'pointerleave', 'pointercancel', 'pointermove'].forEach((name) => row.addEventListener(name, clearPress));
+      row.addEventListener('contextmenu', (e) => { e.preventDefault(); openChatRowMenu(s); });
+      row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openChatSession(s.id); } else if (e.key === 'F2') { e.preventDefault(); openRenameDialog(s); } });
+      row.onclick = () => { if (longPressed) { longPressed = false; return; } openChatSession(s.id); };
+      box.appendChild(row);
+    }
+  }
+  const hiddenCount = sessions.filter((s) => s.hidden).length;
+  if (hiddenCount > 0) {
+    const toggle = el('button', 'p74-side-toggle', chatOrgUi.showHiddenChats ? `Hide hidden chats (${hiddenCount})` : `Show hidden chats (${hiddenCount})`);
+    toggle.type = 'button'; toggle.id = 'chatsShowHidden';
+    toggle.onclick = () => { chatOrgUi.showHiddenChats = !chatOrgUi.showHiddenChats; renderChatsPanel(); };
+    box.appendChild(toggle);
+  }
+}
+
+async function newChatForBot(botId) {
+  if (mode === 'ABLITERATED') { toast('New chats are off in Abliterated mode.'); return; }
+  if (busy) { toast('Wait for the current task to finish first.'); return; }
+  const bid = Number(botId) || 1;
+  const r = await window.rook.chatNew(bid);
+  if (!r || !r.ok) { toast((r && r.error) || 'Could not start a new chat.'); return; }
+  const sid = Number(r.session && r.session.id) || 0;
+  if (bid === 1) {
+    chatOrgUi.activeSessionId = sid;
+    renderChat([]);
+    try { scrollToBottom(); } catch (e) {}
+    closeChatsPanel();
+    showView('chat');
+    await refreshChatList();
+    toast('New chat. Rook keeps its memory.');
+  } else {
+    await refreshChatList();
+    await openBotChat(bid, sid);
+  }
+}
+
+async function openChatSession(id) {
+  if (mode === 'ABLITERATED') return;
+  if (busy) { toast('Wait for the current task to finish first.'); return; }
+  const r = await window.rook.chatOpen(id);
+  if (!r || !r.ok) { toast((r && r.error) || 'Could not open that chat.'); return; }
+  chatOrgUi.activeSessionId = Number(r.session.id) || chatOrgUi.activeSessionId;
+  closeChatsPanel();
+  if (Number(r.session.botId) === 1) {
+    showView('chat');
+    renderChat(r.chat || []);
+    try { scrollToBottom(); } catch (e) {}
+  } else {
+    await openBotChat(r.session.botId, r.session.id);
+  }
+  await refreshChatList();
+}
+
+// ---- Find in this chat: real matches, highlights, count and wrap up/down. ----
+function chatFindBubbles() {
+  const root = currentView === 'botChat' ? '#botChatMessages' : '#messages';
+  return [...document.querySelectorAll(root + ' .bubble-text')];
+}
+function findCountEl() { return currentView === 'botChat' ? $('botChatFindCount') : $('chatFindCount'); }
+function resetChatFindMarks() {
+  for (const b of chatFindBubbles()) {
+    if (b.dataset.rawText !== undefined) b.textContent = b.dataset.rawText;
+  }
+}
+function clearChatFindHighlights() {
+  resetChatFindMarks();
+  chatOrgUi.findMatches = []; chatOrgUi.findIndex = -1;
+  const c = findCountEl(); if (c) { c.textContent = '0/0'; c.classList.remove('no-match'); }
+}
+function updateChatFindCount() {
+  const c = findCountEl();
+  if (!c) return;
+  const q = String(chatOrgUi.findQuery || '').trim();
+  const n = chatOrgUi.findMatches.length;
+  if (!q) { c.textContent = '0/0'; c.classList.remove('no-match'); return; }
+  if (n === 0) { c.textContent = 'No matches'; c.classList.add('no-match'); return; }
+  c.textContent = `${chatOrgUi.findIndex + 1}/${n}`;
+  c.classList.remove('no-match');
+}
+function applyChatFindHighlights(scrollActive) {
+  const rules = chatRules();
+  if (!rules) return;
+  const bubbles = chatFindBubbles();
+  for (const b of bubbles) if (b.dataset.rawText === undefined) b.dataset.rawText = b.textContent;
+  resetChatFindMarks();
+  const q = String(chatOrgUi.findQuery || '').trim();
+  chatOrgUi.findMatches = q ? rules.findMatches(bubbles.map((b) => ({ content: b.dataset.rawText })), q) : [];
+  if (!chatOrgUi.findMatches.length) chatOrgUi.findIndex = -1;
+  else if (chatOrgUi.findIndex < 0 || chatOrgUi.findIndex >= chatOrgUi.findMatches.length) chatOrgUi.findIndex = 0;
+  if (chatOrgUi.findIndex < 0) chatOrgUi.findIndex = chatOrgUi.findMatches.length ? 0 : -1;
+  for (let bi = 0; bi < bubbles.length; bi++) {
+    const b = bubbles[bi];
+    const raw = b.dataset.rawText || '';
+    const list = chatOrgUi.findMatches.map((m, idx) => ({ ...m, idx })).filter((m) => m.messageIndex === bi);
+    if (!list.length) continue;
+    b.textContent = '';
+    let pos = 0;
+    for (const m of list) {
+      if (m.start > pos) b.appendChild(document.createTextNode(raw.slice(pos, m.start)));
+      const mark = document.createElement('mark');
+      mark.className = 'find-mark' + (m.idx === chatOrgUi.findIndex ? ' find-active' : '');
+      mark.dataset.matchIndex = String(m.idx);
+      mark.textContent = raw.slice(m.start, m.start + m.length);
+      b.appendChild(mark);
+      pos = m.start + m.length;
+    }
+    if (pos < raw.length) b.appendChild(document.createTextNode(raw.slice(pos)));
+  }
+  updateChatFindCount();
+  if (scrollActive && chatOrgUi.findIndex >= 0) {
+    const active = document.querySelector((currentView === 'botChat' ? '#botChatMessages' : '#messages') + ' mark.find-active');
+    if (active && typeof active.scrollIntoView === 'function') active.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }
+}
+function ensureBotChatFindBar() {
+  let bar = $('botChatFindBar');
+  if (bar) return bar;
+  const head = $('botChatHead'); if (!head) return null;
+  bar = el('div', 'chat-find-bar');
+  bar.id = 'botChatFindBar'; bar.setAttribute('role', 'search');
+  const input = el('input'); input.id = 'botChatFindInput'; input.type = 'search'; input.placeholder = 'Find in this chat'; input.setAttribute('aria-label', 'Find in this chat'); input.autocomplete = 'off'; input.spellcheck = false;
+  const count = el('span', 'chat-find-count', '0/0'); count.id = 'botChatFindCount';
+  const prev = el('button', 'mini-btn chat-find-btn', '↑'); prev.id = 'botChatFindPrev'; prev.type = 'button'; prev.title = 'Previous match';
+  const next = el('button', 'mini-btn chat-find-btn', '↓'); next.id = 'botChatFindNext'; next.type = 'button'; next.title = 'Next match';
+  const close = el('button', 'mini-btn chat-find-btn', 'Close'); close.id = 'botChatFindClose'; close.type = 'button'; close.title = 'Close find';
+  bar.appendChild(input); bar.appendChild(count); bar.appendChild(prev); bar.appendChild(next); bar.appendChild(close);
+  head.appendChild(bar);
+  input.addEventListener('input', () => { chatOrgUi.findQuery = input.value; chatOrgUi.findIndex = 0; applyChatFindHighlights(true); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); stepChatFind(e.shiftKey ? -1 : 1); }
+    if (e.key === 'Escape') { e.preventDefault(); closeChatFind(); }
+  });
+  prev.onclick = () => stepChatFind(-1); next.onclick = () => stepChatFind(1); close.onclick = closeChatFind;
+  return bar;
+}
+function openChatFind() {
+  if (currentView !== 'chat' && currentView !== 'botChat') { showView('chat'); }
+  chatOrgUi.findOpen = true;
+  if (currentView === 'botChat') {
+    const bar = ensureBotChatFindBar();
+    if (bar) bar.classList.remove('hidden');
+    const bi = $('botChatFindInput'); if (bi) { bi.value = chatOrgUi.findQuery || ''; try { bi.focus(); bi.select(); } catch (e) {} }
+  } else {
+    const bar = $('chatFindBar'); if (bar) bar.classList.remove('hidden');
+    const input = $('chatFindInput');
+    if (input) { try { input.focus(); input.select(); } catch (e) {} }
+  }
+  applyChatFindHighlights(false);
+}
+function closeChatFind() {
+  chatOrgUi.findOpen = false;
+  const bar = $('chatFindBar'); if (bar) bar.classList.add('hidden');
+  const bbar = $('botChatFindBar'); if (bbar) bbar.classList.add('hidden');
+  chatOrgUi.findQuery = '';
+  const input = $('chatFindInput'); if (input) input.value = '';
+  const bi = $('botChatFindInput'); if (bi) bi.value = '';
+  clearChatFindHighlights();
+}
+function stepChatFind(dir) {
+  const rules = chatRules();
+  if (!rules || !chatOrgUi.findMatches.length) return;
+  chatOrgUi.findIndex = rules.stepMatch(chatOrgUi.findMatches, chatOrgUi.findIndex, dir);
+  applyChatFindHighlights(true);
+}
+
 function renderBotChat(r) {
   const head = $('botChatHead');
   head.innerHTML = '';
@@ -2025,10 +2426,32 @@ function renderBotChat(r) {
   back.onclick = () => showView('chat');
   top.appendChild(back);
   top.appendChild(botAvatarEl(r.bot, 'bot-avatar-sm'));
-  top.appendChild(el('h2', 'botchat-title', (r.bot.name || 'Bot') + ' — own chat'));
+  const sessions = Array.isArray(r.sessions) ? r.sessions : [];
+  const active = sessions.find((s) => Number(s.id) === Number(r.sessionId)) || null;
+  const title = el('h2', 'botchat-title', active ? active.title : ((r.bot.name || 'Bot') + ' — own chat'));
+  if (active) { title.title = 'Rename this chat'; title.style.cursor = 'pointer'; title.onclick = () => openRenameDialog(active, () => openBotChat(r.bot.id, active.id)); }
+  top.appendChild(title);
+  const chatsBtn = el('button', 'mini-btn botchat-chats', 'Chats'); chatsBtn.type = 'button'; chatsBtn.id = 'botChatChatsBtn';
+  chatsBtn.onclick = () => openChatsPanel();
+  top.appendChild(chatsBtn);
+  const findBtn = el('button', 'mini-btn botchat-find', 'Find'); findBtn.type = 'button'; findBtn.id = 'botChatFindBtn';
+  findBtn.onclick = () => { chatOrgUi.findQuery = ''; openChatFind(); };
+  top.appendChild(findBtn);
+  const newBtn = el('button', 'mini-btn botchat-new', 'New chat'); newBtn.type = 'button'; newBtn.id = 'botChatNew';
+  newBtn.onclick = () => newChatForBot(r.bot.id);
+  top.appendChild(newBtn);
   const bst = r.bot.paused ? 'Paused' : 'Idle · own chat';
   top.appendChild(el('span', 'bot-contact-meta', bst));
   head.appendChild(top);
+  if (sessions.length) {
+    const chips = el('div', 'p74-org-row botchat-sessions');
+    for (const s of sessions.filter((x) => !x.hidden).slice(0, 8)) {
+      const chip = el('button', 'p74-org-chip' + (Number(s.id) === Number(r.sessionId) ? ' active' : ''), s.title || 'New chat');
+      chip.type = 'button'; chip.title = s.title || 'New chat'; chip.onclick = () => openBotChat(r.bot.id, s.id);
+      chips.appendChild(chip);
+    }
+    head.appendChild(chips);
+  }
   if (r.bot.job && r.bot.job.trim()) head.appendChild(el('div', 'muted', BotPresence.purpose(r.bot.job)));
   head.appendChild(el('div', 'page-lead', 'This bot has its own memory and chat. Only the handed-out task, the text and the result cross between bots, never the whole chat.'));
   if (r.bot.paused) {
@@ -2071,14 +2494,14 @@ function renderBotChat(r) {
   }
 }
 
-async function openBotChat(botId) {
+async function openBotChat(botId, sessionId) {
   if (mode === 'ABLITERATED') return;
   if (busy) {
     pendingBotChat = botId;
     toast('Wait for the current task to finish first.');
     return;
   }
-  const r = await window.rook.botChat(botId);
+  const r = await window.rook.botChat(botId, sessionId);
   if (!r.ok) { toast(r.error || 'Could not open that bot chat.'); return; }
   botChat = r;
   currentView = 'botChat';
@@ -2124,6 +2547,7 @@ function renderChat(items) {
       if (r.status === 'interrupted' && !r.retried) addInterruptedRunCard(r);
     }
   }
+  if (chatOrgUi.findOpen) applyChatFindHighlights(false);
   scrollToBottom();
 }
 
@@ -2391,7 +2815,7 @@ function handleEvent(ev) {
       if (Number(h.callerBotId) === 1 && (currentView === 'chat' || handoffNodes.has(String(h.pieceId)))) addHandoffLine(h);
       if (currentView === 'memory') renderMemory();
       if (currentView === 'botChat' && botChat && (Number(botChat.bot.id) === Number(h.targetBotId) || Number(botChat.bot.id) === Number(h.callerBotId))) {
-        window.rook.botChat(botChat.bot.id).then((r) => { if (r.ok && currentView === 'botChat') { botChat = r; renderBotChat(r); } });
+        window.rook.botChat(botChat.bot.id, botChat.sessionId).then((r) => { if (r.ok && currentView === 'botChat') { botChat = r; renderBotChat(r); } });
       }
     }
   } else if (ev.type === 'lrwNotice') {
@@ -2431,7 +2855,15 @@ function handleEvent(ev) {
     setBusy(false);
     autoGrow();
     markLastAgentRetry();
+    if (mode === 'NORMAL') refreshChatList();
+    if (currentView === 'hub' && hubArea === 'bots') renderHub('bots');
     if (pendingBotChat != null) { const id = pendingBotChat; pendingBotChat = null; openBotChat(id); }
+  } else if (ev.type === 'chatSessionsUpdated') {
+    refreshChatList();
+    if (currentView === 'hub' && hubArea === 'bots') renderHub('bots');
+  } else if (ev.type === 'botsUpdated') {
+    refreshChatList();
+    if (currentView === 'hub' && hubArea === 'bots') renderHub('bots');
   } else if (ev.type === 'githubCode') {
     lastGithubCode = ev;
     const hint = $('syncAuthHint');
@@ -2492,7 +2924,7 @@ function handleEvent(ev) {
     else if (currentView === 'models' && !modelsUi.formOpen && !modelsUi.testing) renderModels();
     else if (currentView === 'rules' && !rulesUi.formOpen) renderRules();
     else if (currentView === 'botChat' && botChat) {
-      window.rook.botChat(botChat.bot.id).then((r) => { if (r.ok && currentView === 'botChat') { botChat = r; renderBotChat(r); } });
+      window.rook.botChat(botChat.bot.id, botChat.sessionId).then((r) => { if (r.ok && currentView === 'botChat') { botChat = r; renderBotChat(r); } });
     }
   } else if (ev.type === 'syncStatus') {
     syncState = ev.sync || syncState;
@@ -6734,6 +7166,7 @@ async function init() {
   window.rook.onEvent(handleEvent);
   bindAlarmOverlay();
   const s = await window.rook.init();
+  chatOrgUi.activeSessionId = Number(s.activeSessionId) || 0;
   try {
     const a = await window.rook.alarmsList();
     if (a) { alarmUiState = a; updateAlarmOverlay(); renderChatTimerBanner(a); }
@@ -6745,6 +7178,7 @@ async function init() {
   whatsNewState = s.whatsNew || whatsNewState;
   applyMode(s.mode);
   renderChat(s.chat);
+  refreshChatList();
   loadVideoCards();
   refreshApprovalBadges();
   renderUpdate();
@@ -6812,6 +7246,32 @@ async function init() {
   $('input').addEventListener('input', autoGrow);
   if ($('chatScroll')) $('chatScroll').addEventListener('scroll', updateJumpBottom, { passive: true });
   if ($('jumpBottomBtn')) $('jumpBottomBtn').onclick = () => scrollToBottom();
+  if ($('chatsToggleBtn')) $('chatsToggleBtn').onclick = () => { if (chatOrgUi.panelOpen) closeChatsPanel(); else openChatsPanel(); };
+  if ($('chatsPanelClose')) $('chatsPanelClose').onclick = closeChatsPanel;
+  if ($('chatsPanelNew')) $('chatsPanelNew').onclick = () => newChatForBot(1);
+  if ($('newChatBtn')) $('newChatBtn').onclick = () => newChatForBot(1);
+  if ($('chatHeaderName')) $('chatHeaderName').onclick = () => { if (mode === 'NORMAL' && activeChatSession()) openRenameDialog(activeChatSession()); };
+  if ($('chatFindBtn')) $('chatFindBtn').onclick = () => { if (chatOrgUi.findOpen) closeChatFind(); else openChatFind(); };
+  if ($('chatFindInput')) {
+    $('chatFindInput').addEventListener('input', () => {
+      chatOrgUi.findQuery = $('chatFindInput').value;
+      chatOrgUi.findIndex = 0;
+      applyChatFindHighlights(true);
+    });
+    $('chatFindInput').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); stepChatFind(e.shiftKey ? -1 : 1); }
+      if (e.key === 'Escape') { e.preventDefault(); closeChatFind(); }
+    });
+  }
+  if ($('chatFindPrev')) $('chatFindPrev').onclick = () => stepChatFind(-1);
+  if ($('chatFindNext')) $('chatFindNext').onclick = () => stepChatFind(1);
+  if ($('chatFindClose')) $('chatFindClose').onclick = closeChatFind;
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if ($('p74Modal')) { closeP74Modal(); return; }
+    if (chatOrgUi.findOpen) closeChatFind();
+    else if (chatOrgUi.panelOpen) closeChatsPanel();
+  });
   $('groupSendBtn').onclick = () => sendGroupMessage();
   if ($('teamSendBtn')) $('teamSendBtn').onclick = () => sendTeamGoal();
   if ($('teamInput')) $('teamInput').addEventListener('keydown', (e) => {

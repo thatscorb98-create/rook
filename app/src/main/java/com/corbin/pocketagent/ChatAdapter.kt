@@ -3,6 +3,9 @@ package com.corbin.pocketagent
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.BackgroundColorSpan
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -21,6 +24,25 @@ import java.io.File
 class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     private var items: MutableList<UiItem> = mutableListOf()
     private var palette: Palette = Palettes.NORMAL
+
+    /** Piece 74: find-in-chat query. Matching words get a highlight; empty query leaves text plain. */
+    var findQuery: String = ""
+
+    private fun highlighted(text: String): CharSequence {
+        val q = findQuery.trim()
+        if (q.isEmpty() || text.isEmpty()) return text
+        val out = SpannableString(text)
+        val hay = text.lowercase(java.util.Locale.US)
+        val needle = q.lowercase(java.util.Locale.US)
+        var from = 0
+        while (from <= hay.length - needle.length) {
+            val at = hay.indexOf(needle, from)
+            if (at < 0) break
+            out.setSpan(BackgroundColorSpan(0x99F5C542.toInt()), at, at + needle.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            from = at + needle.length.coerceAtLeast(1)
+        }
+        return out
+    }
 
     /** Called when Corbin taps Answer on an ask card. */
     var onAskAnswer: ((Long, String) -> Unit)? = null
@@ -364,7 +386,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                     } else utime.visibility = View.GONE
                 }
                 val tv = holder.itemView.findViewById<TextView>(R.id.messageText)
-                tv.text = item.text
+                tv.text = highlighted(item.text)
                 tv.visibility = if (item.text.isBlank()) View.GONE else View.VISIBLE
                 tv.setTextColor(palette.textOnUser)
                 tv.setTextIsSelectable(false)
@@ -471,7 +493,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                     md.visibility = View.GONE
                     md.removeAllViews()
                     tv.visibility = View.VISIBLE
-                    tv.text = item.text
+                    tv.text = highlighted(item.text)
                     tv.setTextColor(if (item.isError) palette.errorText else palette.textOnCard)
                     tv.setTextIsSelectable(false)
                 }

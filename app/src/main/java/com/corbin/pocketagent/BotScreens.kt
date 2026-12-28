@@ -418,6 +418,7 @@ class BotsActivity : RookScreen("Bots") {
             "Lead" to matching.filter { it.lead && !it.archived },
             "Bots" to matching.filter { !it.lead && !it.paused && !it.archived },
             "Paused" to matching.filter { !it.lead && it.paused && !it.archived },
+            "Hidden" to matching.filter { it.hidden && !it.archived },
             "Archived" to matching.filter { it.archived }
         )
         if (matching.isEmpty()) column.addView(label("No bots match that search.", 13.5f, palette.textSecondary).apply { layoutParams = gapTop(10) })
@@ -427,17 +428,20 @@ class BotsActivity : RookScreen("Bots") {
             for (b in groupBots) {
             val c = card()
             val waitCount = if (incognito) 0 else BotPresenceRules.waitingFor(waitingNow, b.id, b.name)
-            val working = !incognito && BotPresenceRules.workingFor(db.openTasksForBot(b.id))
+            val working = !incognito && (BotPresenceRules.workingFor(db.openTasksForBot(b.id)) || try { db.activeRuns().any { it.botId == b.id } } catch (e: Exception) { false })
             val presence = BotPresenceRules.status(b, waitCount, working)
+            val runsForBot = if (incognito) emptyList() else try { db.runs(30).filter { it.botId == b.id } } catch (e: Exception) { emptyList() }
+            val live = ChatOrgRules.liveState(b, runsForBot, waitCount, working)
+            val unread = if (incognito) 0 else ChatOrgRules.unreadForBot(try { db.sessions(false) } catch (e: Exception) { emptyList() }, b.id) + waitCount
             val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             val avatar = Ui.avatar(this, b.name, b.color, 42f, d)
             head.addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)))
             val who = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             val nameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             nameRow.addView(label(b.name, 16f, palette.textPrimary, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            if (waitCount > 0) {
+            if (unread > 0) {
                 val badge = TextView(this).apply {
-                    text = waitCount.toString()
+                    text = unread.toString()
                     textSize = 11f
                     setTypeface(typeface, Typeface.BOLD)
                     setTextColor(palette.accentText)
@@ -458,11 +462,10 @@ class BotsActivity : RookScreen("Bots") {
             }
             val statusDot = View(this).apply { background = Ui.rounded(d, statusColor, null, 0f, 4f) }
             statusRow.addView(statusDot, LinearLayout.LayoutParams(dp(8), dp(8)))
-            statusRow.addView(label(BotPresenceRules.waitingLine(presence), 12f, statusColor).apply { setPadding(dp(5), 0, 0, 0) })
+            statusRow.addView(label(live.label, 12f, statusColor).apply { setPadding(dp(5), 0, 0, 0) })
+            statusRow.contentDescription = BotPresenceRules.waitingLine(presence)
             who.addView(statusRow, gapTop(3))
-            if (!incognito && try { db.activeRuns().any { it.botId == b.id } } catch (e: Exception) { false }) {
-                who.addView(label(RunQueueRules.RUNNING_LINE, 12f, palette.accentTop, true).apply { layoutParams = gapTop(2) })
-            }
+            who.addView(label(live.line, 12f, palette.textSecondary).apply { maxLines = 2 })
             head.addView(who, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
             c.addView(head)
             val tag = when {
@@ -486,6 +489,43 @@ class BotsActivity : RookScreen("Bots") {
                 addCard(c)
                 continue
             }
+            // Piece 74: sidebar section, pin, hide and order controls.
+            val secRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (name in listOf("Daily", "Work", "Team", "Bots")) {
+                val chip = BotUi.chip(this@BotsActivity, palette, name, ChatOrgRules.sectionName(b.section) == name)
+                chip.setOnClickListener {
+                    db.setBotOrg(b.id, section = name)
+                    SyncHooks.saved()
+                    message = "Moved ${b.name} to $name."
+                    renderNow()
+                }
+                secRow.addView(chip, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+            }
+            c.addView(label("Sidebar section", 12f, palette.textSecondary).apply { layoutParams = gapTop(10) })
+            c.addView(secRow, gapTop(4))
+            val orgRow1 = mutableListOf<Button>()
+            val pinBtn = button(if (b.pinned) "Unpin" else "Pin", false)
+            pinBtn.setOnClickListener { db.setBotOrg(b.id, pinned = !b.pinned); SyncHooks.saved(); message = if (b.pinned) "Unpinned ${b.name}." else "Pinned ${b.name} to the top of its section."; renderNow() }
+            orgRow1.add(pinBtn)
+            val hideBtn = button(if (b.hidden) "Show bot" else "Hide", false)
+            hideBtn.setOnClickListener { db.setBotOrg(b.id, hidden = !b.hidden); SyncHooks.saved(); message = if (b.hidden) "${b.name} is visible again." else "${b.name} hidden from the contact list."; renderNow() }
+            orgRow1.add(hideBtn)
+            c.addView(buttonRow(*orgRow1.toTypedArray()), gapTop(8))
+            val orgRow2 = mutableListOf<Button>()
+            val upBtn = button("Up", false)
+            upBtn.setOnClickListener {
+                for ((id, order) in ChatOrgRules.moveBot(db.bots(), b.id, -1)) db.setBotOrg(id, order = order)
+                SyncHooks.saved(); renderNow()
+            }
+            orgRow2.add(upBtn)
+            val downBtn = button("Down", false)
+            downBtn.setOnClickListener {
+                for ((id, order) in ChatOrgRules.moveBot(db.bots(), b.id, 1)) db.setBotOrg(id, order = order)
+                SyncHooks.saved(); renderNow()
+            }
+            orgRow2.add(downBtn)
+            c.addView(buttonRow(*orgRow2.toTypedArray()), gapTop(8))
+            c.addView(label("Pinned bots sit first in their section. Hidden bots leave the contact list until you show them. Up and Down set the order you see.", 12f, palette.textSecondary).apply { layoutParams = gapTop(6) })
             val row1 = mutableListOf<Button>()
             if (b.id != activeId && !b.archived) {
                 val sw = button("Switch")

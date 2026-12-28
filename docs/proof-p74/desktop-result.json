@@ -1,0 +1,232 @@
+{
+  "checks": {
+    "chatsGroups": [
+      "Today",
+      "Yesterday",
+      "This week",
+      "Older"
+    ],
+    "chatRows": 5,
+    "renamedTitle": "Denver bike shops",
+    "findCount": "1/4",
+    "findMarks": 4,
+    "sections": [
+      "Daily",
+      "Work"
+    ],
+    "pinnedVisible": 2,
+    "hiddenShown": 1,
+    "liveStates": [
+      {
+        "bot": "1",
+        "status": "working",
+        "line": "running in the background",
+        "label": "Working"
+      },
+      {
+        "bot": "2",
+        "status": "idle",
+        "line": "finds local leads and facts",
+        "label": "Idle"
+      },
+      {
+        "bot": "3",
+        "status": "waiting",
+        "line": "needs your approval to keep going.",
+        "label": "Waiting for you"
+      },
+      {
+        "bot": "4",
+        "status": "idle",
+        "line": "books follow-ups and runs errands",
+        "label": " · Hidden"
+      }
+    ],
+    "abliteratedWritesNothing": true,
+    "modeClass": "mode-abliterated"
+  },
+  "shots": [
+    {
+      "name": "chats-list-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "chats-list-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "chats-list-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "renamed-chat-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "renamed-chat-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "renamed-chat-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "find-chat-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "find-chat-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "find-chat-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "bots-sections-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "bots-sections-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "bots-sections-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "bots-hidden-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "bots-hidden-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "bots-hidden-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "live-states-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "live-states-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "live-states-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "live-working-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "live-working-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "live-working-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "live-waiting-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "live-waiting-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "live-waiting-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "live-idle-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "live-idle-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "live-idle-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "abliterated-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "abliterated-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "abliterated-1280x800.png",
+      "w": 1280,
+      "h": 800
+    }
+  ],
+  "info": {
+    "created": [
+      {
+        "ok": true,
+        "id": 1,
+        "name": "Rook"
+      },
+      {
+        "ok": true,
+        "id": 2,
+        "name": "Scout"
+      },
+      {
+        "ok": true,
+        "id": 3,
+        "name": "Writer"
+      },
+      {
+        "ok": true,
+        "id": 4,
+        "name": "Errand runner"
+      }
+    ],
+    "memoryPath": "/tmp/p74_proof/config/Rook/memory.json",
+    "seeded": {
+      "bots": 4,
+      "sessions": 5,
+      "messages": 10,
+      "memFile": "/tmp/p74_proof/config/Rook/memory.json"
+    }
+  },
+  "layoutProblems": []
+}

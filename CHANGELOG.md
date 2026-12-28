@@ -2,6 +2,14 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.70.0 / desktop 0.54.0 (Piece 74) - chat organization
+
+- Named chat sessions with a suggested short title from the first real exchange, rename by long press or the header, and New chat keeps the bot's memory.
+- Chats list grouped Today, Yesterday, This week and Older, with avatar, title, last line, time and unread dot; pin, hide, rename and delete (delete says the bot's memory stays).
+- Find in chat with real highlighted matches, count and Up/Down movement.
+- Sidebar sections (Daily, Work, Team, Bots), pin/hide/order bots, live Working / Waiting for you / Idle lines with what the bot is doing, and app-level unread totals.
+- Normal stays black-blue, Abliterated stays dark red and writes no sessions; 390x844 layout kept clear.
+
 ## 1.69.0 / desktop 0.53.0 (Piece 73) - messenger look pass
 - Phone and desktop now share a calmer messenger surface in the same colours: Normal black-blue, Abliterated dark red, no pink. Chat bubbles have sender avatars, quiet timestamps, layered shadows and a clearer busy state; image and file cards have rounded corners and shadow; the composer is a rounded bar with a shadow; a jump-to-latest button appears when scrolled up. Desktop keeps its safe pale surfaces on light mode tokens.
 - Bots are a contact list grouped by Lead, Bots, Paused and Archived with search. Each bot has one options screen with section chips and one-line help for Model, Apps, Skills, Routines, Memory, Permissions, Vault and Advanced. Desktop UI also fixes white form boxes, compacts the phone-width top tabs to one scroll row, and keeps the options section chips inside 390px.

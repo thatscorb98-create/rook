@@ -35,7 +35,11 @@ data class Bot(
     val instructions: String = "",
     val paused: Boolean = false,
     val autoReview: String = "off",
-    val followUpAutoSend: Boolean = false
+    val followUpAutoSend: Boolean = false,
+    val section: String = "Bots",
+    val pinned: Boolean = false,
+    val hidden: Boolean = false,
+    val order: Int = 0
 )
 
 data class Skill(

@@ -10,15 +10,17 @@ const path = require('node:path');
 const { writeFileAtomic } = require('./atomic');
 const { normalizeRun } = require('./run-queue');
 const Bookings = require('./bookings');
+const ChatOrg = require('./chat-org');
 
+// Schema 10 (piece 74): adds named chat sessions, bot sections/pin/hide/order and session_id on messages.
 // Schema 9 (piece 72): adds saved teams, team runs (history) and team thread messages.
 // Schema 8 (piece 69): runQueue rows carry kind and video job metadata; no video provider key is stored here.
 // Schema 7 (piece 68): adds myDetails, bookings and payments (no card secrets ever stored here).
 // Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 9;
+const SCHEMA_VERSION = 10;
 const ROOK_ID = 1;
-const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false };
+const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, section: '', pinned: false, hidden: false, order: 0 };
 
 function emptyStore(now = Date.now()) {
   return {
@@ -27,6 +29,8 @@ function emptyStore(now = Date.now()) {
     facts: [],
     tasks: [],
     messages: [],
+    sessions: [],
+    botSections: [...ChatOrg.DEFAULT_SECTIONS],
     notes: [],
     skills: [],
     files: [],
@@ -69,10 +73,26 @@ function normalize(store, now = Date.now()) {
       paused: !!(b && b.paused),
       autoReview: String((b && b.autoReview) || '').trim().toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
       followUpAutoSend: !!(b && b.followUpAutoSend),
+      section: typeof (b && b.section) === 'string' ? ChatOrg.sectionName(b.section) : 'Bots',
+      pinned: !!(b && b.pinned),
+      hidden: !!(b && b.hidden),
+      order: Number.isFinite(Number(b && b.order)) ? Number(b.order) : 0,
     })),
     facts: Array.isArray(out.facts) ? out.facts : [],
     tasks: Array.isArray(out.tasks) ? out.tasks : [],
-    messages: Array.isArray(out.messages) ? out.messages : [],
+    messages: Array.isArray(out.messages) ? out.messages.map((m) => ({ ...(m || {}), sessionId: Number(m && m.sessionId) || 0 })) : [],
+    sessions: Array.isArray(out.sessions) ? out.sessions.map((s) => ({
+      id: Number(s && s.id) || 0,
+      botId: Number(s && s.botId) || ROOK_ID,
+      title: ChatOrg.oneLine(s && s.title, 60),
+      titleManual: !!(s && s.titleManual),
+      createdAt: Number(s && s.createdAt) || 0,
+      updatedAt: Number(s && s.updatedAt) || Number(s && s.createdAt) || 0,
+      pinned: !!(s && s.pinned),
+      hidden: !!(s && s.hidden),
+      unread: Math.max(0, Math.trunc(Number(s && s.unread) || 0)),
+    })).filter((s) => s.id > 0) : [],
+    botSections: Array.isArray(out.botSections) && out.botSections.length ? out.botSections.map((x) => ChatOrg.sectionName(x)) : [...ChatOrg.DEFAULT_SECTIONS],
     notes: Array.isArray(out.notes) ? out.notes : [],
     skills: Array.isArray(out.skills) ? out.skills : [],
     files: Array.isArray(out.files) ? out.files : [],
@@ -101,10 +121,54 @@ function normalize(store, now = Date.now()) {
     nextIds: out.nextIds && typeof out.nextIds === 'object' ? out.nextIds : {},
   };
   if (!merged.bots.some((b) => b.id === ROOK_ID)) merged.bots.unshift({ ...ROOK_BOT, createdAt: now });
+  migrateSessions(merged, out, now);
   return merged;
 }
 
 
+
+// Piece 74 migration: every old saved message gets a named session for its bot, so the chat list is never empty after an update.
+function migrateSessions(merged, raw, now) {
+  if (!Array.isArray(merged.sessions)) merged.sessions = [];
+  if (!merged.messages.length) return;
+  const hadSessions = Array.isArray(raw && raw.sessions) && raw.sessions.length > 0;
+  const byBot = new Map();
+  for (const m of merged.messages) {
+    if (!m || !m.content) continue;
+    const botId = Number(m.botId) || ROOK_ID;
+    if (!byBot.has(botId)) byBot.set(botId, []);
+    byBot.get(botId).push(m);
+  }
+  let maxId = merged.sessions.reduce((m, s) => Math.max(m, s.id), 0);
+  for (const [botId, list] of byBot) {
+    const known = new Set(merged.sessions.filter((s) => s.botId === botId).map((s) => s.id));
+    const orphans = list.filter((m) => !m.sessionId || !known.has(m.sessionId));
+    if (!orphans.length) continue;
+    let target = hadSessions ? merged.sessions.find((s) => s.botId === botId && s.id === orphans[0].sessionId) : null;
+    if (!target) {
+      const sorted = orphans.slice().sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0) || (Number(a.id) || 0) - (Number(b.id) || 0));
+      const firstUser = sorted.find((m) => m.role === 'user');
+      const created = Number(sorted[0].createdAt) || now;
+      const updated = sorted.reduce((mx, m) => Math.max(mx, Number(m.createdAt) || 0), created);
+      target = {
+        id: ++maxId,
+        botId,
+        title: firstUser ? ChatOrg.suggestTitle(firstUser.content) : 'New chat',
+        titleManual: false,
+        createdAt: created,
+        updatedAt: updated || created,
+        pinned: false,
+        hidden: false,
+        unread: 0,
+      };
+      merged.sessions.push(target);
+    }
+    for (const m of orphans) m.sessionId = target.id;
+  }
+  if (!merged.nextIds || typeof merged.nextIds !== 'object') merged.nextIds = {};
+  merged.nextIds.sessions = Math.max(Number(merged.nextIds.sessions) || 0, maxId);
+  if (merged.sessions.length) merged.messages = merged.messages.filter((m) => m && m.sessionId);
+}
 
 function normalizeBooking(raw) {
   const b = raw && typeof raw === 'object' ? raw : null;
@@ -255,11 +319,12 @@ function day(at) {
 
 // Same rules and limits as MemoryService in Memory.kt.
 class MemoryService {
-  constructor(store, { incognito = () => false, clock = () => Date.now(), botId = ROOK_ID } = {}) {
+  constructor(store, { incognito = () => false, clock = () => Date.now(), botId = ROOK_ID, activeSessionId = () => null } = {}) {
     this.store = store;
     this.incognito = incognito;
     this.clock = clock;
     this.botId = botId;
+    this.activeSessionId = activeSessionId;
   }
   isIncognito() { return !!this.incognito(); }
   db() { return this.store.load(); }
@@ -342,22 +407,136 @@ class MemoryService {
     return this.db().tasks.filter((t) => t.botId === this.botId && isOpen(t.status)).sort((a, b) => b.updatedAt - a.updatedAt || b.id - a.id);
   }
 
-  saveMessage(role, content, at = this.clock()) {
+  // ---- Piece 74: named chat sessions. Abliterated reads and writes nothing. ----
+  sessions(botId = this.botId, { includeHidden = false } = {}) {
+    if (this.isIncognito()) return [];
+    return this.db().sessions
+      .filter((s) => Number(s.botId) === Number(botId) && (includeHidden || !s.hidden))
+      .slice()
+      .sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || ((Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0)) || (b.id - a.id));
+  }
+
+  session(id) {
+    if (this.isIncognito()) return null;
+    return this.db().sessions.find((s) => Number(s.id) === Number(id)) || null;
+  }
+
+  ensureSession(botId = this.botId, title = 'New chat', sessionId = null) {
     if (this.isIncognito()) return null;
     const db = this.db();
+    const wanted = Number(sessionId) || 0;
+    if (wanted) {
+      const found = db.sessions.find((s) => Number(s.id) === wanted && Number(s.botId) === Number(botId));
+      if (found) return found;
+    }
+    const latest = this.sessions(botId).find((s) => !s.hidden);
+    if (latest) return latest;
+    return this.createSession(botId, title);
+  }
+
+  createSession(botId = this.botId, title = '') {
+    if (this.isIncognito()) return null;
+    const db = this.db();
+    if (!Array.isArray(db.sessions)) db.sessions = [];
+    const now = this.clock();
+    const id = this.store.nextId(db.sessions, 'sessions');
+    const clean = ChatOrg.oneLine(title, 60) || 'New chat';
+    const saved = { id, botId: Number(botId) || ROOK_ID, title: clean, titleManual: clean !== 'New chat', createdAt: now, updatedAt: now, pinned: false, hidden: false, unread: 0 };
+    db.sessions.push(saved);
+    this.store.save();
+    return saved;
+  }
+
+  renameSession(id, title) {
+    if (this.isIncognito()) return { ok: false, error: 'Chats are off in Abliterated mode.' };
+    const db = this.db();
+    const s = db.sessions.find((x) => Number(x.id) === Number(id));
+    const clean = ChatOrg.oneLine(title, 60);
+    if (!s) return { ok: false, error: 'That chat is gone.' };
+    if (!clean) return { ok: false, error: 'A chat needs a short title.' };
+    s.title = clean;
+    s.titleManual = true;
+    s.updatedAt = this.clock();
+    this.store.save();
+    return { ok: true, session: s };
+  }
+
+  pinSession(id, pinned) {
+    if (this.isIncognito()) return { ok: false, error: 'Chats are off in Abliterated mode.' };
+    const s = this.db().sessions.find((x) => Number(x.id) === Number(id));
+    if (!s) return { ok: false, error: 'That chat is gone.' };
+    s.pinned = !!pinned;
+    this.store.save();
+    return { ok: true, session: s };
+  }
+
+  hideSession(id, hidden) {
+    if (this.isIncognito()) return { ok: false, error: 'Chats are off in Abliterated mode.' };
+    const s = this.db().sessions.find((x) => Number(x.id) === Number(id));
+    if (!s) return { ok: false, error: 'That chat is gone.' };
+    s.hidden = !!hidden;
+    this.store.save();
+    return { ok: true, session: s };
+  }
+
+  markSessionRead(id) {
+    if (this.isIncognito()) return null;
+    const s = this.db().sessions.find((x) => Number(x.id) === Number(id));
+    if (!s) return null;
+    if (Number(s.unread) !== 0) { s.unread = 0; this.store.save(); }
+    return s;
+  }
+
+  /** Deletes the chat and its messages only. Facts, tasks and skills for the bot stay. */
+  deleteSession(id) {
+    if (this.isIncognito()) return { ok: false, error: 'Chats are off in Abliterated mode.' };
+    const db = this.db();
+    const s = db.sessions.find((x) => Number(x.id) === Number(id));
+    if (!s) return { ok: false, error: 'That chat is gone.' };
+    db.sessions = db.sessions.filter((x) => Number(x.id) !== Number(id));
+    db.messages = db.messages.filter((m) => Number(m.sessionId) !== Number(id));
+    this.store.save();
+    return { ok: true, botId: Number(s.botId) || ROOK_ID, memoryKept: true };
+  }
+
+  messagesForSession(id, limit = 200) {
+    if (this.isIncognito()) return [];
+    const s = this.session(id);
+    if (!s) return [];
+    return this.db().messages
+      .filter((m) => Number(m.botId) === Number(s.botId) && Number(m.sessionId) === Number(s.id))
+      .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0) || a.id - b.id)
+      .slice(-limit)
+      .map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt, sessionId: m.sessionId }));
+  }
+
+  saveMessage(role, content, at = this.clock(), sessionId = null) {
+    if (this.isIncognito()) return null;
+    const db = this.db();
+    let session = Number(sessionId) ? this.session(sessionId) : null;
+    if (!session) session = this.ensureSession(this.botId, 'New chat');
+    if (!session) return null;
     const id = this.store.nextId(db.messages, 'messages');
-    db.messages.push({ id, botId: this.botId, role, content: String(content || '').slice(0, MemoryService.MAX_MESSAGE_CHARS), createdAt: at });
+    const clean = String(content || '').slice(0, MemoryService.MAX_MESSAGE_CHARS);
+    db.messages.push({ id, botId: this.botId, sessionId: session.id, role, content: clean, createdAt: at });
+    if (role === 'user' && !session.titleManual && (!session.title || session.title === 'New chat')) {
+      session.title = ChatOrg.suggestTitle(clean);
+    }
+    session.updatedAt = Math.max(Number(session.updatedAt) || 0, Number(at) || 0);
+    if (role === 'assistant' && Number(this.activeSessionId()) !== Number(session.id)) {
+      session.unread = Math.max(0, Math.trunc(Number(session.unread) || 0)) + 1;
+    }
     this.store.save();
     return id;
   }
 
-  recentMessages(limit = 40) {
+  recentMessages(limit = 40, sessionId = null) {
     if (this.isIncognito()) return [];
     // Sort by time so messages pulled from the phone land in the right place; id breaks ties.
     const list = this.db().messages
-      .filter((m) => m.botId === this.botId)
+      .filter((m) => Number(m.botId) === Number(this.botId) && (!sessionId || Number(m.sessionId) === Number(sessionId)))
       .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0) || a.id - b.id);
-    return list.slice(-limit).map((m) => ({ role: m.role, content: m.content, createdAt: m.createdAt }));
+    return list.slice(-limit).map((m) => ({ role: m.role, content: m.content, createdAt: m.createdAt, id: m.id, sessionId: m.sessionId }));
   }
 
   addNote(text) {

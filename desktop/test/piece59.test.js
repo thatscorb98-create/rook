@@ -42,8 +42,8 @@ test('piece 59 waiting count matches approvals by bot id or bot name, and purpos
 test('piece 59 desktop Bots page builds a contact sidebar with avatar, status and waiting badge', () => {
   assert.ok(html.includes('src="../lib/bot-presence.js"'), 'bot presence script loaded');
   assert.ok(appJs.includes("el('aside', 'bot-sidebar')"), 'sidebar element');
-  assert.ok(appJs.includes("contact.dataset.status = st.key"), 'status data attribute');
-  assert.ok(appJs.includes("contact.title = `${b.name || 'Bot'} — ${st.label}"), 'accessible contact title');
+  assert.ok(appJs.includes("contact.dataset.status = contactState.key"), 'status data attribute');
+  assert.ok(appJs.includes("contact.title = `${b.name || 'Bot'} — ${contactState.label}"), 'accessible contact title');
   assert.ok(appJs.includes("contact.appendChild(el('span', 'bot-wait-badge'"), 'waiting badge');
   assert.ok(appJs.includes("botAvatarEl(selected, 'bot-avatar-lg')"), 'selected contact detail avatar');
   assert.ok(appJs.includes("contact.onclick = () => { botsUi.selectedId = b.id; renderHub('bots'); }"), 'contact selection');

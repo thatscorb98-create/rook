@@ -113,6 +113,19 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         }
         // Piece 72: saved teams, team runs and team chat messages.
         if (oldVersion < 27) createTeamsTables(db)
+        // Piece 74: named chat sessions, bot sidebar sections, pin/hide/order and unread counts.
+        if (oldVersion < 28) {
+            try { db.execSQL("ALTER TABLE bots ADD COLUMN section TEXT NOT NULL DEFAULT 'Bots'") } catch (e: Exception) { }
+            try { db.execSQL("ALTER TABLE bots ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0") } catch (e: Exception) { }
+            try { db.execSQL("ALTER TABLE bots ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0") } catch (e: Exception) { }
+            try { db.execSQL("ALTER TABLE bots ADD COLUMN bot_order INTEGER NOT NULL DEFAULT 0") } catch (e: Exception) { }
+            try { db.execSQL("ALTER TABLE bot_messages ADD COLUMN session_id INTEGER NOT NULL DEFAULT 0") } catch (e: Exception) { }
+            db.execSQL("CREATE TABLE IF NOT EXISTS chat_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, title TEXT NOT NULL DEFAULT 'New chat', pinned INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
+            try {
+                db.execSQL("INSERT INTO chat_sessions (bot_id, title, created_at, updated_at) SELECT bot_id, 'New chat', MIN(created_at), MAX(created_at) FROM bot_messages WHERE session_id = 0 GROUP BY bot_id")
+                db.execSQL("UPDATE bot_messages SET session_id = COALESCE((SELECT s.id FROM chat_sessions s WHERE s.bot_id = bot_messages.bot_id ORDER BY s.id LIMIT 1), 0) WHERE session_id = 0")
+            } catch (e: Exception) { }
+        }
         // Piece 67: Vault per bot, key/token entries, last used and encrypted vault_meta.
         if (oldVersion >= 9 && oldVersion < 24) {
             db.execSQL("ALTER TABLE vault_items ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1")
@@ -141,9 +154,10 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     private fun createBotTables(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS bots (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, job TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT 'blue', archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, notify INTEGER NOT NULL DEFAULT 1, lead INTEGER NOT NULL DEFAULT 0, model TEXT NOT NULL DEFAULT '', deny_apps TEXT NOT NULL DEFAULT '', deny_vault TEXT NOT NULL DEFAULT '', deny_tools TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', paused INTEGER NOT NULL DEFAULT 0, auto_review TEXT NOT NULL DEFAULT 'off', follow_up_auto_send INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS bots (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, job TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT 'blue', archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, notify INTEGER NOT NULL DEFAULT 1, lead INTEGER NOT NULL DEFAULT 0, model TEXT NOT NULL DEFAULT '', deny_apps TEXT NOT NULL DEFAULT '', deny_vault TEXT NOT NULL DEFAULT '', deny_tools TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', paused INTEGER NOT NULL DEFAULT 0, auto_review TEXT NOT NULL DEFAULT 'off', follow_up_auto_send INTEGER NOT NULL DEFAULT 0, section TEXT NOT NULL DEFAULT 'Bots', pinned INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, bot_order INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS skills (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL, when_to_use TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
-        db.execSQL("CREATE TABLE IF NOT EXISTS bot_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS bot_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL, session_id INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS chat_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, title TEXT NOT NULL DEFAULT 'New chat', pinned INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS group_threads (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, bot_ids TEXT NOT NULL, created_at INTEGER NOT NULL, everyone_replies INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS group_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id INTEGER NOT NULL, bot_id INTEGER NOT NULL DEFAULT 0, sender_name TEXT NOT NULL, color TEXT NOT NULL DEFAULT 'blue', text TEXT NOT NULL, is_user INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS file_meta (name TEXT PRIMARY KEY, bot_id INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)")
@@ -428,10 +442,115 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     override fun addMessage(role: String, content: String, at: Long) = addMessageFor(BotRules.ROOK_ID, role, content, at)
 
     override fun addMessageFor(botId: Long, role: String, content: String, at: Long) {
+        val sid = ensureSession(botId, at)
+        addMessageForSession(botId, sid, role, content, at)
+    }
+
+    override fun addMessageForSession(botId: Long, sessionId: Long, role: String, content: String, at: Long) {
+        var sid = sessionId
+        if (sid <= 0L) sid = ensureSession(botId, at)
         val v = ContentValues().apply {
-            put("bot_id", botId); put("role", role); put("content", content); put("created_at", at)
+            put("bot_id", botId); put("role", role); put("content", content); put("created_at", at); put("session_id", sid)
         }
         writableDatabase.insert("bot_messages", null, v)
+        val s = session(sid)
+        val nextTitle = if (s != null && s.title == "New chat" && role == "user") ChatOrgRules.suggestTitle(content) else (s?.title ?: "New chat")
+        val unread = (s?.unread ?: 0) + (if (role == "assistant") 1 else 0)
+        val upd = ContentValues().apply {
+            put("title", nextTitle); put("updated_at", at); put("unread", unread)
+        }
+        writableDatabase.update("chat_sessions", upd, "id = ?", arrayOf(sid.toString()))
+    }
+
+    override fun recentMessagesInSession(sessionId: Long, limit: Int): List<ChatMessage> {
+        val out = mutableListOf<ChatMessage>()
+        readableDatabase.query(
+            "bot_messages", arrayOf("role", "content", "created_at"), "session_id = ?", arrayOf(sessionId.toString()), null, null, "id DESC", limit.toString()
+        ).use { c: Cursor ->
+            while (c.moveToNext()) out.add(ChatMessage(c.getString(0), c.getString(1), at = c.getLong(2)))
+        }
+        out.reverse()
+        return out
+    }
+
+    override fun sessions(includeHidden: Boolean): List<ChatSession> {
+        val out = mutableListOf<ChatSession>()
+        val where = if (includeHidden) null else "hidden = 0"
+        readableDatabase.query("chat_sessions", arrayOf("id", "bot_id", "title", "pinned", "hidden", "unread", "created_at", "updated_at"), where, null, null, null, "pinned DESC, updated_at DESC, id DESC").use { c ->
+            while (c.moveToNext()) {
+                val id = c.getLong(0)
+                var last = ""
+                readableDatabase.rawQuery("SELECT content FROM bot_messages WHERE session_id = ? ORDER BY id DESC LIMIT 1", arrayOf(id.toString())).use { m ->
+                    if (m.moveToFirst()) last = m.getString(0)
+                }
+                out.add(ChatSession(id, c.getLong(1), c.getString(2), c.getInt(3) != 0, c.getInt(4) != 0, c.getInt(5), c.getLong(6), c.getLong(7), last))
+            }
+        }
+        return out
+    }
+
+    override fun session(id: Long): ChatSession? {
+        readableDatabase.query("chat_sessions", arrayOf("id", "bot_id", "title", "pinned", "hidden", "unread", "created_at", "updated_at"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
+            if (!c.moveToFirst()) return null
+            var last = ""
+            readableDatabase.rawQuery("SELECT content FROM bot_messages WHERE session_id = ? ORDER BY id DESC LIMIT 1", arrayOf(id.toString())).use { m -> if (m.moveToFirst()) last = m.getString(0) }
+            return ChatSession(c.getLong(0), c.getLong(1), c.getString(2), c.getInt(3) != 0, c.getInt(4) != 0, c.getInt(5), c.getLong(6), c.getLong(7), last)
+        }
+    }
+
+    override fun ensureSession(botId: Long, at: Long): Long {
+        readableDatabase.rawQuery("SELECT id FROM chat_sessions WHERE bot_id = ? AND hidden = 0 ORDER BY updated_at DESC, id DESC LIMIT 1", arrayOf(botId.toString())).use { c ->
+            if (c.moveToFirst()) return c.getLong(0)
+        }
+        return createSession(botId, "New chat", at)
+    }
+
+    override fun createSession(botId: Long, title: String, at: Long): Long {
+        val v = ContentValues().apply {
+            put("bot_id", botId); put("title", title.trim().take(ChatOrgRules.MAX_TITLE).ifBlank { "New chat" })
+            put("pinned", 0); put("hidden", 0); put("unread", 0); put("created_at", at); put("updated_at", at)
+        }
+        return writableDatabase.insert("chat_sessions", null, v)
+    }
+
+    override fun renameSession(id: Long, title: String, at: Long) {
+        val v = ContentValues().apply { put("title", title.trim().take(ChatOrgRules.MAX_TITLE).ifBlank { "New chat" }); put("updated_at", at) }
+        writableDatabase.update("chat_sessions", v, "id = ?", arrayOf(id.toString()))
+    }
+
+    override fun pinSession(id: Long, pinned: Boolean, at: Long) {
+        val v = ContentValues().apply { put("pinned", if (pinned) 1 else 0); put("updated_at", at) }
+        writableDatabase.update("chat_sessions", v, "id = ?", arrayOf(id.toString()))
+    }
+
+    override fun hideSession(id: Long, hidden: Boolean, at: Long) {
+        val v = ContentValues().apply { put("hidden", if (hidden) 1 else 0); put("updated_at", at) }
+        writableDatabase.update("chat_sessions", v, "id = ?", arrayOf(id.toString()))
+    }
+
+    override fun markSessionRead(id: Long) {
+        val v = ContentValues().apply { put("unread", 0) }
+        writableDatabase.update("chat_sessions", v, "id = ?", arrayOf(id.toString()))
+    }
+
+    override fun markSessionUnread(id: Long, unread: Int, at: Long) {
+        val v = ContentValues().apply { put("unread", unread.coerceAtLeast(0)); put("updated_at", at) }
+        writableDatabase.update("chat_sessions", v, "id = ?", arrayOf(id.toString()))
+    }
+
+    override fun deleteSession(id: Long) {
+        // Delete the chat and its messages only. Bot memory (facts, tasks, skills) stays.
+        writableDatabase.delete("bot_messages", "session_id = ?", arrayOf(id.toString()))
+        writableDatabase.delete("chat_sessions", "id = ?", arrayOf(id.toString()))
+    }
+
+    fun setBotOrg(id: Long, section: String? = null, pinned: Boolean? = null, hidden: Boolean? = null, order: Int? = null) {
+        val v = ContentValues()
+        if (section != null) v.put("section", ChatOrgRules.sectionName(section))
+        if (pinned != null) v.put("pinned", if (pinned) 1 else 0)
+        if (hidden != null) v.put("hidden", if (hidden) 1 else 0)
+        if (order != null) v.put("bot_order", order)
+        if (v.size() > 0) writableDatabase.update("bots", v, "id = ?", arrayOf(id.toString()))
     }
 
     override fun recentMessages(limit: Int): List<ChatMessage> = recentMessagesFor(BotRules.ROOK_ID, limit)
@@ -482,9 +601,9 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     // ---------- Bots, skills, groups, library metadata (v1.3.0) ----------
 
-    private val botCols = arrayOf("id", "name", "job", "color", "archived", "created_at", "notify", "lead", "model", "deny_apps", "deny_vault", "deny_tools", "instructions", "paused", "auto_review", "follow_up_auto_send")
+    private val botCols = arrayOf("id", "name", "job", "color", "archived", "created_at", "notify", "lead", "model", "deny_apps", "deny_vault", "deny_tools", "instructions", "paused", "auto_review", "follow_up_auto_send", "section", "pinned", "hidden", "bot_order")
 
-    private fun readBot(c: Cursor) = Bot(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0, c.getInt(7) != 0, c.getString(8), c.getString(9), c.getString(10), c.getString(11), c.getString(12), c.getInt(13) != 0, AutoReviewRules.normalizeMode(c.getString(14)), c.getInt(15) != 0)
+    private fun readBot(c: Cursor) = Bot(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getInt(4) != 0, c.getLong(5), c.getInt(6) != 0, c.getInt(7) != 0, c.getString(8), c.getString(9), c.getString(10), c.getString(11), c.getString(12), c.getInt(13) != 0, AutoReviewRules.normalizeMode(c.getString(14)), c.getInt(15) != 0, c.getString(16), c.getInt(17) != 0, c.getInt(18) != 0, c.getInt(19))
 
     override fun permissionBot(id: Long): Bot? = bot(id)
 
@@ -1894,6 +2013,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 27
+        private const val VERSION = 28
     }
 }

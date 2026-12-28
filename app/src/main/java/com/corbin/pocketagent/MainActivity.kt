@@ -444,6 +444,9 @@ class MainActivity : AppCompatActivity() {
         JobApp.context = applicationContext
         activeBot = BotRules.resolveActive(db.bots(), BotPrefs.active(this))
         memory = MemoryService(db, incognito = { store.isIncognito() }, botId = activeBot.id)
+        if (!store.isIncognito() && store.mode == Mode.NORMAL) {
+            try { memory.activeSessionId = db.ensureSession(activeBot.id, System.currentTimeMillis()) } catch (e: Exception) { }
+        }
         GitHubSession.store = PrefsGitHubStore(this)
         GitHubSession.store?.let { DebugGitHubSeed.apply(this, it) }
         CloudStore.prefs = CloudPrefs(this)
@@ -695,6 +698,9 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { }
         }
         titleText.setOnClickListener { openSideMenu() }
+        titleText.setOnLongClickListener {
+            if (!store.isIncognito()) { openRenameSessionDialog(); true } else false
+        }
         pausedResume.setOnClickListener {
             if (busy) { Toast.makeText(this, "Wait for the current task to finish first.", Toast.LENGTH_SHORT).show() }
             else {
@@ -2750,9 +2756,14 @@ class MainActivity : AppCompatActivity() {
                 setPadding(dp(8), dp(18), dp(8), dp(8))
             })
         } else {
-            val contacts = MenuRules.contacts(db.bots(), activeBot.id, abliterated = false)
+            val nowMenu = System.currentTimeMillis()
+            val allBots = db.bots().filter { !it.archived }
+            val waitingMenu = try { db.waitingApprovals() } catch (e: Exception) { emptyList() }
+            val runsMenu = try { db.runs(30) } catch (e: Exception) { emptyList() }
+            val allSessions = try { db.sessions(false) } catch (e: Exception) { emptyList<ChatSession>() }
+            val sections = ChatOrgRules.organizeBots(allBots, includeHidden = false)
             list.addView(sectionTitle("Bots"))
-            if (contacts.isEmpty()) {
+            if (sections.isEmpty()) {
                 list.addView(TextView(this).apply {
                     text = MenuRules.EMPTY_BOTS_LINE
                     textSize = 14f
@@ -2761,60 +2772,141 @@ class MainActivity : AppCompatActivity() {
                 })
                 menuRow(R.drawable.ic_people, "New bot") { openMenuActivity(BotsActivity::class.java, newBot = true) }
             } else {
-                for (c in contacts) {
-                    val row = LinearLayout(this).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        minimumHeight = dp(52)
-                        setPadding(dp(8), 0, dp(8), 0)
-                        background = rowBackground()
-                        isClickable = true
-                        contentDescription = "Chat with ${c.name}"
-                        setOnClickListener { switchBotFromMenu(c.id) }
-                    }
-                    val avatar = TextView(this).apply {
-                        text = c.initial
-                        textSize = 16f
-                        setTypeface(typeface, Typeface.BOLD)
-                        setTextColor(0xFFFFFFFF.toInt())
-                        gravity = Gravity.CENTER
-                        background = Ui.rounded(d, c.color, null, 0f, 20f)
-                    }
-                    row.addView(avatar, LinearLayout.LayoutParams(dp(40), dp(40)))
-                    row.addView(TextView(this).apply {
-                        text = c.name
-                        textSize = 15.5f
-                        setTextColor(p.textPrimary)
-                        setPadding(dp(12), 0, 0, 0)
-                    }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                    if (c.active) {
-                        row.addView(TextView(this).apply {
-                            text = "Active"
-                            textSize = 12f
-                            setTextColor(p.textSecondary)
+                for (sec in sections) {
+                    list.addView(TextView(this).apply {
+                        text = sec.name
+                        textSize = 11.5f
+                        setTextColor(p.textSecondary)
+                        letterSpacing = 0.06f
+                        setPadding(dp(8), dp(8), dp(8), dp(2))
+                    })
+                    for (c in sec.bots) {
+                        val waitN = BotPresenceRules.waitingFor(waitingMenu, c.id, c.name)
+                        val live = ChatOrgRules.liveState(c, runsMenu.filter { it.botId == c.id }, waitN, busy && c.id == activeBot.id)
+                        val unreadN = ChatOrgRules.unreadForBot(allSessions, c.id) + waitN
+                        val row = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            minimumHeight = dp(58)
+                            setPadding(dp(8), 4, dp(8), 4)
+                            background = rowBackground()
+                            isClickable = true
+                            contentDescription = "Chat with ${c.name}, ${live.label}"
+                            setOnClickListener { switchBotFromMenu(c.id) }
+                        }
+                        val avatar = TextView(this).apply {
+                            text = BotPresenceRules.initials(c.name)
+                            textSize = 16f
+                            setTypeface(typeface, Typeface.BOLD)
+                            setTextColor(0xFFFFFFFF.toInt())
+                            gravity = Gravity.CENTER
+                            background = Ui.rounded(d, BotColors.of(c), null, 0f, 20f)
+                        }
+                        row.addView(avatar, LinearLayout.LayoutParams(dp(40), dp(40)))
+                        val txt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+                        txt.addView(TextView(this).apply {
+                            text = c.name + if (c.pinned) " · Pinned" else ""
+                            textSize = 15.5f
+                            setTextColor(p.textPrimary)
+                            maxLines = 1
+                            ellipsize = android.text.TextUtils.TruncateAt.END
                         })
+                        txt.addView(TextView(this).apply {
+                            text = "${live.label} · ${live.line}"
+                            textSize = 12.5f
+                            setTextColor(p.textSecondary)
+                            maxLines = 1
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                        })
+                        row.addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        if (unreadN > 0) {
+                            row.addView(TextView(this).apply {
+                                text = unreadN.toString()
+                                textSize = 12f
+                                setTypeface(typeface, Typeface.BOLD)
+                                setTextColor(0xFFFFFFFF.toInt())
+                                gravity = Gravity.CENTER
+                                background = Ui.rounded(d, p.accentTop, null, 0f, 12f)
+                                setPadding(dp(7), dp(2), dp(7), dp(2))
+                            })
+                        }
+                        list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                     }
-                    list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 }
             }
 
-            val chats = MenuRules.chats(db.recentChatTitleRows(40), abliterated = false)
-            if (chats.isNotEmpty()) {
-                list.addView(sectionTitle("Past chats"))
-                for (ch in chats) {
-                    val row = TextView(this).apply {
-                        text = ch.title
+            list.addView(sectionTitle("Chats"))
+            val totalUnread = ChatOrgRules.totalUnread(allSessions, waitingMenu.size)
+            menuRow(R.drawable.ic_new_chat, if (totalUnread > 0) "Chats · $totalUnread unread" else "Chats") { closeSideMenu(); openChatsDialog() }
+            menuRow(android.R.drawable.ic_menu_search, "Find in chat") { closeSideMenu(); openFindDialog() }
+            val grouped = ChatOrgRules.groupChats(allSessions, nowMenu)
+            if (grouped.isEmpty()) {
+                list.addView(TextView(this).apply {
+                    text = "No saved chats yet."
+                    textSize = 13.5f
+                    setTextColor(p.textSecondary)
+                    setPadding(dp(8), dp(4), dp(8), dp(8))
+                })
+            }
+            for ((label, items) in grouped) {
+                list.addView(TextView(this).apply {
+                    text = label
+                    textSize = 11.5f
+                    setTextColor(p.textSecondary)
+                    letterSpacing = 0.06f
+                    setPadding(dp(8), dp(8), dp(8), dp(2))
+                })
+                for (s in items) {
+                    val bot = allBots.firstOrNull { it.id == s.botId } ?: continue
+                    val title = s.title.ifBlank { "New chat" }
+                    val time = ChatOrgRules.timeLabel(s.updatedAt.takeIf { it > 0 } ?: s.createdAt, nowMenu)
+                    val last = s.lastLine.replace(Regex("\\s+"), " ").take(48)
+                    val row = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        minimumHeight = dp(58)
+                        setPadding(dp(8), 4, dp(8), 4)
+                        background = rowBackground()
+                        isClickable = true
+                        contentDescription = "Open chat ${bot.name}: $title"
+                        setOnClickListener { openSessionFromMenu(bot.id, s.id) }
+                        setOnLongClickListener { showSessionMenu(bot.id, s); true }
+                    }
+                    val av = TextView(this).apply {
+                        text = BotPresenceRules.initials(bot.name)
+                        textSize = 14f
+                        setTypeface(typeface, Typeface.BOLD)
+                        setTextColor(0xFFFFFFFF.toInt())
+                        gravity = Gravity.CENTER
+                        background = Ui.rounded(d, BotColors.of(bot), null, 0f, 18f)
+                    }
+                    row.addView(av, LinearLayout.LayoutParams(dp(36), dp(36)))
+                    val txt = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
+                    txt.addView(TextView(this).apply {
+                        text = bot.name + " · " + title + if (s.pinned) " · Pinned" else ""
                         textSize = 14.5f
                         setTextColor(p.textPrimary)
                         maxLines = 1
                         ellipsize = android.text.TextUtils.TruncateAt.END
-                        minimumHeight = dp(44)
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(8), 0, dp(8), 0)
-                        background = rowBackground()
-                        isClickable = true
-                        contentDescription = "Open past chat: ${ch.title}"
-                        setOnClickListener { switchBotFromMenu(ch.botId) }
+                    })
+                    txt.addView(TextView(this).apply {
+                        text = (if (s.unread > 0) "● " else "") + (if (last.isNotBlank()) last + " · " else "") + time
+                        textSize = 12.5f
+                        setTextColor(if (s.unread > 0) p.accentTop else p.textSecondary)
+                        maxLines = 1
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    })
+                    row.addView(txt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    if (s.unread > 0) {
+                        row.addView(TextView(this).apply {
+                            text = s.unread.toString()
+                            textSize = 12f
+                            setTypeface(typeface, Typeface.BOLD)
+                            setTextColor(0xFFFFFFFF.toInt())
+                            gravity = Gravity.CENTER
+                            background = Ui.rounded(d, p.accentTop, null, 0f, 12f)
+                            setPadding(dp(7), dp(2), dp(7), dp(2))
+                        })
                     }
                     list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
                 }
@@ -3445,6 +3537,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         closeInChatBrowser()
+        memory.newSession()
         store.history().clear()
         store.items().clear()
         val hi = if (activeBot.id == BotRules.ROOK_ID) greeting
@@ -3453,9 +3546,171 @@ class MainActivity : AppCompatActivity() {
         loggedMessageCount = 0
         currentStepIndex = -1
         cloudStepIndex = -1
+        updateBotTitle()
         adapter.notifyDataSetChanged()
         refreshOpenTasks()
         scrollToBottom()
+    }
+
+    private fun activeBotNow(): Bot = BotRules.resolveActive(db.bots(), BotPrefs.active(this))
+
+    private fun openSessionFromMenu(botId: Long, sessionId: Long) {
+        closeSideMenu()
+        if (store.isIncognito()) return
+        if (busy) {
+            Toast.makeText(this, "Wait for the current task to finish first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (botId != activeBot.id) {
+            BotPrefs.setActive(this, botId)
+            activeBot = activeBotNow()
+            memory = MemoryService(db, incognito = { store.isIncognito() }, botId = activeBot.id)
+        }
+        memory.openSession(sessionId)
+        loadActiveChat()
+        adapter.notifyDataSetChanged()
+        refreshOpenTasks()
+        updateBotTitle()
+    }
+
+    private fun showSessionMenu(botId: Long, s: ChatSession) {
+        val bot = db.bot(botId) ?: return
+        val options = arrayOf("Rename", if (s.pinned) "Unpin" else "Pin", if (s.hidden) "Unhide" else "Hide", "Delete")
+        android.app.AlertDialog.Builder(this)
+            .setTitle(s.title.ifBlank { "New chat" })
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> openRenameDialog(s)
+                    1 -> { db.pinSession(s.id, !s.pinned, System.currentTimeMillis()); openChatsDialog() }
+                    2 -> { db.hideSession(s.id, !s.hidden, System.currentTimeMillis()); openChatsDialog() }
+                    3 -> {
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("Delete this chat?")
+                            .setMessage("The messages in this chat go away. ${bot.name}'s memory (facts, tasks and skills) stays.")
+                            .setPositiveButton("Delete") { _, _ ->
+                                val wasActive = memory.activeSessionId == s.id
+                                db.deleteSession(s.id)
+                                if (wasActive) {
+                                    memory.activeSessionId = 0L
+                                    memory.activeSessionId = db.ensureSession(activeBot.id, System.currentTimeMillis())
+                                    loadActiveChat()
+                                    adapter.notifyDataSetChanged()
+                                    updateBotTitle()
+                                }
+                                Toast.makeText(this, "Chat deleted. ${bot.name}'s memory stays.", Toast.LENGTH_SHORT).show()
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                }
+            }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun openRenameDialog(session: ChatSession) {
+        val input = EditText(this).apply {
+            setText(session.title)
+            setSelection(text.length)
+            isSingleLine = true
+            textSize = 15f
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Rename chat")
+            .setView(input)
+            .setPositiveButton("Save") { _, _ ->
+                val title = input.text.toString().trim().take(ChatOrgRules.MAX_TITLE)
+                if (title.isNotEmpty()) {
+                    db.renameSession(session.id, title, System.currentTimeMillis())
+                    if (memory.activeSessionId == session.id) updateBotTitle()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun openRenameSessionDialog() {
+        val s = runCatching { memory.currentSession() }.getOrNull() ?: return
+        openRenameDialog(s)
+    }
+
+    private fun openChatsDialog() {
+        val sessions = runCatching { db.sessions(false) }.getOrDefault(emptyList())
+        val ctx = this
+        val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
+        val now = System.currentTimeMillis()
+        val scroll = ScrollView(ctx).apply { addView(list) }
+        val grouped = ChatOrgRules.groupChats(sessions, now)
+        if (grouped.isEmpty()) list.addView(TextView(ctx).apply { text = "No saved chats yet."; textSize = 14f; setPadding(dp(4), dp(12), dp(4), dp(12)); setTextColor(Palettes.forMode(store.mode).textSecondary) })
+        for ((label, items) in grouped) {
+            list.addView(TextView(ctx).apply { text = label; textSize = 12f; setTextColor(Palettes.forMode(store.mode).textSecondary); setPadding(dp(4), dp(10), dp(4), dp(4)) })
+            for (s in items) {
+                val bot = db.bot(s.botId) ?: continue
+                val title = s.title.ifBlank { "New chat" }
+                val last = s.lastLine.replace(Regex("\\s+"), " ").take(60)
+                val time = ChatOrgRules.timeLabel(s.updatedAt.takeIf { it > 0 } ?: s.createdAt, now)
+                val row = TextView(ctx).apply {
+                    text = "${bot.name} · $title\n" + (if (s.unread > 0) "● " else "") + (if (last.isNotBlank()) last + " · " else "") + time
+                    textSize = 14f
+                    setTextColor(Palettes.forMode(store.mode).textPrimary)
+                    setPadding(dp(8), dp(10), dp(8), dp(10))
+                    isClickable = true
+                    setOnClickListener { openSessionFromMenu(bot.id, s.id) }
+                    setOnLongClickListener { showSessionMenu(bot.id, s); true }
+                }
+                list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+        }
+        android.app.AlertDialog.Builder(ctx)
+            .setTitle("Chats")
+            .setView(scroll)
+            .setPositiveButton("New chat") { _, _ -> closeSideMenu(); startNewChat() }
+            .setNegativeButton("Close", null)
+            .show()
+    }
+
+    private fun openFindDialog() {
+        if (store.isIncognito()) return
+        closeSideMenu()
+        val ctx = this
+        val p = Palettes.forMode(store.mode)
+        val input = EditText(ctx).apply { hint = "Find in this chat"; isSingleLine = true; textSize = 15f }
+        val count = TextView(ctx).apply { text = "Type to find"; textSize = 12.5f; setTextColor(p.textSecondary); setPadding(0, dp(6), 0, 0) }
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        box.addView(input); box.addView(count)
+        var matches: List<FindMatch> = emptyList()
+        var index = -1
+        fun jump() {
+            val m = matches.getOrNull(index) ?: return
+            val hist = store.history()
+            val content = hist.getOrNull(m.messageIndex)?.content ?: return
+            val items = store.items()
+            val at = items.indexOfFirst { (it is UiItem.User && it.text == content) || (it is UiItem.Agent && it.text == content) }
+            if (at >= 0) chatList.post { (chatList.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(at, 80) }
+        }
+        fun refresh() {
+            val q = input.text.toString()
+            adapter.findQuery = q
+            matches = ChatOrgRules.findMatches(store.history(), q)
+            index = if (matches.isEmpty()) -1 else 0
+            count.text = if (q.isBlank()) "Type to find" else if (matches.isEmpty()) "No matches" else "1 of ${matches.size}"
+            adapter.notifyDataSetChanged()
+            jump()
+        }
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) { refresh() }
+        })
+        val dlg = android.app.AlertDialog.Builder(ctx)
+            .setTitle("Find in chat")
+            .setView(box)
+            .setPositiveButton("Next") { _, _ -> if (matches.isNotEmpty()) { index = ChatOrgRules.stepMatch(matches, index, 1); count.text = "${index + 1} of ${matches.size}"; jump() } }
+            .setNeutralButton("Up") { _, _ -> if (matches.isNotEmpty()) { index = ChatOrgRules.stepMatch(matches, index, -1); count.text = "${index + 1} of ${matches.size}"; jump() } }
+            .setNegativeButton("Close") { _, _ -> adapter.findQuery = ""; adapter.notifyDataSetChanged() }
+            .setOnDismissListener { adapter.findQuery = ""; adapter.notifyDataSetChanged() }
+            .show()
+        input.requestFocus()
     }
 
     private fun openTools() {
@@ -3488,6 +3743,11 @@ class MainActivity : AppCompatActivity() {
         val keepClockCards = store.items().filterIsInstance<UiItem.ClockCard>()
         store.history().clear()
         store.items().clear()
+        if (!store.isIncognito() && memory.activeSessionId <= 0L) {
+            try { memory.activeSessionId = db.ensureSession(activeBot.id, System.currentTimeMillis()) } catch (e: Exception) { }
+        }
+        if (!store.isIncognito() && memory.activeSessionId > 0L) { try { db.markSessionRead(memory.activeSessionId) } catch (e: Exception) { } }
+        adapter.findQuery = ""
         val saved = memory.recentMessages(40)
         if (saved.isEmpty()) {
             val hi = if (activeBot.id == BotRules.ROOK_ID) greeting
@@ -3538,6 +3798,7 @@ class MainActivity : AppCompatActivity() {
         if (wanted.id != activeBot.id && !busy && !store.isIncognito()) {
             activeBot = wanted
             memory = MemoryService(db, incognito = { store.isIncognito() }, botId = activeBot.id)
+            if (!store.isIncognito()) { try { memory.activeSessionId = db.ensureSession(activeBot.id, System.currentTimeMillis()) } catch (e: Exception) { } }
             loadActiveChat()
             adapter.bind(store.items())
             refreshOpenTasks()
@@ -3546,7 +3807,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateBotTitle() {
-        titleText.text = if (store.isIncognito()) "Rook" else activeBot.name
+        val sess = if (store.isIncognito()) null else runCatching { memory.currentSession() }.getOrNull()
+        val suffix = if (sess != null && sess.title.isNotBlank() && sess.title != "New chat") " · ${sess.title}" else ""
+        titleText.text = if (store.isIncognito()) "Rook" else activeBot.name + suffix
         if (::botAvatarText.isInitialized) {
             val p = Palettes.forMode(store.mode)
             val density = resources.displayMetrics.density

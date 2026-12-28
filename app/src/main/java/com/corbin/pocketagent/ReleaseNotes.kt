@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.70.0" to listOf(
+            "Chat organization is here. Every chat has a title suggested from your first real message, and you can rename it by long pressing the title. New chat starts a fresh session for the bot while that bot keeps its memory.",
+            "Chats are grouped into Today, Yesterday, This week and Older, with bot avatar, title, last line, time and unread dot. Long press a chat to rename, pin, hide or delete it. Delete asks once and says plainly the bot's memory stays.",
+            "Find in chat highlights real matches with a count and Up/Next movement. Bots now live in sidebar sections (Daily, Work, Team, Bots) with pin, hide and order controls, live Working, Waiting for you or Idle lines, and app-level unread totals. Normal stays black-blue, Abliterated stays dark red and writes no sessions. Desktop 0.54.0, phone 1.70.0 (versionCode 95)."
+        ),
         "1.69.0" to listOf(
             "A calmer messenger look on both platforms. Chat bubbles read like messages with sender avatars, quiet timestamps, layered soft shadows and a clear working state. Image and file cards have real corners and shadow, the composer is a rounded bar with a shadow, and a jump-to-latest button appears when you scroll up.",
             "Bots open as a grouped contact list with search (Lead, Bots, Paused, Archived). Each bot has one options screen with section chips and plain one-line help for Model, Apps, Skills, Routines, Memory, Permissions, Vault and Advanced. Normal stays black-blue, Abliterated stays dark red, no pink. Desktop 0.53.0, phone 1.69.0 (versionCode 94)."

@@ -6,6 +6,7 @@
   <title>Rook</title>
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="styles-p73.css" />
+  <link rel="stylesheet" href="styles-p74.css" />
 </head>
 <body class="mode-normal">
   <div id="app">
@@ -89,10 +90,32 @@
           <div class="chat-header-inner">
             <span class="bot-avatar bot-avatar-sm" id="chatHeaderAvatar" aria-hidden="true">RO</span>
             <div class="chat-header-text">
-              <b id="chatHeaderName">Rook</b>
+              <b id="chatHeaderName" title="Rename this chat">Rook</b>
               <span id="chatHeaderStatus">Online</span>
             </div>
+            <div class="chat-header-actions">
+              <button class="mini-btn chat-hbtn" id="chatsToggleBtn" type="button" title="Chats list">Chats<span class="p74-badge hidden" id="chatsUnreadBadge">0</span></button>
+              <button class="mini-btn chat-hbtn" id="chatFindBtn" type="button" title="Find in this chat">Find</button>
+              <button class="mini-btn chat-hbtn chat-hbtn-new" id="newChatBtn" type="button" title="New chat">New</button>
+            </div>
           </div>
+        </div>
+        <div id="chatFindBar" class="chat-find-bar hidden" role="search">
+          <input id="chatFindInput" type="search" placeholder="Find in this chat" aria-label="Find in this chat" autocomplete="off" spellcheck="false" />
+          <span id="chatFindCount" class="chat-find-count">0/0</span>
+          <button id="chatFindPrev" class="mini-btn chat-find-btn" type="button" title="Previous match" aria-label="Previous match">↑</button>
+          <button id="chatFindNext" class="mini-btn chat-find-btn" type="button" title="Next match" aria-label="Next match">↓</button>
+          <button id="chatFindClose" class="mini-btn chat-find-btn" type="button" title="Close find" aria-label="Close find">Close</button>
+        </div>
+        <div id="chatsPanel" class="chats-panel hidden" aria-label="Chats">
+          <div class="chats-panel-head">
+            <div class="chats-panel-title"><b>Chats</b><span id="chatsPanelUnread" class="chats-panel-unread"></span></div>
+            <div class="chats-panel-actions">
+              <button id="chatsPanelNew" class="mini-btn" type="button">+ New</button>
+              <button id="chatsPanelClose" class="mini-btn" type="button">Close</button>
+            </div>
+          </div>
+          <div id="chatsPanelList" class="chats-panel-list"></div>
         </div>
         <div id="chatTimerBanner" class="timer-banner hidden" aria-live="polite"></div>
         <div class="chat-scroll" id="chatScroll">

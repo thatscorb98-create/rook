@@ -62,6 +62,7 @@ const Video = require('../lib/video');
 const Connections = require('../lib/connections');
 const BotModel = require('../lib/bot-model');
 const Permissions = require('../lib/bot-permissions');
+const ChatOrg = require('../lib/chat-org');
 const { LocationRules, PageRules } = Pages;
 
 const VERSION = require('../../package.json').version;
@@ -122,7 +123,8 @@ const files = new Files.FileStore({
   tempDir: path.join(appDataDir(), 'incognito_files'),
   incognito: () => mode === ABLITERATED,
 });
-const memory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED });
+let mainSessionId = 0;
+const memory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, activeSessionId: () => mainSessionId });
 const runQueue = new RunQueue.RunQueue(store, { desktop: true });
 let quitCleaned = false;
 function queueRunActive(id) {
@@ -313,8 +315,20 @@ function publicWhatsNew() {
 // Abliterated keeps nothing on disk and is wiped when you leave the mode or close the app.
 const sessions = { [NORMAL]: [], [ABLITERATED]: [] };
 
+function ensureMainSession() {
+  if (mode === ABLITERATED) return null;
+  const list = memory.sessions(1);
+  if (mainSessionId) {
+    const kept = list.find((s) => Number(s.id) === Number(mainSessionId)) || memory.session(mainSessionId);
+    if (kept && !kept.hidden) return kept;
+  }
+  const latest = list[0] || memory.createSession(1, 'New chat');
+  mainSessionId = latest ? latest.id : 0;
+  return latest;
+}
 function loadNormalSession() {
-  const saved = memory.recentMessages(40);
+  if (!mainSessionId) ensureMainSession();
+  const saved = memory.recentMessages(40, mainSessionId || null);
   sessions[NORMAL] = saved.map((m) => ({ role: m.role, content: m.content, at: m.createdAt, attachments: [] }));
 }
 loadNormalSession();
@@ -1398,6 +1412,7 @@ function state() {
     mode,
     version: VERSION,
     busy,
+    activeSessionId: mainSessionId,
     chat: displayItems(),
     runs: mode === ABLITERATED ? [] : runQueue.recent(50),
     handoffs: mode === ABLITERATED ? [] : syncService.delegationRecords(),
@@ -1853,8 +1868,9 @@ async function runTurn(text, attachments, retry, opts = {}) {
       sessions[activeMode].push({ role: 'user', content: modelText, at: Date.now(), attachments: [] });
       sessions[activeMode].push({ role: 'assistant', content: reply, at: Date.now(), attachments: [] });
       if (isNormal) {
-        memory.saveMessage('user', modelText);
-        memory.saveMessage('assistant', reply);
+        memory.saveMessage('user', modelText, undefined, mainSessionId);
+        memory.saveMessage('assistant', reply, undefined, mainSessionId);
+        sendEvent({ type: 'chatSessionsUpdated' });
       }
       sendEvent({ type: 'final', text: reply, meta: { job: 'Alarms', steps: [] } });
       sendEvent({ type: 'alarmsUpdated', alarms: alarmService.state() });
@@ -1872,8 +1888,9 @@ async function runTurn(text, attachments, retry, opts = {}) {
     if (!retry) sessions[activeMode].push({ role: 'user', content: String(text || ''), at: Date.now(), attachments: atts });
     sessions[activeMode].push({ role: 'assistant', content: reply, at: Date.now(), error: !!isError });
     if (isNormal) {
-      if (!retry) memory.saveMessage('user', shownText || 'Read the attached file');
-      if (!isError) memory.saveMessage('assistant', reply);
+      if (!retry) memory.saveMessage('user', shownText || 'Read the attached file', undefined, mainSessionId);
+      if (!isError) memory.saveMessage('assistant', reply, undefined, mainSessionId);
+      sendEvent({ type: 'chatSessionsUpdated' });
     }
     if (isError) sendEvent({ type: 'error', text: reply });
     else {
@@ -1939,7 +1956,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
   busy = true;
   abort = new AbortController();
   const taskId = isNormal ? memory.startTask(shownText || 'Read the attached file') : null;
-  if (isNormal && !opts.retryRun && !opts.triggerRun) memory.saveMessage('user', shownText || 'Read the attached file');
+  if (isNormal && !opts.retryRun && !opts.triggerRun) memory.saveMessage('user', shownText || 'Read the attached file', undefined, mainSessionId);
   // Piece 62/63: persist the run row before any model call, then update step and note as it goes.
   let queueRow = null;
   if (isNormal && !lrwMode) {
@@ -2140,8 +2157,9 @@ async function runTurn(text, attachments, retry, opts = {}) {
       sendEvent({ type: 'final', text: chatText, offer, meta });
     }
     if (isNormal) {
-      memory.saveMessage('assistant', chatText);
+      memory.saveMessage('assistant', chatText, undefined, mainSessionId);
       memory.finishTask(taskId, Memory.TASK_STATUS.DONE, 'Answered.');
+      sendEvent({ type: 'chatSessionsUpdated' });
     }
     if (lrwMode) {
       try { const low = String(finalText || '').toLowerCase(); const failedRun = low.includes('stopped early') || low.startsWith('run failed') || low.includes('could not run'); await lrwWorkspace.recordRun({ trigger: opts.lrwTrigger, summary: finalText, durationMs: Date.now() - lrwStartedAt, status: failedRun ? 'failed' : 'done' }); } catch (e) { /* workspace file is best effort here */ }
@@ -2795,6 +2813,34 @@ async function commitTeamPackText(packText, sourceLabel = 'team pack') {
   return { ok: true, added, team: teamPublicRecord(db, team), kind: 'team', message: `Imported team ${team.name} with ${memberIds.length} bots.${importedSettings} ${Marketplace.NO_SECRETS_LINE}` };
 }
 
+// Piece 74: chat sessions and bot section/pin/hide/order state for the window.
+function chatsPayload(opts = {}) {
+  if (mode === ABLITERATED) return { ok: true, incognito: true, sessions: [], activeSessionId: 0, botSections: [] };
+  const db = store.load();
+  const bots = Array.isArray(db.bots) ? db.bots : [];
+  const botId = Number(opts.botId) || 0;
+  const includeHidden = !!opts.includeHidden;
+  const sessionsOut = (HasSessions(db) ? db.sessions : [])
+    .filter((s) => (!botId || Number(s.botId) === botId) && (includeHidden || !s.hidden))
+    .map((s) => {
+      const bot = bots.find((b) => Number(b.id) === Number(s.botId)) || { name: 'Rook', color: 'blue' };
+      const msgs = db.messages.filter((m) => Number(m.sessionId) === Number(s.id)).sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0) || a.id - b.id);
+      const last = msgs[msgs.length - 1];
+      return {
+        id: Number(s.id), botId: Number(s.botId) || 1, botName: bot.name || 'Bot', botColor: bot.color || 'blue',
+        title: s.title || 'New chat', pinned: !!s.pinned, hidden: !!s.hidden, unread: Math.max(0, Math.trunc(Number(s.unread) || 0)),
+        createdAt: Number(s.createdAt) || 0, updatedAt: Number(s.updatedAt) || Number(s.createdAt) || 0,
+        lastLine: last ? ChatOrg.oneLine(last.content, 90) : 'No messages yet.', lastAt: last ? Number(last.createdAt) || 0 : Number(s.updatedAt) || 0,
+        count: msgs.length,
+      };
+    });
+  return {
+    ok: true, incognito: false, sessions: sessionsOut, activeSessionId: mainSessionId,
+    botSections: Array.isArray(db.botSections) && db.botSections.length ? db.botSections : ChatOrg.DEFAULT_SECTIONS,
+  };
+}
+function HasSessions(db) { return Array.isArray(db.sessions); }
+
 function registerIpc() {
   ipcMain.handle('rook:init', () => state());
   ipcMain.on('rook:browserGuest', (e, id) => { webBrowser.attachGuest(id); });
@@ -2894,6 +2940,95 @@ function registerIpc() {
     return { ok: true, wipedTemp: hadTemp && next === NORMAL, ...state() };
   });
 
+  // Piece 74: named chat sessions, delete keeps memory, and bot sidebar organisation.
+  ipcMain.handle('rook:chatsList', (e, opts = {}) => chatsPayload(opts || {}));
+  ipcMain.handle('rook:chatNew', (e, { botId } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Chats are off in Abliterated mode.' };
+    const bid = Number(botId) || 1;
+    const bot = (store.load().bots || []).find((b) => Number(b.id) === bid);
+    if (!bot) return { ok: false, error: 'That bot no longer exists.' };
+    const saved = memory.createSession(bid, 'New chat');
+    if (!saved) return { ok: false, error: 'Could not start a new chat.' };
+    if (bid === 1) { mainSessionId = saved.id; sessions[NORMAL] = []; }
+    sendEvent({ type: 'chatSessionsUpdated' });
+    return { ok: true, session: saved, ...chatsPayload({ includeHidden: true }) };
+  });
+  ipcMain.handle('rook:chatOpen', (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Chats are off in Abliterated mode.' };
+    const session = memory.session(Number(id));
+    if (!session) return { ok: false, error: 'That chat is gone.' };
+    memory.markSessionRead(session.id);
+    const bot = (store.load().bots || []).find((b) => Number(b.id) === Number(session.botId)) || { id: session.botId, name: 'Rook', job: '', paused: false };
+    if (Number(session.botId) === 1) {
+      mainSessionId = session.id;
+      loadNormalSession();
+    }
+    const messages = memory.messagesForSession(session.id, 200).map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt, sessionId: m.sessionId }));
+    sendEvent({ type: 'chatSessionsUpdated' });
+    return { ok: true, session, bot: { id: bot.id, name: bot.name || 'Bot', job: bot.job || '', paused: !!bot.paused, color: bot.color || 'blue' }, messages, chat: Number(session.botId) === 1 ? displayItems() : null, ...chatsPayload({ includeHidden: true }) };
+  });
+  ipcMain.handle('rook:chatRename', (e, { id, title } = {}) => {
+    const r = memory.renameSession(Number(id), title);
+    if (r.ok) sendEvent({ type: 'chatSessionsUpdated' });
+    return r;
+  });
+  ipcMain.handle('rook:chatPin', (e, { id, pinned } = {}) => {
+    const r = memory.pinSession(Number(id), !!pinned);
+    if (r.ok) sendEvent({ type: 'chatSessionsUpdated' });
+    return r;
+  });
+  ipcMain.handle('rook:chatHide', (e, { id, hidden } = {}) => {
+    const r = memory.hideSession(Number(id), !!hidden);
+    if (r.ok && hidden && Number(id) === Number(mainSessionId)) { mainSessionId = 0; ensureMainSession(); loadNormalSession(); }
+    if (r.ok) sendEvent({ type: 'chatSessionsUpdated' });
+    return r;
+  });
+  ipcMain.handle('rook:chatDelete', (e, { id } = {}) => {
+    const r = memory.deleteSession(Number(id));
+    if (!r.ok) return r;
+    const bot = (store.load().bots || []).find((b) => Number(b.id) === Number(r.botId)) || { name: 'Rook' };
+    if (Number(id) === Number(mainSessionId)) { mainSessionId = 0; ensureMainSession(); loadNormalSession(); }
+    sendEvent({ type: 'chatSessionsUpdated' });
+    return { ...r, activeSessionId: mainSessionId, message: `Chat deleted. ${bot.name || 'Rook'}'s memory stays.` };
+  });
+  ipcMain.handle('rook:chatMarkRead', (e, { id } = {}) => {
+    const s = memory.markSessionRead(Number(id));
+    if (s) sendEvent({ type: 'chatSessionsUpdated' });
+    return { ok: !!s };
+  });
+  ipcMain.handle('rook:botOrg', (e, { id, section, pinned, hidden, order } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.' };
+    const db = store.load();
+    const bot = (db.bots || []).find((b) => Number(b.id) === Number(id));
+    if (!bot) return { ok: false, error: 'That bot no longer exists.' };
+    if (section != null) {
+      const name = ChatOrg.sectionName(section);
+      bot.section = name;
+      if (!Array.isArray(db.botSections)) db.botSections = [...ChatOrg.DEFAULT_SECTIONS];
+      if (!db.botSections.includes(name)) db.botSections.push(name);
+    }
+    if (pinned != null) bot.pinned = !!pinned;
+    if (hidden != null) bot.hidden = !!hidden;
+    if (order != null && Number.isFinite(Number(order))) bot.order = Number(order);
+    store.save();
+    syncService.requestSync();
+    sendEvent({ type: 'botsUpdated' });
+    return { ok: true, bot, botSections: Array.isArray(db.botSections) ? db.botSections : [...ChatOrg.DEFAULT_SECTIONS] };
+  });
+  ipcMain.handle('rook:botMove', (e, { id, dir } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.' };
+    const db = store.load();
+    const moved = ChatOrg.moveBot(db.bots || [], id, dir);
+    for (const m of moved) {
+      const bot = (db.bots || []).find((b) => Number(b.id) === Number(m.id));
+      if (bot) bot.order = m.order;
+    }
+    store.save();
+    syncService.requestSync();
+    sendEvent({ type: 'botsUpdated' });
+    return { ok: true, order: moved };
+  });
+
   ipcMain.handle('rook:send', async (e, { text, attachments, retry }) => {
     if (updating) return { ok: false, error: 'Rook is updating. Wait for it to finish first.' };
     if (busy) return { ok: false, error: 'Wait for the current task to finish first.' };
@@ -2932,14 +3067,16 @@ function registerIpc() {
     const db = store.load();
     const facts = memory.facts().map((f) => ({ id: f.id, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const tasks = memory.openTasks().map((t) => ({ id: t.id, text: t.text, status: t.status, done: t.done, updatedAt: t.updatedAt }));
-    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused, autoReview: String(b.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!b.followUpAutoSend }));
+    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused, autoReview: String(b.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!b.followUpAutoSend, section: String(b.section || 'Bots'), pinned: !!b.pinned, hidden: !!b.hidden, order: Number(b.order) || 0 }));
     const botFacts = inc ? [] : (Array.isArray(db.facts) ? db.facts : []).map((f) => ({ id: f.id, botId: Number(f.botId) || 1, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const skills = inc ? [] : (db.skills || []).map((x) => ({ id: x.id, botId: x.botId, name: x.name, whenToUse: x.whenToUse, steps: x.steps, updatedAt: x.updatedAt }));
     const chats = syncService.chatsSummary();
     const handoffs = inc ? [] : syncService.delegationRecords();
     const listedFiles = files.newestFirst().map((f) => ({ name: path.basename(f), path: f, bytes: fs.statSync(f).size, createdAt: fs.statSync(f).mtimeMs }));
     const fileRecords = inc ? [] : (Array.isArray(db.files) ? db.files : []);
-    return { facts, botFacts, tasks, bots, skills, chats, handoffs, files: listedFiles, fileRecords, runs: inc ? [] : runQueue.recent(50), path: path.join(appDataDir(), 'memory.json'), syncFolder: path.join(appDataDir(), 'sync'), incognito: inc };
+    const sessions = inc ? [] : (Array.isArray(db.sessions) ? db.sessions : []).map((s) => ({ ...s }));
+    const botSections = inc ? [] : (Array.isArray(db.botSections) && db.botSections.length ? db.botSections : ChatOrg.DEFAULT_SECTIONS);
+    return { facts, botFacts, tasks, bots, skills, chats, handoffs, files: listedFiles, fileRecords, runs: inc ? [] : runQueue.recent(50), sessions, botSections, path: path.join(appDataDir(), 'memory.json'), syncFolder: path.join(appDataDir(), 'sync'), incognito: inc };
   });
 
   ipcMain.handle('rook:botPermissionOptions', () => {
@@ -3516,14 +3653,18 @@ function registerIpc() {
     return { ok: true, added, message, kind: res.kind };
   });
 
-  ipcMain.handle('rook:botChat', (e, { botId }) => {
+  ipcMain.handle('rook:botChat', (e, { botId, sessionId } = {}) => {
     if (mode === ABLITERATED) return { ok: false, error: 'Bot chats are off in Abliterated mode.' };
     const bot = activeBots().find((b) => Number(b.id) === Number(botId));
     if (!bot) return { ok: false, error: 'That bot is not in the bot list yet. Sync with the phone first.' };
     const botMemory = new Memory.MemoryService(store, { incognito: () => false, botId: Number(bot.id) });
-    const messages = botMemory.recentMessages(100).map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt }));
+    const all = chatsPayload({ botId: Number(bot.id), includeHidden: true }).sessions || [];
+    let chosen = Number(sessionId) ? all.find((s) => Number(s.id) === Number(sessionId)) : null;
+    if (!chosen) chosen = all.find((s) => !s.hidden && Number(s.id) === Number(mainSessionId)) || all.find((s) => !s.hidden) || all[0] || null;
+    if (chosen) memory.markSessionRead(chosen.id);
+    const messages = chosen ? memory.messagesForSession(chosen.id, 200).map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt, sessionId: m.sessionId })) : [];
     const handoffs = syncService.delegationRecords().filter((h) => Number(h.callerBotId) === Number(bot.id) || Number(h.targetBotId) === Number(bot.id));
-    return { ok: true, bot: { id: Number(bot.id), name: bot.name || 'Bot', job: bot.job || '', paused: !!bot.paused }, messages, handoffs };
+    return { ok: true, bot: { id: Number(bot.id), name: bot.name || 'Bot', job: bot.job || '', paused: !!bot.paused, color: bot.color || 'blue' }, messages, handoffs, sessions: all, sessionId: chosen ? chosen.id : 0 };
   });
 
   ipcMain.handle('rook:saveSkill', (e, { name, steps, whenToUse }) => {
