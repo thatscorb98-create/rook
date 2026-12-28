@@ -332,7 +332,9 @@ def main():
 
     # 6. Secondary screens through their real activities.
     launch("BotsActivity", [["--es", "mode", "NORMAL"]])
-    wait_text("Scout", timeout=25)
+    wait_text("Rook", timeout=25)
+    if not scroll_to_text("Scout"):
+        raise RuntimeError("bots list has no Scout row")
     time.sleep(0.8)
     screenshot("bots-list")
 
