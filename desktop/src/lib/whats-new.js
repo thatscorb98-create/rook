@@ -6,6 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.50.0': [
+    "Marketplace is here. Open it from Bots or Settings to add any of eight ready bots (Researcher, Writer, Money tracker, Lead finder, Meeting notes, Code helper, Errand runner, Trip planner), share a bot as one pack file, or share a team of 2 to 6 bots with its name and handoff line. Packs carry only name, purpose, colour, prompt, skills, allowed tools, model choice and routine list; secrets, memory, chats, files and Vault entries are never included, and a key, token or password-shaped string refuses the pack and names the field. Import shows a preview card and adds nothing until Add; a name clash gets Rook 2. Abliterated mode keeps Marketplace off. No share link service is built, so the pack file is the handoff. Desktop 0.50.0, phone 1.66.0 (versionCode 91)."
+  ],
   '0.49.0': [
     "Connect your own Slack workspace, Microsoft Teams and X account in Settings > Connections, then ask in plain words. Rook reads channels, threads, chats, home timelines and search results, and every send, reply, DM or post shows an approval card with the exact text (and character count for X) and waits for your tap. Slack triggers can start a bot run on a new message or a mention of you, not timed or automatic. Tokens stay encrypted; Abliterated mode keeps all three off and saves nothing. Desktop 0.49.0, phone 1.65.0 (versionCode 90)."
   ],

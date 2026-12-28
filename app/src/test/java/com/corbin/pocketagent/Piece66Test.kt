@@ -321,7 +321,7 @@ class Piece66Test {
         assertTrue(notes.isNotEmpty())
         assertTrue(notes.joinToString(" ").contains("1.62.0"))
         val gradle = File("build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 90"))
-        assertTrue(gradle.contains("versionName = \"1.65.0\""))
+        assertTrue(gradle.contains("versionCode = 91"))
+        assertTrue(gradle.contains("versionName = \"1.66.0\""))
     }
 }

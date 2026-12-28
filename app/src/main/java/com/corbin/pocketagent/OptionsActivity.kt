@@ -188,7 +188,10 @@ class BotSettingsActivity : RookScreen("Bot settings") {
     private var instructionsIn: android.widget.EditText? = null
     private var notifyBox: CheckBox? = null
     private var exportName: String = "bot.rookbot"
+    private var pendingShareText: String = ""
+    private var pendingShareName: String = ""
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> writeExport(uri) }
+    private val shareLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> writeSharePack(uri) }
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> readImport(uri) }
     private var nameInputId: Int = View.generateViewId()
     private var jobInputId: Int = View.generateViewId()
@@ -221,6 +224,25 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             BotTemplates.exportLine(bot.name, exportName)
         } catch (e: Exception) { "Could not write that file." }
         renderBotSettings()
+    }
+
+    private fun writeSharePack(uri: android.net.Uri?) {
+        if (uri == null) return
+        message = try {
+            contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(pendingShareText) }
+            MarketplaceStore(this).recordShared("bot", pendingShareName, MarketplaceRules.exportFileName(pendingShareName), 1, uri.toString())
+            "Saved ${MarketplaceRules.exportFileName(pendingShareName)}. ${MarketplaceRules.NO_LINK_LINE} ${MarketplaceRules.NO_SECRETS_LINE}"
+        } catch (e: Exception) { "Could not write that pack." }
+        pendingShareText = ""
+        renderBotSettings()
+    }
+
+    private fun shareBotPack(bot: Bot) {
+        val res = MarketplaceRules.buildBotPack(bot, db.skills(bot.id), db.routines().filter { it.botId == bot.id })
+        if (!res.ok) { message = res.error; renderBotSettings(); return }
+        pendingShareText = res.text
+        pendingShareName = bot.name
+        shareLauncher.launch(res.fileName)
     }
 
     private fun readImport(uri: android.net.Uri?) {
@@ -486,6 +508,13 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             renderBotSettings()
         }
         actions.addView(dup, gapTop(8))
+        val shareBtn = button("Share bot", false)
+        shareBtn.tag = "bot_share"
+        shareBtn.setOnClickListener {
+            captureDraft()
+            shareBotPack(bot)
+        }
+        actions.addView(shareBtn, gapTop(8))
         val exportBtn = button("Export bot", false)
         exportBtn.tag = "bot_export"
         exportBtn.setOnClickListener {
@@ -496,7 +525,9 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         actions.addView(exportBtn, gapTop(8))
         val importBtn = button("Import bot", false)
         importBtn.tag = "bot_import"
-        importBtn.setOnClickListener { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+        importBtn.setOnClickListener {
+            startActivity(Intent(this@BotSettingsActivity, MarketplaceActivity::class.java).putExtra("mode", mode.name).putExtra("import_now", true))
+        }
         actions.addView(importBtn, gapTop(8))
         actions.addView(label(BotTemplates.NO_SECRETS_LINE, 12f, palette.textSecondary).apply { layoutParams = gapTop(6) })
         addCard(actions)

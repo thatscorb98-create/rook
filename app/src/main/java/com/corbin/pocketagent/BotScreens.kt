@@ -220,6 +220,12 @@ class BotsActivity : RookScreen("Bots") {
         }
 
         if (!incognito) {
+            val marketBtn = button("Marketplace — Shared by me, Added by me and the gallery", false)
+            marketBtn.tag = "marketplace_row"
+            marketBtn.setOnClickListener {
+                startActivity(Intent(this@BotsActivity, MarketplaceActivity::class.java).putExtra("mode", mode.name))
+            }
+            column.addView(marketBtn, gapTop(8))
             val newBtn = button(if (formOpen) "Close form" else "New bot", !formOpen)
             newBtn.setOnClickListener {
                 if (formOpen) resetForm() else { resetForm(); formOpen = true }
@@ -228,7 +234,9 @@ class BotsActivity : RookScreen("Bots") {
             column.addView(newBtn, gapTop(12))
             val importBtn = button("Import bot", false)
             importBtn.tag = "import_bot"
-            importBtn.setOnClickListener { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+            importBtn.setOnClickListener {
+                startActivity(Intent(this@BotsActivity, MarketplaceActivity::class.java).putExtra("mode", mode.name).putExtra("import_now", true))
+            }
             column.addView(importBtn, gapTop(8))
         }
 

@@ -51,6 +51,7 @@ const Library = require('../lib/library');
 const Vault = require('../lib/vault');
 const Nav = require('../lib/nav');
 const BotTemplates = require('../lib/bot-templates');
+const Marketplace = require('../lib/marketplace');
 const AutoReview = require('../lib/auto-review');
 const ApprovalInbox = require('../lib/approval-inbox');
 const ModelCenter = require('../lib/models-center');
@@ -83,6 +84,38 @@ function docsDir() {
 }
 
 const store = new Memory.MemoryFile(appDataDir());
+const marketplaceStore = new Marketplace.MarketplaceStore(path.join(appDataDir(), 'marketplace.json'));
+
+function marketplaceSkillsFor(db, botId) {
+  return (Array.isArray(db.skills) ? db.skills : []).filter((s) => Number(s.botId) === Number(botId));
+}
+function marketplaceRoutinesFor(db, botId) {
+  return (Array.isArray(db.routines) ? db.routines : []).filter((r) => Number(r.botId) === Number(botId));
+}
+function marketplaceAddParsed(db, parsed, source, now = Date.now()) {
+  db.bots = Array.isArray(db.bots) ? db.bots : [];
+  db.skills = Array.isArray(db.skills) ? db.skills : [];
+  db.routines = Array.isArray(db.routines) ? db.routines : [];
+  const added = [];
+  const names = [...db.bots];
+  for (const packBot of parsed.bots) {
+    const targetName = Marketplace.uniquePackName(packBot.name, names);
+    const rec = Marketplace.recordFromPackBot(packBot, targetName, now);
+    const id = db.bots.reduce((m, b) => Math.max(m, Number(b.id) || 0), 0) + 1;
+    const bot = { id, ...rec.bot };
+    db.bots.push(bot);
+    names.push(bot);
+    for (const s of rec.skills) {
+      db.skills.push({ id: store.nextId(db.skills, 'skills'), botId: id, name: s.name, whenToUse: s.whenToUse, steps: s.steps, createdAt: now, updatedAt: now });
+    }
+    for (const r of rec.routines) {
+      db.routines.push({ id: store.nextId(db.routines, 'routines'), botId: id, ...r, nextRunAt: 0, lastSnapshot: '', lastTriggerAt: 0, createdAt: now });
+    }
+    added.push({ id, name: targetName, originalName: packBot.name, skills: rec.skills.length, routines: rec.routines.length });
+  }
+  marketplaceStore.recordAdded({ kind: parsed.kind, name: parsed.kind === 'team' ? parsed.teamName : added[0].name, source, botNames: added.map((b) => b.name), at: now });
+  return added;
+}
 const files = new Files.FileStore({
   docsDir: docsDir(),
   tempDir: path.join(appDataDir(), 'incognito_files'),
@@ -2825,6 +2858,97 @@ function registerIpc() {
       return { ok: true, bot, message: BotTemplates.importedLine(bot) };
     } catch (err) { return { ok: false, error: 'Could not read that file.' }; }
   });
+
+  // Piece 71: Marketplace packs, shared teams and the built-in gallery.
+  ipcMain.handle('rook:marketplaceState', () => {
+    if (mode === ABLITERATED) return { ok: true, off: true, line: Marketplace.ABLITERATED_LINE, body: Marketplace.ABLITERATED_BODY };
+    const db = store.load();
+    const saved = marketplaceStore.load();
+    const bots = (db.bots || []).filter((b) => !b.archived).map((b) => ({ id: b.id, name: b.name, job: b.job || '', color: b.color || 'blue' }));
+    return {
+      ok: true, off: false, line: Marketplace.NO_LINK_LINE, noSecrets: Marketplace.NO_SECRETS_LINE,
+      gallery: Marketplace.galleryPublic(), shared: saved.shared, added: saved.added, bots,
+      minTeam: Marketplace.MIN_TEAM, maxTeam: Marketplace.MAX_TEAM,
+    };
+  });
+  ipcMain.handle('rook:marketplaceAddGallery', (e, { key } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Marketplace.ABLITERATED_BODY };
+    const g = Marketplace.galleryByKey(key);
+    if (!g) return { ok: false, error: 'That gallery bot was not found.' };
+    const db = store.load();
+    const packed = { name: g.name, purpose: g.purpose, color: g.color, prompt: g.prompt, model: g.model, allowedTools: g.allowedTools, skills: g.skills, routines: g.routines };
+    const now = Date.now();
+    const added = marketplaceAddParsed(db, { kind: 'bot', teamName: '', handoff: '', bots: [packed] }, 'gallery', now);
+    store.save();
+    syncService.requestSync();
+    sendEvent({ type: 'botsUpdated' });
+    const b = added[0];
+    return { ok: true, bot: { id: b.id, name: b.name }, message: `Added ${b.name} from the gallery.`, added: b };
+  });
+  ipcMain.handle('rook:marketplaceShareBot', async (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Marketplace.ABLITERATED_BODY };
+    const db = store.load();
+    const bot = (db.bots || []).find((b) => Number(b.id) === Number(id));
+    if (!bot) return { ok: false, error: 'That bot no longer exists.' };
+    const built = Marketplace.buildBotPack({ bot, skills: marketplaceSkillsFor(db, bot.id), routines: marketplaceRoutinesFor(db, bot.id) });
+    if (!built.ok) return { ok: false, error: built.error, field: built.field, refused: !!built.refused };
+    try {
+      const out = await dialog.showSaveDialog(win, { title: 'Share bot pack', defaultPath: built.fileName, filters: [{ name: 'Rook pack', extensions: ['rookpack'] }] });
+      if (out.canceled || !out.filePath) return { ok: false, canceled: true, error: 'Share canceled.' };
+      const fileName = path.basename(out.filePath).endsWith(Marketplace.EXTENSION) ? path.basename(out.filePath) : path.basename(out.filePath) + Marketplace.EXTENSION;
+      const target = path.join(path.dirname(out.filePath), fileName);
+      fs.writeFileSync(target, built.text, 'utf8');
+      marketplaceStore.recordShared({ kind: 'bot', name: bot.name, fileName, count: 1, filePath: target });
+      return { ok: true, filePath: target, fileName, message: `Saved ${fileName}. ${Marketplace.NO_LINK_LINE} ${Marketplace.NO_SECRETS_LINE}` };
+    } catch (err) { return { ok: false, error: 'Could not write that pack.' }; }
+  });
+  ipcMain.handle('rook:marketplaceExportTeam', async (e, { name, handoff, botIds } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Marketplace.ABLITERATED_BODY };
+    const db = store.load();
+    const ids = Array.isArray(botIds) ? botIds.map(Number).filter((n) => Number.isFinite(n)) : [];
+    const members = ids.map((id) => {
+      const bot = (db.bots || []).find((b) => Number(b.id) === id);
+      return bot ? { bot, skills: marketplaceSkillsFor(db, bot.id), routines: marketplaceRoutinesFor(db, bot.id) } : null;
+    }).filter(Boolean);
+    const built = Marketplace.buildTeamPack({ name, handoff, members });
+    if (!built.ok) return { ok: false, error: built.error, field: built.field, refused: !!built.refused };
+    try {
+      const out = await dialog.showSaveDialog(win, { title: 'Share team pack', defaultPath: built.fileName, filters: [{ name: 'Rook team pack', extensions: ['rookpack'] }] });
+      if (out.canceled || !out.filePath) return { ok: false, canceled: true, error: 'Share canceled.' };
+      const fileName = path.basename(out.filePath).endsWith(Marketplace.EXTENSION) ? path.basename(out.filePath) : path.basename(out.filePath) + Marketplace.EXTENSION;
+      const target = path.join(path.dirname(out.filePath), fileName);
+      fs.writeFileSync(target, built.text, 'utf8');
+      marketplaceStore.recordShared({ kind: 'team', name: String(name || '').trim(), fileName, count: members.length, filePath: target });
+      return { ok: true, filePath: target, fileName, message: `Saved team pack ${fileName} with ${members.length} bots. ${Marketplace.NO_LINK_LINE} ${Marketplace.NO_SECRETS_LINE}` };
+    } catch (err) { return { ok: false, error: 'Could not write that team pack.' }; }
+  });
+  ipcMain.handle('rook:marketplacePickPack', async () => {
+    if (mode === ABLITERATED) return { ok: false, error: Marketplace.ABLITERATED_BODY };
+    try {
+      const picked = await dialog.showOpenDialog(win, { title: 'Import pack', properties: ['openFile'], filters: [{ name: 'Rook pack', extensions: ['rookpack', 'rookbot', 'json'] }] });
+      if (picked.canceled || !picked.filePaths || !picked.filePaths[0]) return { ok: false, canceled: true, error: 'Import canceled.' };
+      const text = fs.readFileSync(picked.filePaths[0], 'utf8');
+      const db = store.load();
+      const res = Marketplace.parsePack(text, db.bots || []);
+      if (!res.ok) return { ok: false, error: res.error, field: res.field, refused: !!res.refused };
+      return { ok: true, preview: res.preview, packText: text, fileName: path.basename(picked.filePaths[0]) };
+    } catch (err) { return { ok: false, error: 'Could not read that pack file.' }; }
+  });
+  ipcMain.handle('rook:marketplaceCommitImport', (e, { packText } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Marketplace.ABLITERATED_BODY };
+    if (!packText) return { ok: false, error: 'That pack is empty.' };
+    const db = store.load();
+    const res = Marketplace.parsePack(packText, db.bots || []);
+    if (!res.ok) return { ok: false, error: res.error, field: res.field, refused: !!res.refused };
+    const added = marketplaceAddParsed(db, res, 'pack', Date.now());
+    store.save();
+    syncService.requestSync();
+    sendEvent({ type: 'botsUpdated' });
+    const names = added.map((b) => b.name).join(', ');
+    const message = res.kind === 'team' ? `Added team ${res.teamName}: ${names}.` : `Added ${names}.`;
+    return { ok: true, added, message, kind: res.kind };
+  });
+
   ipcMain.handle('rook:botChat', (e, { botId }) => {
     if (mode === ABLITERATED) return { ok: false, error: 'Bot chats are off in Abliterated mode.' };
     const bot = activeBots().find((b) => Number(b.id) === Number(botId));

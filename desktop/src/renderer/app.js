@@ -53,6 +53,8 @@ let approvalsRenderSeq = 0;
 let botSettings = null;
 let runRows = [];
 let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null, template: 'blank', instructions: '', model: '', denyApps: new Set(), denyTools: new Set(), selectedId: null };
+// Piece 71: Marketplace packs, shared teams and the built-in gallery.
+let marketplaceUi = { preview: null, packText: '', error: '', message: '', pendingPick: false };
 function applyBotTemplate(t) {
   const tpl = t || { key: 'blank', label: 'Blank', job: '', instructions: '', color: 'blue', model: '', denyApps: [], denyTools: [], notify: true };
   botsUi.template = tpl.key; botsUi.name = tpl.key === 'blank' ? '' : tpl.label; botsUi.job = tpl.job || '';
@@ -1145,6 +1147,173 @@ async function renderApprovals(message) {
   }
 }
 
+async function marketplacePickPack() {
+  marketplaceUi.error = '';
+  const r = await window.rook.marketplacePickPack();
+  if (!r || !r.ok) {
+    if (!r || !r.canceled) marketplaceUi.error = (r && r.error) || 'Could not read that pack file.';
+    renderMarketplace();
+    return;
+  }
+  marketplaceUi.preview = r.preview;
+  marketplaceUi.packText = r.packText;
+  renderMarketplace();
+}
+
+function openMarketplaceImport() {
+  marketplaceUi.error = ''; marketplaceUi.message = ''; marketplaceUi.preview = null; marketplaceUi.packText = '';
+  marketplaceUi.pendingPick = true;
+  showView('marketplace');
+}
+
+async function renderMarketplace() {
+  const body = $('marketplaceBody');
+  if (!body) return;
+  body.innerHTML = '';
+  body.appendChild(el('h2', 'hub-title', 'Marketplace'));
+  if (mode === 'ABLITERATED') {
+    const c = el('div', 'card'); c.id = 'marketplaceOff';
+    c.appendChild(el('h3', null, 'Marketplace: off'));
+    c.appendChild(el('p', 'muted', 'Abliterated mode never saves or imports packs. Nothing is read or written.'));
+    body.appendChild(c);
+    return;
+  }
+  const st = await window.rook.marketplaceState();
+  if (!st || st.off) {
+    const c = el('div', 'card'); c.id = 'marketplaceOff';
+    c.appendChild(el('h3', null, (st && st.line) || 'Marketplace: off'));
+    c.appendChild(el('p', 'muted', (st && st.body) || 'Marketplace is off in Abliterated mode.'));
+    body.appendChild(c);
+    return;
+  }
+  body.appendChild(el('div', 'page-lead', 'Share a bot or a team of 2 to 6 bots as one pack file, add a ready bot from the gallery, or import a pack after you check the preview card. ' + (st.line || '') + ' ' + (st.noSecrets || '')));
+  if (marketplaceUi.message) body.appendChild(el('p', 'status-ok', marketplaceUi.message));
+  if (marketplaceUi.error) { const e = el('p', 'status-bad', marketplaceUi.error); e.id = 'marketplaceError'; body.appendChild(e); }
+
+  // Import pack and preview card. Nothing is saved until Add.
+  const importCard = el('div', 'card'); importCard.id = 'marketplaceImportCard';
+  importCard.appendChild(el('h3', null, 'Import a pack'));
+  importCard.appendChild(el('p', 'muted', 'Open a .rookpack or old .rookbot file. You will see a preview card with name, purpose, tools and skills before anything is added.'));
+  const importBtn = el('button', 'mini-btn', 'Import pack'); importBtn.type = 'button'; importBtn.id = 'marketplaceImport';
+  importBtn.onclick = () => marketplacePickPack();
+  importCard.appendChild(importBtn);
+  body.appendChild(importCard);
+  if (marketplaceUi.preview) {
+    const p = marketplaceUi.preview;
+    const card = el('div', 'card marketplace-preview'); card.id = 'marketplacePreview';
+    card.appendChild(el('h3', null, p.kind === 'team' ? `Preview team pack: ${p.name}` : `Preview bot: ${p.name}`));
+    if (p.kind === 'team') {
+      card.appendChild(el('div', 'marketplace-purpose', 'Handoff: ' + (p.handoff || '')));
+      for (const b of (p.bots || [])) {
+        const box = el('div', 'marketplace-preview-bot');
+        box.appendChild(el('div', 'marketplace-name', `${b.name} — ${b.purpose || 'No purpose line'}`));
+        box.appendChild(el('div', 'muted', 'Tools: ' + (b.toolsLine || 'No tools')));
+        box.appendChild(el('div', 'muted', 'Skills: ' + ((b.skillNames || []).join(', ') || 'No skills')));
+        if ((b.routineNames || []).length) box.appendChild(el('div', 'muted', 'Routines: ' + b.routineNames.join(', ')));
+        card.appendChild(box);
+      }
+    } else {
+      card.appendChild(el('div', 'marketplace-purpose', p.purpose || 'No purpose line'));
+      card.appendChild(el('div', 'muted', 'Tools: ' + (p.toolsLine || 'No tools')));
+      card.appendChild(el('div', 'muted', 'Skills: ' + ((p.skillNames || []).join(', ') || 'No skills')));
+      if ((p.routineNames || []).length) card.appendChild(el('div', 'muted', 'Routines: ' + p.routineNames.join(', ')));
+    }
+    card.appendChild(el('p', 'muted', 'Nothing is added until you tap Add.'));
+    const row = el('div', 'card-actions');
+    const add = el('button', 'primary-btn', 'Add'); add.type = 'button'; add.id = 'marketplaceAdd';
+    add.onclick = async () => {
+      const r = await window.rook.marketplaceCommitImport(marketplaceUi.packText);
+      if (!r || !r.ok) { marketplaceUi.error = (r && r.error) || 'Could not add that pack.'; }
+      else { marketplaceUi.message = r.message || 'Added.'; marketplaceUi.error = ''; marketplaceUi.preview = null; marketplaceUi.packText = ''; }
+      renderMarketplace();
+    };
+    const cancel = el('button', 'mini-btn', 'Cancel'); cancel.type = 'button'; cancel.id = 'marketplaceCancel';
+    cancel.onclick = () => { marketplaceUi.preview = null; marketplaceUi.packText = ''; marketplaceUi.error = ''; renderMarketplace(); };
+    row.appendChild(add); row.appendChild(cancel); card.appendChild(row);
+    body.appendChild(card);
+  }
+
+  // Built-in gallery: real ready bots with purpose, tools and skills. No reviews or counts.
+  const gal = el('div', 'marketplace-section'); gal.id = 'marketplaceGallery';
+  gal.appendChild(el('h3', 'section-title', 'Gallery'));
+  gal.appendChild(el('p', 'muted', 'Ready bots that ship with Rook. One tap adds the bot and its skills. Names that clash get a number.'));
+  const grid = el('div', 'gallery-grid');
+  for (const g of (st.gallery || [])) {
+    const c = el('div', 'card marketplace-card'); c.id = 'gallery_' + g.key;
+    const h = el('div', 'marketplace-card-head');
+    h.appendChild(el('h4', null, g.name));
+    const add = el('button', 'mini-btn', 'Add'); add.type = 'button'; add.id = 'galleryAdd_' + g.key;
+    add.onclick = async () => {
+      const r = await window.rook.marketplaceAddGallery(g.key);
+      if (!r || !r.ok) { marketplaceUi.error = (r && r.error) || 'Could not add that bot.'; marketplaceUi.message = ''; }
+      else { marketplaceUi.message = r.message || `Added ${g.name}.`; marketplaceUi.error = ''; }
+      renderMarketplace();
+    };
+    h.appendChild(add); c.appendChild(h);
+    c.appendChild(el('div', 'marketplace-purpose', g.purpose));
+    c.appendChild(el('div', 'muted', 'Tools: ' + g.toolsLine));
+    c.appendChild(el('div', 'muted', 'Skills: ' + ((g.skillNames || []).join(', ') || 'No skills')));
+    if ((g.routines || []).length) c.appendChild(el('div', 'muted', 'Routine: ' + g.routines.map((r) => r.name).join(', ')));
+    grid.appendChild(c);
+  }
+  gal.appendChild(grid);
+  body.appendChild(gal);
+
+  // Share a team of 2 to 6 bots as one pack.
+  const teamCard = el('div', 'card'); teamCard.id = 'marketplaceTeamShare';
+  teamCard.appendChild(el('h3', null, 'Share a team'));
+  teamCard.appendChild(el('p', 'muted', `Pick ${st.minTeam} to ${st.maxTeam} bots. One team pack saves the team name, how they hand off work, and each bot's prompt, tools, skills and routines.`));
+  const teamLabel = el('label', null, 'Team name'); teamLabel.htmlFor = 'teamPackName'; teamCard.appendChild(teamLabel);
+  const teamName = document.createElement('input'); teamName.type = 'text'; teamName.id = 'teamPackName'; teamName.maxLength = 80; teamName.placeholder = 'For example: Local Reach crew'; teamCard.appendChild(teamName);
+  const handLabel = el('label', null, 'How they hand off work'); handLabel.htmlFor = 'teamPackHandoff'; teamCard.appendChild(handLabel);
+  const teamHandoff = document.createElement('textarea'); teamHandoff.id = 'teamPackHandoff'; teamHandoff.rows = 2; teamHandoff.maxLength = 1000; teamHandoff.placeholder = 'For example: Lead finder finds leads, Writer drafts the first note, Errand runner books the follow-up.'; teamCard.appendChild(teamHandoff);
+  teamCard.appendChild(el('div', 'muted', 'Pick bots:'));
+  const picks = el('div', 'team-pick-list');
+  for (const b of (st.bots || [])) {
+    const row = el('label', 'switch-row team-pick-row');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'team-pack-pick'; cb.value = String(b.id); cb.id = 'teamPackPick_' + b.id;
+    row.appendChild(cb); row.appendChild(el('span', null, `${b.name} — ${b.job || 'No purpose line'}`));
+    picks.appendChild(row);
+  }
+  teamCard.appendChild(picks);
+  const shareTeam = el('button', 'primary-btn', 'Share team pack'); shareTeam.type = 'button'; shareTeam.id = 'shareTeamPack';
+  shareTeam.onclick = async () => {
+    const ids = [...teamCard.querySelectorAll('.team-pack-pick:checked')].map((x) => Number(x.value));
+    const r = await window.rook.marketplaceExportTeam({ name: teamName.value, handoff: teamHandoff.value, botIds: ids });
+    if (!r || !r.ok) { if (!r || !r.canceled) { marketplaceUi.error = (r && r.error) || 'Could not save that team pack.'; marketplaceUi.message = ''; } }
+    else { marketplaceUi.message = r.message || 'Saved team pack.'; marketplaceUi.error = ''; }
+    renderMarketplace();
+  };
+  teamCard.appendChild(shareTeam);
+  body.appendChild(teamCard);
+
+  const shared = el('div', 'card'); shared.id = 'marketplaceShared';
+  shared.appendChild(el('h3', null, 'Shared by me'));
+  const sharedRows = Array.isArray(st.shared) ? st.shared : [];
+  if (!sharedRows.length) shared.appendChild(el('div', 'muted', 'No packs shared yet. Use Share bot on a bot page or Share a team here.'));
+  for (const s of sharedRows) {
+    const line = el('div', 'marketplace-row');
+    line.appendChild(el('div', 'p42-rule-title', `${s.kind === 'team' ? 'Team' : 'Bot'}: ${s.name} · ${s.fileName}`));
+    line.appendChild(el('div', 'muted', `${s.count > 1 ? s.count + ' bots · ' : ''}${new Date(s.at).toLocaleString()}${s.filePath ? ' · ' + s.filePath : ''}`));
+    shared.appendChild(line);
+  }
+  body.appendChild(shared);
+
+  const added = el('div', 'card'); added.id = 'marketplaceAdded';
+  added.appendChild(el('h3', null, 'Added by me'));
+  const addedRows = Array.isArray(st.added) ? st.added : [];
+  if (!addedRows.length) added.appendChild(el('div', 'muted', 'No bots added yet. Add one from the gallery or import a pack.'));
+  for (const a of addedRows) {
+    const line = el('div', 'marketplace-row');
+    line.appendChild(el('div', 'p42-rule-title', a.name));
+    line.appendChild(el('div', 'muted', `${a.kind === 'team' ? 'Team' : 'Bot'} · ${a.source} · ${(a.botNames || []).join(', ')} · ${new Date(a.at).toLocaleString()}`));
+    added.appendChild(line);
+  }
+  body.appendChild(added);
+
+  if (marketplaceUi.pendingPick) { marketplaceUi.pendingPick = false; setTimeout(() => marketplacePickPack(), 0); }
+}
+
 async function renderBotsHub(body) {
   let inbox = null;
   try { inbox = await window.rook.inboxGet(); } catch (e) { inbox = null; }
@@ -1279,12 +1448,12 @@ async function renderBotsHub(body) {
   topActions.appendChild(newBtn);
   const importBtn = el('button', 'mini-btn hub-import-bot', 'Import bot');
   importBtn.type = 'button'; importBtn.id = 'hubImportBot';
-  importBtn.onclick = async () => {
-    const r = await window.rook.botImport();
-    if (r && r.ok) { botsUi.message = r.message; botsUi.error = ''; } else if (!r || !r.canceled) { botsUi.error = (r && r.error) || 'Could not import that bot.'; botsUi.message = ''; }
-    renderHub('bots');
-  };
+  importBtn.onclick = () => openMarketplaceImport();
   topActions.appendChild(importBtn);
+  const marketplaceBtn = el('button', 'mini-btn hub-marketplace', 'Marketplace');
+  marketplaceBtn.type = 'button'; marketplaceBtn.id = 'hubMarketplace';
+  marketplaceBtn.onclick = () => showView('marketplace');
+  topActions.appendChild(marketplaceBtn);
   body.appendChild(topActions);
   if (botsUi.message) body.appendChild(el('p', 'status-ok', botsUi.message));
   if (botsUi.error) body.appendChild(el('p', 'status-bad', botsUi.error));
@@ -1388,9 +1557,12 @@ async function renderBotsHub(body) {
   layout.appendChild(detail);
   body.appendChild(layout);
 
-  const groupRow = (await window.rook.nav()).areaRows.bots[0];
+  const botNavRows = (await window.rook.nav()).areaRows.bots || [];
+  const marketplaceRow = botNavRows.find((r) => r.key === 'marketplace');
+  if (marketplaceRow) body.appendChild(hubRow(marketplaceRow, () => showView(marketplaceRow.target)));
+  const groupRow = botNavRows.find((r) => r.key === 'groups') || botNavRows[0];
   body.appendChild(el('div', 'page-section-title', 'Conversations'));
-  body.appendChild(hubRow(groupRow, () => showView(groupRow.target)));
+  if (groupRow) body.appendChild(hubRow(groupRow, () => showView(groupRow.target)));
 }
 function parsePermList(raw) {
   return new Set(String(raw || '').split(',').map((x) => x.trim()).filter(Boolean));
@@ -1570,6 +1742,13 @@ function renderBotSettings() {
     await openBotSettings(r.bot.id);
     if (botSettings) { botSettings.message = r.message || `Made ${r.bot.name}. It has no chats or memory.`; renderBotSettings(); }
   };
+  const share = el('button', 'mini-btn', 'Share bot'); share.type = 'button'; share.id = 'botSetShare';
+  share.onclick = async () => {
+    const r = await window.rook.marketplaceShareBot(bot.id);
+    if (!r || !r.ok) { if (!r || !r.canceled) { st.error = (r && r.error) || 'Could not share that bot.'; st.message = ''; } }
+    else { st.message = r.message || 'Saved bot pack.'; st.error = ''; }
+    renderBotSettings();
+  };
   const exp = el('button', 'mini-btn', 'Export bot'); exp.type = 'button'; exp.id = 'botSetExport';
   exp.onclick = async () => {
     const r = await window.rook.botExport(bot.id);
@@ -1577,12 +1756,8 @@ function renderBotSettings() {
     st.message = r.message; st.error = ''; renderBotSettings();
   };
   const imp = el('button', 'mini-btn', 'Import bot'); imp.type = 'button'; imp.id = 'botSetImport';
-  imp.onclick = async () => {
-    const r = await window.rook.botImport();
-    if (!r || !r.ok) { if (!r || !r.canceled) toast((r && r.error) || 'Could not import that bot.'); return; }
-    st.message = r.message; st.error = ''; renderBotSettings();
-  };
-  actRow.appendChild(pauseBtn); actRow.appendChild(dup); actRow.appendChild(exp); actRow.appendChild(imp);
+  imp.onclick = () => openMarketplaceImport();
+  actRow.appendChild(pauseBtn); actRow.appendChild(dup); actRow.appendChild(share); actRow.appendChild(exp); actRow.appendChild(imp);
   actionsCard.appendChild(actRow);
   actionsCard.appendChild(el('p', 'muted', 'No keys, no chats, no memory and no Vault values are in the file.'));
   body.appendChild(actionsCard);
@@ -2215,7 +2390,7 @@ function showView(view) {
   // Piece 44: an area tab opens its hub. Feature views still open directly from a hub card.
   if (String(view).startsWith('hub-')) {
     currentView = 'hub';
-    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals', 'bookings', 'payments']) {
+    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals', 'bookings', 'payments']) {
       $(v + 'View').classList.toggle('hidden', v !== 'hub');
     }
     botChat = null;
@@ -2229,7 +2404,7 @@ function showView(view) {
     return;
   }
   currentView = view;
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals', 'bookings', 'payments']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals', 'bookings', 'payments']) {
     $(v + 'View').classList.toggle('hidden', v !== view);
   }
   if (view !== 'botChat') { botChat = null; }
@@ -2240,6 +2415,7 @@ function showView(view) {
   if (view === 'memory') renderMemory();
   if (view === 'settings') renderSettings();
   if (view === 'botSettings') renderBotSettings();
+  if (view === 'marketplace') renderMarketplace();
   if (view === 'timers') renderTimers();
   if (view === 'library') renderLibrary();
   if (view === 'workshop') renderWorkshop();

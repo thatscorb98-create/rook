@@ -2,6 +2,12 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.66.0 / desktop 0.50.0 (Piece 71) - bot marketplace and shared teams
+- Marketplace row in Settings and Bots with Shared by me, Added by me and a built-in gallery of eight ready bots (Researcher, Writer, Money tracker, Lead finder, Meeting notes, Code helper, Errand runner, Trip planner), each with a real purpose line, tools and skills and one-tap add. No fake reviews or counts.
+- Share bot makes one portable `.rookpack` file with name, purpose, colour, prompt, skills, allowed tools, model choice and routine list. Secrets, memory, chat history, files and Vault entries are never included. A key, token or password-shaped string in the prompt or skill text refuses to write the pack and names the field. Share a team saves 2 to 6 bots in one pack with the team name and handoff line.
+- Import pack opens a file picker and shows a preview card (name, purpose, tools it gets, skills it brings) with Add and Cancel. A name clash gets `Rook 2`. Nothing is added or run until Add. Old `.rookbot` packs and packs with missing fields import with safe defaults. Same pack format on phone and desktop.
+- Abliterated mode keeps Marketplace off: no packs saved or imported. No share link service is built in Rook, so the pack file is the handoff. Proof in docs/proof-p71/REPORT.md.
+
 ## 1.65.0 / desktop 0.49.0 (Piece 70) - Slack, Microsoft Teams and X
 - One Connections area in Settings lists Slack, Microsoft Teams and X with connected state, Test and Disconnect. Slack takes your own bot token and workspace name; Teams signs in with Microsoft's documented device-code card and Microsoft Graph; X takes your own API key and secret plus access token and secret. Tokens are encrypted the same way as other keys (desktop encrypted settings file, phone vault_meta), never shown again, and never printed in logs or chat. A missing, wrong or no-scope token gets one plain line.
 - Slack tools: list channels, read recent channel messages, read a thread, search messages, unread and mentions for you, send to a channel, reply in a thread and DM a person by name. Teams tools: list teams and channels, read a channel, list and read chats, send. X tools: home timeline, search posts, read a post with replies, post and reply using OAuth 1.0a. Only documented Slack Web API, Microsoft identity/Graph and X API v2 endpoints are called.

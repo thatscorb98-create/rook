@@ -6,6 +6,10 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.66.0" to listOf(
+            "Marketplace is here for bots and teams. Open Marketplace from Bots or Settings to add any of eight ready bots (Researcher, Writer, Money tracker, Lead finder, Meeting notes, Code helper, Errand runner, Trip planner), share a bot as one pack file, or share a team of 2 to 6 bots with its name and handoff line.",
+            "Packs carry only name, purpose, colour, prompt, skills, allowed tools, model choice and routine list. Secrets, memory, chats, files and Vault entries are never included, and a pack with a key, token or password-shaped string in the prompt or skill text is refused and names the field. Import shows a preview card with name, purpose, tools and skills, uses Rook 2 on a name clash, and adds nothing until Add. Abliterated mode keeps Marketplace off. Desktop 0.50.0, phone 1.66.0 (versionCode 91)."
+        ),
         "1.65.0" to listOf(
             "Connect your own Slack workspace, Microsoft Teams and X account in Settings > Connections, then ask in plain words. Rook reads channels, threads, chats, home timelines and search results, and every send, reply, DM or post shows an approval card with the exact text and the character count for X, then waits for your tap. Slack triggers can start a bot run on a new message or a mention of you, with no new queue.",
             "Tokens stay encrypted the same way as other keys. One plain line explains a missing, wrong or no-scope token. Microsoft Teams signs in with Microsoft's device-code card; X uses your own API key and secret with access token and secret. Abliterated mode keeps Slack, Teams and X off, saves no tokens and sends nothing. Version 1.65.0 (versionCode 90) on phone, 0.49.0 on desktop."

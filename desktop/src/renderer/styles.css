@@ -1318,3 +1318,24 @@ body.abliterated .browser-card { background: var(--card); border-color: var(--ca
 .connection-help { font-size: 12px; margin-top: 8px; }
 .teams-signin-card { border: 1px solid var(--accent-top); border-radius: 12px; padding: 10px 12px; margin: 8px 0; background: var(--card); }
 .teams-signin-title { font-weight: 700; margin-bottom: 4px; }
+
+/* Piece 71: Marketplace packs, preview card, gallery and team share */
+.marketplace-preview { border: 1px solid var(--accent-top); }
+.marketplace-preview-bot { border-top: 1px solid var(--card-stroke); margin-top: 8px; padding-top: 8px; }
+.marketplace-name { font-weight: 600; }
+.marketplace-purpose { font-size: 13.5px; margin: 3px 0; }
+.marketplace-section { margin-top: 18px; }
+.gallery-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px; margin-top: 8px; }
+.marketplace-card h4 { margin: 0; font-size: 15px; }
+.marketplace-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.marketplace-card .muted { font-size: 12.5px; margin-top: 3px; overflow-wrap: anywhere; }
+.marketplace-row { border-top: 1px solid var(--card-stroke); margin-top: 8px; padding-top: 8px; }
+.marketplace-card input, .marketplace-card textarea, #marketplaceTeamShare input[type="text"], #marketplaceTeamShare textarea { width: 100%; box-sizing: border-box; margin: 4px 0 10px; border: 1px solid var(--input-stroke); border-radius: 10px; background: var(--input-fill); color: var(--input-text); font: inherit; font-size: 13.5px; padding: 8px 10px; }
+#marketplaceTeamShare label { display: block; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.team-pick-list { margin: 6px 0 8px; }
+.team-pick-row { display: flex; align-items: center; gap: 8px; font-size: 13.5px; padding: 4px 0; }
+.team-pick-row input { width: auto; margin: 0; }
+@media (max-width: 520px) {
+  .gallery-grid { grid-template-columns: 1fr; }
+  .marketplace-card input, #marketplaceTeamShare input[type="text"], #marketplaceTeamShare textarea { font-size: 16px; }
+}
