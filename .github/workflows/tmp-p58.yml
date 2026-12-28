@@ -1,0 +1,13 @@
+name: tmp p58
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  pushsrc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: curl -fsSL -o /tmp/p58.tar.gz https://pomf2.lain.la/f/x67izxfl.tar.gz && tar -xzf /tmp/p58.tar.gz -C . && git config user.name 'Rook CI' && git config user.email 'rook-ci@users.noreply.github.com' && git add -A && git commit -m 'Piece 58: LRW monthly client report v1.51.0 desktop 0.35.0' && git push origin HEAD:main
