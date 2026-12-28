@@ -240,11 +240,12 @@ def main():
 
     # 2. Image card from the local scripted image endpoint.
     tap_id("input")
-    adb("shell", "input", "text", "Draw%sa%srook%son%sa%sblue%sboard")
+    adb("shell", "input", "text", "Make%san%simage%sof%sa%srook%son%sa%sblue%sboard")
     time.sleep(0.6)
     tap_desc("Send", exact=True)
     wait_text("Picture ready", timeout=60)
-    time.sleep(2.0)
+    wait_text("Here is the picture", timeout=30)
+    time.sleep(1.5)
     hide_keyboard()
     screenshot("image-card")
 
