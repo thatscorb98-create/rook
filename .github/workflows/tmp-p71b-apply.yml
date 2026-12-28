@@ -1,0 +1,27 @@
+name: tmp p71b apply
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply zip
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://tmpfiles.org/dl/1798476924.26ae8b9e907ac53b/wjAD8uEjj7BG/p71b_apply.zip" -o /tmp/p71b_apply.zip
+          echo "73a2b0c7eb24c68028208b8a8c059943eb0a1195a3a13afb5befd75f4d301a3e  /tmp/p71b_apply.zip" | sha256sum -c -
+          unzip -oq /tmp/p71b_apply.zip -d .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; else
+            git commit -m "Piece 71b: stop update prompt loop (phone 1.67.0, desktop 0.51.0)"
+            git push
+          fi
+          echo "TREE=$(git rev-parse HEAD^{tree})"
+          git log -1 --format="COMMIT=%H"
