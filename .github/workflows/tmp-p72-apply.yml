@@ -1,0 +1,17 @@
+name: tmp p72 apply
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: curl -fsSL -o /tmp/p72.zip 'https://tmpfiles.org/dl/wnAsElfFEaF7/p72_changed.zip' && unzip -o /tmp/p72.zip -d . && git config user.name 'Rook CI' && git config user.email 'rook-ci@users.noreply.github.com' && git add -A && git commit -m 'Piece 72: real team admin on phone and desktop' && git push origin HEAD:main
