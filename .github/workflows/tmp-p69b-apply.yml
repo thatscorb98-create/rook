@@ -1,0 +1,13 @@
+name: tmp p69b apply
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - run: curl -fsSL -o /tmp/p69b.zip 'https://tmpfiles.org/dl/1798465063.d36b860973ed4049/wUA689SvfJzq/p69b_changed.zip' && unzip -o /tmp/p69b.zip -d . && git config user.name 'Rook CI' && git config user.email 'rook-ci@users.noreply.github.com' && git add -A && git commit -m 'Piece 69b fix What'"'"'s new card overflow with shared constrained dialogs' && git push origin HEAD:main
