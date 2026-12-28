@@ -2,6 +2,17 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.49.0 - 2026-12-28
+
+Piece 56: Local Reach Workshop weekly money review on phone and desktop. Phone 1.49.0 (versionCode 74), desktop 0.33.0.
+
+- **This week view:** `Computer -> Local Reach Workshop -> This week` sits next to Dashboard. It covers Monday 00:00 to Sunday 23:59 local time, with `<` and `>` stepping one week and `This week` jumping to the current week. All numbers come from real `lrw_events` and deal/invoice rows. A week with no events says `No activity recorded this week.` and uncomputable numbers say `Not enough data yet` with what is missing.
+- **Money, work and rates:** the header line shows the local date range and a one-line sentence built from the numbers, for example `3 new leads, 2 replies, 2 deals closed, $450.00 invoiced, $300.00 paid.` Five money cards show invoiced, paid, still unpaid (all open invoices), deals closed with total value, and average deal value. Five work cards show leads found, emails or drafts sent, replies, interested replies, and calls and visits logged, each with `+2`, `-1` or `same` against last week. Rates show percentage and counts (`2 of 7 replies`) or `—` with `Not enough data yet` when the base is zero; never NaN. Money uses integer cents with two decimals and `$`.
+- **8-week table:** one row per week for the last 8 weeks, current week and newest first, with leads, sent, replies, deals closed, invoiced and paid. On phone the table scrolls sideways inside its card and never runs off screen.
+- **What needs you this week:** real rows only: unpaid invoices past 14 days, open deals with no contact in 7 days, leads with a follow-up due and not sent, and drafts not sent. Each line names the lead or client, the amount or age, and has one button to that lead, deal, invoice or draft; missing rows are skipped, and an empty list says `Nothing needs you this week.`
+- **Export:** `Copy the week as text` copies the same numbers as plain readable lines; `Save as a file` writes markdown (`lrw-week-YYYY-MM-DD.md`) into Rook documents (phone: app documents folder). Phone and desktop use the same shared rules, words and numbers.
+- **Version:** phone 1.49.0 (versionCode 74), desktop 0.33.0. Backup branch `backup-before-p56-weekly-money` at `3a0c0bb`. Proof in `docs/proof-p56/`.
+
 ## 1.48.0 - 2026-12-27
 
 Piece 55: readable step display, real table view and file cards on phone and desktop. Phone 1.48.0 (versionCode 73), desktop 0.32.0.

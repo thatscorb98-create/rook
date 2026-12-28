@@ -44,6 +44,7 @@ class LrwActivity : AppCompatActivity() {
     private lateinit var scrollRoot: ScrollView
     private var boardFilter = "all"
     private var logSeq = 0L
+    private var pendingFocus = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -54,6 +55,7 @@ class LrwActivity : AppCompatActivity() {
         db = MemoryDb(this)
         store = LrwStore(File(filesDir, "lrw"), incognito = { incognito() }, mirror = if (incognito()) null else db)
         OwnEmailRuntime.init(this)
+        pendingFocus = intent.getStringExtra("focus").orEmpty()
         if (!incognito() && OwnEmailRuntime.service().stored() == null) {
             lifecycleScope.launch {
                 withContext(Dispatchers.IO) { OwnEmailRuntime.service().ensureInbox() }
@@ -104,12 +106,20 @@ class LrwActivity : AppCompatActivity() {
             setPadding(dp(2), dp(2), dp(2), dp(6))
         })
         if (mode() == Mode.NORMAL) {
+            val quickRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(6)) }
             val dashBtn = Button(this).apply { text = "Dashboard"; isAllCaps = false }
             Ui.primaryButton(dashBtn, palette, d, 13f)
             dashBtn.setOnClickListener {
                 startActivity(Intent(this, DashboardActivity::class.java).putExtra("mode", Mode.NORMAL.name))
             }
-            column.addView(dashBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(2); bottomMargin = dp(6) })
+            quickRow.addView(dashBtn, LinearLayout.LayoutParams(0, dp(44), 1f).apply { topMargin = dp(2) })
+            val weekBtn = Button(this).apply { text = "This week"; isAllCaps = false }
+            Ui.primaryButton(weekBtn, palette, d, 13f)
+            weekBtn.setOnClickListener {
+                startActivity(Intent(this, LrwWeekActivity::class.java).putExtra("mode", Mode.NORMAL.name))
+            }
+            quickRow.addView(weekBtn, LinearLayout.LayoutParams(0, dp(44), 1f).apply { topMargin = dp(2); marginStart = dp(6) })
+            column.addView(quickRow)
             val shortcuts = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, dp(6)) }
             val workflowsBtn = Button(this).apply { text = "Workflows"; isAllCaps = false }
             Ui.primaryButton(workflowsBtn, palette, d, 13f)
@@ -719,6 +729,7 @@ class LrwActivity : AppCompatActivity() {
                 val box = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     setPadding(0, dp(6), 0, dp(10))
+                    tag = "draft:" + dr.optString("id")
                 }
                 val route = dr.optString("contactRoute")
                 val routeLine = if (route.isNotBlank()) "Contact route: ${dr.optString("contactType", "contact")} — $route" else "Contact route: none found yet"
@@ -813,6 +824,7 @@ class LrwActivity : AppCompatActivity() {
             wfText.append(parts.joinToString(", "))
         }
         list.addView(section("Workflow: ${wf.optString("name", "First money loop")} (${nodes.length()} nodes, ${links.length()} links)", wfText.toString().trim()))
+        applyPendingFocus()
     }
 
     private fun lrwRateText(pct: Any?): String {
@@ -868,6 +880,16 @@ class LrwActivity : AppCompatActivity() {
         val y = (scrollRoot.scrollY + locV[1] - locR[1] - dp(16)).coerceAtLeast(0)
         scrollRoot.post { scrollRoot.smoothScrollTo(0, y) }
         return true
+    }
+
+    private fun applyPendingFocus() {
+        if (pendingFocus.isBlank()) return
+        val want = pendingFocus
+        pendingFocus = ""
+        list.post {
+            val hit = scrollToTag(want)
+            if (hit) Toast.makeText(this, "Opened ${want.substringBefore(':')}.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun jumpBoardStep(leadId: String, leadName: String, ns: JSONObject) {

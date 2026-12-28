@@ -69,6 +69,8 @@ contextBridge.exposeInMainWorld('rook', {
   saveSkill: (payload) => ipcRenderer.invoke('rook:saveSkill', payload),
   lrwGet: () => ipcRenderer.invoke('rook:lrwGet'),
   lrwDashboard: (period) => ipcRenderer.invoke('rook:lrwDashboard', { period: period || '7d' }),
+  lrwWeekly: (offsetWeeks) => ipcRenderer.invoke('rook:lrwWeekly', { offsetWeeks: Number(offsetWeeks) || 0 }),
+  lrwWeeklySave: (offsetWeeks) => ipcRenderer.invoke('rook:lrwWeeklySave', { offsetWeeks: Number(offsetWeeks) || 0 }),
   dashboardDetail: (key) => ipcRenderer.invoke('rook:dashboardDetail', { key }),
   lrwSetSchedule: (time) => ipcRenderer.invoke('rook:lrwSetSchedule', { time }),
   lrwRunNow: () => ipcRenderer.invoke('rook:lrwRunNow'),

@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.33.0': [
+    'Weekly money review: Computer → Local Reach Workshop → This week is next to Dashboard. It covers Monday 00:00 to Sunday 23:59 local time, with < and > to step one week and This week to jump back. A week with no events says No activity recorded this week.',
+    'Five money cards show invoiced this week, paid this week, still unpaid across all open invoices, deals closed this week with total value, and average deal value. Five work cards show leads found, emails or drafts sent, replies, interested replies, and calls and visits logged, each with +2, -1 or same against last week. Rates show the counts behind each percentage and say Not enough data yet when the base is zero. The last 8 weeks sit in one table, newest first.',
+    'What needs you this week lists real unpaid invoices past 14 days, open deals with no contact in 7 days, due follow-ups and drafts not sent, each with one button to that lead or invoice. Copy the week as text and Save as a file write the same numbers as readable text and markdown in Rook documents. Phone shows the same words and numbers.',
+  ],
   '0.32.0': [
     'Tool steps now read as one short plain-English line, like Searching the web for small auto repair shops in Cleveland, Opening clevelandauto.com, Writing the file cleveland-auto-shops-dossier.md, Running check the websites, and Asking Helper 2 to check the websites. A short thinking line sits above. Show command opens the raw command JSON as plain copyable text and closes again; it starts closed for every step and on reload.',
     'A failed step shows the plain line plus a short reason in red, with Show command still there. JSON tool output shows a short plain summary line with Show raw for the full text instead of raw braces.',

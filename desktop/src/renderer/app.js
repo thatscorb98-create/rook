@@ -1350,7 +1350,7 @@ async function openBotChat(botId) {
   if (!r.ok) { toast(r.error || 'Could not open that bot chat.'); return; }
   botChat = r;
   currentView = 'botChat';
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
     $(v + 'View').classList.toggle('hidden', v !== 'botChat');
   }
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
@@ -1543,6 +1543,7 @@ function handleEvent(ev) {
   } else if (ev.type === 'lrwUpdated') {
     if (currentView === 'workshop') renderWorkshop();
     if (currentView === 'dashboard') renderDashboard();
+    if (currentView === 'lrwWeek') renderLrwWeek();
     if (currentView === 'workflows') refreshWorkflowLive();
   } else if (ev.type === 'triggersUpdated') {
     if (currentView === 'triggers') renderTriggers();
@@ -1649,7 +1650,7 @@ function showView(view) {
   // Piece 44: an area tab opens its hub. Feature views still open directly from a hub card.
   if (String(view).startsWith('hub-')) {
     currentView = 'hub';
-    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
+    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
       $(v + 'View').classList.toggle('hidden', v !== 'hub');
     }
     botChat = null;
@@ -1663,7 +1664,7 @@ function showView(view) {
     return;
   }
   currentView = view;
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
     $(v + 'View').classList.toggle('hidden', v !== view);
   }
   if (view !== 'botChat') { botChat = null; }
@@ -1678,6 +1679,7 @@ function showView(view) {
   if (view === 'library') renderLibrary();
   if (view === 'workshop') renderWorkshop();
   if (view === 'dashboard') renderDashboard();
+  if (view === 'lrwWeek') renderLrwWeek();
   if (view === 'workflows') renderWorkflows();
   if (view === 'triggers') renderTriggers();
   if (view === 'vault') renderVault();
@@ -2585,6 +2587,7 @@ async function renderWorkshop() {
   if (!(ws.drafts || []).length) body.appendChild(el('div', 'empty', 'No drafts yet.'));
   for (const d of (ws.drafts || [])) {
     const c = el('div', 'card');
+    c.dataset.jump = 'draft:' + (d.id || '');
     c.appendChild(el('h3', null, d.subject || '(no subject)'));
     c.appendChild(el('div', 'muted', `To: ${d.to || '(no public email yet)'} · ${d.lead || ''} · Status: ${d.status || 'pending'}`));
     if (d.lastError) c.appendChild(el('div', 'muted', `Last error: ${d.lastError}`));
@@ -2654,6 +2657,170 @@ async function renderWorkshop() {
   }
   const fileLine = el('div', 'muted', `Workspace file: ${r.file || ''}`);
   body.appendChild(fileLine);
+  applyLrwPendingJump();
+}
+
+/* ---------- Piece 56: Local Reach Workshop weekly money review ---------- */
+let lrwWeekOffset = 0;
+let lrwPendingJump = '';
+
+function jumpToLrwTarget(target) {
+  lrwPendingJump = String(target || '');
+  showView('workshop');
+}
+
+function applyLrwPendingJump() {
+  if (!lrwPendingJump) return;
+  const want = lrwPendingJump;
+  lrwPendingJump = '';
+  let hit = null;
+  for (const elc of document.querySelectorAll('#workshopBody [data-jump]')) {
+    if (elc.dataset.jump === want) { hit = elc; break; }
+  }
+  if (!hit) return;
+  hit.scrollIntoView({ block: 'center' });
+  hit.classList.add('lrw-jump-hit');
+  setTimeout(() => hit.classList.remove('lrw-jump-hit'), 1800);
+}
+
+function lrwWeekCard(parent, c, key) {
+  const b = el('div', 'lrw-metric lrw-week-card');
+  b.dataset.key = key;
+  b.appendChild(el('span', 'lrw-metric-title', c.title));
+  b.appendChild(el('b', 'lrw-metric-value', c.value));
+  if (c.sub) b.appendChild(el('span', 'lrw-metric-sub', c.sub));
+  parent.appendChild(b);
+}
+
+async function renderLrwWeek() {
+  const body = $('lrwWeekBody');
+  if (!body) return;
+  body.innerHTML = '';
+  body.appendChild(el('div', 'page-lead', 'Local Reach Workshop weekly money review. Monday to Sunday in local time. Every number comes from real events, deals and invoices.'));
+  if (mode === 'ABLITERATED') {
+    body.appendChild(el('div', 'card', 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.'));
+    return;
+  }
+  let res = null;
+  try { res = await window.rook.lrwWeekly(lrwWeekOffset); } catch (e) { res = null; }
+  if (!res || res.off || !res.review) {
+    body.appendChild(el('div', 'card', (res && res.line) || 'Could not load the weekly review.'));
+    return;
+  }
+  const w = res.review;
+  lrwWeekOffset = w.offsetWeeks;
+
+  const nav = el('div', 'lrw-week-nav');
+  const prev = el('button', 'mini-btn lrw-week-prev', '<');
+  prev.type = 'button'; prev.id = 'lrwWeekPrev'; prev.setAttribute('aria-label', 'Previous week');
+  prev.onclick = () => { lrwWeekOffset = w.offsetWeeks - 1; renderLrwWeek(); };
+  nav.appendChild(prev);
+  const range = el('b', 'lrw-week-range', w.week.label);
+  range.id = 'lrwWeekRange';
+  nav.appendChild(range);
+  const next = el('button', 'mini-btn lrw-week-next', '>');
+  next.type = 'button'; next.id = 'lrwWeekNext'; next.setAttribute('aria-label', 'Next week');
+  next.onclick = () => { lrwWeekOffset = w.offsetWeeks + 1; renderLrwWeek(); };
+  nav.appendChild(next);
+  const today = el('button', 'mini-btn lrw-week-today', 'This week');
+  today.type = 'button'; today.id = 'lrwWeekToday'; today.disabled = !!w.isCurrentWeek;
+  today.onclick = () => { lrwWeekOffset = 0; renderLrwWeek(); };
+  nav.appendChild(today);
+  body.appendChild(nav);
+
+  const head = el('div', 'card lrw-week-head');
+  head.appendChild(el('h3', null, w.isCurrentWeek ? 'This week' : 'Weekly review'));
+  const sum = el('div', 'lrw-week-summary', w.summary);
+  sum.id = 'lrwWeekSummary';
+  if (w.empty) sum.classList.add('lrw-week-empty');
+  head.appendChild(sum);
+  body.appendChild(head);
+
+  body.appendChild(el('div', 'page-section-title', 'Money'));
+  const money = el('div', 'lrw-week-grid lrw-week-money');
+  for (const c of w.money) lrwWeekCard(money, c, c.key);
+  body.appendChild(money);
+
+  body.appendChild(el('div', 'page-section-title', 'Work'));
+  const work = el('div', 'lrw-week-grid lrw-week-work');
+  for (const c of w.work) lrwWeekCard(work, { ...c, sub: `Change from last week: ${c.change}` }, c.key);
+  body.appendChild(work);
+
+  body.appendChild(el('div', 'page-section-title', 'Rates'));
+  const rates = el('div', 'lrw-week-grid lrw-week-rates');
+  for (const c of w.rates) lrwWeekCard(rates, c, c.key);
+  body.appendChild(rates);
+
+  body.appendChild(el('div', 'page-section-title', 'Week by week'));
+  const tableCard = el('div', 'card lrw-week-table-card');
+  tableCard.appendChild(el('div', 'muted', 'Last 8 weeks. Current week at the top. Newest first.'));
+  const wrap = el('div', 'lrw-week-table-wrap');
+  const table = el('table', 'lrw-week-table');
+  const thead = document.createElement('thead');
+  const htr = document.createElement('tr');
+  for (const h of ['Week', 'Leads', 'Sent', 'Replies', 'Deals closed', 'Invoiced', 'Paid']) htr.appendChild(el('th', null, h));
+  thead.appendChild(htr); table.appendChild(thead);
+  const tbody = document.createElement('tbody');
+  for (const row of w.table) {
+    const tr = document.createElement('tr');
+    tr.dataset.week = row.key;
+    if (row.isCurrent) tr.classList.add('current');
+    tr.appendChild(el('td', null, row.label));
+    tr.appendChild(el('td', null, String(row.leads)));
+    tr.appendChild(el('td', null, String(row.sent)));
+    tr.appendChild(el('td', null, String(row.replies)));
+    tr.appendChild(el('td', null, String(row.dealsClosed)));
+    tr.appendChild(el('td', null, lrwMoney(row.invoicedCents)));
+    tr.appendChild(el('td', null, lrwMoney(row.paidCents)));
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody); wrap.appendChild(table); tableCard.appendChild(wrap);
+  body.appendChild(tableCard);
+
+  body.appendChild(el('div', 'page-section-title', 'What needs you this week'));
+  const needsCard = el('div', 'card lrw-week-needs');
+  if (!w.needs.length) {
+    needsCard.appendChild(el('div', 'lrw-needs-empty', w.needsEmptyLine || 'Nothing needs you this week.'));
+  } else {
+    for (const n of w.needs) {
+      const row = el('div', 'lrw-needs-row');
+      row.dataset.kind = n.kind;
+      const texts = el('div', 'lrw-needs-text');
+      texts.appendChild(el('b', null, n.name));
+      texts.appendChild(el('span', 'muted', n.detail));
+      row.appendChild(texts);
+      const go = el('button', 'mini-btn lrw-needs-go', n.button);
+      go.type = 'button';
+      go.dataset.target = n.target;
+      go.onclick = () => jumpToLrwTarget(n.target);
+      row.appendChild(go);
+      needsCard.appendChild(row);
+    }
+  }
+  body.appendChild(needsCard);
+
+  const exp = el('div', 'card lrw-week-export');
+  const copyBtn = el('button', 'primary-btn lrw-week-copy', 'Copy the week as text');
+  copyBtn.type = 'button'; copyBtn.id = 'lrwWeekCopy';
+  copyBtn.onclick = async () => {
+    try {
+      const c = await window.rook.copy(w.copyText);
+      if (c && c.ok) toast('Week copied as text.');
+      else toast('Could not copy the week.');
+    } catch (e) { toast('Could not copy the week.'); }
+  };
+  const saveBtn = el('button', 'mini-btn lrw-week-save', 'Save as a file');
+  saveBtn.type = 'button'; saveBtn.id = 'lrwWeekSave';
+  saveBtn.onclick = async () => {
+    saveBtn.disabled = true;
+    const r = await window.rook.lrwWeeklySave(w.offsetWeeks);
+    saveBtn.disabled = false;
+    toast(r && r.ok ? (r.message || 'Saved the weekly review file.') : ((r && r.error) || 'Could not save the weekly review file.'));
+  };
+  exp.appendChild(copyBtn);
+  exp.appendChild(saveBtn);
+  exp.appendChild(el('span', 'muted', 'The file is saved as markdown in Rook documents.'));
+  body.appendChild(exp);
 }
 
 

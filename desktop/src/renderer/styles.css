@@ -768,6 +768,27 @@ pre.path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; c
 .lrw-board-note { width: 100%; box-sizing: border-box; margin-top: 8px; background: #0F1B30; color: var(--text-primary); border: 1px solid #2A4068; border-radius: 8px; padding: 8px 10px; font: inherit; }
 .lrw-board-log-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .lrw-jump-hit { outline: 2px solid #4DA3FF; outline-offset: 3px; border-radius: 10px; }
+.lrw-week-nav { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; }
+.lrw-week-range { font-size: 16px; flex: 1 1 210px; min-width: 0; overflow-wrap: anywhere; }
+.lrw-week-head h3 { margin: 0 0 4px; }
+.lrw-week-summary { font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+.lrw-week-empty { color: #9AA9BF; }
+.lrw-week-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.lrw-week-grid .lrw-metric { min-width: 0; }
+.lrw-week-table-card { padding: 12px 14px; min-width: 0; max-width: 100%; }
+.lrw-week-table-wrap { margin-top: 8px; width: 100%; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.lrw-week-table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 13px; }
+.lrw-week-table th, .lrw-week-table td { padding: 8px 10px; text-align: left; border-bottom: 1px solid #1B2A44; white-space: nowrap; }
+.lrw-week-table th { color: var(--text-secondary); font-weight: 600; }
+.lrw-week-table tr.current td { color: var(--text-primary); font-weight: 700; background: rgba(46, 155, 255, 0.08); }
+.lrw-week-table tr:last-child td { border-bottom: 0; }
+.lrw-week-needs { display: flex; flex-direction: column; gap: 4px; }
+.lrw-needs-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid #1B2A44; }
+.lrw-needs-row:last-child { border-bottom: 0; }
+.lrw-needs-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 220px; overflow-wrap: anywhere; }
+.lrw-needs-empty { color: var(--text-secondary); }
+.lrw-week-export { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 760px) { .lrw-week-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Piece 54: follow-up step comparison and wording performance */
 .lrw-step-comparison { display: flex; flex-direction: column; gap: 10px; }

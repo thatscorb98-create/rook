@@ -321,6 +321,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".LrwWeekActivity"
+            android:exported="false"
+            android:label="Local Reach Workshop weekly review"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".SharedPagesActivity"
             android:exported="false"
             android:label="Shared pages"

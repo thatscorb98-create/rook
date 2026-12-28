@@ -30,6 +30,7 @@ object OptionsMap {
     const val TARGET_FILES = "files"
     const val TARGET_WORKSHOP = "workshop"
     const val TARGET_DASHBOARD = "dashboard"
+    const val TARGET_WEEK = "week"
     const val TARGET_LAPTOP = "laptop"
     const val TARGET_CONNECTORS = "connectors"
     const val TARGET_CLOUD = "cloud"
@@ -90,6 +91,7 @@ object OptionsMap {
             OptionRow("files", "Files", "Files in Rook's folder; view, share or delete.", TARGET_FILES),
             OptionRow("workshop", "Local Reach Workshop", "The local workspace and its daily run.", TARGET_WORKSHOP),
             OptionRow("dashboard", "Dashboard", "The Local Reach Workshop overview.", TARGET_DASHBOARD),
+            OptionRow("week", "This week", "The Local Reach Workshop weekly money review.", TARGET_WEEK),
             OptionRow("laptop", "Laptop control", "Send simple orders to Rook on your Windows laptop.", TARGET_LAPTOP),
         ),
         AREA_APPS to listOf(

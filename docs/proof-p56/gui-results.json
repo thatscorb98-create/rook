@@ -1,0 +1,132 @@
+{
+  "when": "2026-12-28T00:39:19.546Z",
+  "checks": 25,
+  "failed": 0,
+  "results": [
+    {
+      "name": "Computer hub has This week next to Dashboard",
+      "pass": true,
+      "detail": "{\"key\":\"week\",\"title\":\"This week\",\"sub\":\"The Local Reach Workshop weekly money review.\"}"
+    },
+    {
+      "name": "This week opens from the hub and Workshop stays hidden",
+      "pass": true,
+      "detail": "{\"week\":true,\"workshop\":false,\"activeTab\":\"\"}"
+    },
+    {
+      "name": "header shows local Monday-to-Sunday date range",
+      "pass": true,
+      "detail": "Dec 28, 2026 – Jan 3, 2027"
+    },
+    {
+      "name": "header summary has the exact real numbers",
+      "pass": true,
+      "detail": "3 new leads, 2 replies, 1 deal closed, $450.00 invoiced, $450.00 paid."
+    },
+    {
+      "name": "money row has 5 exact cards",
+      "pass": true,
+      "detail": "[[\"Invoiced this week\",\"$450.00\"],[\"Paid this week\",\"$450.00\"],[\"Still unpaid\",\"$349.00\"],[\"Deals closed this week\",\"$450.00\"],[\"Average deal value\",\"$450.00\"]]"
+    },
+    {
+      "name": "work row has 5 cards with +, -, same changes",
+      "pass": true,
+      "detail": "[[\"3\",\"Change from last week: +2\"],[\"3\",\"Change from last week: -1\"],[\"2\",\"Change from last week: +1\"],[\"1\",\"Change from last week: +1\"],[\"2\",\"Change from last week: same\"]]"
+    },
+    {
+      "name": "rates row shows percentages with the counts behind them",
+      "pass": true,
+      "detail": "[[\"Reply rate\",\"67%\",\"2 of 3 sent\"],[\"Interested rate of replies\",\"50%\",\"1 of 2 replies\"],[\"Close rate\",\"50%\",\"1 of 2 replies\"],[\"Lead to closed deal\",\"33%\",\"1 of 3 leads\"]]"
+    },
+    {
+      "name": "8-week table has 8 rows, newest first, current first and marked",
+      "pass": true,
+      "detail": "Dec 28, 2026 – Jan 3, 2027 | Dec 21 – 27, 2026 | Dec 14 – 20, 2026 | Dec 7 – 13, 2026 | Nov 30 – Dec 6, 2026 | Nov 23 – 29, 2026 | Nov 16 – 22, 2026 | Nov 9 – 15, 2026"
+    },
+    {
+      "name": "table current row sums are exact",
+      "pass": true,
+      "detail": "[\"Dec 28, 2026 – Jan 3, 2027\",\"3\",\"3\",\"2\",\"1\",\"$450.00\",\"$450.00\"]"
+    },
+    {
+      "name": "table last week row sums are exact",
+      "pass": true,
+      "detail": "[\"Dec 21 – 27, 2026\",\"1\",\"4\",\"1\",\"0\",\"$0.00\",\"$0.00\"]"
+    },
+    {
+      "name": "needs lists real overdue rows with buttons",
+      "pass": true,
+      "detail": "[[\"unpaid\",\"Dana Plumbing\"],[\"no_contact\",\"Evan Roofing\"],[\"followup\",\"Fran Bakery\"],[\"draft\",\"Hal Salon\"]]"
+    },
+    {
+      "name": "export buttons are present",
+      "pass": true,
+      "detail": "Copy the week as text / Save as a file"
+    },
+    {
+      "name": "This week button is disabled on the current week",
+      "pass": true,
+      "detail": "disabled=true"
+    },
+    {
+      "name": "Copy the week as text copies the same numbers as the cards",
+      "pass": true,
+      "detail": "Week copied as text.; lines=39"
+    },
+    {
+      "name": "Save as a file writes markdown into Rook documents",
+      "pass": true,
+      "detail": "/tmp/p56home/Rook/lrw-week-2026-12-28.md"
+    },
+    {
+      "name": "needs button opens Workshop at the matching invoice row",
+      "pass": true,
+      "detail": "{\"hit\":true,\"highlighted\":true}"
+    },
+    {
+      "name": "This week opens again from Computer hub",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "back one week with < shows last week real totals",
+      "pass": true,
+      "detail": "Dec 21 – 27, 2026 / 1 new lead, 1 reply, 0 deals closed, $0.00 invoiced, $0.00 paid."
+    },
+    {
+      "name": "empty week says exactly No activity recorded this week.",
+      "pass": true,
+      "detail": "Jan 4 – 10, 2027 / No activity recorded this week."
+    },
+    {
+      "name": "empty week cards show zeros, dash and Not enough data yet",
+      "pass": true,
+      "detail": "[[\"—\",\"Not enough data yet — no emails or drafts sent yet.\"],[\"—\",\"Not enough data yet — no replies yet.\"],[\"—\",\"Not enough data yet — no replies yet.\"],[\"—\",\"Not enough data yet — no leads yet.\"]]"
+    },
+    {
+      "name": "This week jumps back to the current week",
+      "pass": true,
+      "detail": "3 new leads, 2 replies, 1 deal closed, $450.00 invoiced, $450.00 paid."
+    },
+    {
+      "name": "wide table sits inside its card with no page overflow",
+      "pass": true,
+      "detail": "{\"overflowX\":\"auto\",\"clientWidth\":830,\"scrollWidth\":830,\"docOverflow\":false,\"pageScrollWidth\":1270,\"pageClientWidth\":1270}"
+    },
+    {
+      "name": "narrow week view fits the 640 width with 2-column cards",
+      "pass": true,
+      "detail": "{\"gridCols\":2,\"rangeLeft\":55,\"rangeRight\":492,\"innerWidth\":640,\"docOverflow\":false}"
+    },
+    {
+      "name": "narrow empty week fits the screen and keeps the exact message",
+      "pass": true,
+      "detail": "No activity recorded this week."
+    },
+    {
+      "name": "narrow 8-week table scrolls sideways inside its card, never off screen",
+      "pass": true,
+      "detail": "{\"overflowX\":\"auto\",\"clientWidth\":564,\"scrollWidth\":680,\"wrapLeft\":33,\"wrapRight\":597,\"cardRight\":612,\"tableRight\":713,\"innerWidth\":640,\"docOverflow\":false,\"rows\":8}"
+    }
+  ]
+}

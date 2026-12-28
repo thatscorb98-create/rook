@@ -31,6 +31,7 @@ const AREA_ROWS = {
     { key: 'files', title: 'Files', subtitle: "Files in Rook's folder and shared file records.", target: 'memory' },
     { key: 'workshop', title: 'Local Reach Workshop', subtitle: 'The local workspace and its daily run.', target: 'workshop' },
     { key: 'dashboard', title: 'Dashboard', subtitle: 'The Local Reach Workshop overview.', target: 'dashboard' },
+    { key: 'week', title: 'This week', subtitle: 'The Local Reach Workshop weekly money review.', target: 'lrwWeek' },
   ],
   apps: [
     { key: 'connected-apps', title: 'Connected apps', subtitle: 'GitHub sign-in and app connections.', target: 'settings' },
