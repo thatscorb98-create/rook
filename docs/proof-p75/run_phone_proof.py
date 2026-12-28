@@ -196,6 +196,15 @@ def scroll_to_text(target, max_swipes=16):
     return find_text(target) is not None
 
 
+def scroll_to_desc(target, max_swipes=24):
+    for _ in range(max_swipes):
+        if find_desc(target):
+            return True
+        adb("shell", "input", "swipe", "540", "1750", "540", "800", "260")
+        time.sleep(0.6)
+    return find_desc(target) is not None
+
+
 def main():
     adb("wait-for-device")
     boot = adb("shell", "getprop", "sys.boot_completed").strip()
@@ -261,21 +270,23 @@ def main():
 
     # 4. Side menu + chats list.
     tap_desc("Menu.")
-    wait_desc("Find in chat")
+    wait_desc("Side menu")
     time.sleep(0.6)
     screenshot("side-menu")
+    if not scroll_to_desc("Chats"):
+        raise RuntimeError("side menu has no Chats row")
+    time.sleep(0.4)
     tap_desc("Chats")
     wait_text("Today", timeout=20)
     time.sleep(0.8)
     screenshot("chats-list")
-    back()  # close chats dialog
+    back()  # close chats dialog; side menu stays open
     time.sleep(0.5)
-    if find_desc("Find in chat"):
-        back()  # close menu
-    time.sleep(0.6)
 
     # 5. Find in chat with a real match count.
-    tap_desc("Menu.")
+    if not scroll_to_desc("Find in chat"):
+        raise RuntimeError("side menu has no Find in chat row")
+    time.sleep(0.4)
     tap_desc("Find in chat")
     wait_text("Type to find", timeout=20)
     eds = [n for n in nodes(dump()) if n["cls"].endswith("EditText")]
@@ -311,7 +322,7 @@ def main():
         ("options-apps", "Apps"),
         ("options-vault", "Vault"),
         ("options-skills", "Skills and Memory —"),
-        ("options-memory", "What I remember"),
+        ("options-memory", "Facts Rook remembers."),
     ]:
         ok = scroll_to_text(anchor)
         if not ok:
