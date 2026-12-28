@@ -8,6 +8,7 @@ const Fallback = require('./fallback');
 const BotModel = require('./bot-model');
 const Steps = require('./steps');
 const Honest = require('./honest');
+const CleanText = require('./clean-text');
 
 const DEFAULT_MODEL_TIMEOUT_MS = 50000;
 const DEFAULT_TOOL_TIMEOUT_MS = 70000;
@@ -47,10 +48,11 @@ function partialAnswer(reason, found, failed) {
   return lines.join('\n');
 }
 
-/** Hide the internal partial marker from the chat reply. */
+/** Hide the internal partial marker and any raw control/tool text from the chat reply. */
 function visibleAnswer(text) {
   const s = String(text == null ? '' : text);
-  return s.startsWith(PARTIAL_PREFIX) ? s.slice(PARTIAL_PREFIX.length).trim() : s;
+  const withoutPartial = s.startsWith(PARTIAL_PREFIX) ? s.slice(PARTIAL_PREFIX.length).trim() : s;
+  return CleanText.clean(withoutPartial).text;
 }
 
 function withTimeout(work, timeoutMs, message, onTimeout = null) {
@@ -110,17 +112,17 @@ function tryParseObject(text) {
 }
 
 function splitOffer(raw) {
-  let offer = false;
-  const kept = String(raw || '').split(/\r?\n/).filter((line) => {
-    const t = line.trim();
-    if (/^OFFER_SKILL:/i.test(t)) {
-      const v = t.slice(t.indexOf(':') + 1).trim().toLowerCase();
-      if (v.startsWith('yes') || v === 'true' || v === '1') offer = true;
-      return false;
-    }
-    return true;
-  }).join('\n').trim();
-  return { text: kept, offerSkill: offer };
+  const cleaned = CleanText.clean(raw);
+  return { text: cleaned.text, offerSkill: cleaned.offerSkill };
+}
+
+function toolReply(call, obj) {
+  const out = { name: call.name, args: call.args || {} };
+  const thinking = thinkingFrom(obj);
+  if (thinking) out.thinking = thinking;
+  const note = noteFrom(obj);
+  if (note) out.note = note;
+  return { type: 'tool', call: out };
 }
 
 function thinkingFrom(obj) {
@@ -150,10 +152,11 @@ function toReply(obj) {
   if (Object.prototype.hasOwnProperty.call(obj, 'final')) {
     const f = String(obj.final || '').trim();
     if (f) {
-      const split = splitOffer(f);
-      if (!split.text) return null;
-      const flag = split.offerSkill || obj.skill === true || obj.offer_skill === true;
-      return flag ? { type: 'final', text: split.text, offerSkill: true } : { type: 'final', text: split.text };
+      const cleaned = CleanText.clean(f);
+      if (cleaned.calls.length) return toolReply(cleaned.calls[0], obj);
+      if (!cleaned.text) return null;
+      const flag = cleaned.offerSkill || obj.skill === true || obj.offer_skill === true;
+      return flag ? { type: 'final', text: cleaned.text, offerSkill: true } : { type: 'final', text: cleaned.text };
     }
   }
   return null;
@@ -183,8 +186,9 @@ function parseReply(raw) {
     }
     idx = text.indexOf('{', idx + 1);
   }
-  const split = splitOffer(text);
-  return split.offerSkill ? { type: 'final', text: split.text, offerSkill: true } : { type: 'final', text: split.text };
+  const cleaned = CleanText.clean(text);
+  if (cleaned.calls.length) return toolReply(cleaned.calls[0], null);
+  return cleaned.offerSkill ? { type: 'final', text: cleaned.text, offerSkill: true } : { type: 'final', text: cleaned.text };
 }
 
 /** Kept for the model-facing TOOL RESULT message (not shown in the chat). */

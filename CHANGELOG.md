@@ -2,6 +2,12 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.64.0 / desktop 0.48.0 (Piece 69c) - no raw markers or tool text in chat
+- Rook no longer prints raw control markers or tool-call text in chat. `OFFER_SKILL` and other internal ALL_CAPS markers are stripped anywhere in the text at the parse layer, and raw calls like `make_image({...})`, `run_command(...)`, function tags or loose JSON arguments are turned into real tool calls when valid or removed. Step notes and thinking lines use the same cleaner on phone and desktop.
+- Image requests run the real `make_image` tool and show the image card with one short plain line in Rook's voice; no tool name or JSON in the reply. A failed image shows one plain line saying it did not work.
+- A reusable step-by-step method gets a tappable Save as skill chip under the reply plus long-press Save as skill, opening the existing prefilled save dialog. Plain chat gets no offer, and Abliterated mode never offers. Prompts now state that OFFER_SKILL is internal and must never be visible prose, with a regression rule for a marker landing in prose.
+- Backup branch `backup-before-p69c-rawleak` at `69faa84`. Proof in docs/proof-p69c/REPORT.md.
+
 ## 1.63.0 / desktop 0.47.0 (Piece 69b) - What's new fits the screen
 - The What's new card after an update always fits inside the visible screen, with a small margin. The title and Close stay pinned at the top, Close is at least a 48dp tap target on phone and 44px on desktop, the release notes scroll inside the card with a visible scrollbar, and Full release stays pinned at the bottom outside the scrolling body.
 - Long unbroken lines (URLs, shas, commit hashes) wrap inside the card instead of widening it off screen. The same shared constrained dialog wrapper bounds the update and update-failure card, the desktop approval window, the shared bottom sheets, the restart confirm and the skill sheet, so long content shrinks and scrolls its body while the action row stays visible.

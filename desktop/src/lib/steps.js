@@ -1,5 +1,6 @@
 'use strict';
 const WebActions = require('./web-actions');
+const CleanText = require('./clean-text');
 // Plain human step rows for the chat (piece 26). Tool names and raw JSON stay out of the
 // default view; they are kept only in the raw detail behind the Details toggle.
 
@@ -205,6 +206,7 @@ function resultLine(toolName, ok, text) {
   const raw = String(text == null ? '' : text);
   const pageTool = toolName === 'open_url' || toolName === 'read_page';
   if (!ok) {
+    if (toolName === 'make_image') return 'The picture did not work.';
     if (pageTool && /consent wall|cookie accept|cookie wall/i.test(raw)) return 'That shop\'s site wanted a cookie accept, i skipped it.';
     const line = firstLine(raw, 70);
     if (pageTool) return line ? `That page failed: ${line}` : 'That page failed to load.';
@@ -311,7 +313,7 @@ function thinkingOf(call) {
   if (typeof v === 'object') {
     v = v.thinking || v.reason || v.text || v.summary || '';
   }
-  let s = String(v == null ? '' : v).trim();
+  let s = CleanText.clean(v == null ? '' : v).text.trim();
   if (!s) return '';
   if (s.startsWith('{') || s.startsWith('[')) {
     const p = parseJsonText(s);
@@ -325,11 +327,11 @@ function thinkingOf(call) {
 
 
 /** Piece 57: first-person progress notes. One short lower-case sentence, no machine text. */
-const TOOL_WORDS = /\b(web_search|open_url|read_page|delegate_to_bot|spawn_agent|read_inbox|join_delegations|write_file|make_file|run_command|run_shell|tool|args)\b/i;
+const TOOL_WORDS = /\b(web_search|open_url|read_page|delegate_to_bot|spawn_agent|read_inbox|join_delegations|write_file|make_file|make_image|make_video|run_command|run_shell|tool|args)\b/i;
 const PATH_TEXT = /(^|\s)(?:\/[\w.-]+){2,}|[A-Za-z]:\\/;
 
 function cleanNote(value, max = 100) {
-  let s = String(value == null ? '' : value).trim();
+  let s = CleanText.clean(value == null ? '' : value).text.trim();
   if (!s || s.startsWith('{') || s.startsWith('[')) return '';
   if (TOOL_WORDS.test(s) || /delegat/i.test(s) || /https?:\/\//i.test(s) || PATH_TEXT.test(s)) return '';
   s = clean(s, max).replace(/^["']|["']$/g, '').replace(/[.!?]+$/, '').trim();
@@ -455,6 +457,7 @@ function resultNote(call, ok, text, info) {
   const helperTool = ['spawn_agent', 'delegate_to_bot', 'read_inbox', 'join_delegations', 'send_message'].includes(name);
   const missing = helperTool && ((info && info.helperFallback) || /helpers are not available|no active bot named|not available here|no helper|helpers are off/i.test(raw));
   if (missing) return "no helper for that, i'll do it";
+  if (name === 'make_image') return ok ? '' : 'the picture did not work';
   if (name === 'spawn_agent') return ok ? '' : "that helper didn't work, so i'll do it";
   if (helperTool) {
     if (name === 'send_message') return '';

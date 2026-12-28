@@ -468,6 +468,9 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                     val offerText = holder.itemView.findViewById<TextView>(R.id.agentOfferText)
                     offerText.text = "Save this as a skill?"
                     offerText.setTextColor(palette.successText)
+                    offerText.setOnClickListener {
+                        BubbleRules.skillDraft(items, position)?.let { onOfferSkillSave?.invoke(position, it) }
+                    }
                     val save = holder.itemView.findViewById<Button>(R.id.agentOfferSave)
                     save.text = "Save"
                     Ui.quietButton(save, palette, density, 10f)

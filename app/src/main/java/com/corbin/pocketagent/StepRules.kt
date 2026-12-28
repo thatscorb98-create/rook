@@ -74,7 +74,7 @@ object StepRules {
 
     /** Model thinking is a short plain line. Raw JSON is never shown. */
     fun thinkingLine(value: Any?): String {
-        var s = value?.toString().orEmpty().trim()
+        var s = CleanText.cleanVisible(value?.toString().orEmpty()).trim()
         if (s.isEmpty()) return ""
         if (s.startsWith("{") || s.startsWith("[")) {
             val parsed = runCatching { org.json.JSONObject(s) }.getOrNull() ?: return ""
@@ -225,11 +225,11 @@ object StepRules {
     }
 
     // Piece 57: first-person progress notes. One short lower-case sentence, no machine text.
-    private val TOOL_WORDS = Regex("(?i)\\b(web_search|open_url|read_page|delegate_to_bot|spawn_agent|read_inbox|join_delegations|write_file|make_file|run_command|run_shell|tool|args)\\b")
+    private val TOOL_WORDS = Regex("(?i)\\b(web_search|open_url|read_page|delegate_to_bot|spawn_agent|read_inbox|join_delegations|write_file|make_file|make_image|make_video|run_command|run_shell|tool|args)\\b")
     private val PATH_TEXT = Regex("""(^|\s)(?:/[\w.-]+){2,}|[A-Za-z]:\\""")
 
     fun cleanNote(value: Any?, max: Int = 100): String {
-        var s = value?.toString().orEmpty().trim()
+        var s = CleanText.cleanVisible(value?.toString().orEmpty()).trim()
         if (s.isEmpty() || s.startsWith("{") || s.startsWith("[")) return ""
         if (TOOL_WORDS.containsMatchIn(s) || s.contains(Regex("(?i)delegat")) || s.contains(Regex("(?i)https?://")) || PATH_TEXT.containsMatchIn(s)) return ""
         s = clean(s).take(max).trim().trim('"', '\'').trimEnd('.', '!', '?')
@@ -361,6 +361,7 @@ object StepRules {
         val helperTool = call.name in listOf("spawn_agent", "delegate_to_bot", "read_inbox", "join_delegations", "send_message")
         val missing = helperTool && (helperFallback || Regex("(?i)helpers are not available|no active bot named|not available here|no helper|helpers are off").containsMatchIn(raw))
         if (missing) return "no helper for that, i'll do it"
+        if (call.name == "make_image") return if (ok) "" else "the picture did not work"
         if (call.name == "spawn_agent") return if (ok) "" else "that helper didn't work, so i'll do it"
         if (helperTool) {
             if (call.name == "send_message") return ""
@@ -503,6 +504,7 @@ object StepRules {
             }
         }
         if (!ok) {
+            if (tool == "make_image") return "The picture did not work."
             val low = t.lowercase()
             if (tool == "set_clock_alarm") return when {
                 low.contains("what time") || low.contains("how long") || low.contains("alarm or a timer") -> "Need one more detail"

@@ -1,0 +1,131 @@
+{
+  "startMode": "NORMAL",
+  "image": {
+    "mode": "NORMAL",
+    "lastText": "Here is the FedEx postage label.",
+    "allChatText": "can you generate a picture of a fedex postage labeldoneRmaking that picture for you...image (4).pngImage · 292.9 KBOpenHere is the FedEx postage label.CopyShareRetry",
+    "imageCards": [
+      {
+        "text": "image (4).pngImage · 292.9 KBOpen",
+        "hasThumb": true,
+        "thumbSrc": "data:image/png;base64,iVBORw0K",
+        "hasImage": true
+      }
+    ],
+    "offerCount": 0,
+    "offerText": "",
+    "offerVisible": false,
+    "stepNotes": [
+      "Rmaking that picture for you..."
+    ]
+  },
+  "imageFail": {
+    "mode": "NORMAL",
+    "lastText": "The picture did not work.",
+    "allChatText": "can you generate a picture of a fedex postage labelRmaking that picture for you...image (4).pngImage · 292.9 KBOpenHere is the FedEx postage label.CopyShareplease fail the picturedoneRthe picture did not work...The picture did not work.CopyShareRetry",
+    "imageCards": [
+      {
+        "text": "image (4).pngImage · 292.9 KBOpen",
+        "hasThumb": true,
+        "thumbSrc": "data:image/png;base64,iVBORw0K",
+        "hasImage": true
+      }
+    ],
+    "offerCount": 0,
+    "offerText": "",
+    "offerVisible": false,
+    "stepNotes": [
+      "Rmaking that picture for you...",
+      "Rthe picture did not work..."
+    ]
+  },
+  "skill": {
+    "mode": "NORMAL",
+    "lastText": "Open Settings.Choose Privacy and security.Select Clear browsing data.Pick Cached images and files, then choose Clear data.",
+    "allChatText": "can you generate a picture of a fedex postage labelRmaking that picture for you...image (4).pngImage · 292.9 KBOpenHere is the FedEx postage label.CopyShareplease fail the pictureRthe picture did not work...The picture did not work.CopySharehow do I clear my browser cache step by stepdoneOpen Settings.Choose Privacy and security.Select Clear browsing data.Pick Cached images and files, then choose Clear data.CopyShareRetrySave this as a skill?SaveNo",
+    "imageCards": [
+      {
+        "text": "image (4).pngImage · 292.9 KBOpen",
+        "hasThumb": true,
+        "thumbSrc": "data:image/png;base64,iVBORw0K",
+        "hasImage": true
+      }
+    ],
+    "offerCount": 1,
+    "offerText": "Save this as a skill?SaveNo",
+    "offerVisible": true,
+    "stepNotes": [
+      "Rmaking that picture for you...",
+      "Rthe picture did not work..."
+    ]
+  },
+  "skillDialogFromChip": {
+    "open": true,
+    "name": "how do I clear my browser cache step by step",
+    "steps": "1. Open Settings.\n2. Choose Privacy and security.\n3. Select Clear browsing data.\n4. Pick Cached images and files, then choose Clear data."
+  },
+  "skillMenu": {
+    "visible": true,
+    "text": "Save as skillSave resultShareCopyDelete",
+    "actions": [
+      "Save as skill",
+      "Save result",
+      "Share",
+      "Copy",
+      "Delete"
+    ]
+  },
+  "chat": {
+    "mode": "NORMAL",
+    "lastText": "The capital of France is Paris.",
+    "allChatText": "can you generate a picture of a fedex postage labelRmaking that picture for you...image (4).pngImage · 292.9 KBOpenHere is the FedEx postage label.CopyShareplease fail the pictureRthe picture did not work...The picture did not work.CopySharehow do I clear my browser cache step by stepOpen Settings.Choose Privacy and security.Select Clear browsing data.Pick Cached images and files, then choose Clear data.CopyShareWhat is the capital of France?doneThe capital of France is Paris.CopyShareRetry",
+    "imageCards": [
+      {
+        "text": "image (4).pngImage · 292.9 KBOpen",
+        "hasThumb": true,
+        "thumbSrc": "data:image/png;base64,iVBORw0K",
+        "hasImage": true
+      }
+    ],
+    "offerCount": 0,
+    "offerText": "",
+    "offerVisible": false,
+    "stepNotes": [
+      "Rmaking that picture for you...",
+      "Rthe picture did not work..."
+    ]
+  },
+  "chatNewOffer": false,
+  "abliterated": {
+    "mode": "ABLITERATED",
+    "lastText": "Open Settings.Choose Privacy and security.Select Clear browsing data.Pick Cached images and files, then choose Clear data.",
+    "allChatText": "Hi Corbin. I'm Rook. Incognito.Ask anything. This session is not saved to memory and its temp files are deleted when you leave Abliterated mode or close the app.Write a short story about a lighthouseDraw a picture of a rook on a dark red boardTodayGive me the steps to clear my browser cacheOpen Settings.Choose Privacy and security.Select Clear browsing data.Pick Cached images and files, then choose Clear data.CopyRetry",
+    "imageCards": [],
+    "offerCount": 0,
+    "offerText": "",
+    "offerVisible": false,
+    "stepNotes": []
+  },
+  "abliteratedMenu": {
+    "visible": true,
+    "text": "CopyDelete",
+    "actions": [
+      "Copy",
+      "Delete"
+    ]
+  },
+  "checks": {
+    "imageCardCount": 1,
+    "imageThumb": true,
+    "imageFinalClean": true,
+    "imageFailLine": true,
+    "skillTextClean": true,
+    "skillChipVisible": true,
+    "skillChipDialogOpen": true,
+    "skillMenuHasSave": true,
+    "chatNoOffer": true,
+    "ablTextClean": true,
+    "ablNoOfferChip": true,
+    "ablMenuNoSave": true
+  }
+}

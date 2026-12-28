@@ -155,6 +155,7 @@ function withMemory(block) {
 
 const SKILL_NOTE = String.raw`
 Skill offer: only when your final answer really is a repeatable step-by-step method that worked (three or more ordered steps, or a finished multi-step job done for him), add one last line exactly: OFFER_SKILL: yes. Never offer for a chat, a question, a failed or cancelled turn. At most one offer per turn. For a plain answer, fact, chat reply or single-step reply, do not add that line.
+Internal markers and raw tool calls: OFFER_SKILL is internal control text for the app and must never be written as visible prose, in a sentence, in Markdown or inside a code fence; write it only as the separate last line. Never type tool-call text like make_image({...}) or run_command(...) as prose: send the JSON tool call object instead. If OFFER_SKILL lands in prose, the app still strips it and still treats OFFER_SKILL: yes as a skill offer; raw tool calls are removed at the parse layer and valid calls are run silently.
 `.trim();
 
 const DELEGATION_NOTE = String.raw`

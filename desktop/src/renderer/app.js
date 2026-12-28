@@ -623,13 +623,17 @@ function attachBubbleLongPress(b, info) {
 function addSkillOffer(info) {
   if (mode !== 'NORMAL' || !info || info.offerShown || info.isError) return;
   const line = el('div', 'skill-offer');
+  line.title = 'Save as skill';
+  const open = () => { line.remove(); info.offerEl = null; openSkillSheet(info); };
+  line.onclick = open;
+  line.style.cursor = 'pointer';
   line.appendChild(el('span', 'skill-offer-text', 'Save this as a skill?'));
   const save = el('button', 'mini-btn save', 'Save');
   save.type = 'button';
-  save.onclick = () => { line.remove(); info.offerEl = null; openSkillSheet(info); };
+  save.onclick = (e) => { e.stopPropagation(); open(); };
   const no = el('button', 'mini-btn', 'No');
   no.type = 'button';
-  no.onclick = () => { line.remove(); info.offerEl = null; };
+  no.onclick = (e) => { e.stopPropagation(); line.remove(); info.offerEl = null; };
   line.appendChild(save);
   line.appendChild(no);
   $('messages').appendChild(line);

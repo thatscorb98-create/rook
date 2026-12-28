@@ -6,6 +6,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.48.0': [
+    "Rook no longer prints raw control markers or tool-call text in chat. OFFER_SKILL and other internal markers are stripped at the parse layer, and raw calls like make_image({...}) or run_command(...) are turned into real tool calls or removed. Step notes and thinking lines are cleaned the same way.",
+    "Image requests now show a real image card with one plain line in Rook's voice, and a failed image shows one plain line saying it did not work. When a reply is a reusable step-by-step method, Rook offers a tappable Save as skill chip and long-press Save as skill action that opens the prefilled save dialog; never after normal chat and never in Abliterated mode. Desktop 0.48.0, phone 1.64.0 (versionCode 89)."
+  ],
   '0.47.0': [
     "The What's new card always fits the window now. The title and Close stay pinned at the top, the release notes scroll inside the card with a visible scrollbar, and Full release stays pinned at the bottom. Long links and commit hashes wrap inside the card instead of widening it off screen. Close is at least a 44px tap target.",
     'The same shared constrained wrapper now bounds the update and update-failure card, the desktop approval window and the skill sheet, so a long message shrinks and scrolls its body while the action row stays reachable. The look and copy are unchanged, including Abliterated dark red. Desktop 0.47.0, phone 1.63.0 (versionCode 88).'

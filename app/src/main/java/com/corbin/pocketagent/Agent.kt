@@ -152,6 +152,7 @@ How to reply:
 - Never invent a result. If you could not do something, say so plainly.
 - Keep the final answer short. Rook reads the first two sentences aloud, then says the rest is in the chat.
 - Skill offer: only when your final answer really is a repeatable step-by-step method that worked (three or more ordered steps, or a finished multi-step job done for him), add one last line exactly: OFFER_SKILL: yes. Never offer for a chat, a question, a failed or cancelled turn. At most one offer per turn. For a plain answer, fact, chat reply or single-step reply, do not add that line.
+- Internal markers and raw tool calls: OFFER_SKILL is internal control text for the app and must never be written as visible prose, in a sentence, in Markdown or inside a code fence; write it only as the separate last line. Never type tool-call text like make_image({...}) or run_command(...) as prose: send the JSON tool call object instead. If OFFER_SKILL lands in prose, the app still strips it and still treats OFFER_SKILL: yes as a skill offer; raw tool calls are removed at the parse layer and valid calls are run silently.
 - Memory notes below are what you already know about Corbin. Use them, do not repeat them back unless asked.
 - IMPORTANT: Do not use the function calling API. Reply with plain text only, or one plain JSON object for a tool call, exactly as described above.
 """.trim()
@@ -421,8 +422,9 @@ class Agent(private val client: ModelClient) {
                 val a = parsed.call.args
                 val ans = a.optString("text", a.optString("answer", a.optString("final", ""))).trim()
                 if (ans.isNotEmpty()) {
-                    lastOfferSkill = false
-                    return plainAnswer(ans)
+                    val cleaned = CleanText.clean(ans)
+                    lastOfferSkill = cleaned.offerSkill
+                    return plainAnswer(cleaned.text)
                 }
                 return if (found.isNotEmpty() || failedPages.isNotEmpty()) PARTIAL_PREFIX + partialAnswer("i could not write the final answer, so here is what i already collected.")
                 else "i could not write the final answer yet. Please try again."
@@ -597,31 +599,25 @@ class Agent(private val client: ModelClient) {
     companion object {
         const val PARTIAL_PREFIX = "PARTIAL: "
 
-        /** Hide the internal partial marker from the chat reply. */
+        /** Hide the internal partial marker and any raw control/tool text from the chat reply. */
         fun visibleAnswer(raw: String): String {
             val t = raw.trim()
-            return if (t.startsWith(PARTIAL_PREFIX)) t.removePrefix(PARTIAL_PREFIX).trim() else raw
+            val withoutPartial = if (t.startsWith(PARTIAL_PREFIX)) t.removePrefix(PARTIAL_PREFIX).trim() else raw
+            return CleanText.cleanVisible(withoutPartial)
         }
 
         /** Removes markdown stars and heading hashes so chat answers stay plain text. */
         fun plainAnswer(raw: String): String {
-            return raw.lines().joinToString("\n") { line ->
+            val base = CleanText.cleanVisible(raw)
+            return base.lines().joinToString("\n") { line ->
                 line.replace(Regex("\\*\\*|__|`"), "").replace(Regex("^\\s{0,3}#{1,6}\\s*"), "").trimEnd()
             }.replace(Regex("\\n{3,}"), "\n\n").trim()
         }
 
-        /** Removes the model's OFFER_SKILL line from the reply and reports whether it asked to offer a skill. */
+        /** Removes OFFER_SKILL markers anywhere and raw tool text; reports whether it asked to offer a skill. */
         fun splitOffer(raw: String): Pair<String, Boolean> {
-            var offer = false
-            val kept = raw.lines().filterNot { line ->
-                val t = line.trim()
-                if (t.startsWith("OFFER_SKILL:", ignoreCase = true)) {
-                    val v = t.substringAfter(':').trim().lowercase()
-                    if (v.startsWith("yes") || v == "true" || v == "1") offer = true
-                    true
-                } else false
-            }.joinToString("\n").trim()
-            return kept to offer
+            val cleaned = CleanText.clean(raw)
+            return cleaned.text to cleaned.offerSkill
         }
 
         /** Accepts a JSON tool call, a {"final": ...} object, or plain text. */
@@ -646,8 +642,12 @@ class Agent(private val client: ModelClient) {
                 }
                 idx = text.indexOf('{', idx + 1)
             }
-            val (clean, offer) = splitOffer(text)
-            return ParsedReply.Final(clean, offer)
+            val cleaned = CleanText.clean(text)
+            if (cleaned.calls.isNotEmpty()) {
+                val c = cleaned.calls.first()
+                return ParsedReply.Tool(ToolCall(c.name, c.args))
+            }
+            return ParsedReply.Final(cleaned.text, cleaned.offerSkill)
         }
 
         private fun toReply(obj: JSONObject): ParsedReply? {
@@ -663,9 +663,13 @@ class Agent(private val client: ModelClient) {
             if (obj.has("final")) {
                 val f = obj.optString("final", "").trim()
                 if (f.isNotEmpty()) {
-                    val (clean, offer) = splitOffer(f)
-                    val flag = offer || obj.optBoolean("skill", false) || obj.optBoolean("offer_skill", false)
-                    return ParsedReply.Final(clean, flag)
+                    val cleaned = CleanText.clean(f)
+                    if (cleaned.calls.isNotEmpty()) {
+                        val c = cleaned.calls.first()
+                        return ParsedReply.Tool(ToolCall(c.name, c.args))
+                    }
+                    val flag = cleaned.offerSkill || obj.optBoolean("skill", false) || obj.optBoolean("offer_skill", false)
+                    return ParsedReply.Final(cleaned.text, flag)
                 }
             }
             return null

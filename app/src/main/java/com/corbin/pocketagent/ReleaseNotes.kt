@@ -6,6 +6,10 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.64.0" to listOf(
+            "Rook no longer prints raw control markers or tool-call text in chat. OFFER_SKILL and other internal markers are stripped at the parse layer, and raw calls like make_image({...}) or run_command(...) are turned into real tool calls or removed. Step notes and thinking lines are cleaned the same way.",
+            "Image requests now show a real image card with one plain line in Rook's voice, and a failed image shows one plain line saying it did not work. When a reply is a reusable step-by-step method, Rook offers a tappable Save as skill chip and long-press Save as skill action that opens the prefilled save dialog; never after normal chat and never in Abliterated mode. Version 1.64.0 (versionCode 89) on phone, 0.48.0 on desktop."
+        ),
         "1.63.0" to listOf(
             "The What's new card always fits the screen now. The title and Close stay pinned at the top, the release notes scroll inside the card with a visible scrollbar, and Full release stays pinned at the bottom. Long links and commit hashes wrap inside the card instead of widening it off screen. Close is a 48dp tap target on phone and at least 44px on desktop.",
             "The same shared constrained wrapper now bounds the update and update-failure card, the desktop approval window and the shared bottom sheets, so a long message shrinks and scrolls its body while the action row stays reachable. The look and copy are unchanged, including Abliterated dark red. Version 1.63.0 (versionCode 88) on phone, 0.47.0 on desktop."
