@@ -2,6 +2,11 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.63.0 / desktop 0.47.0 (Piece 69b) - What's new fits the screen
+- The What's new card after an update always fits inside the visible screen, with a small margin. The title and Close stay pinned at the top, Close is at least a 48dp tap target on phone and 44px on desktop, the release notes scroll inside the card with a visible scrollbar, and Full release stays pinned at the bottom outside the scrolling body.
+- Long unbroken lines (URLs, shas, commit hashes) wrap inside the card instead of widening it off screen. The same shared constrained dialog wrapper bounds the update and update-failure card, the desktop approval window, the shared bottom sheets, the restart confirm and the skill sheet, so long content shrinks and scrolls its body while the action row stays visible.
+- The card look and copy stay the same: normal black-blue, Abliterated dark red with no pink. Backup branch `backup-before-p69b-whatsnew` at `742f7dc5`. Proof in docs/proof-p69b/REPORT.md.
+
 ## 1.62.0 / desktop 0.46.0 (Piece 69) - video generation
 - Video generation is real now. Ask in plain words for a short clip, like make me a 5 second video of a neon highway at night, or turn that picture into a video. Rook shows a video card in chat with the prompt, size, length, a progress line in its own voice, and the finished clip plays inline with Save to Library, Share and Open. No fake clips and no placeholder video.
 - Video lives in Settings > Video. Paste a provider key and pick Google Gemini / Veo (predictLongRunning long-running operation) or an OpenAI-compatible video provider (POST /videos then poll GET /videos/{id}, Sora shape). Both are documented API shapes. Missing key card says no video provider set up and opens Settings > Video. No-video-access key gets a plain refusal line; max length, any provider cost line and one clip at a time per bot (adjustable) show before starting.

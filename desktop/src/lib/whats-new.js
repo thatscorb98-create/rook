@@ -6,6 +6,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.47.0': [
+    "The What's new card always fits the window now. The title and Close stay pinned at the top, the release notes scroll inside the card with a visible scrollbar, and Full release stays pinned at the bottom. Long links and commit hashes wrap inside the card instead of widening it off screen. Close is at least a 44px tap target.",
+    'The same shared constrained wrapper now bounds the update and update-failure card, the desktop approval window and the skill sheet, so a long message shrinks and scrolls its body while the action row stays reachable. The look and copy are unchanged, including Abliterated dark red. Desktop 0.47.0, phone 1.63.0 (versionCode 88).'
+  ],
   '0.46.0': [
     'Video generation is real now. Ask in plain words for a short clip, like make me a 5 second video of a neon highway at night, or turn that picture into a video. Rook shows a video card in chat with the prompt, size, length, a progress line in its own voice, and the finished clip plays inline with Save to Library, Share and Open. No fake clips and no placeholder video.',
     'Video lives in Settings > Video. Paste a provider key and pick Google Gemini / Veo (predictLongRunning long-running operation) or an OpenAI-compatible video provider (POST /videos then poll GET /videos/{id}, Sora shape). Both shapes are real documented API calls. If no key is set, the card says no video provider set up with a button that opens Settings > Video. A key with no video access gets a plain refusal line, the card shows the provider max length, any real cost line, and one clip at a time per bot unless you raise the limit.',

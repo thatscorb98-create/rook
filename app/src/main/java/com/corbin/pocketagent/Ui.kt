@@ -20,6 +20,7 @@ import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -348,6 +349,38 @@ object Ui {
         })
     }
 
+    /**
+     * Shared constrained wrapper helper. Keeps [card] inside the visible screen height minus
+     * [marginDp] at top and bottom. If the content is taller, only [bodyScroll] shrinks and
+     * scrolls, so the header and the action row stay pinned and reachable.
+     */
+    fun constrainCardToScreen(activity: Activity, card: View, bodyScroll: ScrollView, marginDp: Int = 12) {
+        val density = activity.resources.displayMetrics.density
+        val margin = (marginDp * density).toInt()
+        card.post {
+            val rootH = activity.window?.decorView?.height?.takeIf { it > 0 }
+                ?: activity.resources.displayMetrics.heightPixels
+            val maxH = (rootH - margin * 2).coerceAtLeast((180 * density).toInt())
+            val rootW = activity.window?.decorView?.width?.takeIf { it > 0 }
+                ?: activity.resources.displayMetrics.widthPixels
+            val width = card.width.takeIf { it > 0 } ?: (rootW - (32 * density).toInt()).coerceAtLeast((200 * density).toInt())
+            bodyScroll.layoutParams = bodyScroll.layoutParams.apply {
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
+            }
+            card.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val desired = card.measuredHeight
+            if (desired > maxH) {
+                val fixed = (desired - bodyScroll.measuredHeight).coerceAtLeast(0)
+                val bodyH = (maxH - fixed).coerceAtLeast((96 * density).toInt())
+                bodyScroll.layoutParams = bodyScroll.layoutParams.apply { height = bodyH }
+                card.requestLayout()
+            }
+        }
+    }
+
     fun bottomSheet(
         activity: Activity,
         p: Palette,
@@ -384,9 +417,15 @@ object Ui {
             textSize = 15f
             setTextColor(p.textSecondary)
             setLineSpacing((4 * density), 1f)
-            setPadding(0, (8 * density).toInt(), 0, (20 * density).toInt())
+            setPadding(0, (8 * density).toInt(), 0, (12 * density).toInt())
         }
-        content.addView(bodyView)
+        val bodyScroll = ScrollView(activity).apply {
+            isVerticalScrollBarEnabled = true
+            isScrollbarFadingEnabled = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(bodyView, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        content.addView(bodyScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val action = Button(activity).apply {
             text = actionLabel
             isAllCaps = false
@@ -398,7 +437,9 @@ object Ui {
             }
         }
         primaryButton(action, p, density, 14f)
-        content.addView(action, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        content.addView(action, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (12 * density).toInt()
+        })
 
         d.setContentView(content)
         d.window?.apply {
@@ -417,5 +458,6 @@ object Ui {
             w.decorView.animate().alpha(1f).translationY(0f).setDuration(MOTION_BASE).setInterpolator(DecelerateInterpolator()).start()
         }
         d.show()
+        constrainCardToScreen(activity, content, bodyScroll)
     }
 }

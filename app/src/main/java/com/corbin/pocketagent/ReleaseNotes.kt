@@ -6,6 +6,10 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.63.0" to listOf(
+            "The What's new card always fits the screen now. The title and Close stay pinned at the top, the release notes scroll inside the card with a visible scrollbar, and Full release stays pinned at the bottom. Long links and commit hashes wrap inside the card instead of widening it off screen. Close is a 48dp tap target on phone and at least 44px on desktop.",
+            "The same shared constrained wrapper now bounds the update and update-failure card, the desktop approval window and the shared bottom sheets, so a long message shrinks and scrolls its body while the action row stays reachable. The look and copy are unchanged, including Abliterated dark red. Version 1.63.0 (versionCode 88) on phone, 0.47.0 on desktop."
+        ),
         "1.62.0" to listOf(
             "Video generation is real now. Ask in plain words for a short clip, like make me a 5 second video of a neon highway at night, or turn that picture into a video. Rook shows a video card in chat with the prompt, size, length, a progress line in its own voice, and the finished clip plays inline with Save to Library, Share and Open. No fake clips and no placeholder video.",
             "Video lives in Settings > Video. Paste a provider key and pick Google Gemini / Veo (predictLongRunning long-running operation) or an OpenAI-compatible video provider (POST /videos then poll GET /videos/{id}, Sora shape). Both shapes are real documented API calls. If no key is set, the card says no video provider set up with a button that opens Settings > Video. A key with no video access gets a plain refusal line, and the card shows the provider max length, any real cost line, and one clip at a time per bot unless you raise the limit.",

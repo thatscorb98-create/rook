@@ -112,12 +112,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var updateCard: LinearLayout
     private lateinit var updateTitle: TextView
     private lateinit var updateStatus: TextView
+    private lateinit var updateScroll: ScrollView
     private lateinit var updateButton: Button
     private lateinit var whatsNewRelease: Button
     private lateinit var updateSkipButton: Button
     private lateinit var whatsNewCard: LinearLayout
     private lateinit var whatsNewTitle: TextView
     private lateinit var whatsNewBody: TextView
+    private lateinit var whatsNewScroll: ScrollView
     private lateinit var whatsNewClose: Button
     private var pendingUpdate: Updater.Release? = null
     private var deferredUpdate: Updater.Release? = null
@@ -412,12 +414,14 @@ class MainActivity : AppCompatActivity() {
         updateCard = findViewById(R.id.updateCard)
         updateTitle = findViewById(R.id.updateTitle)
         updateStatus = findViewById(R.id.updateStatus)
+        updateScroll = findViewById(R.id.updateScroll)
         updateButton = findViewById(R.id.updateButton)
         whatsNewRelease = findViewById(R.id.whatsNewRelease)
         updateSkipButton = findViewById(R.id.updateSkipButton)
         whatsNewCard = findViewById(R.id.whatsNewCard)
         whatsNewTitle = findViewById(R.id.whatsNewTitle)
         whatsNewBody = findViewById(R.id.whatsNewBody)
+        whatsNewScroll = findViewById(R.id.whatsNewScroll)
         whatsNewClose = findViewById(R.id.whatsNewClose)
         updateSkipButton.stateListAnimator = null
         whatsNewClose.stateListAnimator = null
@@ -1226,6 +1230,7 @@ class MainActivity : AppCompatActivity() {
                 updateButton.isEnabled = true
                 updateSkipButton.visibility = View.GONE
                 updateCard.visibility = View.VISIBLE
+                Ui.constrainCardToScreen(this@MainActivity, updateCard, updateScroll)
             }
         }
     }
@@ -1257,6 +1262,7 @@ class MainActivity : AppCompatActivity() {
         updateSkipButton.visibility = View.VISIBLE
         updateSkipButton.isEnabled = true
         updateCard.visibility = View.VISIBLE
+        Ui.constrainCardToScreen(this@MainActivity, updateCard, updateScroll)
     }
 
     private fun skipPendingUpdate() {
@@ -1285,6 +1291,7 @@ class MainActivity : AppCompatActivity() {
         whatsNewTitle.text = "What's new in Rook $current"
         whatsNewBody.text = ReleaseNotes.body(current, changelog)
         whatsNewCard.visibility = View.VISIBLE
+        Ui.constrainCardToScreen(this@MainActivity, whatsNewCard, whatsNewScroll)
         UpdatePrefs.setSeen(this, current)
     }
 
@@ -1504,13 +1511,20 @@ class MainActivity : AppCompatActivity() {
             setTypeface(typeface, Typeface.BOLD)
             setTextColor(p.textPrimary)
         })
-        content.addView(TextView(this).apply {
+        val bodyView = TextView(this).apply {
             text = "This clears this chat and its temporary files. Normal mode is not touched."
             textSize = 15f
             setTextColor(p.textSecondary)
             setLineSpacing(4 * d, 1f)
-            setPadding(0, (8 * d).toInt(), 0, (20 * d).toInt())
-        })
+            setPadding(0, (8 * d).toInt(), 0, (12 * d).toInt())
+        }
+        val bodyScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            isScrollbarFadingEnabled = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            addView(bodyView, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        content.addView(bodyScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1536,7 +1550,9 @@ class MainActivity : AppCompatActivity() {
         Ui.dangerButton(restart, p, d, 14f)
         row.addView(cancel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(restart, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = (10 * d).toInt() })
-        content.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        content.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (12 * d).toInt()
+        })
 
         dialog.setContentView(content)
         dialog.window?.apply {
@@ -1549,6 +1565,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         dialog.show()
+        Ui.constrainCardToScreen(this, content, bodyScroll)
     }
 
     /** Clears the Abliterated chat and its in-memory context, deletes its temp files and returns to the fresh welcome. */

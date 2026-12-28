@@ -52,25 +52,33 @@
     <div class="toast hidden" id="toast"></div>
 
     <main class="main">
-      <div class="update-wrap hidden" id="updateWrap">
-        <div class="card update-card">
-          <h3 id="updateTitle"></h3>
-          <p id="updateLine"></p>
-          <div class="update-progress hidden" id="updateProgress"><div class="update-progress-bar" id="updateProgressBar"></div></div>
-          <div class="card-actions" id="updateActions">
+      <div class="update-wrap constrained-dialog-layer hidden" id="updateWrap">
+        <div class="card update-card constrained-dialog-card">
+          <div class="dialog-head">
+            <h3 id="updateTitle"></h3>
+          </div>
+          <div class="constrained-dialog-body" id="updateBody">
+            <p id="updateLine"></p>
+            <div class="update-progress hidden" id="updateProgress"><div class="update-progress-bar" id="updateProgressBar"></div></div>
+            <p class="status-bad hidden" id="updateError"></p>
+          </div>
+          <div class="card-actions constrained-dialog-actions" id="updateActions">
             <button class="primary-btn" id="updateBtn" type="button">Update</button>
             <button class="mini-btn" id="updateLaterBtn" type="button">Later</button>
             <button class="mini-btn" id="updateSkipBtn" type="button">Skip</button>
           </div>
-          <p class="status-bad hidden" id="updateError"></p>
         </div>
       </div>
-      <div class="update-wrap whats-new-wrap hidden" id="whatsNewWrap">
-        <div class="card update-card whats-new-card">
-          <h3 id="whatsNewTitle"></h3>
-          <ul id="whatsNewList" class="whats-new-list"></ul>
-          <div class="card-actions">
-            <button class="primary-btn" id="whatsNewClose" type="button">Close</button>
+      <div class="update-wrap whats-new-wrap constrained-dialog-layer hidden" id="whatsNewWrap" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle">
+        <div class="card update-card whats-new-card constrained-dialog-card">
+          <div class="dialog-head whats-new-head">
+            <h3 id="whatsNewTitle"></h3>
+            <button class="mini-btn dialog-close-btn" id="whatsNewClose" type="button" aria-label="Close What's new">Close</button>
+          </div>
+          <div class="constrained-dialog-body whats-new-body">
+            <ul id="whatsNewList" class="whats-new-list"></ul>
+          </div>
+          <div class="card-actions constrained-dialog-actions">
             <button class="mini-btn" id="whatsNewRelease" type="button">Full release</button>
           </div>
         </div>

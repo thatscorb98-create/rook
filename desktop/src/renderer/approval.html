@@ -6,8 +6,15 @@
   <title>Rook approval</title>
   <style>
     * { box-sizing: border-box; }
-    html, body { margin: 0; padding: 0; background: #05070C; color: #E8EEF9; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
-    body { padding: 22px 24px 20px; }
+    html, body { margin: 0; padding: 0; height: 100%; background: #05070C; color: #E8EEF9; font-family: "Segoe UI", system-ui, -apple-system, sans-serif; }
+    body { padding: 16px 20px; overflow: hidden; }
+    .approval-shell { height: 100%; max-height: calc(100vh - 32px); display: flex; flex-direction: column; min-height: 0; overflow-wrap: anywhere; word-break: break-word; }
+    .approval-head { flex: 0 0 auto; }
+    .approval-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; scrollbar-width: thin; scrollbar-color: #3E8BFF #101C30; }
+    .approval-body::-webkit-scrollbar { width: 8px; }
+    .approval-body::-webkit-scrollbar-track { background: #101C30; border-radius: 8px; }
+    .approval-body::-webkit-scrollbar-thumb { background: #3E8BFF; border-radius: 8px; }
+    .approval-actions { flex: 0 0 auto; }
     h1 { margin: 0 0 4px; font-size: 19px; font-weight: 700; }
     .badge { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: #22375C; color: #BFD7FF; font-size: 12px; vertical-align: middle; }
     .badge.hidden { display: none; }
@@ -16,9 +23,9 @@
     .card { background: linear-gradient(180deg, #0D1422, #080D17); border: 1px solid #1D2B45; border-radius: 16px; padding: 14px 16px; }
     .label { margin: 0 0 6px; color: #8FA3C0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
     .asked { margin: 0 0 10px; font-size: 14px; font-weight: 600; word-break: break-word; }
-    pre { margin: 0; padding: 11px 12px; background: #050A12; border: 1px solid #1B2A44; border-radius: 10px; color: #DCE8FA; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; max-height: 55vh; overflow: auto; }
+    pre { margin: 0; padding: 11px 12px; background: #050A12; border: 1px solid #1B2A44; border-radius: 10px; color: #DCE8FA; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
     .extra { margin-top: 10px; }
-    .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 16px; }
+    .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
     button { border: 0; border-radius: 12px; padding: 10px 18px; font-size: 14px; font-weight: 600; cursor: pointer; min-height: 42px; }
     .deny { background: #141E31; color: #E8EEF9; border: 1px solid #2A3B5A; }
     .approve { background: linear-gradient(180deg, #3E8BFF, #1E63D6); color: #FFFFFF; }
@@ -26,21 +33,27 @@
   </style>
 </head>
 <body>
-  <h1>Rook needs your approval <span class="badge hidden" id="waitingBadge"></span></h1>
-  <p class="sub">Nothing happens until you choose Approve. If you choose Deny, nothing is sent, refunded or charged.</p>
-  <div class="card">
-    <p class="label" id="actionLabel">Action</p>
-    <p class="asked" id="asked"></p>
-    <p class="label" id="detailLabel">Exact request</p>
-    <pre id="detail"></pre>
-    <div class="extra hidden" id="extraWrap">
-      <p class="label">Content preview</p>
-      <pre id="extra"></pre>
+  <div class="approval-shell">
+    <div class="approval-head">
+      <h1>Rook needs your approval <span class="badge hidden" id="waitingBadge"></span></h1>
+      <p class="sub">Nothing happens until you choose Approve. If you choose Deny, nothing is sent, refunded or charged.</p>
     </div>
-  </div>
-  <div class="actions">
-    <button class="deny" id="denyBtn">Deny</button>
-    <button class="approve" id="approveBtn">Approve</button>
+    <div class="approval-body">
+      <div class="card">
+        <p class="label" id="actionLabel">Action</p>
+        <p class="asked" id="asked"></p>
+        <p class="label" id="detailLabel">Exact request</p>
+        <pre id="detail"></pre>
+        <div class="extra hidden" id="extraWrap">
+          <p class="label">Content preview</p>
+          <pre id="extra"></pre>
+        </div>
+      </div>
+    </div>
+    <div class="actions approval-actions">
+      <button class="deny" id="denyBtn">Deny</button>
+      <button class="approve" id="approveBtn">Approve</button>
+    </div>
   </div>
   <script src="approval.js"></script>
 </body>
