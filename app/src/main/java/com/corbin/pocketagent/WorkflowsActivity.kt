@@ -118,7 +118,7 @@ class WorkflowsActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 16f)
+            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
         }
         box.addView(TextView(this).apply {
@@ -141,7 +141,7 @@ class WorkflowsActivity : AppCompatActivity() {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 16f)
+            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
         }
         val head = LinearLayout(this).apply {

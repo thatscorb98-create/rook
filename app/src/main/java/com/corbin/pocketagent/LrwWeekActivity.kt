@@ -111,7 +111,7 @@ class LrwWeekActivity : AppCompatActivity() {
         val b = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(12))
-            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 16f)
+            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
         }
         if (title != null) {
@@ -147,7 +147,7 @@ class LrwWeekActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(9), dp(12), dp(9))
             minimumHeight = dp(78)
-            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 14f)
+            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
         }
         t.addView(TextView(this).apply {
             text = title
@@ -231,6 +231,15 @@ class LrwWeekActivity : AppCompatActivity() {
         if (data.optBoolean("isCurrentWeek", false)) Ui.quietButton(today, palette, d, 12f) else Ui.primaryButton(today, palette, d, 12f)
         today.setOnClickListener { offsetWeeks = 0; refreshData() }
         content.addView(today, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(6) })
+
+        if (data.optBoolean("empty", false)) {
+            val empty = Ui.emptyState(this, palette, d, data.optString("summary", "No activity recorded this week."), "Open Workshop") {
+                startActivity(Intent(this, LrwActivity::class.java).putExtra("mode", mode().name))
+            }
+            empty.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) }
+            content.addView(empty)
+            return
+        }
 
         // Header line with summary.
         val head = box(if (data.optBoolean("isCurrentWeek", false)) "This week" else "Weekly review")

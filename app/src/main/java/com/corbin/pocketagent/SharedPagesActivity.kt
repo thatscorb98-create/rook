@@ -163,7 +163,7 @@ class SharedPagesActivity : RookScreen("Shared pages") {
                 if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
             }
             d.window?.decorView?.let { walk(it) }
-            d.window?.setBackgroundDrawable(Ui.cardBackground(resources.displayMetrics.density, p.cardTop, p.cardBottom, p.cardStroke, 20f, 1f))
+            d.window?.setBackgroundDrawable(Ui.cardBackground(resources.displayMetrics.density, p.cardTop, p.cardBottom, p.cardStroke, 20f, 18f))
         }
         d.show()
     }

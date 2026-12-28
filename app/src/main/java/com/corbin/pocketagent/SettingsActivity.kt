@@ -69,7 +69,7 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<android.view.View>(R.id.settingsBackButton).setOnClickListener { finish() }
         val cardIds = listOf(R.id.settingsCardBuiltin, R.id.settingsCardModels, R.id.settingsCardCustom, R.id.settingsCardHands, R.id.settingsCardLock, R.id.settingsCardMemory, R.id.settingsCardSync, R.id.settingsCardLaptop, R.id.settingsCardEmail)
         for (id in cardIds) {
-            findViewById<android.view.View>(id).background = Ui.cardBackground(d, p.cardTop, p.cardBottom, p.cardStroke, 20f)
+            findViewById<android.view.View>(id).background = Ui.cardBackground(d, p.cardTop, p.cardBottom, p.cardStroke, 18f)
         }
         val iconIds = listOf(R.id.settingsIconBuiltin, R.id.settingsIconModels, R.id.settingsIconCustom, R.id.settingsIconHands, R.id.settingsIconLock, R.id.settingsIconMemory, R.id.settingsIconSync, R.id.settingsIconLaptop, R.id.settingsIconEmail)
         for (id in iconIds) {

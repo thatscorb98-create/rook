@@ -371,32 +371,59 @@ class BotsActivity : RookScreen("Bots") {
             addCard(c)
         }
 
+        val waitingNow = if (incognito) emptyList() else try { db.waitingApprovals() } catch (e: Exception) { emptyList() }
         for (b in bots) {
             val c = card()
+            val waitCount = if (incognito) 0 else BotPresenceRules.waitingFor(waitingNow, b.id, b.name)
+            val working = !incognito && BotPresenceRules.workingFor(db.openTasksForBot(b.id))
+            val presence = BotPresenceRules.status(b, waitCount, working)
             val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val dot = View(this).apply { background = Ui.rounded(d, BotColors.of(b.color), null, 0f, 6f) }
-            head.addView(dot, LinearLayout.LayoutParams(dp(12), dp(12)))
-            val title = label(b.name, 16f, palette.textPrimary, true)
-            title.setPadding(dp(8), 0, 0, 0)
-            head.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val avatar = Ui.avatar(this, b.name, b.color, 42f, d)
+            head.addView(avatar, LinearLayout.LayoutParams(dp(42), dp(42)))
+            val who = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val nameRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            nameRow.addView(label(b.name, 16f, palette.textPrimary, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            if (waitCount > 0) {
+                val badge = TextView(this).apply {
+                    text = waitCount.toString()
+                    textSize = 11f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(palette.accentText)
+                    gravity = Gravity.CENTER
+                    minWidth = dp(22)
+                    setPadding(dp(6), dp(2), dp(6), dp(2))
+                    background = Ui.rounded(d, palette.accentTop, null, 0f, 11f)
+                }
+                nameRow.addView(badge, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            who.addView(nameRow)
+            who.addView(label(BotPresenceRules.purpose(b.job), 13f, palette.textSecondary).apply { maxLines = 2 })
+            val statusRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val statusColor = when (presence.key) {
+                BotPresenceRules.WORKING -> palette.successText
+                BotPresenceRules.WAITING -> palette.warningText
+                else -> palette.textSecondary
+            }
+            val statusDot = View(this).apply { background = Ui.rounded(d, statusColor, null, 0f, 4f) }
+            statusRow.addView(statusDot, LinearLayout.LayoutParams(dp(8), dp(8)))
+            statusRow.addView(label(BotPresenceRules.waitingLine(presence), 12f, statusColor).apply { setPadding(dp(5), 0, 0, 0) })
+            who.addView(statusRow, gapTop(3))
+            head.addView(who, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dp(10) })
+            c.addView(head)
             val tag = when {
                 b.lead && !b.archived -> "Lead"
                 b.id == BotRules.ROOK_ID -> "Primary"
                 b.archived -> "Archived"
-                b.paused -> "Paused"
                 b.id == activeId && !incognito -> "Active"
                 else -> ""
             }
             if (tag.isNotBlank()) {
-                val tv = BotUi.chip(this, palette, tag, tag == "Active")
-                head.addView(tv)
+                c.addView(BotUi.chip(this, palette, tag, tag == "Active").apply { layoutParams = gapTop(8) })
             }
-            c.addView(head)
-            if (b.job.isNotBlank()) c.addView(label(b.job, 13.5f, palette.textSecondary).apply { layoutParams = gapTop(4) })
             val facts = db.factsFor(b.id).size
             val skillCount = db.skills(b.id).size
             val msgs = db.recentMessagesFor(b.id, 1000).size
-            c.addView(label("$facts memory fact(s) · $skillCount skill(s) · $msgs chat message(s)", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+            c.addView(label("$facts memory fact(s) · $skillCount skill(s) · $msgs chat message(s)", 12f, palette.textSecondary).apply { layoutParams = gapTop(6) })
             if (!b.notify) c.addView(label("Notify me: off", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
             if (b.paused) c.addView(label(BotPauseRules.LINE, 12f, palette.warningText).apply { layoutParams = gapTop(4) })
             if (incognito) {
@@ -912,7 +939,12 @@ class LibraryActivity : RookScreen("Library") {
                 query.isNotBlank() -> "No items match \"$query\" in $scopeName's Library."
                 else -> "No ${LibraryRules.typeChips.firstOrNull { it.first == kindFilter }?.second?.lowercase(Locale.US) ?: "items"} in $scopeName's Library."
             }
-            column.addView(label(empty, 14f, palette.textSecondary).apply { layoutParams = gapTop(18) })
+            val action = if (scoped.isEmpty()) "Start a chat" else "Clear filters"
+            val box = Ui.emptyState(this, palette, d, empty, action) {
+                if (scoped.isEmpty()) startActivity(Intent(this, MainActivity::class.java).putExtra("mode", mode.name))
+                else { query = ""; kindFilter = LibraryRules.ALL; searchIn?.setText(""); renderNow() }
+            }
+            column.addView(box, gapTop(14))
             return
         }
 
@@ -1370,7 +1402,7 @@ class GroupChatActivity : AppCompatActivity() {
                     textSize = 15f
                     setTextColor(palette.textOnUser)
                     setLineSpacing(3f * d, 1f)
-                    background = Ui.cardBackground(d, palette.userTop, palette.userBottom, palette.userStroke, 20f)
+                    background = Ui.cardBackground(d, palette.userTop, palette.userBottom, palette.userStroke, 18f)
                     setPadding(dp(12), dp(9), dp(12), dp(9))
                 }
                 column.addView(tv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {

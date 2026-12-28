@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.52.0" to listOf(
+            "Look pass: Bots is now a real contact list with a name-and-colour avatar, one-line purpose and live status (Working, Waiting on you with a count, Paused, Idle). Chat has a bot name and status header, tidy day separators, cleaner bubbles and quiet person-voice notes; the tiny ... raw-call icon is unchanged.",
+            "Cards share one radius, padding, border and shadow on every screen, and empty states show a short line with one clear next-action button instead of zeros or blank space. Normal stays dark black-blue and Abliterated stays dark red with no pink on both phone and desktop.",
+            "Version 1.52.0 (versionCode 77) on phone and 0.36.0 on desktop."
+        ),
         "1.51.0" to listOf(
             "Client report: Local Reach Workshop now has a Client report button next to Dashboard and This week. Pick one real client and one local calendar month with < and >, or This month. The header shows the month and year.",
             "The report follows the month in order: a cover line with the client name, month and real totals; the same money and work cards as This week; What we did for you from real events only; Results with a plain sentence and the counts behind every rate; Where the month ended with pipeline by stage, open deals and unpaid invoices with ages; What we did not get to only when real follow-ups or drafts exist; and the last 6 months newest first. An empty month says No activity recorded this month.",

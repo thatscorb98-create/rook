@@ -150,7 +150,7 @@ class ModelsActivity : AppCompatActivity() {
                 textSize = 13f
                 setTextColor(p.textPrimary)
                 setLineSpacing(2f * d, 1f)
-                background = Ui.cardBackground(d, p.cardTop, p.cardBottom, p.cardStroke, 14f)
+                background = Ui.cardBackground(d, p.cardTop, p.cardBottom, p.cardStroke, 18f)
                 setPadding((12 * d).toInt(), (9 * d).toInt(), (12 * d).toInt(), (9 * d).toInt())
             }
             val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)

@@ -73,6 +73,15 @@
         </div>
       </div>
       <section class="view" id="chatView">
+        <div class="chat-header" id="chatHeader">
+          <div class="chat-header-inner">
+            <span class="bot-avatar bot-avatar-sm" id="chatHeaderAvatar" aria-hidden="true">RO</span>
+            <div class="chat-header-text">
+              <b id="chatHeaderName">Rook</b>
+              <span id="chatHeaderStatus">Online</span>
+            </div>
+          </div>
+        </div>
         <div class="chat-scroll" id="chatScroll">
           <div class="chat-column" id="messages"></div>
         </div>
@@ -246,6 +255,7 @@
   </div>
   <script src="../lib/markdown.js"></script>
   <script src="../lib/filecard.js"></script>
+  <script src="../lib/bot-presence.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

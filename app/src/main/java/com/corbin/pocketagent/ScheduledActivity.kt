@@ -65,7 +65,7 @@ class ScheduledActivity : AppCompatActivity() {
             val jobText = row.findViewById<TextView>(R.id.scheduledJobText)
             val next = row.findViewById<TextView>(R.id.scheduledNextText)
             val cancel = row.findViewById<Button>(R.id.scheduledCancelButton)
-            card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
+            card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
             Ui.elevate(card, density, 1f, null)
             val icon = (card.getChildAt(0) as? LinearLayout)?.getChildAt(0) as? android.widget.ImageView
             icon?.imageTintList = android.content.res.ColorStateList.valueOf(palette.accentTop)

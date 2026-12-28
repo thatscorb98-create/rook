@@ -273,6 +273,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".ApprovalInboxActivity"
+            android:exported="false"
+            android:label="Approvals"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".OptionsActivity"
             android:exported="false"
             android:label="Settings"

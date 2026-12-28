@@ -141,12 +141,21 @@ class VaultActivity : RookScreen("Vault") {
 
         val all = store.logins()
         val logins = VaultRules.search(all, searchQuery)
-        column.addView(label(
-            if (logins.isEmpty() && all.isEmpty()) "No saved logins yet. Tap Add login to save one."
-            else if (logins.isEmpty()) "No saved logins match \"$searchQuery\"."
-            else "${logins.size} saved login(s)",
-            13f, palette.textSecondary
-        ).apply { layoutParams = gapTop(14) })
+        if (logins.isEmpty()) {
+            val line = if (all.isEmpty()) "No saved logins yet." else "No saved logins match \"$searchQuery\"."
+            val action = if (all.isEmpty()) "Add login" else "Clear search"
+            val box = Ui.emptyState(this, palette, d, line, action) {
+                if (all.isEmpty()) {
+                    formOpen = true; editId = -1L; formSite = ""; formUrl = ""; formUser = ""; formNote = ""
+                } else {
+                    searchQuery = ""; searchIn?.setText("")
+                }
+                renderVault()
+            }
+            column.addView(box, gapTop(14))
+        } else {
+            column.addView(label("${logins.size} saved login(s)", 13f, palette.textSecondary).apply { layoutParams = gapTop(14) })
+        }
 
         for (l in logins) {
             val c = card()

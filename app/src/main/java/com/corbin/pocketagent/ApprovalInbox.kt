@@ -289,9 +289,10 @@ class ApprovalInboxActivity : RookScreen(ApprovalInboxRules.TITLE) {
         val waiting = controller.waiting()
         column.addView(label(ApprovalInboxRules.waitingTitle(waiting.size), 16f, palette.textPrimary, true).apply { layoutParams = gapTop(16) })
         if (waiting.isEmpty()) {
-            val c = card()
-            c.addView(label(ApprovalInboxRules.EMPTY, 15f, palette.textOnCard))
-            addCard(c)
+            val box = Ui.emptyState(this, palette, d, ApprovalInboxRules.EMPTY, "Open chat") {
+                startActivity(android.content.Intent(this, MainActivity::class.java).putExtra("mode", mode.name))
+            }
+            column.addView(box, gapTop(10))
         } else {
             for (rec in waiting) addWaitingCard(rec)
         }

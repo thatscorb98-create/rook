@@ -49,7 +49,7 @@ let hubArea = '';
 let approvalInboxState = null;
 let approvalsRenderSeq = 0;
 let botSettings = null;
-let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null, template: 'blank', instructions: '', model: '', denyApps: new Set(), denyTools: new Set() };
+let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null, template: 'blank', instructions: '', model: '', denyApps: new Set(), denyTools: new Set(), selectedId: null };
 function applyBotTemplate(t) {
   const tpl = t || { key: 'blank', label: 'Blank', job: '', instructions: '', color: 'blue', model: '', denyApps: [], denyTools: [], notify: true };
   botsUi.template = tpl.key; botsUi.name = tpl.key === 'blank' ? '' : tpl.label; botsUi.job = tpl.job || '';
@@ -63,6 +63,69 @@ function el(tag, cls, text) {
   if (text != null) n.textContent = text;
   return n;
 }
+
+function botAvatarEl(bot, cls) {
+  const b = bot || {};
+  const a = el('span', 'bot-avatar' + (cls ? ' ' + cls : ''), (typeof BotPresence !== 'undefined' ? BotPresence.initials(b.name) : 'R'));
+  a.style.background = botColor(b.color);
+  a.style.backgroundImage = 'linear-gradient(160deg, rgba(255,255,255,0.18), rgba(0,0,0,0.18))';
+  a.setAttribute('aria-hidden', 'true');
+  return a;
+}
+
+function emptyState(parent, line, buttonLabel, onClick, id) {
+  const box = el('div', 'empty-state');
+  if (id) box.id = id;
+  box.appendChild(el('p', null, line));
+  if (buttonLabel && typeof onClick === 'function') {
+    const b = el('button', 'primary-btn', buttonLabel);
+    b.type = 'button';
+    b.onclick = onClick;
+    box.appendChild(b);
+  }
+  parent.appendChild(box);
+  return box;
+}
+
+function updateChatHeader() {
+  const name = document.getElementById('chatHeaderName');
+  const status = document.getElementById('chatHeaderStatus');
+  const av = document.getElementById('chatHeaderAvatar');
+  if (!name || !status || !av) return;
+  name.textContent = 'Rook';
+  status.textContent = mode === 'ABLITERATED' ? 'Abliterated · incognito' : 'Online · ready to help';
+  if (av) {
+    av.textContent = (typeof BotPresence !== 'undefined' ? BotPresence.initials('Rook') : 'R');
+    av.style.background = botColor('blue');
+    av.style.backgroundImage = 'linear-gradient(160deg, rgba(255,255,255,0.18), rgba(0,0,0,0.18))';
+  }
+}
+
+let lastDayKey = '';
+function dayKeyOf(at) {
+  const d = new Date(Number(at));
+  if (!Number.isFinite(d.getTime())) return '';
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+function dayLabelOf(at) {
+  const d = new Date(Number(at));
+  const now = new Date();
+  const k = dayKeyOf(at);
+  if (k === dayKeyOf(now)) return 'Today';
+  const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (k === dayKeyOf(y)) return 'Yesterday';
+  const sameYear = d.getFullYear() === now.getFullYear();
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
+}
+function daySepNode(at) {
+  const k = dayKeyOf(at);
+  if (!k || k === lastDayKey) return null;
+  lastDayKey = k;
+  const n = el('div', 'day-sep', dayLabelOf(at));
+  n.dataset.day = k;
+  return n;
+}
+
 
 function sizeText(bytes) {
   const n = Number(bytes);
@@ -237,6 +300,7 @@ function applyMode(modeName) {
     if (tab) tab.classList.toggle('hidden', abl);
     if (abl && currentView === name) showView('chat');
   }
+  if (typeof updateChatHeader === 'function') updateChatHeader();
   if (typeof refreshApprovalBadges === 'function') refreshApprovalBadges();
   if (currentView === 'approvals') renderApprovals();
   $('attachStatus').classList.toggle('hidden', pendingAttachments.length === 0);
@@ -347,7 +411,11 @@ function renderWelcome() {
   $('messages').appendChild(w);
 }
 
-function addUserBubble(text, attachments) {
+function addUserBubble(text, attachments, noSep) {
+  if (!noSep && $('messages')) {
+    const sep = daySepNode(Date.now());
+    if (sep) $('messages').appendChild(sep);
+  }
   const row = el('div', 'bubble-row user');
   const b = el('div', 'bubble user-bubble');
   const t = el('p', 'bubble-text', text || (attachments && attachments.length ? 'Read this file.' : ''));
@@ -833,7 +901,7 @@ async function renderApprovals(message) {
   if (message) body.appendChild(el('p', 'status-ok', message));
   body.appendChild(el('h3', 'section-title', st.waitingTitle || 'Waiting on you'));
   if (!st.waiting || !st.waiting.length) {
-    body.appendChild(el('div', 'card', st.empty || 'Nothing is waiting on you.'));
+    emptyState(body, st.empty || 'Nothing is waiting on you.', 'Open chat', () => showView('chat'), 'approvalsEmptyState');
   }
   const runAction = async (fn) => {
     let r = null;
@@ -866,7 +934,7 @@ async function renderApprovals(message) {
   }
   body.appendChild(el('h3', 'section-title', st.historyTitle || 'History'));
   if (!st.history || !st.history.length) {
-    body.appendChild(el('div', 'card', st.historyEmpty || 'No decisions yet.'));
+    body.appendChild(el('div', 'card p42-card muted', st.historyEmpty || 'No decisions yet.'));
   }
   for (const h of (st.history || [])) {
     const card = el('div', 'card p42-card approval-history-item');
@@ -878,6 +946,8 @@ async function renderApprovals(message) {
 }
 
 async function renderBotsHub(body) {
+  let inbox = null;
+  try { inbox = await window.rook.inboxGet(); } catch (e) { inbox = null; }
   const [m, tplRes, models, perms] = await Promise.all([window.rook.memory(), window.rook.botTemplates(), window.rook.modelsGet(), window.rook.botPermissionOptions()]);
   if (m.incognito) {
     body.appendChild(el('div', 'card', 'Bots are off in Abliterated mode. Nothing is read or written.'));
@@ -885,25 +955,10 @@ async function renderBotsHub(body) {
   }
   const bots = Array.isArray(m.bots) ? m.bots : [];
   const templates = (tplRes && tplRes.templates) || [];
-  const newBtn = el('button', 'primary-btn hub-new-bot', botsUi.formOpen ? 'Close form' : 'New bot');
-  newBtn.type = 'button';
-  newBtn.onclick = () => {
-    botsUi.formOpen = !botsUi.formOpen;
-    botsUi.error = '';
-    if (botsUi.formOpen) { botsUi.editId = null; applyBotTemplate(templates[0]); }
-    renderHub('bots');
-  };
-  body.appendChild(newBtn);
-  const importBtn = el('button', 'mini-btn hub-import-bot', 'Import bot');
-  importBtn.type = 'button'; importBtn.id = 'hubImportBot';
-  importBtn.onclick = async () => {
-    const r = await window.rook.botImport();
-    if (r && r.ok) { botsUi.message = r.message; botsUi.error = ''; } else if (!r || !r.canceled) { botsUi.error = (r && r.error) || 'Could not import that bot.'; botsUi.message = ''; }
-    renderHub('bots');
-  };
-  body.appendChild(importBtn);
-  if (botsUi.message) body.appendChild(el('p', 'status-ok', botsUi.message));
-  if (botsUi.error) body.appendChild(el('p', 'status-bad', botsUi.error));
+  const waitingAll = (inbox && !inbox.off && Array.isArray(inbox.waiting)) ? inbox.waiting : [];
+  const sorted = [...bots].sort((a, b) => (Number(a.id) === 1 ? -1 : 0) - (Number(b.id) === 1 ? -1 : 0) || String(a.name).localeCompare(String(b.name)));
+  const formHolder = el('div');
+
   if (botsUi.formOpen) {
     const form = el('div', 'card p43-form');
     form.appendChild(el('h3', null, 'New bot'));
@@ -990,34 +1045,122 @@ async function renderBotsHub(body) {
     };
     const cancel = el('button', 'mini-btn', 'Cancel'); cancel.type = 'button'; cancel.onclick = () => { botsUi.formOpen = false; botsUi.error = ''; renderHub('bots'); };
     actions.appendChild(save); actions.appendChild(cancel); form.appendChild(actions);
-    body.appendChild(form);
+    formHolder.appendChild(form);
   }
-  const sorted = [...bots].sort((a, b) => (Number(a.id) === 1 ? -1 : 0) - (Number(b.id) === 1 ? -1 : 0) || String(a.name).localeCompare(String(b.name)));
+
+  if (!sorted.length) {
+    emptyState(body, 'No bots yet. Make one to start a chat.', botsUi.formOpen ? 'Close form' : 'New bot', () => {
+      botsUi.formOpen = !botsUi.formOpen;
+      botsUi.error = '';
+      if (botsUi.formOpen) { botsUi.editId = null; applyBotTemplate(templates[0]); }
+      renderHub('bots');
+    }, 'botsEmptyState');
+    body.appendChild(formHolder);
+    if (botsUi.message) body.appendChild(el('p', 'status-ok', botsUi.message));
+    if (botsUi.error) body.appendChild(el('p', 'status-bad', botsUi.error));
+    return;
+  }
+
+  if (!botsUi.selectedId || !sorted.some((b) => Number(b.id) === Number(botsUi.selectedId))) botsUi.selectedId = sorted[0].id;
+  const selected = sorted.find((b) => Number(b.id) === Number(botsUi.selectedId)) || sorted[0];
+
+  const topActions = el('div', 'hub-bot-actions');
+  const newBtn = el('button', 'primary-btn hub-new-bot', botsUi.formOpen ? 'Close form' : 'New bot');
+  newBtn.type = 'button';
+  newBtn.onclick = () => {
+    botsUi.formOpen = !botsUi.formOpen;
+    botsUi.error = '';
+    if (botsUi.formOpen) { botsUi.editId = null; applyBotTemplate(templates[0]); }
+    renderHub('bots');
+  };
+  topActions.appendChild(newBtn);
+  const importBtn = el('button', 'mini-btn hub-import-bot', 'Import bot');
+  importBtn.type = 'button'; importBtn.id = 'hubImportBot';
+  importBtn.onclick = async () => {
+    const r = await window.rook.botImport();
+    if (r && r.ok) { botsUi.message = r.message; botsUi.error = ''; } else if (!r || !r.canceled) { botsUi.error = (r && r.error) || 'Could not import that bot.'; botsUi.message = ''; }
+    renderHub('bots');
+  };
+  topActions.appendChild(importBtn);
+  body.appendChild(topActions);
+  if (botsUi.message) body.appendChild(el('p', 'status-ok', botsUi.message));
+  if (botsUi.error) body.appendChild(el('p', 'status-bad', botsUi.error));
+
+  const layout = el('div', 'bots-layout');
+  const sidebar = el('aside', 'bot-sidebar');
+  sidebar.setAttribute('aria-label', 'Bot contacts');
+  const sideHead = el('div', 'bot-sidebar-head');
+  sideHead.appendChild(el('span', 'bot-sidebar-title', 'Contacts'));
+  sideHead.appendChild(el('span', 'bot-sidebar-count', String(sorted.length)));
+  sidebar.appendChild(sideHead);
+
+  const presenceFor = (b) => {
+    const waiting = typeof BotPresence !== 'undefined' ? BotPresence.waitingFor(waitingAll, b) : 0;
+    const working = !!busy && (Number(b.id) === 1 || (botChat && botChat.bot && Number(botChat.bot.id) === Number(b.id)));
+    return typeof BotPresence !== 'undefined' ? BotPresence.status(b, waiting, working) : { key: 'idle', label: 'Idle', waiting };
+  };
+
   for (const b of sorted) {
-    const c = el('div', 'card hub-bot-card');
-    c.dataset.botId = String(b.id);
-    const head = el('div', 'hub-bot-head');
-    const dot = el('span', 'p43-dot'); dot.style.background = botColor(b.color); head.appendChild(dot);
-    head.appendChild(el('h3', null, b.name));
-    if (b.lead) head.appendChild(el('span', 'hub-tag', 'Lead'));
-    if (b.archived) head.appendChild(el('span', 'hub-tag', 'Archived'));
-    if (b.paused) head.appendChild(el('span', 'hub-tag hub-tag-paused', 'Paused'));
-    c.appendChild(head);
-    if (b.job && b.job.trim()) c.appendChild(el('div', 'muted', b.job));
-    c.appendChild(el('div', 'muted', b.notify === false ? 'Notify me: off' : 'Notify me: on'));
-    if (b.paused) c.appendChild(el('div', 'muted', 'Paused. Its schedules, triggers, workflows and lead check-ins do not start until you resume it.'));
-    const row = el('div', 'card-actions');
-    const chat = el('button', 'primary-btn', 'Open chat'); chat.type = 'button'; chat.onclick = () => openBotChat(b.id);
-    const settings = el('button', 'mini-btn', 'Settings'); settings.type = 'button'; settings.dataset.botSettings = String(b.id); settings.onclick = () => openBotSettings(b.id);
-    const lib = el('button', 'mini-btn', 'Library'); lib.type = 'button'; lib.onclick = () => { libState = { kind: 'all', botId: Number(b.id), query: '' }; showView('library'); };
-    row.appendChild(chat); row.appendChild(settings); row.appendChild(lib); c.appendChild(row);
-    body.appendChild(c);
+    const st = presenceFor(b);
+    const contact = el('button', 'bot-contact' + (Number(b.id) === Number(selected.id) ? ' active' : ''));
+    contact.type = 'button';
+    contact.dataset.botId = String(b.id);
+    contact.dataset.status = st.key;
+    contact.setAttribute('aria-pressed', Number(b.id) === Number(selected.id) ? 'true' : 'false');
+    contact.appendChild(botAvatarEl(b));
+    const txt = el('span', 'bot-contact-text');
+    txt.appendChild(el('span', 'bot-contact-name', b.name || 'Bot'));
+    txt.appendChild(el('span', 'bot-contact-job', typeof BotPresence !== 'undefined' ? BotPresence.purpose(b.job) : (b.job || '')));
+    const meta = el('span', 'bot-contact-meta');
+    meta.appendChild(el('span', 'bot-status-dot ' + st.key));
+    meta.appendChild(el('span', null, st.label));
+    txt.appendChild(meta);
+    contact.appendChild(txt);
+    if (st.waiting > 0) contact.appendChild(el('span', 'bot-wait-badge', String(st.waiting)));
+    contact.title = `${b.name || 'Bot'} — ${st.label}${st.waiting > 0 ? ' · ' + st.waiting + ' waiting' : ''}`;
+    contact.onclick = () => { botsUi.selectedId = b.id; renderHub('bots'); };
+    sidebar.appendChild(contact);
   }
+  layout.appendChild(sidebar);
+
+  const detail = el('div', 'bot-detail');
+  const selSt = presenceFor(selected);
+  const c = el('div', 'bot-detail-card hub-bot-card');
+  c.dataset.botId = String(selected.id);
+  c.dataset.status = selSt.key;
+  const head = el('div', 'bot-detail-head');
+  head.appendChild(botAvatarEl(selected, 'bot-avatar-lg'));
+  const title = el('div', 'bot-detail-title');
+  title.appendChild(el('h3', null, selected.name || 'Bot'));
+  title.appendChild(el('div', 'muted', typeof BotPresence !== 'undefined' ? BotPresence.purpose(selected.job) : (selected.job || '')));
+  const tags = el('div', 'bot-detail-tags');
+  if (selected.lead) tags.appendChild(el('span', 'hub-tag', 'Lead'));
+  if (selected.archived) tags.appendChild(el('span', 'hub-tag', 'Archived'));
+  if (selected.paused) tags.appendChild(el('span', 'hub-tag hub-tag-paused', 'Paused'));
+  title.appendChild(tags);
+  head.appendChild(title);
+  if (selSt.waiting > 0) head.appendChild(el('span', 'bot-wait-badge', String(selSt.waiting)));
+  c.appendChild(head);
+  const statusLine = el('div', 'muted');
+  statusLine.id = 'botSelectedStatus';
+  statusLine.textContent = `Status: ${selSt.label}${selSt.waiting > 0 ? ' · ' + selSt.waiting + ' approval' + (selSt.waiting === 1 ? '' : 's') + ' waiting' : ''}`;
+  c.appendChild(statusLine);
+  c.appendChild(el('div', 'muted', selected.notify === false ? 'Notify me: off' : 'Notify me: on'));
+  if (selected.paused) c.appendChild(el('div', 'muted', 'Paused. Its schedules, triggers, workflows and lead check-ins do not start until you resume it.'));
+  const row = el('div', 'bot-detail-actions');
+  const chat = el('button', 'primary-btn', 'Open chat'); chat.type = 'button'; chat.onclick = () => openBotChat(selected.id);
+  const settings = el('button', 'mini-btn', 'Settings'); settings.type = 'button'; settings.dataset.botSettings = String(selected.id); settings.onclick = () => openBotSettings(selected.id);
+  const lib = el('button', 'mini-btn', 'Library'); lib.type = 'button'; lib.onclick = () => { libState = { kind: 'all', botId: Number(selected.id), query: '' }; showView('library'); };
+  row.appendChild(chat); row.appendChild(settings); row.appendChild(lib); c.appendChild(row);
+  detail.appendChild(c);
+  detail.appendChild(formHolder);
+  layout.appendChild(detail);
+  body.appendChild(layout);
+
   const groupRow = (await window.rook.nav()).areaRows.bots[0];
   body.appendChild(el('div', 'page-section-title', 'Conversations'));
   body.appendChild(hubRow(groupRow, () => showView(groupRow.target)));
 }
-
 function parsePermList(raw) {
   return new Set(String(raw || '').split(',').map((x) => x.trim()).filter(Boolean));
 }
@@ -1319,9 +1462,12 @@ function renderBotChat(r) {
   const back = el('button', 'mini-btn botchat-back', '← Back to Rook');
   back.onclick = () => showView('chat');
   top.appendChild(back);
+  top.appendChild(botAvatarEl(r.bot, 'bot-avatar-sm'));
   top.appendChild(el('h2', 'botchat-title', (r.bot.name || 'Bot') + ' — own chat'));
+  const bst = r.bot.paused ? 'Paused' : 'Idle · own chat';
+  top.appendChild(el('span', 'bot-contact-meta', bst));
   head.appendChild(top);
-  if (r.bot.job && r.bot.job.trim()) head.appendChild(el('div', 'muted', r.bot.job));
+  if (r.bot.job && r.bot.job.trim()) head.appendChild(el('div', 'muted', BotPresence.purpose(r.bot.job)));
   head.appendChild(el('div', 'page-lead', 'This bot has its own memory and chat. Only the handed-out task, the text and the result cross between bots, never the whole chat.'));
   if (r.bot.paused) {
     const card = el('div', 'card p48-paused-card'); card.id = 'botChatPaused';
@@ -1338,9 +1484,12 @@ function renderBotChat(r) {
   const box = $('botChatMessages');
   box.innerHTML = '';
   if (!r.messages || r.messages.length === 0) {
-    box.appendChild(el('div', 'empty', 'No messages in this bot\'s chat yet.'));
+    box.appendChild(el('div', 'empty', 'No messages in this bot\'s chat yet. Open chat with this bot from the Bots list.'));
   } else {
+    lastDayKey = '';
     for (const m of r.messages) {
+      const sep = m.createdAt ? daySepNode(m.createdAt) : null;
+      if (sep) box.appendChild(sep);
       const row = el('div', 'bubble-row ' + (m.role === 'user' ? 'user' : 'agent'));
       const b = el('div', 'bubble ' + (m.role === 'user' ? 'user-bubble' : 'agent-bubble'));
       b.appendChild(el('p', 'bubble-text', m.content));
@@ -1381,14 +1530,17 @@ async function openBotChat(botId) {
 }
 
 function renderChat(items) {
+  if (typeof updateChatHeader === 'function') updateChatHeader();
   $('messages').innerHTML = '';
   live = null;
   handoffNodes = new Map();
+  lastDayKey = '';
   if (!items || items.length === 0) {
     renderWelcome();
   } else {
     items.forEach((m, i) => {
-      if (m.role === 'user') addUserBubble(m.content, null);
+      if (m.at) { const sep = daySepNode(m.at); if (sep) $('messages').appendChild(sep); }
+      if (m.role === 'user') addUserBubble(m.content, null, true);
       else {
         let job = '';
         for (let j = i - 1; j >= 0; j--) {
@@ -1927,7 +2079,7 @@ async function renderDashboard() {
   }
   body.appendChild(tabs);
   if (m.empty) {
-    body.appendChild(el('div', 'card lrw-empty', m.emptyLine || 'No LRW activity yet. Run something and it will show here.'));
+    emptyState(body, m.emptyLine || 'No LRW activity yet. Run something and it will show here.', 'Open Local Reach Workshop', () => showView('workshop'), 'dashboardEmptyState');
     return;
   }
   const actions = el('div', 'dash-actions');
@@ -2727,6 +2879,11 @@ async function renderLrwWeek() {
   nav.appendChild(today);
   body.appendChild(nav);
 
+  if (w.empty) {
+    emptyState(body, w.summary || 'No activity recorded this week.', 'Open Workshop', () => showView('workshop'), 'lrwWeekEmpty');
+    return;
+  }
+
   const head = el('div', 'card lrw-week-head');
   head.appendChild(el('h3', null, w.isCurrentWeek ? 'This week' : 'Weekly review'));
   const sum = el('div', 'lrw-week-summary', w.summary);
@@ -2862,7 +3019,7 @@ async function renderLrwReport() {
   const rep = res.report;
   lrwReportOffset = rep.offsetMonths;
   if (!rep.clients.length) {
-    body.appendChild(el('div', 'card', 'No clients with rows yet. Run Local Reach Workshop first, then a report will have real rows to show.'));
+    emptyState(body, 'No clients with rows yet. Run Local Reach Workshop first, then a report will have real rows to show.', 'Open Local Reach Workshop', () => showView('workshop'), 'reportNoClients');
     return;
   }
   if (!lrwReportClient || !rep.clients.some((c) => c.toLowerCase() === String(lrwReportClient).toLowerCase())) lrwReportClient = rep.client;
@@ -3931,12 +4088,17 @@ async function renderVault() {
   search.setAttribute('aria-label', 'Search saved logins');
   body.appendChild(search);
   const listWrap = el('div', 'p42-list');
+  const vaultSearchRefresh = () => paint();
   const paint = () => {
     listWrap.innerHTML = '';
     const q = String(search.value || '').trim().toLowerCase();
     const rows = (st.logins || []).filter((x) => !q || [x.site, x.url, x.username, x.note].some((v) => String(v || '').toLowerCase().includes(q)));
     if (!rows.length) {
-      listWrap.appendChild(el('div', 'card p42-card muted', (st.logins || []).length ? 'No saved logins match that search.' : 'No saved logins yet.'));
+      if ((st.logins || []).length) {
+        emptyState(listWrap, 'No saved logins match that search.', 'Clear search', () => { search.value = ''; vaultSearchRefresh(); }, 'vaultSearchEmpty');
+      } else {
+        emptyState(listWrap, 'No saved logins yet.', 'Add login', () => { vaultUi.formOpen = true; vaultUi.editId = null; vaultUi.form = { site: '', url: '', username: '', password: '', note: '' }; renderVault(); }, 'vaultEmptyState');
+      }
       return;
     }
     for (const row of rows) {
@@ -4900,10 +5062,12 @@ async function renderLibrary() {
 
   const filtered = window.rook.libraryFilter(scoped, libState.kind, libState.query, bots);
   if (!filtered.length) {
-    const empty = scoped.length === 0
+    const noItems = scoped.length === 0;
+    const empty = noItems
       ? (libState.botId ? `${scopeName}'s Library is empty.` : 'No Library items yet. Files, images, pages and results appear here after sync.')
       : (libState.query ? `No items match "${libState.query}".` : 'No items match this type filter.');
-    body.appendChild(el('div', 'card', empty));
+    if (noItems) emptyState(body, empty, 'Start a chat', () => showView('chat'), 'libraryEmptyState');
+    else emptyState(body, empty, 'Clear filters', () => { libState.kind = 'all'; libState.query = ''; libState.botId = 0; renderLibrary(); }, 'libraryFilterEmpty');
     return;
   }
 

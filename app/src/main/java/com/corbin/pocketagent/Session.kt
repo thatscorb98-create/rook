@@ -43,6 +43,7 @@ sealed class UiItem {
         val status: String
     ) : UiItem()
     data class ClockCard(val text: String) : UiItem()
+    data class Day(val label: String, val key: String) : UiItem()
     data object Typing : UiItem()
 }
 
@@ -51,7 +52,8 @@ enum class StepState { RUNNING, DONE, FAILED }
 data class ChatMessage(
     val role: String,
     val content: String,
-    val attachments: List<Attachment> = emptyList()
+    val attachments: List<Attachment> = emptyList(),
+    val at: Long = 0L
 )
 
 /**

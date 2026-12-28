@@ -2,6 +2,16 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.52.0 - 2026-12-28
+
+Piece 59: look pass on phone and desktop. Phone 1.52.0 (versionCode 77), desktop 0.36.0.
+
+- **Bots contact list:** desktop Bots is a contact sidebar with selected bot detail beside it; phone keeps its list row. Each contact has a two-letter avatar built from the name on its bot colour, a one-line purpose, and a live status from one shared rule: Paused first, then Waiting on you with the approval count, then Working, then Idle. The same rules are mirrored as `BotPresenceRules` on phone and `bot-presence.js` on desktop.
+- **Chat:** clear bot name and status header with avatar, tidy Today / Yesterday / date separators, consistent bubble spacing and a quiet note style for piece 57 progress notes. The tiny `...` raw-call icon is unchanged. Phone now reads message timestamps for day separators and registers `ApprovalInboxActivity` so the approvals inbox opens from the options hub.
+- **Cards and type:** one card radius (18dp / 18px), padding, border and shadow across file cards, tables, deals, invoices, follow-up and report blocks; raw half-styled colours tokenised. Normal is dark black-blue, Abliterated is dark red with no pink.
+- **Empty states:** approvals inbox, vault (no logins / no match), library (empty / no match), bots, dashboard, this week, client report and desktop LRW Week show a short line plus one clear next-action button instead of zeros or blank space. On phone the Dashboard, This week and Client report empties show `Open Workshop`.
+- **Version:** phone 1.52.0 (versionCode 77), desktop 0.36.0. Backup branch `backup-before-p59-look` at `df3d52c`. Proof in `docs/proof-p59/`.
+
 ## 1.51.0 - 2026-12-28
 
 Piece 58: Local Reach Workshop monthly client report on phone and desktop. Phone 1.51.0 (versionCode 76), desktop 0.35.0.

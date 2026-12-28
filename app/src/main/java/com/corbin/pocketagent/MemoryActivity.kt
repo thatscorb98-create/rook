@@ -56,7 +56,7 @@ class MemoryActivity : AppCompatActivity() {
                 val row = LinearLayout(this)
                 row.orientation = LinearLayout.HORIZONTAL
                 row.gravity = android.view.Gravity.CENTER_VERTICAL
-                row.background = Ui.cardBackground(d, p.cardTop, p.cardBottom, p.cardStroke, 16f)
+                row.background = Ui.cardBackground(d, p.cardTop, p.cardBottom, p.cardStroke, 18f)
                 Ui.elevate(row, d, 1f, null)
                 row.setPadding((16 * d).toInt(), (12 * d).toInt(), (12 * d).toInt(), (12 * d).toInt())
                 val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)

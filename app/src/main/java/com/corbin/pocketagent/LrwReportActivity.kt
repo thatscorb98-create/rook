@@ -115,7 +115,7 @@ class LrwReportActivity : AppCompatActivity() {
         val b = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(12))
-            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 16f)
+            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
         }
         if (title != null) {
@@ -151,7 +151,7 @@ class LrwReportActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(9), dp(12), dp(9))
             minimumHeight = dp(78)
-            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 14f)
+            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
         }
         t.addView(TextView(this).apply {
             text = title
@@ -235,13 +235,11 @@ class LrwReportActivity : AppCompatActivity() {
 
         val clients = data.optJSONArray("clients") ?: JSONArray()
         if (clients.length() == 0) {
-            content.addView(box("No clients with rows yet").apply {
-                addView(TextView(this@LrwReportActivity).apply {
-                    text = "Run Local Reach Workshop first, then a report will have real rows to show."
-                    textSize = 14f
-                    setTextColor(palette.textSecondary)
-                })
-            })
+            val box = Ui.emptyState(this, palette, d, "No clients with rows yet. Run Local Reach Workshop first, then a report will have real rows to show.", "Open Workshop") {
+                startActivity(android.content.Intent(this, LrwActivity::class.java).putExtra("mode", mode()))
+            }
+            box.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) }
+            content.addView(box)
             return
         }
 
@@ -250,7 +248,7 @@ class LrwReportActivity : AppCompatActivity() {
         val names = ArrayList<String>()
         for (i in 0 until clients.length()) names.add(clients.optString(i))
         val spinner = Spinner(this).apply {
-            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 12f)
+            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
             setPadding(dp(8), dp(2), dp(8), dp(2))
         }
         val adapter = ArrayAdapter(this, android.R.layout.simple_spinner_item, names)

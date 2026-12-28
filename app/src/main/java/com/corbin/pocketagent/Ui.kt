@@ -2,6 +2,8 @@ package com.corbin.pocketagent
 
 import android.app.Activity
 import android.app.Dialog
+import android.content.Context
+import android.graphics.Typeface
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -289,6 +291,63 @@ object Ui {
     }
 
     /** Simple bottom sheet: rounded top surface, hairline border, drag handle, slide-in motion. */
+    /** Piece 59: round-cornered initials avatar built from the bot name and colour. */
+    fun avatar(context: Context, name: String, colorKey: String, sizeDp: Float, density: Float): TextView =
+        TextView(context).apply {
+            text = BotPresenceRules.initials(name)
+            textSize = if (sizeDp >= 48f) 19f else if (sizeDp >= 38f) 15f else 12f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+            gravity = Gravity.CENTER
+            background = gradient(density, lighten(BotColors.of(colorKey), 0.16f), BotColors.of(colorKey), null, 0f, sizeDp * 0.32f)
+            elevation = 1f * density
+            contentDescription = "Avatar for $name"
+        }
+
+    private fun lighten(color: Int, amount: Float): Int {
+        val r = android.graphics.Color.red(color)
+        val g = android.graphics.Color.green(color)
+        val b = android.graphics.Color.blue(color)
+        return android.graphics.Color.rgb(
+            (r + (255 - r) * amount).toInt().coerceIn(0, 255),
+            (g + (255 - g) * amount).toInt().coerceIn(0, 255),
+            (b + (255 - b) * amount).toInt().coerceIn(0, 255)
+        )
+    }
+
+    /** Piece 59: one real empty state: a short line plus one clear next action. */
+    fun emptyState(
+        activity: Activity,
+        p: Palette,
+        density: Float,
+        line: String,
+        buttonLabel: String,
+        onClick: () -> Unit
+    ): LinearLayout = LinearLayout(activity).apply {
+        orientation = LinearLayout.VERTICAL
+        background = cardBackground(density, p.cardTop, p.cardBottom, p.cardStroke, 18f)
+        setPadding((16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt(), (16 * density).toInt())
+        addView(TextView(activity).apply {
+            text = line
+            textSize = 14f
+            setTextColor(p.textOnCard)
+            setLineSpacing(3f * density, 1f)
+        })
+        val b = Button(activity).apply {
+            text = buttonLabel
+            isAllCaps = false
+            textSize = 14f
+            minHeight = (44 * density).toInt()
+            minWidth = 0
+            stateListAnimator = null
+            setOnClickListener { onClick() }
+        }
+        primaryButton(b, p, density, 12f)
+        addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = (12 * density).toInt()
+        })
+    }
+
     fun bottomSheet(
         activity: Activity,
         p: Palette,

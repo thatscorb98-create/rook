@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.36.0': [
+    'Look pass: Bots is now a contact list with a name-and-colour avatar, one-line purpose and live status (Working, Waiting on you with a count, Paused, Idle), beside the selected bot detail on desktop and in the bot list on phone.',
+    'Chat has a clear bot name and status header, tidy day separators, cleaner bubbles and quiet person-voice notes as small notes instead of user bubbles. The tiny ... raw-call icon is unchanged.',
+    'One card style and one type scale are used across every screen, with real empty states that offer the useful next action. Normal stays dark black-blue and Abliterated stays dark red with no pink. Version 1.52.0 on phone, 0.36.0 on desktop.'
+  ],
   '0.35.0': [
     'Client report: Computer → Local Reach Workshop → Client report sits next to Dashboard and This week. Pick one real client and one local calendar month with < and >, or This month. The header shows the month and year.',
     'The report follows the month in order: cover line with client name, month and real totals; the same money and work cards as This week; What we did for you from real events only; Results with a plain sentence and the counts behind every rate; Where the month ended with pipeline by stage, open deals and unpaid invoices with ages; What we did not get to only when real follow-ups or drafts exist; and the last 6 months newest first. An empty month says No activity recorded this month.',

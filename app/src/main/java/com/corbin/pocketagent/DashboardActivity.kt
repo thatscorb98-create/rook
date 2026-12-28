@@ -108,7 +108,7 @@ class DashboardActivity : AppCompatActivity() {
         val b = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(14), dp(16), dp(12))
-            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 16f)
+            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) }
         }
         if (title != null) {
@@ -137,7 +137,7 @@ class DashboardActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(9), dp(12), dp(9))
             minimumHeight = dp(76)
-            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 14f)
+            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
         }
         t.addView(TextView(this).apply {
             text = title
@@ -218,15 +218,11 @@ class DashboardActivity : AppCompatActivity() {
         content.addView(tabs)
 
         if (data.optBoolean("empty")) {
-            val empty = box(null)
-            empty.addView(TextView(this).apply {
-                text = data.optString("emptyLine", LrwEvents.EMPTY_LINE)
-                textSize = 15f
-                setTextColor(palette.textOnCard)
-                setLineSpacing(dp(3).toFloat(), 1f)
-                setPadding(0, dp(4), 0, dp(4))
-            })
-            content.addView(empty)
+            val box = Ui.emptyState(this, palette, d, data.optString("emptyLine", LrwEvents.EMPTY_LINE), "Open Workshop") {
+                startActivity(android.content.Intent(this, LrwActivity::class.java).putExtra("mode", mode().name))
+            }
+            box.layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) }
+            content.addView(box)
             return
         }
 

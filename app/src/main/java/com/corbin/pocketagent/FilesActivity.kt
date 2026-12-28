@@ -100,7 +100,7 @@ class FilesActivity : AppCompatActivity() {
             val open = row.findViewById<Button>(R.id.fileOpenButton)
             val share = row.findViewById<Button>(R.id.fileShareButton)
             val delete = row.findViewById<Button>(R.id.fileDeleteButton)
-            card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
+            card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
             Ui.elevate(card, density, 1f, null)
             row.findViewById<android.widget.ImageView>(R.id.fileCardIcon).imageTintList =
                 android.content.res.ColorStateList.valueOf(palette.accentTop)

@@ -1,0 +1,125 @@
+{
+  "ranAt": "2026-12-28T02:46:57.147Z",
+  "results": [
+    {
+      "name": "chat 1280x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"chatView\",\"docOverflow\":false,\"scrollWidth\":1280,\"innerWidth\":1280,\"visWidth\":1280,\"overflowCount\":0,\"overflowSample\":[],\"cards\":0,\"emptyStates\":0,\"daySeps\":2,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":1,\"rawButtons\":[\"...\"]}"
+    },
+    {
+      "name": "chat 1280x800 header + day separators + note + raw icon",
+      "pass": true,
+      "detail": "{\"view\":\"chatView\",\"docOverflow\":false,\"scrollWidth\":1280,\"innerWidth\":1280,\"visWidth\":1280,\"overflowCount\":0,\"overflowSample\":[],\"cards\":0,\"emptyStates\":0,\"daySeps\":2,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":1,\"rawButtons\":[\"...\"]}"
+    },
+    {
+      "name": "bots 1280x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"hubView\",\"docOverflow\":false,\"scrollWidth\":1280,\"innerWidth\":1280,\"visWidth\":1280,\"overflowCount\":0,\"overflowSample\":[],\"cards\":1,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":4,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "bots 1280x800 contact list",
+      "pass": true,
+      "detail": "{\"view\":\"hubView\",\"docOverflow\":false,\"scrollWidth\":1280,\"innerWidth\":1280,\"visWidth\":1280,\"overflowCount\":0,\"overflowSample\":[],\"cards\":1,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":4,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "options 1280x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"hubView\",\"docOverflow\":false,\"scrollWidth\":1280,\"innerWidth\":1280,\"visWidth\":1280,\"overflowCount\":0,\"overflowSample\":[],\"cards\":9,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "approvals 1280x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"hubView\",\"docOverflow\":false,\"scrollWidth\":1280,\"innerWidth\":1280,\"visWidth\":1280,\"overflowCount\":0,\"overflowSample\":[],\"cards\":4,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "settings 1280x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"hubView\",\"docOverflow\":false,\"scrollWidth\":1280,\"innerWidth\":1280,\"visWidth\":1280,\"overflowCount\":0,\"overflowSample\":[],\"cards\":5,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "dashboard 1280x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"dashboardView\",\"docOverflow\":false,\"scrollWidth\":1280,\"innerWidth\":1280,\"visWidth\":1280,\"overflowCount\":0,\"overflowSample\":[],\"cards\":6,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "this-week 1280x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"lrwWeekView\",\"docOverflow\":false,\"scrollWidth\":1280,\"innerWidth\":1280,\"visWidth\":1280,\"overflowCount\":0,\"overflowSample\":[],\"cards\":0,\"emptyStates\":1,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "client-report 1280x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"lrwReportView\",\"docOverflow\":false,\"scrollWidth\":1280,\"innerWidth\":1280,\"visWidth\":1280,\"overflowCount\":0,\"overflowSample\":[],\"cards\":20,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "vault 1280x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"vaultView\",\"docOverflow\":false,\"scrollWidth\":1280,\"innerWidth\":1280,\"visWidth\":1280,\"overflowCount\":0,\"overflowSample\":[],\"cards\":1,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "library 1280x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"libraryView\",\"docOverflow\":false,\"scrollWidth\":1280,\"innerWidth\":1280,\"visWidth\":1280,\"overflowCount\":0,\"overflowSample\":[],\"cards\":0,\"emptyStates\":1,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "chat 640x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"chatView\",\"docOverflow\":false,\"scrollWidth\":640,\"innerWidth\":640,\"visWidth\":640,\"overflowCount\":0,\"overflowSample\":[],\"cards\":0,\"emptyStates\":0,\"daySeps\":2,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":2,\"rawButtons\":[\"...\",\"...\"]}"
+    },
+    {
+      "name": "chat 640x800 header + day separators + note + raw icon",
+      "pass": true,
+      "detail": "{\"view\":\"chatView\",\"docOverflow\":false,\"scrollWidth\":640,\"innerWidth\":640,\"visWidth\":640,\"overflowCount\":0,\"overflowSample\":[],\"cards\":0,\"emptyStates\":0,\"daySeps\":2,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":2,\"rawButtons\":[\"...\",\"...\"]}"
+    },
+    {
+      "name": "bots 640x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"hubView\",\"docOverflow\":false,\"scrollWidth\":640,\"innerWidth\":640,\"visWidth\":640,\"overflowCount\":0,\"overflowSample\":[],\"cards\":1,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":4,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "bots 640x800 contact list",
+      "pass": true,
+      "detail": "{\"view\":\"hubView\",\"docOverflow\":false,\"scrollWidth\":640,\"innerWidth\":640,\"visWidth\":640,\"overflowCount\":0,\"overflowSample\":[],\"cards\":1,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":4,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "options 640x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"hubView\",\"docOverflow\":false,\"scrollWidth\":640,\"innerWidth\":640,\"visWidth\":640,\"overflowCount\":0,\"overflowSample\":[],\"cards\":9,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "approvals 640x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"hubView\",\"docOverflow\":false,\"scrollWidth\":640,\"innerWidth\":640,\"visWidth\":640,\"overflowCount\":0,\"overflowSample\":[],\"cards\":4,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "settings 640x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"hubView\",\"docOverflow\":false,\"scrollWidth\":640,\"innerWidth\":640,\"visWidth\":640,\"overflowCount\":0,\"overflowSample\":[],\"cards\":5,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "dashboard 640x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"dashboardView\",\"docOverflow\":false,\"scrollWidth\":640,\"innerWidth\":640,\"visWidth\":640,\"overflowCount\":0,\"overflowSample\":[],\"cards\":6,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "this-week 640x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"lrwWeekView\",\"docOverflow\":false,\"scrollWidth\":640,\"innerWidth\":640,\"visWidth\":640,\"overflowCount\":0,\"overflowSample\":[],\"cards\":0,\"emptyStates\":1,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "client-report 640x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"lrwReportView\",\"docOverflow\":false,\"scrollWidth\":640,\"innerWidth\":640,\"visWidth\":640,\"overflowCount\":0,\"overflowSample\":[],\"cards\":20,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "vault 640x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"vaultView\",\"docOverflow\":false,\"scrollWidth\":640,\"innerWidth\":640,\"visWidth\":640,\"overflowCount\":0,\"overflowSample\":[],\"cards\":1,\"emptyStates\":0,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    },
+    {
+      "name": "library 640x800 fits",
+      "pass": true,
+      "detail": "{\"view\":\"libraryView\",\"docOverflow\":false,\"scrollWidth\":640,\"innerWidth\":640,\"visWidth\":640,\"overflowCount\":0,\"overflowSample\":[],\"cards\":0,\"emptyStates\":1,\"daySeps\":0,\"botContacts\":0,\"chatHeader\":\"Rook\",\"noteRows\":0,\"rawButtons\":[]}"
+    }
+  ]
+}

@@ -413,9 +413,9 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     override fun recentMessagesFor(botId: Long, limit: Int): List<ChatMessage> {
         val out = mutableListOf<ChatMessage>()
         readableDatabase.query(
-            "bot_messages", arrayOf("role", "content"), "bot_id = ?", arrayOf(botId.toString()), null, null, "id DESC", limit.toString()
+            "bot_messages", arrayOf("role", "content", "created_at"), "bot_id = ?", arrayOf(botId.toString()), null, null, "id DESC", limit.toString()
         ).use { c: Cursor ->
-            while (c.moveToNext()) out.add(ChatMessage(c.getString(0), c.getString(1)))
+            while (c.moveToNext()) out.add(ChatMessage(c.getString(0), c.getString(1), at = c.getLong(2)))
         }
         out.reverse()
         return out

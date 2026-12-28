@@ -110,10 +110,21 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         is UiItem.Browser -> 10
         is UiItem.Handoff -> 11
         is UiItem.ClockCard -> 12
+        is UiItem.Day -> 13
         UiItem.Typing -> 7
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        if (viewType == 13) {
+            val tv = TextView(parent.context).apply {
+                layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                gravity = Gravity.CENTER
+                textSize = 11f
+                letterSpacing = 0.08f
+                setPadding(0, (14 * resources.displayMetrics.density).toInt(), 0, (4 * resources.displayMetrics.density).toInt())
+            }
+            return object : RecyclerView.ViewHolder(tv) {}
+        }
         val inflater = LayoutInflater.from(parent.context)
         val layout = when (viewType) {
             0 -> R.layout.item_user
@@ -173,7 +184,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         val box = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(6), dp(6), dp(6), dp(6))
-            background = Ui.pressable(Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 14f), 0x22FFFFFF)
+            background = Ui.pressable(Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f), 0x22FFFFFF)
         }
         Ui.elevate(box, d, 6f, palette.glow)
         val popup = PopupWindow(box, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
@@ -234,7 +245,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     private fun bindBrowser(holder: RecyclerView.ViewHolder, item: UiItem.Browser, attachSlot: Boolean) {
                 val density = holder.itemView.resources.displayMetrics.density
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.browserCard)
-                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
+                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
                 Ui.elevate(card, density, 1f, null)
                 holder.itemView.findViewById<ImageView>(R.id.browserIcon).imageTintList = ColorStateList.valueOf(palette.accentTop)
                 val status = holder.itemView.findViewById<TextView>(R.id.browserStatus)
@@ -324,7 +335,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         when (item) {
             is UiItem.User -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.card)
-                card.background = Ui.cardBackground(density, palette.userTop, palette.userBottom, palette.userStroke, 22f)
+                card.background = Ui.cardBackground(density, palette.userTop, palette.userBottom, palette.userStroke, 20f)
                 Ui.elevate(card, density, 2f, palette.glow)
                 val tv = holder.itemView.findViewById<TextView>(R.id.messageText)
                 tv.text = if (item.attachName != null) "${item.text}\n[Attached: ${item.attachName}]".trim() else item.text
@@ -334,7 +345,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             }
             is UiItem.Agent -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.card)
-                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 22f)
+                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
                 Ui.elevate(card, density, 1f, null)
                 val tv = holder.itemView.findViewById<TextView>(R.id.messageText)
                 val md = holder.itemView.findViewById<LinearLayout>(R.id.agentMarkdown)
@@ -400,7 +411,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 // Piece 57: a bot note is the only default text. No tool name, result line or JSON is shown.
                 row.visibility = if (noteText.isBlank()) View.GONE else View.VISIBLE
                 tv.text = noteText
-                tv.setTextColor(if (item.state == StepState.FAILED) palette.errorText else palette.textOnCard)
+                tv.setTextColor(if (item.state == StepState.FAILED) palette.errorText else palette.textSecondary)
                 tv.visibility = if (noteText.isBlank()) View.GONE else View.VISIBLE
                 when (item.state) {
                     StepState.RUNNING -> {
@@ -439,7 +450,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             }
             is UiItem.Ask -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.card)
-                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
+                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
                 Ui.elevate(card, density, 1f, null)
                 val question = holder.itemView.findViewById<TextView>(R.id.askQuestion)
                 question.text = item.question
@@ -470,7 +481,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             }
             is UiItem.PhoneSetup -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.card)
-                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
+                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
                 Ui.elevate(card, density, 1f, null)
                 val tv = holder.itemView.findViewById<TextView>(R.id.phoneSetupText)
                 tv.text = item.text
@@ -481,7 +492,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             }
             is UiItem.FileOffer -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.fileOfferCard)
-                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
+                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
                 Ui.elevate(card, density, 1f, null)
                 val tv = holder.itemView.findViewById<TextView>(R.id.fileOfferText)
                 val image = holder.itemView.findViewById<ImageView>(R.id.fileOfferImage)
@@ -553,7 +564,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             }
             is UiItem.Welcome -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.welcomeCard)
-                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
+                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
                 Ui.elevate(card, density, 1f, null)
                 val icon = holder.itemView.findViewById<ImageView>(R.id.welcomeIcon)
                 icon.setImageResource(R.drawable.ic_rook_line)
@@ -597,7 +608,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             }
             is UiItem.Approval -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.approvalCard)
-                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
+                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
                 Ui.elevate(card, density, 1f, null)
                 val heading = holder.itemView.findViewById<TextView>(R.id.approvalHeading)
                 heading.text = item.waitingText.ifBlank { "Approval needed" }
@@ -664,7 +675,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             }
             is UiItem.ClockCard -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.clockCardBox)
-                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
+                card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
                 Ui.elevate(card, density, 1f, null)
                 val title = holder.itemView.findViewById<TextView>(R.id.clockCardTitle)
                 title.text = "Clock app"
@@ -672,6 +683,11 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 val tv = holder.itemView.findViewById<TextView>(R.id.clockCardText)
                 tv.text = item.text
                 tv.setTextColor(palette.textOnCard)
+            }
+            is UiItem.Day -> {
+                val tv = holder.itemView as TextView
+                tv.text = item.label.uppercase()
+                tv.setTextColor(palette.textSecondary)
             }
             UiItem.Typing -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.typingCard)

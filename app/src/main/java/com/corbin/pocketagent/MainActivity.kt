@@ -96,6 +96,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var modePill: TextView
     private lateinit var incognitoBadge: TextView
     private lateinit var titleText: TextView
+    private lateinit var botAvatarText: TextView
     private lateinit var pausedBanner: LinearLayout
     private lateinit var pausedText: TextView
     private lateinit var pausedResume: Button
@@ -326,6 +327,7 @@ class MainActivity : AppCompatActivity() {
         modePill = findViewById(R.id.modePill)
         incognitoBadge = findViewById(R.id.incognitoBadge)
         titleText = findViewById(R.id.titleText)
+        botAvatarText = findViewById(R.id.botAvatarText)
         pausedBanner = findViewById(R.id.pausedBanner)
         pausedText = findViewById(R.id.pausedText)
         pausedResume = findViewById(R.id.pausedResume)
@@ -1481,6 +1483,8 @@ class MainActivity : AppCompatActivity() {
         setLauncherIcon(store.mode)
 
         titleText.setTextColor(p.textPrimary)
+        botAvatarText.setTextColor(0xFFFFFFFF.toInt())
+        botAvatarText.gravity = Gravity.CENTER
         updateBotTitle()
 
         modePill.text = p.pillText
@@ -2921,11 +2925,8 @@ class MainActivity : AppCompatActivity() {
             else "Hi Corbin. I'm ${activeBot.name}." + if (activeBot.job.isNotBlank()) " ${activeBot.job}" else ""
             store.items().add(UiItem.Welcome(hi))
         } else {
-            for (m in saved) {
-                store.history().add(m)
-                if (m.role == "user") store.items().add(UiItem.User(m.content))
-                else store.items().add(UiItem.Agent(m.content))
-            }
+            for (m in saved) store.history().add(m)
+            store.items().addAll(ChatDayRules.withHeaders(saved))
         }
         if (!store.isIncognito()) {
             try {
@@ -2977,6 +2978,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateBotTitle() {
         titleText.text = if (store.isIncognito()) "Rook" else activeBot.name
+        if (::botAvatarText.isInitialized) {
+            val p = Palettes.forMode(store.mode)
+            val density = resources.displayMetrics.density
+            val color = if (store.isIncognito()) p.accentTop else BotColors.of(activeBot.color)
+            botAvatarText.text = BotPresenceRules.initials(if (store.isIncognito()) "Rook" else activeBot.name)
+            botAvatarText.background = Ui.gradient(density, Ui.withAlpha(color, 1f), color, null, 0f, 11f)
+        }
         if (::pausedBanner.isInitialized) {
             val show = !store.isIncognito() && activeBot.paused && !ModePrefs.isAbliterated(this)
             pausedBanner.visibility = if (show) View.VISIBLE else View.GONE
@@ -3404,7 +3412,7 @@ class MainActivity : AppCompatActivity() {
                 if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
             }
             d.window?.decorView?.let { walk(it) }
-            d.window?.setBackgroundDrawable(Ui.cardBackground(resources.displayMetrics.density, p.cardTop, p.cardBottom, p.cardStroke, 20f, 1f))
+            d.window?.setBackgroundDrawable(Ui.cardBackground(resources.displayMetrics.density, p.cardTop, p.cardBottom, p.cardStroke, 20f, 18f))
         }
     }
 
@@ -3444,6 +3452,7 @@ class MainActivity : AppCompatActivity() {
         val activeMode = store.mode
         val isNormal = activeMode == Mode.NORMAL
         val attachLabel = if (attachments.isEmpty()) null else attachments.joinToString(", ") { it.name }
+        ChatDayRules.todayHeaderIfNeeded(store.items())?.let { store.items().add(it) }
         store.items().add(UiItem.User(shownText, attachLabel))
         if (autoLine != null) store.items().add(UiItem.Agent(autoLine))
         notifyAndScroll()
