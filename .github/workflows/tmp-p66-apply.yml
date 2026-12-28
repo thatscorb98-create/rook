@@ -1,0 +1,23 @@
+name: p66 apply
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: apply source zip
+        run: |
+          set -e
+          curl -fsSL -A 'Mozilla/5.0' -o /tmp/p66.zip 'https://tmpfiles.org/dl/1798451044.dba3d20ad81ee895/wMAM84aC95jS/p66_changed.zip'
+          echo 'bab54b125c188a0730e8c535ba9217346b02f3102cb8023d445a1806623ae4b9  /tmp/p66.zip' | sha256sum -c -
+          unzip -o /tmp/p66.zip -d .
+          rm -f .github/workflows/tmp-p66-apply.yml
+          git config user.name 'Rook CI'
+          git config user.email 'ci@users.noreply.github.com'
+          git add -A
+          git commit -m 'Piece 66: real web actions with approval stop line on desktop and phone'
+          git push origin HEAD:main
