@@ -81,6 +81,24 @@ def find_desc(substr, exact=False, root=None):
     return None
 
 
+def dismiss_anr():
+    """Closes a Pixel Launcher or System UI is-not-responding dialog that can cover the app."""
+    try:
+        ns = nodes(dump())
+        texts = [n["text"] for n in ns if n["text"]]
+        if not any("isn't responding" in t or "is not responding" in t for t in texts):
+            return False
+        for want in ("Wait", "Close app"):
+            for n in ns:
+                if n["text"] == want:
+                    adb("shell", "input", "tap", str(n["cx"]), str(n["cy"]))
+                    time.sleep(1.0)
+                    return True
+    except Exception:
+        pass
+    return False
+
+
 def wait_text(substr, timeout=40, exact=False):
     end = time.time() + timeout
     while time.time() < end:
@@ -90,6 +108,7 @@ def wait_text(substr, timeout=40, exact=False):
                 return n
         except Exception:
             pass
+        dismiss_anr()
         time.sleep(0.7)
     raise RuntimeError("timed out waiting for text: " + substr)
 
@@ -104,6 +123,7 @@ def wait_regex(pat, timeout=40):
                     return n
         except Exception:
             pass
+        dismiss_anr()
         time.sleep(0.7)
     raise RuntimeError("timed out waiting for pattern: " + pat)
 
@@ -114,6 +134,7 @@ def wait_desc(substr, timeout=20, exact=False):
         n = find_desc(substr, exact=exact)
         if n:
             return n
+        dismiss_anr()
         time.sleep(0.6)
     raise RuntimeError("timed out waiting for description: " + substr)
 
@@ -135,6 +156,7 @@ def tap_desc(substr, exact=False):
         if n:
             tap_node(n)
             return
+        dismiss_anr()
         time.sleep(0.6)
     raise RuntimeError("timed out waiting for description: " + substr)
 
@@ -146,6 +168,7 @@ def tap_id(res_id):
             if n["id"].endswith(":id/" + res_id):
                 tap_node(n)
                 return
+        dismiss_anr()
         time.sleep(0.5)
     raise RuntimeError("timed out waiting for id: " + res_id)
 
@@ -226,6 +249,8 @@ def main():
     # First start: fresh install seeds local proof data only because the build has the mock URL.
     adb("shell", "am", "force-stop", PKG)
     adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+    time.sleep(1.0)
+    dismiss_anr()
     # What's new card appears once after install/version change.
     wait_text("What's new in Rook", timeout=45)
     time.sleep(1.0)
