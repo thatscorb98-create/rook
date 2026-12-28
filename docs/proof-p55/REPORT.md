@@ -80,10 +80,13 @@ Electron GUI proof (`docs/proof-p55/gui-results.json`):
 ## CI, commits and release artifacts
 
 - Backup branch `backup-before-p55-step-display` created before edits.
-- Main source commit: `PENDING_SOURCE_COMMIT`.
-- Desktop CI: `PENDING_DESKTOP_CI`. Release `desktop-v0.32.0` assets: `PENDING_DESKTOP_ASSETS`.
-- Android CI: `PENDING_ANDROID_CI`. Release `v1.48.0` APK: `PENDING_ANDROID_ASSET`.
-- Hashes: `PENDING_HASHES`.
+- Main source commit: `d0f74dd` (`Piece 55 plain tool steps, markdown tables and file cards v1.48.0 desktop 0.32.0`), pushed through temporary workflow `tmp-p55.yml`; the temporary workflow was removed in `28be44a` (`[skip ci] remove tmp p55 workflow`).
+- Desktop CI: run `52193447217` on `28be44a` completed **success** (unit tests, live image smoke, installer/zip build, release guard). Release `desktop-v0.32.0`:
+  - `Rook-Setup-0.32.0.exe` — 88,057,763 bytes — sha256 `9ee666e679f67a42e3ea701d5658bef6cd4f56f725286748238fa1a8f078cb4b`
+  - `Rook-0.32.0-win.zip` — 121,945,615 bytes — sha256 `a1779c9a3b2735299bc61a3367cfc8fbce86e60bb275888e6e892207e0d57696`
+- Android CI: run `52193447214` on `28be44a` completed **success** (536 unit tests, release APK build, release attach). Release `v1.48.0`:
+  - `pocket-agent.apk` — 5,486,909 bytes — sha256 `bdb95b3ce1f863d1bf01d5bad88065328e4e89c9b3d61b1bba438238589417b5`
+- All three assets were downloaded and their sha256 values were recomputed locally; they match GitHub release digests.
 
 ## Next LRW pieces
 
