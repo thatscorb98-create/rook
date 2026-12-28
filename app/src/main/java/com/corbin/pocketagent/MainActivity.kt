@@ -440,6 +440,7 @@ class MainActivity : AppCompatActivity() {
         File(cacheDir, "incognito_files").deleteRecursively()
         fileStore = FileStore(docsDir, File(cacheDir, "incognito_files")) { store.isIncognito() }
         db = MemoryDb(this)
+        ProofSeed.maybeSeed(this, db)
         lrwStore = LrwStore(File(filesDir, "lrw"), incognito = { store.isIncognito() }, mirror = db)
         JobApp.context = applicationContext
         activeBot = BotRules.resolveActive(db.bots(), BotPrefs.active(this))

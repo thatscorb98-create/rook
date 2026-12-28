@@ -11,8 +11,8 @@ android {
         applicationId = "com.corbin.pocketagent"
         minSdk = 26
         targetSdk = 35
-        versionCode = 95
-        versionName = "1.70.0"
+        versionCode = 96
+        versionName = "1.71.0"
         // Real GitHub API by default; a local stub can be set for emulator proof builds only.
         manifestPlaceholders["githubApiBase"] = System.getenv("ROOK_GITHUB_API_BASE") ?: "https://api.github.com"
         // Public releases API for in-app updates. Local test builds can override; CI uses GitHub.
@@ -46,6 +46,8 @@ android {
         // Local emulator test hook only. CI never sets FIXER_MOCK_BASE_URL, so release builds have "".
         val mockBase = esc(System.getenv("FIXER_MOCK_BASE_URL") ?: "")
         buildConfigField("String", "MOCK_BASE_URL", "\"$mockBase\"")
+        // Phone proof builds only: allow HTTP to the local scripted model server. Production is false.
+        manifestPlaceholders["usesCleartextTraffic"] = if ((System.getenv("FIXER_MOCK_BASE_URL") ?: "").isNotBlank()) "true" else "false"
         // Test proof builds only: forces vision calls to fail with HTTP 401. Release CI leaves this false.
         val visionForceFail = (System.getenv("ROOK_VISION_FORCE_FAILURE") ?: "false").trim().equals("true", ignoreCase = true)
         buildConfigField("boolean", "VISION_FORCE_FAILURE", visionForceFail.toString())

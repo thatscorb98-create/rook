@@ -30,8 +30,14 @@ object ImageGen {
         withContext(Dispatchers.IO) {
             val clean = prompt.trim()
             if (clean.isEmpty()) throw ModelException("make_image needs a prompt that describes the picture.")
+            // Local phone proof only: a build with MOCK_BASE_URL fetches a scripted local picture.
+            // Production release builds leave MOCK_BASE_URL empty and use Pollinations.
+            val mock = BuildConfig.MOCK_BASE_URL.trim().trimEnd('/')
+            val imageUrl = if (mock.isNotEmpty()) {
+                mock + "/image?width=${width.coerceIn(256, 768)}&height=${height.coerceIn(256, 768)}"
+            } else Endpoints.pollinationsImageUrl(clean, seed, width, height)
             val request = Request.Builder()
-                .url(Endpoints.pollinationsImageUrl(clean, seed, width, height))
+                .url(imageUrl)
                 .header("User-Agent", "Rook/1.15.0")
                 .get()
                 .build()
