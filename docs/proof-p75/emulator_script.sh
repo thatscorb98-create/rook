@@ -18,4 +18,9 @@ adb wait-for-device
 adb shell wm size 1080x2340
 adb shell wm density 440
 adb install -r app/build/outputs/apk/release/app-release.apk
+set +e
 python3 docs/proof-p75/run_phone_proof.py
+RC=$?
+set -e
+adb logcat -d > docs/proof-p75/logcat.txt || true
+exit $RC

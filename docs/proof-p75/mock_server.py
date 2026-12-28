@@ -81,13 +81,13 @@ class Handler(BaseHTTPRequestHandler):
         user_texts = [str(m.get("content", "")) for m in msgs if m.get("role") == "user"]
         last = user_texts[-1] if user_texts else ""
         low = last.lower()
-        sys.stdout.write("mock chat last=" + low[:90].replace("\n", " ") + "\n")
+        sys.stdout.write("mock chat last=" + low[:400].replace("\n", " ") + "\n")
         sys.stdout.flush()
         if "tool result" in low and "morning plan" in " ".join(user_texts).lower():
             content = final("Your morning plan is ready. Call at 9, errand at 2, walk at 5.")
         elif "use my morning plan" in low:
             content = tool("use_skill", {"name": "Morning plan"}, "loading the morning plan")
-        elif "tool result" in low and "proof-rook" in " ".join(user_texts).lower():
+        elif "tool result" in low and ("proof-rook" in " ".join(user_texts).lower() or "picture" in low):
             content = final("Here is the picture.")
         elif "draw a rook on a blue board" in low:
             content = tool("make_image", {"prompt": "a bold rook chess piece on a dark blue board", "name": "proof-rook"}, "drawing that for you")

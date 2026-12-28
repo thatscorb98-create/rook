@@ -1,0 +1,17 @@
+name: tmp-p75-dispatch2
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tmp-p75-dispatch2.yml'
+permissions:
+  actions: write
+  contents: read
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch Phone proof
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run phone-proof.yml --repo thatscorb98-create/rook --ref main

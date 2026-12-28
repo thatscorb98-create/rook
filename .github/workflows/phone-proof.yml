@@ -91,6 +91,7 @@ jobs:
             docs/proof-p75/shots
             docs/proof-p75/phone-result.json
             docs/proof-p75/failure-window.xml
+            docs/proof-p75/logcat.txt
             /tmp/mock.log
           if-no-files-found: error
 
