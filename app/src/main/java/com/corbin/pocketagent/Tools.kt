@@ -43,6 +43,8 @@ interface WebHost {
     suspend fun screenshotPng(): String? = null
     suspend fun askUserSignIn(): Boolean = false
     suspend fun vaultFillAndSignIn(username: String, secret: String): Boolean = false
+    suspend fun fillBookingDetails(details: BookingDetails): FillResult = FillResult(false, error = "booking fill is not available in this browser")
+    suspend fun fillPaymentDetails(card: PaymentCard): FillResult = FillResult(false, error = "payment fill is not available in this browser")
 }
 
 /** Tool-facing web operations, so the tool runner can be tested with a fake browser. */
@@ -65,6 +67,8 @@ interface WebOps {
     suspend fun screenshotPng(): String? = null
     suspend fun askUserSignIn(): Boolean = false
     suspend fun vaultFillAndSignIn(username: String, secret: String): Boolean = false
+    suspend fun fillBookingDetails(details: BookingDetails): FillResult = FillResult(false, error = "booking fill is not available in this browser")
+    suspend fun fillPaymentDetails(card: PaymentCard): FillResult = FillResult(false, error = "payment fill is not available in this browser")
 }
 
 /**
@@ -217,6 +221,26 @@ object BrowserBridge {
             withContext(Dispatchers.Main) { withTimeoutOrNull(45_000) { h.vaultFillAndSignIn(username, secret) } } ?: false
         } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
     }
+
+    /** Piece 68: approved booking form fill. Booking details only, never payment fields. */
+    suspend fun fillBookingDetails(details: BookingDetails): FillResult = lock.withLock {
+        val h = host ?: return@withLock FillResult(false, error = "the browser is not open")
+        if (h is TakeoverHost) h.awaitTurn()
+        try {
+            withContext(Dispatchers.Main) { withTimeoutOrNull(30_000) { h.fillBookingDetails(details) } }
+                ?: FillResult(false, error = "the page did not answer in time")
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { FillResult(false, error = "could not fill the booking form") }
+    }
+
+    /** Piece 68: approved payment form fill. Card values only go to page JS; labels come back. */
+    suspend fun fillPaymentDetails(card: PaymentCard): FillResult = lock.withLock {
+        val h = host ?: return@withLock FillResult(false, error = "the browser is not open")
+        if (h is TakeoverHost) h.awaitTurn()
+        try {
+            withContext(Dispatchers.Main) { withTimeoutOrNull(30_000) { h.fillPaymentDetails(card) } }
+                ?: FillResult(false, error = "the page did not answer in time")
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { FillResult(false, error = "could not fill the payment form") }
+    }
 }
 
 /** The real browser behind the WebOps tools. */
@@ -239,6 +263,8 @@ object BrowserWeb : WebOps {
     override suspend fun screenshotPng(): String? = BrowserBridge.screenshotPng()
     override suspend fun askUserSignIn(): Boolean = BrowserBridge.askUserSignIn()
     override suspend fun vaultFillAndSignIn(username: String, secret: String): Boolean = BrowserBridge.vaultFillAndSignIn(username, secret)
+    override suspend fun fillBookingDetails(details: BookingDetails): FillResult = BrowserBridge.fillBookingDetails(details)
+    override suspend fun fillPaymentDetails(card: PaymentCard): FillResult = BrowserBridge.fillPaymentDetails(card)
 }
 
 /** Opens the Android share sheet with a file. Implemented in MainActivity. */
@@ -408,6 +434,30 @@ object RealVaultToolOps : VaultToolOps {
     }
 }
 
+data class PaymentUseResult(val ok: Boolean, val last4: String = "", val error: String = "")
+
+/** Reads the saved card only inside the app after a fresh payment approval. Card values never go to chat or logs. */
+interface PaymentToolOps {
+    suspend fun publicCard(): PaymentCardPublic?
+    suspend fun use(): PaymentUseResult = PaymentUseResult(false, error = BookingRules.PAYMENT_NO_CARD)
+}
+
+object RealPaymentToolOps : PaymentToolOps {
+    private fun store(): PaymentCardStore? {
+        val ctx = JobApp.context ?: return null
+        return try { PaymentCardStore(MemoryDb(ctx)) } catch (e: Exception) { null }
+    }
+    override suspend fun publicCard(): PaymentCardPublic? = try { store()?.publicCard() } catch (e: Exception) { null }
+    override suspend fun use(): PaymentUseResult {
+        val ctx = JobApp.context ?: return PaymentUseResult(false, error = "Payment card is not available here.")
+        val card = try { PaymentCardStore(MemoryDb(ctx)).card() } catch (e: Exception) { null }
+            ?: return PaymentUseResult(false, error = BookingRules.PAYMENT_NO_CARD)
+        val res = BrowserBridge.fillPaymentDetails(card)
+        if (!res.ok || res.filled.isEmpty()) return PaymentUseResult(false, error = BookingRules.PAYMENT_FILL_FAILED)
+        return PaymentUseResult(true, last4 = card.last4)
+    }
+}
+
 /** Runs the agent's tools against memory, files, the in-app browser, notifications and Corbin. */
 class ToolRunner(
     private val memory: MemoryService,
@@ -445,6 +495,7 @@ class ToolRunner(
     private val incognito: () -> Boolean = { false },
     private val locationQuery: (String) -> String = { it },
     private val vaultOps: VaultToolOps = RealVaultToolOps,
+    private val paymentOps: PaymentToolOps = RealPaymentToolOps,
     private val onBlocked: ((String) -> Unit)? = null,
     private val hasVision: () -> Boolean = { true }
 ) {
@@ -1497,6 +1548,75 @@ class ToolRunner(
                         }
                     }
                 }
+                "booking_fill" -> {
+                    if (incognito()) return blockedResult(BookingRules.ABL_OFF_BODY)
+                    val details = memory.myDetails()
+                    val (okDetails, valid) = BookingRules.validDetails(details)
+                    if (!okDetails) {
+                        logWeb("booking_fill", false, BookingRules.BOOKING_NO_DETAILS)
+                        return ToolResult(BookingRules.BOOKING_NO_DETAILS, false)
+                    }
+                    val filled = try { web.fillBookingDetails(valid) } catch (e: CancellationException) { throw e } catch (e: Exception) { FillResult(false) }
+                    if (!filled.ok || filled.filled.isEmpty()) {
+                        logWeb("booking_fill", false, BookingRules.BOOKING_NO_FIELDS)
+                        return ToolResult(BookingRules.BOOKING_NO_FIELDS, false)
+                    }
+                    val values = ArrayList<String>()
+                    for (f in filled.filled) {
+                        val label = BookingRules.clean(f.label.ifBlank { "Field" }, 60)
+                        val value = f.value
+                        if (value.isEmpty()) continue
+                        webTyped.removeAll { it.label.equals(label, ignoreCase = true) }
+                        webTyped.add(WebActions.TypedValue(label, value))
+                        values.add("$label: $value")
+                    }
+                    logWeb("booking_fill", true, BookingRules.BOOKING_FILLED_LINE)
+                    ToolResult("Filled the booking form from My details.\n${values.joinToString("\n") { "- $it" }}\nThe final book or confirm button still needs your approval.", true)
+                }
+                "payment_use" -> {
+                    if (incognito()) return blockedResult(BookingRules.PAYMENT_OFF)
+                    val snap = webSnapshot()
+                    if (snap == null || !BookingRules.isPaymentLike(snap)) {
+                        logWeb("payment_use", false, BookingRules.PAYMENT_NOT_PAYMENT_PAGE)
+                        return ToolResult(BookingRules.PAYMENT_NOT_PAYMENT_PAGE, false)
+                    }
+                    val card = try { paymentOps.publicCard() } catch (e: Exception) { null }
+                    if (card == null) {
+                        val detail = BookingRules.paymentHandoffDetail(snap)
+                        val req = ApprovalRequest(tool = "payment_handoff", action = BookingRules.PAYMENT_NO_CARD, target = "Payment", detail = detail, argsJson = a.toString())
+                        val allowed = try { requestApproval(req) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                        if (allowed == true) {
+                            logWeb("payment_handoff", true, BookingRules.PAYMENT_NO_CARD)
+                            ToolResult(BookingRules.PAYMENT_HANDOFF, true)
+                        } else {
+                            val line = if (allowed == false) BookingRules.PAYMENT_NO_CARD else "Error: approval is not available right now, so I didn't fill a card."
+                            logWeb("payment_handoff", false, line)
+                            ToolResult(line, false)
+                        }
+                    } else {
+                        val copy = BookingRules.paymentApproval(snap, "", webTyped.toList())
+                        val s = copy.summary ?: BookingRules.summaryForPage(snap)
+                        val req = ApprovalRequest(tool = "payment_use", action = BookingRules.PAYMENT_APPROVE, target = copy.title, detail = copy.detail, argsJson = a.toString())
+                        val allowed = try { requestApproval(req) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                        if (allowed != true) {
+                            val line = if (allowed == false) BookingRules.PAYMENT_DENIED_LINE else "Error: approval is not available right now, so I didn't fill the card."
+                            logWeb("payment_use", false, line)
+                            ToolResult(line, false)
+                        } else {
+                            logWeb("approval", true, "approved payment to ${s.merchant}")
+                            val use = try { paymentOps.use() } catch (e: Exception) { PaymentUseResult(false, error = BookingRules.PAYMENT_FILL_FAILED) }
+                            if (!use.ok) {
+                                val line = use.error.ifBlank { BookingRules.PAYMENT_FILL_FAILED }
+                                logWeb("payment_use", false, line)
+                                ToolResult(line, false)
+                            } else {
+                                try { memory.addPayment(PaymentRow(merchant = s.merchant, item = s.item, amount = s.amount, total = s.total, last4 = use.last4.ifBlank { card.last4 }, pageUrl = snap.url)) } catch (e: Exception) { }
+                                logWeb("payment_use", true, BookingRules.PAYMENT_FILLED_LINE)
+                                ToolResult("Filled payment details (hidden) for ${s.merchant}. The final pay button still needs your approval.", true)
+                            }
+                        }
+                    }
+                }
                 "vault_use" -> {
                     if (incognito()) return blockedResult(VaultRules.ABL_OFF_BODY)
                     val query = a.optString("query", a.optString("site", a.optString("name", a.optString("entry", "")))).trim()
@@ -1709,14 +1829,37 @@ class ToolRunner(
                 val detail = WebActions.ActionDetail(elementType = c.elementType, inForm = c.inForm, href = c.href, page = page)
                 val actual = c.label.ifBlank { c.aria }.ifBlank { c.placeholder }.ifBlank { c.name }.ifBlank { c.id }.ifBlank { target }
                 val stop = WebActions.stopReason("click", actual, detail)
+                var bookingApproval: BookingRules.ApprovalText? = null
                 if (stop.isNotEmpty()) {
-                    val denial = webApprovalOrDeny("click", actual, detail, "click \"${WebActions.clean(actual, 50)}\"", a)
-                    if (denial != null) return denial
+                    if (BookingRules.isBookingAction("click", actual, page, webTyped.toList(), stop)) {
+                        val b = BookingRules.bookingApproval(page, actual, webTyped.toList())
+                        bookingApproval = b
+                        val req = ApprovalRequest(tool = "booking_confirm", action = b.what, target = b.title, detail = b.detail, argsJson = a.toString())
+                        val allowed = try { requestApproval(req) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                        if (allowed != true) {
+                            val line = if (allowed == false) BookingRules.BOOKING_DENIED_LINE else "Error: approval is not available right now, so I didn't book that."
+                            logWeb("click", false, line, actual, b.title)
+                            return ToolResult(line, false)
+                        }
+                        logWeb("approval", true, "approved: ${b.what}", actual, b.title)
+                    } else {
+                        val denial = webApprovalOrDeny("click", actual, detail, "click \"${WebActions.clean(actual, 50)}\"", a)
+                        if (denial != null) return denial
+                    }
                 }
                 val r = web.exactClick(actual)
                 val ok = !r.startsWith("Error")
+                if (ok) {
+                    try {
+                        if (bookingApproval != null) {
+                            memory.addBooking(BookingRow(place = bookingApproval.place, dateTime = bookingApproval.dateTime, what = bookingApproval.what, pageUrl = page?.url.orEmpty(), price = BookingRules.priceLines(page).joinToString("; ")))
+                        } else if (Regex("\\bcancel\\b", RegexOption.IGNORE_CASE).containsMatchIn(actual)) {
+                            val hit = memory.bookings().firstOrNull { it.status == BookingRules.STATUS_BOOKED && it.pageUrl.isNotBlank() && it.pageUrl == page?.url }
+                            if (hit != null) memory.updateBookingStatus(hit.id, BookingRules.STATUS_CANCELLED)
+                        }
+                    } catch (e: Exception) { }
+                }
                 logWeb("click", ok, r, actual, page?.let { WebActions.pageNameFromUrl(it.url) } ?: "")
-                if (ok && c.isPassword) { }
                 ToolResult(r, ok)
             }
             "type_into" -> {

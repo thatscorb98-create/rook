@@ -51,6 +51,7 @@ class BrowserActivity : AppCompatActivity(), WebHost {
     private var currentUrl = ""
     private var uploadUri: Uri? = null
     private var uploadAccepted = false
+    private var cancelBookingId = 0L
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,6 +63,7 @@ class BrowserActivity : AppCompatActivity(), WebHost {
             else -> Mode.NORMAL
         }
         incognito = mode == Mode.ABLITERATED
+        cancelBookingId = intent.getLongExtra("cancel_booking_id", 0L)
         val p = Palettes.forMode(mode)
         val root = findViewById<View>(R.id.browserRoot)
         Ui.applyEdgeToEdge(this, root, root)
@@ -73,7 +75,10 @@ class BrowserActivity : AppCompatActivity(), WebHost {
         urlText.setTextColor(p.textSecondary)
         val done = findViewById<ImageButton>(R.id.doneButton)
         Ui.iconButton(done, p, resources.displayMetrics.density)
-        done.setOnClickListener { finish() }
+        done.setOnClickListener {
+            if (cancelBookingId > 0L) { try { MemoryDb(this).updateBookingStatus(cancelBookingId, BookingRules.STATUS_CANCELLED, System.currentTimeMillis()) } catch (e: Exception) { } }
+            finish()
+        }
 
         val initial = intent.getStringExtra("url")?.trim().orEmpty()
         val startUrl = if (initial.startsWith("http://") || initial.startsWith("https://")) initial else "https://$initial"
@@ -203,6 +208,30 @@ class BrowserActivity : AppCompatActivity(), WebHost {
             Log.i("FixerWeb", msg)
         } catch (e: Exception) {
         }
+    }
+
+    override suspend fun fillBookingDetails(details: BookingDetails): FillResult {
+        val raw = eval(BookingRules.fillBookingScript(details), 12_000) ?: return FillResult(false, error = "the page did not answer in time")
+        return parseFillResult(raw, "could not fill the booking form")
+    }
+
+    override suspend fun fillPaymentDetails(card: PaymentCard): FillResult {
+        val raw = eval(BookingRules.fillPaymentScript(card), 12_000) ?: return FillResult(false, error = "the page did not answer in time")
+        return parseFillResult(raw, "could not fill the payment form")
+    }
+
+    private fun parseFillResult(raw: String, fallback: String): FillResult {
+        return try {
+            val o = JSONObject(raw)
+            if (!o.optBoolean("ok", false)) return FillResult(false, error = o.optString("error", fallback))
+            val arr = o.optJSONArray("filled") ?: return FillResult(false, error = fallback)
+            val out = ArrayList<WebActions.TypedValue>()
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                out.add(WebActions.TypedValue(item.optString("label"), item.optString("value")))
+            }
+            FillResult(true, out)
+        } catch (e: Exception) { FillResult(false, error = fallback) }
     }
 
     override fun closeBrowser() {

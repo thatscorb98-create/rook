@@ -1651,7 +1651,7 @@ async function openBotChat(botId) {
   if (!r.ok) { toast(r.error || 'Could not open that bot chat.'); return; }
   botChat = r;
   currentView = 'botChat';
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals', 'bookings', 'payments']) {
     $(v + 'View').classList.toggle('hidden', v !== 'botChat');
   }
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
@@ -2021,6 +2021,10 @@ function handleEvent(ev) {
     if (currentView === 'groups') renderGroups();
     else if (currentView === 'rules' && !rulesUi.formOpen) renderRules();
     else if (currentView === 'groupChat') refreshGroupChat();
+  } else if (ev.type === 'bookingsUpdated') {
+    if (currentView === 'bookings') renderBookings();
+    else if (currentView === 'payments') renderPayments();
+    else if (currentView === 'settings') renderSettings();
   } else if (ev.type === 'approvalsUpdated') {
     refreshApprovalBadges();
     if (currentView === 'approvals') renderApprovals();
@@ -2095,7 +2099,7 @@ function showView(view) {
   // Piece 44: an area tab opens its hub. Feature views still open directly from a hub card.
   if (String(view).startsWith('hub-')) {
     currentView = 'hub';
-    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
+    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals', 'bookings', 'payments']) {
       $(v + 'View').classList.toggle('hidden', v !== 'hub');
     }
     botChat = null;
@@ -2109,7 +2113,7 @@ function showView(view) {
     return;
   }
   currentView = view;
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals', 'bookings', 'payments']) {
     $(v + 'View').classList.toggle('hidden', v !== view);
   }
   if (view !== 'botChat') { botChat = null; }
@@ -2129,6 +2133,8 @@ function showView(view) {
   if (view === 'workflows') renderWorkflows();
   if (view === 'triggers') renderTriggers();
   if (view === 'vault') renderVault();
+  if (view === 'bookings') renderBookings();
+  if (view === 'payments') renderPayments();
   if (view === 'models') renderModels();
   if (view === 'rules') { rulesUi.checkin = null; renderRules(); }
   if (view === 'approvals') renderApprovals();
@@ -4767,6 +4773,98 @@ async function renderMemory() {
   body.appendChild(el('pre', 'path', m.syncFolder || ''));
 }
 
+// ---- Piece 68: Bookings and Payments screens ----
+function fmtBookingDate(at) {
+  try { return new Date(Number(at)).toLocaleString(); } catch (e) { return ''; }
+}
+async function renderBookings() {
+  const body = $('bookingsBody');
+  if (!body) return;
+  body.innerHTML = '';
+  let r = null;
+  try { r = await window.rook.bookingsGet(); } catch (e) { r = null; }
+  const rules = (r && r.rules) || {};
+  body.appendChild(el('div', 'page-lead', rules.lead || 'What Rook booked with your approval. Open the page to cancel it.'));
+  if (mode === 'ABLITERATED' || (r && r.off)) {
+    const c = el('div', 'card');
+    c.appendChild(el('h3', null, rules.abliterated || 'Bookings and payments: off'));
+    c.appendChild(el('p', 'muted', rules.abliteratedBody || 'Abliterated mode: saved details and payment cards are off here. Nothing is read, written or filled.'));
+    body.appendChild(c);
+    return;
+  }
+  const list = (r && Array.isArray(r.bookings)) ? r.bookings : [];
+  if (!list.length) {
+    const c = el('div', 'card empty');
+    c.id = 'bookingsEmpty';
+    c.textContent = rules.empty || 'No bookings yet. When Rook books something with your approval, it shows here.';
+    body.appendChild(c);
+    return;
+  }
+  for (const b of list) {
+    const c = el('div', 'card booking-row');
+    c.dataset.bookingId = String(b.id);
+    c.appendChild(el('h3', null, b.place || 'Booking'));
+    c.appendChild(el('p', null, b.what || ''));
+    c.appendChild(el('p', 'muted', `Date and time: ${b.dateTime || 'not set'}`));
+    if (b.price) c.appendChild(el('p', 'muted', b.price));
+    const status = el('p', 'sync-status', `Status: ${b.status || 'booked'}`);
+    status.id = `bookingStatus${b.id}`;
+    c.appendChild(status);
+    if (b.pageUrl) {
+      const link = el('button', 'lrw-link-btn', b.pageUrl);
+      link.type = 'button';
+      link.title = 'Open the booking page';
+      link.onclick = async () => { try { await window.rook.openUrl(b.pageUrl); } catch (e) { toast('Could not open the page.'); } };
+      c.appendChild(link);
+    }
+    const cancel = el('button', 'mini-btn booking-cancel-btn', rules.cancel || 'Cancel this booking');
+    cancel.type = 'button';
+    cancel.onclick = async () => {
+      cancel.disabled = true;
+      const res = await window.rook.bookingCancel(b.id);
+      if (res && res.ok) { toast(res.message || 'Opened the booking page.'); }
+      else { cancel.disabled = false; toast((res && res.error) || 'Could not open the booking page.'); }
+    };
+    c.appendChild(cancel);
+    body.appendChild(c);
+  }
+}
+async function renderPayments() {
+  const body = $('paymentsBody');
+  if (!body) return;
+  body.innerHTML = '';
+  let r = null;
+  try { r = await window.rook.bookingsGet(); } catch (e) { r = null; }
+  const rules = (r && r.rules) || {};
+  body.appendChild(el('div', 'page-lead', rules.paymentsLead || 'Payments you approved. Rook only filled the form; check the site for the final charge.'));
+  if (mode === 'ABLITERATED' || (r && r.off)) {
+    const c = el('div', 'card');
+    c.appendChild(el('h3', null, rules.abliterated || 'Bookings and payments: off'));
+    c.appendChild(el('p', 'muted', rules.abliteratedBody || 'Abliterated mode: saved details and payment cards are off here. Nothing is read, written or filled.'));
+    body.appendChild(c);
+    return;
+  }
+  const list = (r && Array.isArray(r.payments)) ? r.payments : [];
+  if (!list.length) {
+    const c = el('div', 'card empty');
+    c.id = 'paymentsEmpty';
+    c.textContent = rules.paymentsEmpty || 'No payments yet. When you approve a payment card fill, it shows here.';
+    body.appendChild(c);
+    return;
+  }
+  for (const p of list) {
+    const c = el('div', 'card payment-row');
+    c.dataset.paymentId = String(p.id);
+    c.appendChild(el('h3', null, p.merchant || 'Payment'));
+    if (p.item) c.appendChild(el('p', null, p.item));
+    c.appendChild(el('p', 'sync-status', `Amount: ${p.amount || ''}${p.total ? ' · Total: ' + p.total : ''}`));
+    c.appendChild(el('p', 'muted', `Date: ${fmtBookingDate(p.createdAt)}`));
+    c.appendChild(el('p', 'muted', `Card: •••• ${p.last4 || ''}`));
+    c.appendChild(el('p', 'muted', `Status: ${p.status || 'approved'}`));
+    body.appendChild(c);
+  }
+}
+
 // ---- Piece 42: Vault screen ----
 function p42Input(id, type, value, placeholder, cls) {
   const i = el('input', 'p42-input' + (cls ? ' ' + cls : ''));
@@ -5535,6 +5633,99 @@ async function renderSettings() {
     emailCard.appendChild(el('p', 'muted', emailInfo.line || 'Email is not available right now.'));
   }
   body.appendChild(emailCard);
+
+  // Piece 68: My details and Payment card (one place, plain editable fields).
+  let myInfo = { off: mode === 'ABLITERATED', details: {}, rules: {} };
+  try { myInfo = await window.rook.myDetailsGet(); } catch (e) { /* card stays plain */ }
+  const md = myInfo.details || {};
+  const mdCard = el('div', 'card my-details-card');
+  mdCard.id = 'myDetailsCard';
+  mdCard.appendChild(el('h3', null, (myInfo.rules && myInfo.rules.title) || 'My details'));
+  if (mode === 'ABLITERATED' || myInfo.off) {
+    mdCard.appendChild(el('p', 'muted', (myInfo.rules && myInfo.rules.abliteratedBody) || 'Abliterated mode: saved details and payment cards are off here. Nothing is read, written or filled.'));
+  } else {
+    mdCard.appendChild(el('p', 'muted', (myInfo.rules && myInfo.rules.help) || 'Fill this once. Rook uses it to fill booking and reservation forms. Plain fields you can edit any time.'));
+    const fields = [
+      ['myName', 'Full name', 'text', md.name || ''],
+      ['myEmail', 'Email', 'email', md.email || ''],
+      ['myPhone', 'Phone', 'tel', md.phone || ''],
+      ['myDate', 'Default date', 'text', md.date || ''],
+      ['myTime', 'Default time', 'text', md.time || ''],
+      ['myParty', 'Party size', 'text', md.partySize || ''],
+    ];
+    const inputs = {};
+    for (const [id, label, type, val] of fields) {
+      const inp = p42Input(id, type, val, '', '');
+      inp.autocomplete = id === 'myName' ? 'name' : id === 'myEmail' ? 'email' : id === 'myPhone' ? 'tel' : 'off';
+      if (id === 'myName') inp.autocomplete = 'off';
+      inputs[id] = inp;
+      mdCard.appendChild(p42Field(label, inp));
+    }
+    const myMsg = el('p', 'p42-info');
+    myMsg.id = 'myDetailsMessage';
+    const saveMy = el('button', 'primary-btn', (myInfo.rules && myInfo.rules.save) || 'Save my details');
+    saveMy.id = 'myDetailsSaveBtn';
+    saveMy.type = 'button';
+    saveMy.onclick = async () => {
+      const payload = { name: inputs.myName.value, email: inputs.myEmail.value, phone: inputs.myPhone.value, date: inputs.myDate.value, time: inputs.myTime.value, partySize: inputs.myParty.value };
+      const r = await window.rook.myDetailsSave(payload);
+      if (r && r.ok) { toast(r.message || 'My details saved.'); renderSettings(); }
+      else { myMsg.textContent = (r && (r.error || r.message)) || 'My details need a full name, email and phone.'; }
+    };
+    mdCard.appendChild(saveMy);
+    mdCard.appendChild(myMsg);
+  }
+  body.appendChild(mdCard);
+
+  let payInfo = { off: mode === 'ABLITERATED', available: true, card: null, rules: {} };
+  try { payInfo = await window.rook.paymentCardGet(); } catch (e) { /* card stays plain */ }
+  const pcCard = el('div', 'card payment-card-card');
+  pcCard.id = 'paymentCardCard';
+  pcCard.appendChild(el('h3', null, (payInfo.rules && payInfo.rules.title) || 'Payment card'));
+  if (mode === 'ABLITERATED' || payInfo.off) {
+    pcCard.appendChild(el('p', 'muted', (payInfo.rules && payInfo.rules.abliteratedBody) || 'Abliterated mode: no payment card is read, filled or saved.'));
+  } else if (!payInfo.available) {
+    pcCard.appendChild(el('p', 'muted', (payInfo.rules && payInfo.rules.unavailable) || 'Payment card encryption is unavailable on this machine. Nothing was stored.'));
+  } else {
+    pcCard.appendChild(el('p', 'muted', (payInfo.rules && payInfo.rules.help) || 'Save a card once for payment forms. It is encrypted like the Vault. Only the last 4 digits are shown; the full number, expiry and CVC are never shown back.'));
+    const savedLine = el('p', 'sync-status', payInfo.card
+      ? `${payInfo.card.cardLine} · ${payInfo.card.nameLine}` : ((payInfo.rules && payInfo.rules.noCard) || 'no payment card saved'));
+    savedLine.id = 'savedPaymentCard';
+    pcCard.appendChild(savedLine);
+    const pInputs = {
+      name: p42Input('cardName', 'text', '', '', ''),
+      number: p42Input('cardNumber', 'password', '', '', ''),
+      expiry: p42Input('cardExpiry', 'text', '', '', ''),
+      cvc: p42Input('cardCvc', 'password', '', '', ''),
+    };
+    for (const k of Object.keys(pInputs)) { pInputs[k].autocomplete = 'off'; pInputs[k].spellcheck = false; }
+    pcCard.appendChild(p42Field('Name on card', pInputs.name));
+    pcCard.appendChild(p42Field('Card number', pInputs.number));
+    pcCard.appendChild(p42Field('Expiry', pInputs.expiry));
+    pcCard.appendChild(p42Field('CVC', pInputs.cvc));
+    const payMsg = el('p', 'p42-info');
+    payMsg.id = 'paymentCardMessage';
+    const savePay = el('button', 'primary-btn', (payInfo.rules && payInfo.rules.save) || 'Save payment card');
+    savePay.id = 'paymentCardSaveBtn';
+    savePay.type = 'button';
+    savePay.onclick = async () => {
+      const r = await window.rook.paymentCardSave({ nameOnCard: pInputs.name.value, number: pInputs.number.value, expiry: pInputs.expiry.value, cvc: pInputs.cvc.value });
+      if (r && r.ok) { toast(r.message || 'Payment card saved.'); renderSettings(); }
+      else { payMsg.textContent = (r && (r.error || r.message)) || 'Payment card needs name on card, card number, expiry and CVC.'; }
+    };
+    const payRow = el('div', 'card-actions');
+    payRow.appendChild(savePay);
+    if (payInfo.card) {
+      const clearPay = el('button', 'mini-btn', 'Remove card');
+      clearPay.id = 'paymentCardClearBtn';
+      clearPay.type = 'button';
+      clearPay.onclick = async () => { const r = await window.rook.paymentCardClear(); if (r && r.ok) { toast('Payment card removed.'); renderSettings(); } };
+      payRow.appendChild(clearPay);
+    }
+    pcCard.appendChild(payRow);
+    pcCard.appendChild(payMsg);
+  }
+  body.appendChild(pcCard);
 
   // Laptop control (v0.3.0). OFF by default; Abliterated blocks every step.
   const ctl = s.control || { abliterated: mode === 'ABLITERATED', enabled: false, stopped: false, laptopName: '', entries: [], line: 'Control is OFF.' };

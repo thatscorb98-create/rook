@@ -15,9 +15,10 @@ const Permissions = require('./bot-permissions');
 const Consent = require('./consent');
 const WebActions = require('./web-actions');
 const Vault = require('./vault');
+const Bookings = require('./bookings');
 
 const TOOL_NAMES = ['open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'delegate_to_bot', 'join_delegations', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
-const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL, Permissions.VAULT_USE_TOOL])];
+const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL, Permissions.VAULT_USE_TOOL, Bookings.BookingRules.BOOKING_TOOL, Bookings.BookingRules.PAYMENT_TOOL])];
 
 const IMAGE_EDIT_SYSTEM =
   'You prepare one clean text-to-image prompt for the free image generator. ' +
@@ -135,7 +136,7 @@ async function rewriteEditPrompt(instruction, sourceBytes, mime, { keys = null, 
 }
 
 class ToolRunner {
-  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, vault = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null }) {
+  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, vault = null, payment = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null }) {
     this.memory = memory;
     this.files = files;
     this.readers = readers;
@@ -161,6 +162,7 @@ class ToolRunner {
     this.approve = approve;
     this.openDemo = openDemo;
     this.vault = vault;
+    this.payment = payment;
     this.onBlocked = onBlocked;
     this.autoFollowUp = autoFollowUp;
     this.web = web;
@@ -371,24 +373,37 @@ class ToolRunner {
     const detail = { elementType: loc.elementType || '', inForm: !!loc.inForm, href: loc.href || '', fieldLabel, page };
     const reason = WebActions.stopReason(name, name === 'click' ? actual : fieldLabel, detail);
     let approval = null;
+    let bookingInfo = null;
     if (reason) {
       const typedFor = this.webTyped.slice();
       if (name === 'type_into' && !loc.isPassword) typedFor.push({ label: fieldLabel, value: String(a.text != null ? a.text : a.value) });
       if (name === 'select_option') typedFor.push({ label: fieldLabel, value: String(a.option != null ? a.option : (a.value != null ? a.value : a.text)) });
       if (name === 'toggle_checkbox') typedFor.push({ label: fieldLabel, value: a.checked === false || a.tick === false ? 'unticked' : 'ticked' });
-      approval = WebActions.approvalDetails({ action: name, target: actual, page, typed: typedFor, reason });
+      const bookingHere = name === 'click' && Bookings.isBookingAction({ action: name, target: actual, page, typed: typedFor, reason });
+      let approvalAction = 'web_action';
+      if (bookingHere) {
+        bookingInfo = Bookings.bookingApproval({ page, target: actual, typed: typedFor });
+        approval = { title: bookingInfo.title, address: page.url || '', button: actual, detail: bookingInfo.detail, what: bookingInfo.what, reason };
+        approvalAction = 'booking_confirm';
+        approval.title = bookingInfo.title;
+      } else {
+        approval = WebActions.approvalDetails({ action: name, target: actual, page, typed: typedFor, reason });
+      }
       if (typeof this.approve !== 'function') {
         this.logWeb(name, false, 'stopped — ' + reason);
         return { text: `Error: this action needs approval, but approvals are not available here.`, ok: false };
       }
       const yes = await this.approve({
-        action: 'web_action', tool: 'web_action', title: approval.title,
+        action: approvalAction, tool: approvalAction, title: approval.title,
         asked: approval.what, detail: approval.detail, extra: '',
         reason, page: { title: approval.title, url: approval.address },
         button: approval.button, typed: typedFor,
       });
       this.logWeb(name, !!yes, `${approval.what} — approval ${yes ? 'given' : 'denied'}`);
-      if (!yes) return { text: `Denied: cancelled — ${approval.what}.`, ok: false, denied: true, actionLog: this.webActionLog };
+      if (!yes) {
+        if (bookingInfo) return { text: Bookings.BookingRules.BOOKING_DENIED_LINE, ok: false, denied: true, actionLog: this.webActionLog };
+        return { text: `Denied: cancelled — ${approval.what}.`, ok: false, denied: true, actionLog: this.webActionLog };
+      }
     }
     let r;
     try {
@@ -410,6 +425,18 @@ class ToolRunner {
       this.webTyped.push({ label: fieldLabel, value: String(a.option != null ? a.option : (a.value != null ? a.value : a.text)) });
     }
     const actualLabel = String((r && r.label) || loc.label || target || '');
+    if (name === 'click' && this.memory) {
+      try {
+        const afterPage = (r && r.page) || page || {};
+        if (bookingInfo && typeof this.memory.addBooking === 'function') {
+          const price = Bookings.priceLines(afterPage).join('; ');
+          this.memory.addBooking({ place: bookingInfo.place, dateTime: bookingInfo.dateTime, what: bookingInfo.what, pageUrl: afterPage.url || page.url || '', price });
+        } else if (/\bcancel\b/i.test(actualLabel) && typeof this.memory.bookings === 'function' && typeof this.memory.updateBookingStatus === 'function') {
+          const hit = this.memory.bookings().find((b) => b.status === 'booked' && b.pageUrl && (b.pageUrl === afterPage.url || b.pageUrl === page.url));
+          if (hit) this.memory.updateBookingStatus(hit.id, 'cancelled');
+        }
+      } catch (e) { /* the list is best effort after a real click */ }
+    }
     this.logWeb(name, true, `${WebActions.narration(name, { ...a, target, field: target }, actualLabel)}${approval ? ' — after approval' : ''}`);
     return {
       text, ok: true,
@@ -439,6 +466,102 @@ class ToolRunner {
       const bot = this.memory && typeof this.memory.permissionBot === 'function' ? this.memory.permissionBot() : null;
       const blocked = Permissions.blockedLine(bot, name);
       if (blocked) return this.blocked(blocked);
+      if (name === Bookings.BookingRules.BOOKING_TOOL) {
+        if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) return this.blocked(Bookings.BookingRules.ABL_OFF_BODY);
+        if (!this.web || typeof this.web.fillBookingDetails !== 'function') return { text: 'Error: the browser is not open. Call open_url first.', ok: false };
+        const details = this.memory && typeof this.memory.myDetails === 'function' ? this.memory.myDetails() : {};
+        const valid = Bookings.validDetails(details);
+        if (!valid.ok) {
+          this.logWeb('booking_fill', false, Bookings.BookingRules.BOOKING_NO_DETAILS);
+          return { text: Bookings.BookingRules.BOOKING_NO_DETAILS, ok: false, actionLog: this.webActionLog };
+        }
+        let r;
+        try { r = await this.web.fillBookingDetails(valid.details); } catch (e) { r = { ok: false }; }
+        if (!r || !r.ok || !Array.isArray(r.filled) || r.filled.length === 0) {
+          const line = Bookings.BookingRules.BOOKING_NO_FIELDS;
+          this.logWeb('booking_fill', false, line);
+          return { text: line, ok: false, actionLog: this.webActionLog };
+        }
+        const values = [];
+        for (const f of r.filled) {
+          const label = Bookings.clean((f && f.label) || 'Field', 60);
+          const value = String((f && f.value) == null ? '' : f.value);
+          if (!value) continue;
+          this.webTyped = this.webTyped.filter((x) => String(x.label || '').toLowerCase() !== label.toLowerCase());
+          this.webTyped.push({ label, value });
+          values.push(`${label}: ${value}`);
+        }
+        this.logWeb('booking_fill', true, Bookings.BookingRules.BOOKING_FILLED_LINE);
+        return {
+          text: `Filled the booking form from My details.\n${values.map((v) => '- ' + v).join('\n')}\nThe final book or confirm button still needs your approval.`,
+          ok: true,
+          narration: 'filling your booking details',
+          actionLog: this.webActionLog,
+        };
+      }
+      if (name === Bookings.BookingRules.PAYMENT_TOOL) {
+        if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) return this.blocked(Bookings.BookingRules.PAYMENT_OFF);
+        if (!this.web) return { text: 'Error: the browser is not open. Call open_url first.', ok: false };
+        const page = await this.webPage();
+        if (!page || !Bookings.isPaymentLike(page)) {
+          this.logWeb('payment_use', false, Bookings.BookingRules.PAYMENT_NOT_PAYMENT_PAGE);
+          return { text: Bookings.BookingRules.PAYMENT_NOT_PAYMENT_PAGE, ok: false, actionLog: this.webActionLog };
+        }
+        const card = this.payment && typeof this.payment.publicCard === 'function' ? this.payment.publicCard() : null;
+        if (!card) {
+          const detail = Bookings.paymentHandoffDetail({ page, target: '' });
+          if (typeof this.approve !== 'function') {
+            this.logWeb('payment_handoff', false, Bookings.BookingRules.PAYMENT_NO_CARD);
+            return { text: Bookings.BookingRules.PAYMENT_NO_CARD, ok: false, actionLog: this.webActionLog };
+          }
+          const yes = await this.approve({
+            action: 'payment_handoff', tool: 'payment_handoff', title: 'Payment',
+            asked: Bookings.BookingRules.PAYMENT_OFFER_LINE, detail, extra: '', target: Bookings.BookingRules.PAYMENT_NO_CARD,
+          });
+          if (!yes) {
+            this.logWeb('payment_handoff', false, 'denied — ' + Bookings.BookingRules.PAYMENT_NO_CARD);
+            return { text: Bookings.BookingRules.PAYMENT_NO_CARD, ok: false, denied: true, actionLog: this.webActionLog };
+          }
+          this.logWeb('payment_handoff', true, Bookings.BookingRules.PAYMENT_NO_CARD);
+          if (typeof this.web.waitForHandoff === 'function') {
+            const wait = this.web.waitForHandoff(Bookings.BookingRules.PAYMENT_HANDOFF);
+            try { await wait; } catch (e) { /* keep going when Corbin is done */ }
+            this.logWeb('handoff_done', true, 'Corbin finished on the payment page');
+          }
+          return { text: Bookings.BookingRules.PAYMENT_HANDOFF, ok: true, handoff: true, actionLog: this.webActionLog };
+        }
+        const approval = Bookings.paymentApproval({ page, target: '', typed: this.webTyped });
+        if (typeof this.approve !== 'function') {
+          this.logWeb('payment_use', false, 'stopped — payment approval is not available here');
+          return { text: 'Error: this payment needs approval, but approvals are not available here.', ok: false, actionLog: this.webActionLog };
+        }
+        const yes = await this.approve({
+          action: 'payment_use', tool: 'payment_use', title: 'Approve payment',
+          asked: approval.what, detail: approval.detail, extra: '', target: approval.merchant,
+        });
+        if (!yes) {
+          this.logWeb('payment_use', false, 'payment denied — ' + approval.merchant);
+          return { text: Bookings.BookingRules.PAYMENT_DENIED_LINE, ok: false, denied: true, actionLog: this.webActionLog };
+        }
+        this.logWeb('approval', true, `approved payment to ${approval.merchant}`);
+        let r;
+        try { r = await this.payment.use(); } catch (e) { r = { ok: false }; }
+        if (!r || !r.ok) {
+          const line = (r && r.error) || Bookings.BookingRules.PAYMENT_FILL_FAILED;
+          this.logWeb('payment_use', false, line);
+          return { text: line, ok: false, actionLog: this.webActionLog };
+        }
+        if (this.memory && typeof this.memory.addPayment === 'function') {
+          this.memory.addPayment({ merchant: approval.merchant, item: approval.item, amount: approval.amount, total: approval.total, last4: r.last4 || card.last4, pageUrl: page.url || '' });
+        }
+        this.logWeb('payment_use', true, Bookings.BookingRules.PAYMENT_FILLED_LINE);
+        return {
+          text: `Filled payment details (hidden) for ${approval.merchant}. The final pay button still needs your approval.`,
+          ok: true,
+          narration: 'filling payment details (hidden)',
+          actionLog: this.webActionLog,
+        };
+      }
       if (name === Permissions.VAULT_TOOL) {
         const query = String(a.query != null ? a.query : (a.site != null ? a.site : (a.name != null ? a.name : ''))).trim();
         if (!this.vault) return { text: 'Vault is not available here.', ok: false };

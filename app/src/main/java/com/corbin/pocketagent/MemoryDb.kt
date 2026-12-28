@@ -28,6 +28,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createProviderTable(db)
         createLrwEventsTable(db)
         createRunQueueTable(db)
+        createBookingsTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -102,6 +103,8 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         if (oldVersion < 23) {
             try { db.execSQL("ALTER TABLE run_queue ADD COLUMN action_log TEXT NOT NULL DEFAULT ''") } catch (e: Exception) { }
         }
+        // Piece 68: bookings and payments tables (My details and the payment card live encrypted/plain in vault_meta).
+        if (oldVersion < 25) createBookingsTables(db)
         // Piece 67: Vault per bot, key/token entries, last used and encrypted vault_meta.
         if (oldVersion >= 9 && oldVersion < 24) {
             db.execSQL("ALTER TABLE vault_items ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1")
@@ -1603,6 +1606,72 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         readableDatabase.rawQuery("SELECT COUNT(*) FROM lrw_events", null).use { c -> return if (c.moveToFirst()) c.getInt(0) else 0 }
     }
 
+    private fun createBookingsTables(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS bookings (id INTEGER PRIMARY KEY AUTOINCREMENT, place TEXT NOT NULL DEFAULT '', datetime TEXT NOT NULL DEFAULT '', what TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'booked', page_url TEXT NOT NULL DEFAULT '', price TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, bot_id INTEGER NOT NULL DEFAULT 1)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS payments (id INTEGER PRIMARY KEY AUTOINCREMENT, merchant TEXT NOT NULL DEFAULT '', item TEXT NOT NULL DEFAULT '', amount TEXT NOT NULL DEFAULT '', total TEXT NOT NULL DEFAULT '', last4 TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'approved', page_url TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL DEFAULT 0, bot_id INTEGER NOT NULL DEFAULT 1)")
+    }
+
+
+    // ---------- Piece 68: My details, bookings and payments (last 4 only, no card secrets) ----------
+    override fun myDetailsJson(): String = vaultMeta("my_details") ?: ""
+
+    override fun saveMyDetailsJson(json: String) { setVaultMeta("my_details", json) }
+
+    private fun readBooking(c: Cursor) = BookingRow(
+        c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getString(6),
+        c.getLong(7), c.getLong(8), c.getLong(9)
+    )
+
+    override fun bookings(): List<BookingRow> {
+        val out = mutableListOf<BookingRow>()
+        readableDatabase.query("bookings", arrayOf("id", "place", "datetime", "what", "status", "page_url", "price", "created_at", "updated_at", "bot_id"), null, null, null, null, "created_at DESC, id DESC").use { c ->
+            while (c.moveToNext()) out.add(readBooking(c))
+        }
+        return out
+    }
+
+    override fun addBooking(entry: BookingRow): BookingRow {
+        val now = entry.createdAt.coerceAtLeast(1L)
+        val v = ContentValues().apply {
+            put("place", entry.place); put("datetime", entry.dateTime); put("what", entry.what); put("status", entry.status)
+            put("page_url", entry.pageUrl); put("price", entry.price); put("created_at", now)
+            put("updated_at", entry.updatedAt.coerceAtLeast(now)); put("bot_id", entry.botId)
+        }
+        val id = writableDatabase.insert("bookings", null, v)
+        return entry.copy(id = id, createdAt = now)
+    }
+
+    override fun updateBookingStatus(id: Long, status: String, at: Long): BookingRow? {
+        val v = ContentValues().apply { put("status", status); put("updated_at", at.coerceAtLeast(1L)) }
+        writableDatabase.update("bookings", v, "id = ?", arrayOf(id.toString()))
+        return bookings().firstOrNull { it.id == id }
+    }
+
+    private fun readPayment(c: Cursor) = PaymentRow(
+        c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getString(6),
+        c.getString(7), c.getLong(8), c.getLong(9)
+    )
+
+    override fun payments(): List<PaymentRow> {
+        val out = mutableListOf<PaymentRow>()
+        readableDatabase.query("payments", arrayOf("id", "merchant", "item", "amount", "total", "last4", "status", "page_url", "created_at", "bot_id"), null, null, null, null, "created_at DESC, id DESC").use { c ->
+            while (c.moveToNext()) out.add(readPayment(c))
+        }
+        return out
+    }
+
+    override fun addPayment(entry: PaymentRow): PaymentRow {
+        val now = entry.createdAt.coerceAtLeast(1L)
+        val last4 = entry.last4.filter { it.isDigit() }.takeLast(4)
+        val v = ContentValues().apply {
+            put("merchant", entry.merchant); put("item", entry.item); put("amount", entry.amount); put("total", entry.total)
+            put("last4", last4); put("status", entry.status); put("page_url", entry.pageUrl)
+            put("created_at", now); put("bot_id", entry.botId)
+        }
+        val id = writableDatabase.insert("payments", null, v)
+        return entry.copy(id = id, last4 = last4, createdAt = now)
+    }
+
     private fun createRunQueueTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS run_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', prompt TEXT NOT NULL, started_at INTEGER NOT NULL, step INTEGER NOT NULL DEFAULT 0, last_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued', result TEXT NOT NULL DEFAULT '', finished_at INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'chat', action_log TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE INDEX IF NOT EXISTS run_queue_status ON run_queue(status)")
@@ -1689,6 +1758,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 24
+        private const val VERSION = 25
     }
 }

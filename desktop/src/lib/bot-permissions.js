@@ -49,7 +49,7 @@ const TOOL_NAMES = [
   'github_comment', 'github_close_issue', 'mcp_list_tools', 'mcp_call', 'request_payment', 'cloud_run',
   'web_search', 'stripe_payment_link', 'stripe_list_payments', 'stripe_get_payment', 'stripe_refund',
   'mail_inbox', 'mail_read', 'mail_draft', 'mail_send', 'lrw_workspace_read', 'lrw_save_lead', 'lrw_make_demo',
-  'lrw_open_demo', 'lrw_save_draft', 'lrw_note', VAULT_TOOL, VAULT_USE_TOOL,
+  'lrw_open_demo', 'lrw_save_draft', 'lrw_note', VAULT_TOOL, VAULT_USE_TOOL, 'booking_fill', 'payment_use',
 ];
 
 function appLabel(key) {

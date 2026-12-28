@@ -39,6 +39,7 @@ const Performance = require('../lib/lrw-performance');
 const Lrw = require('../lib/lrw');
 const LrwTools = require('../lib/lrw-tools');
 const WebActions = require('../lib/web-actions');
+const Bookings = require('../lib/bookings');
 const BrowserScripts = require('../lib/browser-scripts');
 const Dashboard = require('../lib/dashboard');
 const LrwMetrics = require('../lib/lrw-metrics');
@@ -101,6 +102,7 @@ const safeStorageCipher = {
   decrypt(enc) { return safeStorage.decryptString(Buffer.from(String(enc), 'base64')); },
 };
 const vaultStore = new Vault.VaultStore({ file: path.join(appDataDir(), 'vault.json'), cipher: safeStorageCipher });
+const paymentCardStore = new Bookings.PaymentCardStore({ file: path.join(appDataDir(), 'payment-card.json'), cipher: safeStorageCipher });
 const vaultSession = new Vault.VaultLockMachine();
 const vaultPin = new Vault.VaultPin({ file: path.join(appDataDir(), 'vault-pin.json') });
 const vaultClipboard = new Vault.VaultClipboard({
@@ -144,6 +146,21 @@ const vaultTool = {
     if (!r || !r.ok) return { ok: false, error: 'Could not fill the saved login on this page.' };
     vaultStore.touchLastUsed(entry.id, Date.now());
     return { ok: true, line: Vault.VaultRules.signedInLine(entry.site, entry.username), step: Vault.VaultRules.lockedLine(entry.site, entry.username), entry: { id: entry.id, name: entry.name, site: entry.site, username: entry.username } };
+  },
+};
+/** Piece 68: payment card helper. Decrypts only inside main for an approved payment_use. */
+const paymentTool = {
+  publicCard() {
+    if (mode === ABLITERATED) return null;
+    return paymentCardStore.publicCard();
+  },
+  async use() {
+    if (mode === ABLITERATED) return { ok: false, error: Bookings.BookingRules.PAYMENT_OFF_BODY };
+    const card = paymentCardStore.card();
+    if (!card) return { ok: false, error: Bookings.BookingRules.PAYMENT_NO_CARD };
+    const r = await webBrowser.fillPaymentDetails(card);
+    if (!r || !r.ok) return { ok: false, error: Bookings.BookingRules.PAYMENT_FILL_FAILED };
+    return { ok: true, last4: card.last4 };
   },
 };
 let vaultIdleTimer = null;
@@ -490,6 +507,9 @@ approvalInbox = new ApprovalInbox.ApprovalInboxService({
 async function askApproval(order, details, ctx) {
   if (mode === ABLITERATED) return false;
   const c = ctx || { botId: 1, botName: 'Rook', chat: 'Chat' };
+  // Piece 68: payment approvals always need a fresh tap. Never remembered, never auto-reviewed.
+  const act = String((details && (details.action || details.tool)) || '').trim().toLowerCase();
+  if (act.startsWith('payment_')) return approvalInbox.ask(details || {}, c);
   // Auto Review decides simple actions before the card. Deny always wins; restricted actions can only deny.
   const auto = await autoReviewDecision(details, order, c);
   if (auto) return !!auto.allowed;
@@ -521,7 +541,7 @@ function sendEvent(ev) {
 const webBrowser = {
   guestId: 0,
   cardShown: false,
-  state: { visible: false, url: '', title: '', status: '', action: '', signIn: '', interactive: false, busy: false },
+  state: { visible: false, url: '', title: '', status: '', action: '', signIn: '', interactive: false, busy: false, cancelBookingId: 0 },
   guestWaiters: [],
   signInResolve: null,
   signInPromise: null,
@@ -650,6 +670,8 @@ const webBrowser = {
   },
 
   async open(url) {
+    this.state.signIn = '';
+    this.state.cancelBookingId = 0;
     this.setStatus('opening the page', 'opening the page');
     const wc = await this.guest();
     if (!wc) return { ok: false, text: 'Error: the browser card could not open. I cannot use a web page right now.' };
@@ -848,6 +870,43 @@ const webBrowser = {
     return { ok: true };
   },
 
+  async fillBookingDetails(details) {
+    const wc = this.contents();
+    if (!wc) return { ok: false, filled: [], error: 'the browser card is not open' };
+    const r = await this.exec(Bookings.fillBookingScript(details));
+    if (!r || !r.ok || !Array.isArray(r.filled)) return { ok: false, filled: [], error: 'could not fill the booking form' };
+    this.state.action = 'filled booking details';
+    this.state.status = 'filled booking details';
+    this.emit();
+    return { ok: true, filled: r.filled };
+  },
+
+  async fillPaymentDetails(card) {
+    const wc = this.contents();
+    if (!wc) return { ok: false, error: 'the browser card is not open' };
+    const r = await this.exec(Bookings.fillPaymentScript(card));
+    if (!r || !r.ok || !Array.isArray(r.filled) || r.filled.length === 0) return { ok: false, error: 'could not fill the payment form' };
+    // Only labels come back. Card values stay in the page.
+    this.state.action = Bookings.BookingRules.PAYMENT_FILLED_LINE;
+    this.state.status = Bookings.BookingRules.PAYMENT_FILLED_LINE;
+    this.emit();
+    return { ok: true, filled: r.filled };
+  },
+
+  waitForHandoff(line, cancelBookingId = 0) {
+    const note = String(line || Bookings.BookingRules.PAYMENT_HANDOFF);
+    this.state.signIn = note;
+    this.state.interactive = true;
+    this.state.busy = false;
+    this.state.status = 'waiting for you';
+    this.state.action = note;
+    this.state.cancelBookingId = Number(cancelBookingId) || 0;
+    this.emit();
+    if (this.signInPromise) return this.signInPromise;
+    this.signInPromise = new Promise((resolve) => { this.signInResolve = resolve; });
+    return this.signInPromise;
+  },
+
   async waitForSignIn() {
     this.state.signIn = WebActions.SIGN_IN_PROMPT;
     this.state.interactive = true;
@@ -862,6 +921,10 @@ const webBrowser = {
 
   signInDone() {
     const resolve = this.signInResolve;
+    const cancelId = Number(this.state.cancelBookingId) || 0;
+    const priorNote = String(this.state.signIn || '');
+    const handoffNote = cancelId > 0 || /no payment card saved|cancel this booking/i.test(priorNote);
+    this.state.cancelBookingId = 0;
     this.signInResolve = null;
     this.signInPromise = null;
     this.state.signIn = '';
@@ -869,9 +932,12 @@ const webBrowser = {
     this.state.busy = true;
     this.state.status = 'back to work';
     this.state.action = 'going on from here';
+    if (cancelId) {
+      try { memory.updateBookingStatus(cancelId, 'cancelled'); sendEvent({ type: 'bookingsUpdated' }); } catch (e) { /* best effort */ }
+    }
     this.emit();
     if (resolve) resolve(true);
-    if (mode === NORMAL && this.state.url) {
+    if (mode === NORMAL && this.state.url && !handoffNote) {
       sendEvent({ type: 'vaultOffer', url: this.state.url, site: Vault.siteFromUrl(this.state.url) });
     }
   },
@@ -897,7 +963,7 @@ const webBrowser = {
     this.signInPromise = null;
     this.guestId = 0;
     this.cardShown = false;
-    this.state = { visible: false, url: '', title: '', status: '', action: '', signIn: '', interactive: false, busy: false };
+    this.state = { visible: false, url: '', title: '', status: '', action: '', signIn: '', interactive: false, busy: false, cancelBookingId: 0 };
     sendEvent({ type: 'browserHide' });
   },
 };
@@ -1490,6 +1556,7 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
     hasVision: () => eps.some((e) => e.supportsImages),
     libraryAdd: (item) => syncService.recordLibraryItem(item),
     vault: vaultTool,
+    payment: paymentTool,
     onBlocked: (line) => {
       logPermissionBlock(line);
       if (mode === NORMAL) sendEvent({ type: 'botStep', botId: Number(bot.id), state: 'failed', label: line, text: '' });
@@ -1744,6 +1811,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
       return err ? `Could not open ${path.basename(file)}: ${err}` : `Opened ${path.basename(file)} with the default Windows app.`;
     },
     vault: vaultTool,
+    payment: paymentTool,
     onBlocked: (line) => {
       logPermissionBlock(line);
       sendEvent({ type: 'step', label: line, state: 'done', text: '', thinking: '', raw: '', permissionBlocked: true });
@@ -1913,6 +1981,7 @@ async function runCustomWorkflow(id) {
     approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Workflow' }),
     openDemo: async (file, demo) => { const err = await shell.openPath(file); return err ? `Could not open demo: ${err}` : `Demo for ${demo && demo.lead ? demo.lead : ''} opened.`; },
     vault: vaultTool,
+    payment: paymentTool,
     onBlocked: logPermissionBlock,
   });
   const results = [];
@@ -2082,6 +2151,7 @@ async function runGroupTurn(threadId, text) {
     },
           libraryAdd: (item) => syncService.recordLibraryItem(item),
           vault: vaultTool,
+          payment: paymentTool,
           onBlocked: (line) => {
             logPermissionBlock(line);
             if (mode === NORMAL) addSystem(line).catch(() => {});
@@ -2172,6 +2242,62 @@ function registerIpc() {
   ipcMain.handle('rook:init', () => state());
   ipcMain.on('rook:browserGuest', (e, id) => { webBrowser.attachGuest(id); });
   ipcMain.on('rook:browserSignInDone', () => { webBrowser.signInDone(); });
+
+  // Piece 68: My details, payment card, bookings and payments.
+  ipcMain.handle('rook:myDetailsGet', () => {
+    const off = mode === ABLITERATED;
+    return { ok: true, off, details: memory.myDetails(), rules: { title: Bookings.BookingRules.MY_DETAILS_TITLE, help: Bookings.BookingRules.MY_DETAILS_HELP, abliterated: Bookings.BookingRules.ABL_OFF, abliteratedBody: Bookings.BookingRules.ABL_OFF_BODY } };
+  });
+  ipcMain.handle('rook:myDetailsSave', (e, payload) => {
+    if (mode === ABLITERATED) return { ok: false, error: Bookings.BookingRules.ABL_OFF_BODY };
+    const r = memory.saveMyDetails(payload || {});
+    if (r.ok) { syncService.requestSync(); sendEvent({ type: 'bookingsUpdated' }); }
+    return r;
+  });
+  ipcMain.handle('rook:paymentCardGet', () => {
+    const off = mode === ABLITERATED;
+    const available = paymentCardStore.available();
+    return { ok: true, off, available, card: off ? null : paymentCardStore.publicCard(), rules: {
+      title: Bookings.BookingRules.PAYMENT_TITLE, help: Bookings.BookingRules.PAYMENT_HELP,
+      abliterated: Bookings.BookingRules.PAYMENT_OFF, abliteratedBody: Bookings.BookingRules.PAYMENT_OFF_BODY,
+      save: Bookings.BookingRules.PAYMENT_SAVE, saved: Bookings.BookingRules.PAYMENT_SAVED,
+      noCard: Bookings.BookingRules.PAYMENT_NO_CARD,
+      unavailable: 'Payment card encryption is unavailable on this machine. Nothing was stored.',
+    } };
+  });
+  ipcMain.handle('rook:paymentCardSave', (e, payload) => {
+    if (mode === ABLITERATED) return { ok: false, error: Bookings.BookingRules.PAYMENT_OFF_BODY };
+    const r = paymentCardStore.set(payload || {});
+    if (r.ok) { syncService.requestSync(); sendEvent({ type: 'bookingsUpdated' }); }
+    return r;
+  });
+  ipcMain.handle('rook:paymentCardClear', () => {
+    if (mode === ABLITERATED) return { ok: false, error: Bookings.BookingRules.PAYMENT_OFF_BODY };
+    const r = paymentCardStore.clear();
+    syncService.requestSync(); sendEvent({ type: 'bookingsUpdated' });
+    return r;
+  });
+  ipcMain.handle('rook:bookingsGet', () => {
+    const off = mode === ABLITERATED;
+    return { ok: true, off, bookings: memory.bookings(), payments: memory.payments(), rules: {
+      title: Bookings.BookingRules.BOOKINGS_TITLE, lead: Bookings.BookingRules.BOOKINGS_LEAD,
+      empty: Bookings.BookingRules.BOOKINGS_EMPTY, cancel: Bookings.BookingRules.CANCEL_BOOKING,
+      paymentsTitle: Bookings.BookingRules.PAYMENTS_TITLE, paymentsLead: Bookings.BookingRules.PAYMENTS_LEAD,
+      paymentsEmpty: Bookings.BookingRules.PAYMENTS_EMPTY, abliterated: Bookings.BookingRules.ABL_OFF,
+      abliteratedBody: Bookings.BookingRules.ABL_OFF_BODY, opened: Bookings.BookingRules.CANCEL_OPENED,
+    } };
+  });
+  ipcMain.handle('rook:bookingCancel', async (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Bookings.BookingRules.ABL_OFF_BODY };
+    const b = memory.bookings().find((x) => Number(x.id) === Number(id));
+    if (!b) return { ok: false, error: 'That booking was not found.' };
+    if (!b.pageUrl) return { ok: false, error: 'That booking has no page address.' };
+    const opened = await webBrowser.open(b.pageUrl);
+    if (!opened || !opened.ok) return { ok: false, error: (opened && opened.text) || 'Could not open the booking page.' };
+    webBrowser.setStatus('page open', 'cancel this booking');
+    webBrowser.waitForHandoff(Bookings.BookingRules.CANCEL_HANDOFF, b.id);
+    return { ok: true, id: b.id, message: Bookings.BookingRules.CANCEL_OPENED };
+  });
   ipcMain.on('rook:browserTakeover', (e, on) => { webBrowser.setInteractive(!!on); });
 
   ipcMain.handle('rook:setMode', (e, { mode: wanted }) => {
@@ -2904,6 +3030,7 @@ function registerIpc() {
       libraryAdd: (item) => syncService.recordLibraryItem(item),
       approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Local Reach Workshop' }),
       vault: vaultTool,
+      payment: paymentTool,
       onBlocked: logPermissionBlock,
       autoFollowUp: () => !!bot.followUpAutoSend,
     });

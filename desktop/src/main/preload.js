@@ -181,6 +181,13 @@ contextBridge.exposeInMainWorld('rook', {
   browserGuest: (id) => ipcRenderer.send('rook:browserGuest', Number(id) || 0),
   browserSignInDone: () => ipcRenderer.send('rook:browserSignInDone'),
   browserTakeover: (on) => ipcRenderer.send('rook:browserTakeover', !!on),
+  myDetailsGet: () => ipcRenderer.invoke('rook:myDetailsGet'),
+  myDetailsSave: (details) => ipcRenderer.invoke('rook:myDetailsSave', details || {}),
+  paymentCardGet: () => ipcRenderer.invoke('rook:paymentCardGet'),
+  paymentCardSave: (card) => ipcRenderer.invoke('rook:paymentCardSave', card || {}),
+  paymentCardClear: () => ipcRenderer.invoke('rook:paymentCardClear'),
+  bookingsGet: () => ipcRenderer.invoke('rook:bookingsGet'),
+  bookingCancel: (id) => ipcRenderer.invoke('rook:bookingCancel', { id }),
   onEvent: (fn) => {
     const handler = (_e, ev) => fn(ev);
     ipcRenderer.on('rook:event', handler);

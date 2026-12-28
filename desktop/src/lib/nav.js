@@ -26,6 +26,8 @@ const AREA_ROWS = {
   computer: [
     { key: 'browser-card', title: 'Browser card control', subtitle: 'A web page opens in a card inside chat while a bot works.', target: 'chat' },
     { key: 'vault', title: 'Vault', subtitle: 'Saved logins, locked until you unlock them.', target: 'vault' },
+    { key: 'bookings', title: 'Bookings', subtitle: 'What Rook booked with your approval, with Cancel this booking.', target: 'bookings' },
+    { key: 'payments', title: 'Payments', subtitle: 'Payments you approved and the last 4 of the card used.', target: 'payments' },
     { key: 'email', title: 'My email', subtitle: "Rook's own email address and inbox controls.", target: 'settings' },
     { key: 'library', title: 'Library', subtitle: 'Files, images, pages and results by bot.', target: 'library' },
     { key: 'files', title: 'Files', subtitle: "Files in Rook's folder and shared file records.", target: 'memory' },
@@ -55,6 +57,8 @@ const AREA_ROWS = {
     { key: 'look', title: 'Look and Abliterated', subtitle: 'Normal black-blue or Abliterated dark red. Use the switch at the top.', target: 'chat' },
     { key: 'updates', title: 'Updates and What\'s new', subtitle: 'Check for updates, install, or read the What\'s new card.', target: 'settings' },
     { key: 'sync', title: 'Sync', subtitle: 'Last sync, GitHub sign-in and Sync now.', target: 'settings' },
+    { key: 'my-details', title: 'My details', subtitle: 'Saved name, email, phone, date, time and party size for booking forms.', target: 'settings' },
+    { key: 'payment-card', title: 'Payment card', subtitle: 'Saved card, encrypted like the Vault. Only the last 4 are shown.', target: 'settings' },
     { key: 'data-wipe', title: 'Data and wipe', subtitle: 'Where Rook keeps things and the temporary Abliterated folder.', target: 'settings' },
     { key: 'all-settings', title: 'All app settings', subtitle: 'Built-in keys, local model, start with Windows and connection check.', target: 'settings' },
   ],

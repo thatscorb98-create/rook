@@ -22,7 +22,7 @@ test('store has the phone record shape and survives reload', () => {
     m.saveMessage('user', 'hello rook');
     m.saveMessage('assistant', 'hi corbin');
     const raw = JSON.parse(fs.readFileSync(path.join(t.userData, 'memory.json'), 'utf8'));
-    assert.equal(raw.schema, 6);
+    assert.equal(raw.schema, 7);
     assert.equal(raw.bots[0].id, 1);
     assert.equal(raw.bots[0].name, 'Rook');
     assert.deepEqual(Object.keys(raw.facts[0]).sort(), ['botId', 'id', 'learnedAt', 'source', 'text']);

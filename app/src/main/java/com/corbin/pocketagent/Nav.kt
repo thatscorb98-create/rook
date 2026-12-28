@@ -25,6 +25,10 @@ object OptionsMap {
     const val TARGET_ADD_PROVIDER = "add_provider"
     const val TARGET_SETTINGS_AI = "settings_ai"
     const val TARGET_VAULT = "vault"
+    const val TARGET_BOOKINGS = "bookings"
+    const val TARGET_PAYMENTS = "payments"
+    const val TARGET_MY_DETAILS = "my_details"
+    const val TARGET_PAYMENT_CARD = "payment_card"
     const val TARGET_MY_EMAIL = "my_email"
     const val TARGET_LIBRARY = "library"
     const val TARGET_FILES = "files"
@@ -88,6 +92,8 @@ object OptionsMap {
         AREA_COMPUTER to listOf(
             OptionRow("browser-card", "Browser card control", "The web page card inside chat, including take over and done.", TARGET_CHAT),
             OptionRow("vault", "Vault", "Saved logins, locked until you unlock them.", TARGET_VAULT),
+            OptionRow("bookings", "Bookings", "What Rook booked with your approval, with Cancel this booking.", TARGET_BOOKINGS),
+            OptionRow("payments", "Payments", "Payments you approved and the last 4 of the card used.", TARGET_PAYMENTS),
             OptionRow("my-email", "My email", "Rook's own email address and inbox.", TARGET_MY_EMAIL),
             OptionRow("library", "Library", "Files, images, pages and results by bot.", TARGET_LIBRARY),
             OptionRow("files", "Files", "Files in Rook's folder; view, share or delete.", TARGET_FILES),
@@ -124,6 +130,8 @@ object OptionsMap {
         OptionRow("look", "Look and Abliterated", "Normal black-blue or Abliterated dark red. Use the buttons on the chat screen.", TARGET_CHAT),
         OptionRow("updates", "Updates and What's new", "Update card and What's new card appear at the top of chat.", TARGET_CHAT),
         OptionRow("sync", "Sync", "Last sync time and Sync now.", TARGET_SYNC),
+        OptionRow("my-details", "My details", "Saved name, email, phone, date, time and party size for booking forms.", TARGET_MY_DETAILS),
+        OptionRow("payment-card", "Payment card", "Saved card, encrypted like the Vault. Only the last 4 are shown.", TARGET_PAYMENT_CARD),
         OptionRow("data-wipe", "Data and wipe", "Delete Rook's files. Abliterated chat wipes when you leave it or close the app.", TARGET_FILES),
         OptionRow("settings-app", "App lock and screen control", "App lock, screen control, built-in models and custom endpoint.", TARGET_SETTINGS_APP),
     )

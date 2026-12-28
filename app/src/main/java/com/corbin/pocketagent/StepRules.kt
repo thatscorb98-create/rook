@@ -156,6 +156,8 @@ object StepRules {
             "list_timers" -> "Checking timers"
             "cancel_timer", "delete_timer" -> "Cancelling a timer"
             "schedule_job" -> "Scheduling a job: ${short(s("what"), 40)}"
+            "booking_fill" -> "filling your booking details"
+            "payment_use" -> "filling payment details (hidden)"
             "vault_use" -> {
                 val site = short(s("site", "name", "query", "entry"), 44)
                 val user = short(s("username", "user"), 50)

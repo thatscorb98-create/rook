@@ -180,6 +180,28 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".BookingsActivity"
+            android:exported="false"
+            android:label="Bookings" />
+
+        <activity
+            android:name=".PaymentsActivity"
+            android:exported="false"
+            android:label="Payments" />
+
+        <activity
+            android:name=".MyDetailsActivity"
+            android:exported="false"
+            android:label="My details"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".PaymentCardActivity"
+            android:exported="false"
+            android:label="Payment card"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".GroupChatActivity"
             android:exported="false"
             android:label="Group chat"

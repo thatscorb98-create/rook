@@ -53,7 +53,7 @@ object BotPermissions {
         "github_comment", "github_close_issue", "mcp_list_tools", "mcp_call", "request_payment", "cloud_run",
         "web_search", "stripe_payment_link", "stripe_list_payments", "stripe_get_payment", "stripe_refund",
         "mail_inbox", "mail_read", "mail_draft", "mail_send", "lrw_workspace_read", "lrw_save_lead", "lrw_make_demo",
-        "lrw_open_demo", "lrw_save_draft", "lrw_note", VAULT_TOOL, VAULT_USE_TOOL
+        "lrw_open_demo", "lrw_save_draft", "lrw_note", VAULT_TOOL, VAULT_USE_TOOL, "booking_fill", "payment_use"
     )
 
     fun appLabel(key: String): String = APPS.firstOrNull { it.key == key }?.label ?: key
@@ -61,7 +61,7 @@ object BotPermissions {
     /** The connected app a tool belongs to, or null when the tool stands alone. */
     fun appForTool(tool: String): String? {
         val t = tool.trim()
-        if (t == VAULT_TOOL || t == VAULT_USE_TOOL) return null
+        if (t == VAULT_TOOL || t == VAULT_USE_TOOL || t == "booking_fill" || t == "payment_use") return null
         return when {
             t.startsWith("gmail_") -> "gmail"
             t.startsWith("calendar_") || t.startsWith("gcal_") -> "calendar"

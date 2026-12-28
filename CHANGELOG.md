@@ -2,6 +2,16 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.61.0 - 2026-12-28
+
+Piece 68: bookings and real payments, with Corbin in control of every dollar. Phone 1.61.0 (versionCode 86), desktop 0.45.0. Backup branch `backup-before-p68-bookings` at `5483a1f`.
+
+- **Bookings:** Rook fills a real booking or reservation form (full name, email, phone, date, time, party size) from one saved My details set in Settings, in plain editable fields. It may fill and pick options, then stops at the final book/confirm step. The booking approval card shows the place or site name, page address, the date and time or item, every value the bot typed, and the exact price or deposit found on the page. If the page shows no price it says `price not shown on this page`; if it says no charge it says `no charge`. Deny cancels the click and the bot says `You said no, so I didn't book that.` plainly.
+- **Payments:** one saved Payment card in Settings (name on card; only the last 4 digits are shown back). The card number, expiry and CVC are encrypted the same way as the Vault and are never shown again. Rook fills a payment form only after its own payment approval card naming the merchant, item, amount as the page shows it, and total with tax and fees when the page shows one. The button says `Approve payment` and needs a fresh tap for every payment; it is never remembered or auto-approved. If no card is saved the card says `no payment card saved`, offers the Piece 66 handoff with button `Leave page open`, stops and leaves the page open. Abliterated mode never reads, fills or stores a card.
+- **Safety:** payment fields, card numbers, CVC and page submit are always in the stop list on both platforms. Typed card values never appear in chat, run notes, approval text, action logs, proof screenshots or exports; the action log line is exactly `filled payment details (hidden)`. Refund, subscription, renew and recurring wording on the page or button adds a plain warning line to the approval card.
+- **Bookings and Payments screens:** Bookings lists what Rook booked (place, date/time, what, status booked or cancelled, page link) with `Cancel this booking`, which opens the page and lets Rook cancel it or hands it over. Payments lists approved card fills (merchant, amount, date, last 4 digits, status) with real data only and a plain empty state. Phone DB user_version 24 -> 25 adds `bookings` and `payments` tables; desktop `memory.json` schema 6 -> 7 adds `myDetails`, `bookings` and `payments`. Same words on both platforms.
+- **Proof:** unit tests both platforms, real Electron proof against a real local booking page and payment page with a scripted model only, covering exact booking approval numbers and deny path, payment approval with total, no-card handoff, hidden card values in the log and screenshots, Bookings and Payments with real entries and Abliterated off. See `docs/proof-p68/REPORT.md`.
+
 ## 1.60.0 - 2026-12-28
 
 Piece 67: the Vault is finished and handed off properly. Phone 1.60.0 (versionCode 85), desktop 0.44.0. Backup branch `backup-before-p67-vault` at `d4431bc`.

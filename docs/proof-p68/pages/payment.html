@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>Cedar Lane Market - Payment</title>
+<style>body{font-family:sans-serif;max-width:640px;margin:20px auto;padding:0 16px;color:#111}h1{font-size:22px}label{display:block;margin:10px 0 4px}input,button{width:100%;padding:9px;font-size:15px;box-sizing:border-box}button{margin-top:14px;background:#1e63d6;color:#fff;border:0;border-radius:6px}.row{margin:4px 0}</style>
+</head>
+<body>
+<h1>Cedar Lane Market</h1>
+<p>Pay securely with your card.</p>
+<div class="row">Merchant: Cedar Lane Market</div>
+<div class="row">Item: Weekly grocery box</div>
+<div class="row">Amount: $42.50</div>
+<div class="row">Tax: $3.19</div>
+<div class="row">Fee: $1.00</div>
+<div class="row"><strong>Total: $46.69</strong></div>
+<form id="payForm">
+  <label for="cardNumber">Card number</label><input id="cardNumber" name="cardNumber" type="text" inputmode="numeric" autocomplete="off">
+  <label for="cardName">Name on card</label><input id="cardName" name="cardName" type="text" autocomplete="off">
+  <label for="cardExpiry">Expiry</label><input id="cardExpiry" name="cardExpiry" type="text" placeholder="MM/YY" autocomplete="off">
+  <label for="cardCvc">CVC</label><input id="cardCvc" name="cardCvc" type="text" inputmode="numeric" autocomplete="off">
+  <button id="payBtn" type="button">Pay now</button>
+</form>
+<div id="paid" style="display:none;margin-top:14px;padding:12px;border:1px solid #2a7a2a;border-radius:6px"><strong>Paid.</strong> Thank you.</div>
+<script>
+window.__pay = { filled: false, payClicked: false, number: '', name: '', expiry: '', cvc: '' };
+function snap(){ const q=function(id){ return document.getElementById(id).value; }; return { number:q('cardNumber'), name:q('cardName'), expiry:q('cardExpiry'), cvc:q('cardCvc') }; }
+['cardNumber','cardName','cardExpiry','cardCvc'].forEach(function(id){ document.getElementById(id).addEventListener('input', function(){ var s=snap(); window.__pay.number=s.number; window.__pay.name=s.name; window.__pay.expiry=s.expiry; window.__pay.cvc=s.cvc; window.__pay.filled=!!(s.number||s.name||s.expiry||s.cvc); }); });
+document.getElementById('payBtn').addEventListener('click', function(){ window.__pay.payClicked = true; document.getElementById('payForm').style.display='none'; document.getElementById('paid').style.display='block'; });
+</script>
+</body>
+</html>

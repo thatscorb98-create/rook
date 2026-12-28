@@ -2,6 +2,8 @@
 // Piece 66: web actions on a real page, with one stop line before anything goes out.
 // Mirrors app/src/main/java/com/corbin/pocketagent/WebActions.kt (same words and order).
 
+const Bookings = require('./bookings');
+
 const LOCATOR_ORDER = ['label', 'aria-label', 'placeholder', 'name', 'id', 'css'];
 const DANGER_WORDS = ['pay', 'buy', 'submit', 'send', 'order', 'book', 'confirm', 'delete', 'unsubscribe', 'post'];
 const ACTIONS = ['click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'read_page', 'describe_screen', 'screenshot'];
@@ -137,7 +139,7 @@ function stopReason(action, target, detail = {}) {
   if (act === 'type_into' || act === 'select_option' || act === 'toggle_checkbox') {
     const label = String(what || '');
     if (isPaymentPage(page)) return 'using a payment page';
-    if (/\b(?:card number|credit card|debit card|cvv|cvc|security code|expiry|expiration|billing)\b/i.test(label)) return 'entering payment details';
+    if (/\b(?:card number|credit card|debit card|name on card|cardholder|card holder|cvv|cvc|security code|expiry|expiration|exp date|billing)\b/i.test(label)) return 'entering payment details';
     const words = dangerWordsIn(label);
     if (words.length) return dangerReasonForWord(words[0]);
     return '';
@@ -170,7 +172,10 @@ function approvalDetails({ action, target, page, typed = [], reason = '', action
   const vals = Array.isArray(typed) ? typed.filter((v) => v && String(v.value || '').length) : [];
   if (vals.length) {
     lines.push('Values typed by the bot:');
-    for (const v of vals) lines.push(`- ${clean(v.label || 'Field', 60)}: ${clean(v.value, 180)}`);
+    for (const v of vals) {
+      const secret = Bookings.sensitiveLabel(v.label);
+      lines.push(`- ${clean(v.label || 'Field', 60)}: ${secret ? '(hidden)' : clean(v.value, 180)}`);
+    }
   } else {
     lines.push('Values typed by the bot: none');
   }

@@ -9,10 +9,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { writeFileAtomic } = require('./atomic');
 const { normalizeRun } = require('./run-queue');
+const Bookings = require('./bookings');
 
+// Schema 7 (piece 68): adds myDetails, bookings and payments (no card secrets ever stored here).
 // Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 const ROOK_ID = 1;
 const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false };
 
@@ -36,6 +38,9 @@ function emptyStore(now = Date.now()) {
     groupMessages: [],
     runQueue: [],
     vault: [],
+    myDetails: { name: '', email: '', phone: '', date: '', time: '', partySize: '' },
+    bookings: [],
+    payments: [],
     checkin: { enabled: false, hour: 8, minute: 0, threadId: -1, updatedAt: 0 },
     nextIds: {},
   };
@@ -77,6 +82,10 @@ function normalize(store, now = Date.now()) {
     runQueue: Array.isArray(out.runQueue) ? out.runQueue.map(normalizeRun) : [],
     // Piece 67 migration: older memory.json starts with an empty vault table. Secrets never live here.
     vault: Array.isArray(out.vault) ? out.vault : [],
+    // Piece 68 migration: older memory.json starts with empty My details, bookings and payments.
+    myDetails: Bookings.normalizeDetails(out.myDetails),
+    bookings: Array.isArray(out.bookings) ? out.bookings.map(normalizeBooking).filter(Boolean) : [],
+    payments: Array.isArray(out.payments) ? out.payments.map(normalizePayment).filter(Boolean) : [],
     checkin: normalizeCheckin(out.checkin),
     nextIds: out.nextIds && typeof out.nextIds === 'object' ? out.nextIds : {},
   };
@@ -84,6 +93,44 @@ function normalize(store, now = Date.now()) {
   return merged;
 }
 
+
+
+function normalizeBooking(raw) {
+  const b = raw && typeof raw === 'object' ? raw : null;
+  if (!b) return null;
+  const status = String(b.status || '').toLowerCase() === 'cancelled' ? 'cancelled' : 'booked';
+  return {
+    id: Number(b.id) || 0,
+    place: Bookings.clean(b.place, 140),
+    dateTime: Bookings.clean(b.dateTime, 140),
+    what: Bookings.clean(b.what, 160),
+    status,
+    pageUrl: Bookings.clean(b.pageUrl, 400),
+    price: Bookings.clean(b.price, 240),
+    createdAt: Number(b.createdAt) || 0,
+    updatedAt: Number(b.updatedAt) || Number(b.createdAt) || 0,
+    botId: Number(b.botId) || ROOK_ID,
+  };
+}
+
+// Payments never carry a card number, expiry or CVC. Only the last 4 are kept.
+function normalizePayment(raw) {
+  const p = raw && typeof raw === 'object' ? raw : null;
+  if (!p) return null;
+  const last4 = String(p.last4 || '').replace(/[^0-9]/g, '').slice(-4);
+  return {
+    id: Number(p.id) || 0,
+    merchant: Bookings.clean(p.merchant, 140),
+    item: Bookings.clean(p.item, 160),
+    amount: Bookings.clean(p.amount, 80),
+    total: Bookings.clean(p.total, 80),
+    last4,
+    status: String(p.status || '').toLowerCase() === 'approved' ? 'approved' : 'approved',
+    pageUrl: Bookings.clean(p.pageUrl, 400),
+    createdAt: Number(p.createdAt) || 0,
+    botId: Number(p.botId) || ROOK_ID,
+  };
+}
 
 function normalizeCheckin(raw) {
   const c = raw && typeof raw === 'object' ? raw : {};
@@ -343,6 +390,84 @@ class MemoryService {
     const lastUser = (msgs.filter((m) => m.role === 'user').pop() || { content: '' }).content.replace(/\s+/g, ' ').slice(0, 80);
     const open = this.openTasks().length;
     this.addNote(`Session: ${msgs.length} messages, ${open} open task(s), last ask: ${lastUser}`);
+  }
+
+
+  // ---- Piece 68: My details, bookings and payments. Abliterated reads and writes nothing. ----
+  myDetails() {
+    if (this.isIncognito()) return { name: '', email: '', phone: '', date: '', time: '', partySize: '' };
+    return Bookings.normalizeDetails(this.db().myDetails);
+  }
+
+  saveMyDetails(raw) {
+    if (this.isIncognito()) return { ok: false, error: Bookings.BookingRules.ABL_OFF_BODY, details: Bookings.normalizeDetails({}) };
+    const v = Bookings.validDetails(raw);
+    if (!v.ok) return v;
+    const db = this.db();
+    db.myDetails = v.details;
+    this.store.save();
+    return { ok: true, details: v.details, message: Bookings.BookingRules.MY_DETAILS_SAVED };
+  }
+
+  bookings() {
+    if (this.isIncognito()) return [];
+    return this.db().bookings.slice().sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0) || Number(b.id) - Number(a.id));
+  }
+
+  addBooking(entry) {
+    if (this.isIncognito()) return null;
+    const db = this.db();
+    const now = this.clock();
+    const saved = normalizeBooking({
+      ...(entry || {}),
+      id: this.store.nextId(db.bookings, 'bookings'),
+      status: 'booked',
+      createdAt: now,
+      updatedAt: now,
+      botId: this.botId,
+    });
+    if (!saved) return null;
+    db.bookings.push(saved);
+    this.store.save();
+    return saved;
+  }
+
+  updateBookingStatus(id, status) {
+    if (this.isIncognito()) return null;
+    const db = this.db();
+    const b = db.bookings.find((x) => Number(x.id) === Number(id));
+    if (!b) return null;
+    b.status = String(status || '').toLowerCase() === 'cancelled' ? 'cancelled' : 'booked';
+    b.updatedAt = this.clock();
+    this.store.save();
+    return normalizeBooking(b);
+  }
+
+  payments() {
+    if (this.isIncognito()) return [];
+    return this.db().payments.slice().sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0) || Number(b.id) - Number(a.id));
+  }
+
+  addPayment(entry) {
+    if (this.isIncognito()) return null;
+    const db = this.db();
+    const now = this.clock();
+    const saved = normalizePayment({
+      ...(entry || {}),
+      id: this.store.nextId(db.payments, 'payments'),
+      status: 'approved',
+      createdAt: now,
+      botId: this.botId,
+    });
+    if (!saved) return null;
+    // Belt and braces: keep only the public, non-secret fields.
+    const cleanRow = {
+      id: saved.id, merchant: saved.merchant, item: saved.item, amount: saved.amount, total: saved.total,
+      last4: saved.last4, status: saved.status, pageUrl: saved.pageUrl, createdAt: saved.createdAt, botId: saved.botId,
+    };
+    db.payments.push(cleanRow);
+    this.store.save();
+    return cleanRow;
   }
 
   // Same format as MemoryService.promptBlock.

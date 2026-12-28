@@ -3,6 +3,7 @@ package com.corbin.pocketagent
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.json.JSONObject
 
 data class Fact(val id: Long, val text: String, val learnedAt: Long, val source: String)
 data class TaskItem(val id: Long, val text: String, val status: String, val done: String, val updatedAt: Long)
@@ -39,6 +40,15 @@ interface MemoryBackend {
 
     // Per-bot permissions (piece 46). Null keeps everything allowed for in-memory tests.
     fun permissionBot(id: Long): Bot? = null
+
+    // Piece 68: My details, bookings and payments. Defaults keep older fakes working.
+    fun myDetailsJson(): String = ""
+    fun saveMyDetailsJson(json: String) {}
+    fun bookings(): List<BookingRow> = emptyList()
+    fun addBooking(entry: BookingRow): BookingRow = entry
+    fun updateBookingStatus(id: Long, status: String, at: Long): BookingRow? = null
+    fun payments(): List<PaymentRow> = emptyList()
+    fun addPayment(entry: PaymentRow): PaymentRow = entry
 }
 
 class InMemoryBackend : MemoryBackend {
@@ -101,6 +111,33 @@ class InMemoryBackend : MemoryBackend {
     override fun notes(): List<Note> =
         noteList.sortedWith(compareByDescending<StoredNote> { it.at }.thenByDescending { it.id })
             .map { Note(it.id, it.text, it.at) }
+
+    private var myDetailsRaw = ""
+    private val bookingList = mutableListOf<BookingRow>()
+    private val paymentList = mutableListOf<PaymentRow>()
+    private var bookingSeq = 0L
+    private var paymentSeq = 0L
+
+    override fun myDetailsJson(): String = myDetailsRaw
+    override fun saveMyDetailsJson(json: String) { myDetailsRaw = json }
+    override fun bookings(): List<BookingRow> = bookingList.sortedWith(compareByDescending<BookingRow> { it.createdAt }.thenByDescending { it.id })
+    override fun addBooking(entry: BookingRow): BookingRow {
+        val saved = entry.copy(id = ++bookingSeq)
+        bookingList.add(saved)
+        return saved
+    }
+    override fun updateBookingStatus(id: Long, status: String, at: Long): BookingRow? {
+        val i = bookingList.indexOfFirst { it.id == id }
+        if (i < 0) return null
+        bookingList[i] = bookingList[i].copy(status = status, updatedAt = at)
+        return bookingList[i]
+    }
+    override fun payments(): List<PaymentRow> = paymentList.sortedWith(compareByDescending<PaymentRow> { it.createdAt }.thenByDescending { it.id })
+    override fun addPayment(entry: PaymentRow): PaymentRow {
+        val saved = entry.copy(id = ++paymentSeq)
+        paymentList.add(saved)
+        return saved
+    }
 }
 
 /**
@@ -117,6 +154,56 @@ class MemoryService(
 
     /** This bot's saved row for permission checks; null means all allowed (older tests). */
     fun permissionBot(): Bot? = backend.permissionBot(botId)
+
+    // ---- Piece 68: My details, bookings and payments. Abliterated reads and writes nothing. ----
+    fun myDetails(): BookingDetails {
+        if (incognito()) return BookingDetails()
+        val raw = backend.myDetailsJson()
+        if (raw.isBlank()) return BookingDetails()
+        return try {
+            val o = JSONObject(raw)
+            BookingRules.normalizeDetails(BookingDetails(o.optString("name"), o.optString("email"), o.optString("phone"), o.optString("date"), o.optString("time"), o.optString("partySize")))
+        } catch (e: Exception) { BookingDetails() }
+    }
+
+    fun saveMyDetails(raw: BookingDetails): Pair<Boolean, String> {
+        if (incognito()) return Pair(false, BookingRules.ABL_OFF_BODY)
+        val (ok, d) = BookingRules.validDetails(raw)
+        if (!ok) return Pair(false, BookingRules.MY_DETAILS_REQUIRED)
+        val json = JSONObject().apply {
+            put("name", d.name); put("email", d.email); put("phone", d.phone)
+            put("date", d.date); put("time", d.time); put("partySize", d.partySize)
+        }.toString()
+        backend.saveMyDetailsJson(json)
+        SyncHooks.saved()
+        return Pair(true, BookingRules.MY_DETAILS_SAVED)
+    }
+
+    fun bookings(): List<BookingRow> = if (incognito()) emptyList() else backend.bookings()
+
+    fun addBooking(entry: BookingRow): BookingRow? {
+        if (incognito()) return null
+        val now = clock()
+        val saved = backend.addBooking(entry.copy(id = 0L, status = BookingRules.STATUS_BOOKED, createdAt = now, updatedAt = now, botId = botId))
+        SyncHooks.saved()
+        return saved
+    }
+
+    fun updateBookingStatus(id: Long, status: String): BookingRow? {
+        if (incognito()) return null
+        val saved = backend.updateBookingStatus(id, if (status == BookingRules.STATUS_CANCELLED) BookingRules.STATUS_CANCELLED else BookingRules.STATUS_BOOKED, clock())
+        SyncHooks.saved()
+        return saved
+    }
+
+    fun payments(): List<PaymentRow> = if (incognito()) emptyList() else backend.payments()
+
+    fun addPayment(entry: PaymentRow): PaymentRow? {
+        if (incognito()) return null
+        val saved = backend.addPayment(entry.copy(id = 0L, status = BookingRules.PAYMENT_STATUS_APPROVED, createdAt = clock(), botId = botId, last4 = entry.last4.filter { it.isDigit() }.takeLast(4)))
+        SyncHooks.saved()
+        return saved
+    }
 
     fun remember(text: String, source: String = "chat"): String {
         if (incognito()) return "Not saved: incognito mode writes nothing to memory."

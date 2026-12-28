@@ -29,6 +29,10 @@ async function initApproval() {
     mail_send: 'Recipient, subject and full message',
     web_action: 'Page, button and values typed by the bot',
     vault_use: 'Saved login details (secret never shown)',
+    booking_confirm: 'Booking details and exact price',
+    booking_cancel: 'Booking to cancel',
+    payment_use: 'Payment details (card hidden)',
+    payment_handoff: 'No payment card saved',
   };
   document.getElementById('detailLabel').textContent = detailLabels[data.action] || 'Full file path';
   document.getElementById('detail').textContent = data.detail || '';
@@ -36,6 +40,8 @@ async function initApproval() {
     document.getElementById('extraWrap').classList.remove('hidden');
     document.getElementById('extra').textContent = data.extra;
   }
+  if (data.action === 'payment_use') approve.textContent = 'Approve payment';
+  if (data.action === 'payment_handoff') approve.textContent = 'Leave page open';
   deny.onclick = () => { deny.disabled = true; approve.disabled = true; window.rookApproval.answer(false); };
   approve.onclick = () => { deny.disabled = true; approve.disabled = true; window.rookApproval.answer(true); };
   approve.focus();

@@ -123,7 +123,8 @@ class ApprovalGate(
         val inc = incognito()
         val risk = ApprovalInboxRules.riskFor(req.tool, req.action)
         val botId = if (req.botId > 0L) req.botId else 1L
-        if (!inc && ruleStore != null) {
+        val neverAuto = req.tool == BookingRules.PAYMENT_TOOL || req.tool == "payment_handoff"
+        if (!inc && ruleStore != null && !neverAuto) {
             val hit = try { AutoReviewRules.evaluate(ruleStore.autoRules(), req) } catch (e: Exception) { null }
             if (hit != null) {
                 val outcome = if (hit.outcome == AutoReviewRules.APPROVE) AutoReviewRules.APPROVE else AutoReviewRules.DENY

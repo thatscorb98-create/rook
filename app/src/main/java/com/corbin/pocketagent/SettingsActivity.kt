@@ -67,7 +67,7 @@ class SettingsActivity : AppCompatActivity() {
 
         Ui.iconButton(findViewById(R.id.settingsBackButton), p, d)
         findViewById<android.view.View>(R.id.settingsBackButton).setOnClickListener { finish() }
-        val cardIds = listOf(R.id.settingsCardBuiltin, R.id.settingsCardModels, R.id.settingsCardCustom, R.id.settingsCardHands, R.id.settingsCardLock, R.id.settingsCardMemory, R.id.settingsCardSync, R.id.settingsCardLaptop, R.id.settingsCardEmail)
+        val cardIds = listOf(R.id.settingsCardBuiltin, R.id.settingsCardModels, R.id.settingsCardCustom, R.id.settingsCardHands, R.id.settingsCardLock, R.id.settingsCardMemory, R.id.settingsCardSync, R.id.settingsCardLaptop, R.id.settingsCardEmail, R.id.settingsCardMyDetails, R.id.settingsCardPaymentCard)
         for (id in cardIds) {
             findViewById<android.view.View>(id).background = Ui.cardBackground(d, p.cardTop, p.cardBottom, p.cardStroke, 18f)
         }
@@ -76,7 +76,7 @@ class SettingsActivity : AppCompatActivity() {
             val iv = findViewById<android.widget.ImageView>(id)
             iv.imageTintList = android.content.res.ColorStateList.valueOf(p.accentTop)
         }
-        val titleIds = listOf(R.id.settingsTitleBuiltin, R.id.settingsTitleModels, R.id.settingsTitleCustom, R.id.settingsTitleHands, R.id.settingsTitleLock, R.id.settingsTitleMemory, R.id.settingsTitleSync, R.id.settingsTitleLaptop, R.id.settingsTitleEmail)
+        val titleIds = listOf(R.id.settingsTitleBuiltin, R.id.settingsTitleModels, R.id.settingsTitleCustom, R.id.settingsTitleHands, R.id.settingsTitleLock, R.id.settingsTitleMemory, R.id.settingsTitleSync, R.id.settingsTitleLaptop, R.id.settingsTitleEmail, R.id.settingsTitleMyDetails, R.id.settingsTitlePaymentCard)
         for (id in titleIds) findViewById<TextView>(id).setTextColor(p.textPrimary)
         val modelsStatus = findViewById<TextView>(R.id.modelsStatus)
         modelsStatus.setTextColor(p.textSecondary)
@@ -84,8 +84,8 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<android.view.View>(R.id.settingsCardModels).setOnClickListener {
             startActivity(Intent(this, ModelsActivity::class.java).putExtra("mode", mode.name))
         }
-        val labelIds = listOf(R.id.settingsLabelUrl, R.id.settingsLabelKey, R.id.settingsLabelModel, R.id.settingsHelpMemory, R.id.lockHelp, R.id.syncStatus, R.id.laptopControlStatus, R.id.emailStatus)
-        for (id in labelIds) findViewById<TextView>(id).setTextColor(if (id == R.id.settingsHelpMemory || id == R.id.lockHelp || id == R.id.syncStatus || id == R.id.laptopControlStatus || id == R.id.emailStatus) p.textSecondary else p.textPrimary)
+        val labelIds = listOf(R.id.settingsLabelUrl, R.id.settingsLabelKey, R.id.settingsLabelModel, R.id.settingsHelpMemory, R.id.lockHelp, R.id.syncStatus, R.id.laptopControlStatus, R.id.emailStatus, R.id.settingsSubMyDetails, R.id.settingsSubPaymentCard)
+        for (id in labelIds) findViewById<TextView>(id).setTextColor(if (id == R.id.settingsHelpMemory || id == R.id.lockHelp || id == R.id.syncStatus || id == R.id.laptopControlStatus || id == R.id.emailStatus || id == R.id.settingsSubMyDetails || id == R.id.settingsSubPaymentCard) p.textSecondary else p.textPrimary)
         val laptopStatus = findViewById<TextView>(R.id.laptopControlStatus)
         val laptopButton = findViewById<Button>(R.id.laptopButton)
         Ui.quietButton(laptopButton, p, d, 12f)
@@ -106,6 +106,12 @@ class SettingsActivity : AppCompatActivity() {
         }
         showSyncStatus()
         OwnEmailRuntime.init(this)
+        findViewById<android.view.View>(R.id.settingsCardMyDetails).setOnClickListener {
+            startActivity(Intent(this, MyDetailsActivity::class.java).putExtra("mode", mode.name))
+        }
+        findViewById<android.view.View>(R.id.settingsCardPaymentCard).setOnClickListener {
+            startActivity(Intent(this, PaymentCardActivity::class.java).putExtra("mode", mode.name))
+        }
         val emailStatus = findViewById<TextView>(R.id.emailStatus)
         val emailCopy = findViewById<Button>(R.id.emailCopyButton)
         Ui.quietButton(emailCopy, p, d, 12f)

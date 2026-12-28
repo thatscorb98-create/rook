@@ -40,7 +40,7 @@ test('permission rules: default all allowed, same words as phone, Abliterated li
   assert.equal(Permissions.appForTool('vault_get'), null);
   assert.ok(Tools.ALL_TOOL_NAMES.includes('vault_get'));
   assert.ok(Tools.ALL_TOOL_NAMES.includes('vault_use'));
-  assert.equal(Permissions.TOOL_NAMES.length, 106);
+  assert.equal(Permissions.TOOL_NAMES.length, 108);
   assert.equal(Permissions.TOOL_NAMES[0], 'open_url');
 });
 

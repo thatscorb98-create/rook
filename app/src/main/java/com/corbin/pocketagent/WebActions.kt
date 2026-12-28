@@ -121,7 +121,7 @@ object WebActions {
         }
         if (act == "type_into" || act == "select_option" || act == "toggle_checkbox") {
             if (isPaymentPage(page)) return "using a payment page"
-            if (Regex("\\b(?:card number|credit card|debit card|cvv|cvc|security code|expiry|expiration|billing)\\b", RegexOption.IGNORE_CASE).containsMatchIn(target)) return "entering payment details"
+            if (Regex("\\b(?:card number|credit card|debit card|name on card|cardholder|card holder|cvv|cvc|security code|expiry|expiration|exp date|billing)\\b", RegexOption.IGNORE_CASE).containsMatchIn(target)) return "entering payment details"
             val words = dangerWordsIn(target)
             if (words.isNotEmpty()) return dangerReasonForWord(words.first())
             return ""
@@ -234,7 +234,10 @@ object WebActions {
             lines.add("Values typed by the bot: none")
         } else {
             lines.add("Values typed by the bot:")
-            for (v in vals) lines.add("- ${clean(v.label.ifBlank { "Field" }, 60)}: ${clean(v.value, 180)}")
+            for (v in vals) {
+                val secret = BookingRules.sensitiveLabel(v.label)
+                lines.add("- ${clean(v.label.ifBlank { "Field" }, 60)}: ${if (secret) "(hidden)" else clean(v.value, 180)}")
+            }
         }
         return ApprovalCopy(title, address, button, what, lines.joinToString("\n"), what, reason)
     }
