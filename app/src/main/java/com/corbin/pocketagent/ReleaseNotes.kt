@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.56.0" to listOf(
+            "Automations now start on their own from real events: a new GitHub issue, pull request, comment or push, a Slack message in a channel with an optional keyword, a page whose visible text changed, or on desktop a local webhook call or a file changed in a folder you picked.",
+            "Each trigger has on/off, which bot runs, its prompt, event settings, Run once now, last fired time, last result and a plain failure line when it could not check. Every firing starts a real background job in the durable queue, so it keeps going if you close the app, and events are deduped so one event never starts two runs.",
+            "The phone polls GitHub, Slack and pages with a durable WorkManager job per trigger. Webhook and File changed are hidden on the phone with a plain reason: the phone has no listener and watches no computer. Slack stays off with a plain line until a real bot token is saved, and private GitHub repositories say plainly that they need a token. Version 1.56.0 (versionCode 81) on phone, 0.40.0 on desktop."
+        ),
         "1.55.0" to listOf(
             "Jobs and long runs keep going when the app is closed. On the phone a long run or team run continues with a small ongoing background note, survives the screen going off and the app being closed, and never starts a second copy. Scheduled jobs fire on time through WorkManager and show a foreground note while they work.",
             "One notification per finished job or run with the real result line: Rook: done, Rook: needs you or Rook: failed. Tapping it opens that chat. No step notifications; your notification settings and per-bot Notify me are respected, and nothing comes from Abliterated mode.",

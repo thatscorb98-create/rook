@@ -1782,6 +1782,11 @@ function handleEvent(ev) {
     if (currentView === 'lrwWeek') renderLrwWeek();
     if (currentView === 'lrwReport') renderLrwReport();
     if (currentView === 'workflows') refreshWorkflowLive();
+  } else if (ev.type === 'triggerFired') {
+    const note = el('div', 'lrw-notice', ev.text || "a trigger fired, i'm looking at it now");
+    $('messages').appendChild(note);
+    scrollToBottom();
+    if (currentView === 'triggers') renderTriggers();
   } else if (ev.type === 'triggersUpdated') {
     if (currentView === 'triggers') renderTriggers();
   } else if (ev.type === 'done') {
@@ -3715,7 +3720,7 @@ function renderWorkflowBuilder() {
 
 let webhookReveal = null;
 
-async function renderTriggers() {
+async function renderTriggersOld() {
   const body = $('triggersBody');
   body.innerHTML = '';
   body.appendChild(el('div', 'page-lead', 'Start a run without typing. A GitHub event or a private webhook link can start any saved instruction or any workflow. Rook checks while it is open.'));
@@ -3895,6 +3900,322 @@ async function renderTriggers() {
     c.appendChild(el('div', null, `${e.triggerName || 'Trigger'}: ${e.summary || ''}`));
     c.appendChild(el('div', 'muted', 'Started: ' + (e.started || '')));
     c.appendChild(el('div', e.ok ? 'muted' : 'status-bad', 'Result: ' + (e.result || '')));
+    evCard.appendChild(c);
+  }
+  body.appendChild(evCard);
+}
+
+let triggersUi = { kind: 'github', editing: null, repos: null, repoSource: '' };
+const TRIGGER_KIND_ORDER = ['github', 'slack', 'webhook', 'page', 'file'];
+const TRIGGER_KIND_LABELS = { github: 'GitHub', slack: 'Slack', webhook: 'Webhook', page: 'Page changed', file: 'File changed' };
+const TRIGGER_EVENTS = [
+  ['issue_opened', 'New issue'],
+  ['pr_opened', 'New pull request'],
+  ['comment', 'New comment on an issue or pull request'],
+  ['push', 'Push to a branch'],
+];
+const TRIGGER_INTERVALS = [5, 15, 30, 60];
+const TRIGGER_SLACK_NEEDS = 'A Slack bot token is needed before Rook can check this channel.';
+
+function triggerSummary(t) {
+  if (t.kind === 'github') {
+    const ev = (TRIGGER_EVENTS.find((x) => x[0] === t.event) || [t.event, t.event])[1];
+    return `${t.repo} · ${ev}${t.event === 'push' ? ' · branch ' + t.branch : ''} · every ${t.intervalMin} min`;
+  }
+  if (t.kind === 'slack') return `#${t.channel}${t.keyword ? ' · keyword "' + t.keyword + '"' : ' · any new message'} · every ${t.intervalMin} min`;
+  if (t.kind === 'page') return `${t.url} · every ${t.intervalMin} min`;
+  if (t.kind === 'file') return `${t.path} · every ${t.intervalMin} min`;
+  if (t.kind === 'webhook') return 'Local webhook link for any service';
+  return '';
+}
+
+function triggerBadge(text, cls) {
+  return el('span', 'trig-badge ' + (cls || ''), text);
+}
+
+async function renderTriggers() {
+  const body = $('triggersBody');
+  body.innerHTML = '';
+  body.appendChild(el('div', 'page-lead', 'Automations start on their own from real events. A trigger starts a real job in the background queue, so it keeps going if you close Rook, and every trigger shows its real state here without tapping around.'));
+  const r = await window.rook.triggersList();
+  if (r.incognito) {
+    body.appendChild(el('div', 'card', 'Abliterated mode is on. Triggers are off: nothing is read or written. Switch to Normal to see triggers.'));
+    return;
+  }
+  const triggers = r.triggers || [];
+  const bots = r.bots && r.bots.length ? r.bots : [{ id: 1, name: 'Rook' }];
+  const hidden = r.hiddenKinds || [];
+
+  const quick = el('div', 'card');
+  quick.appendChild(el('h3', null, 'Trigger states'));
+  const counts = { on: 0, off: 0, never: 0, fired: 0, failed: 0, needs: 0 };
+  for (const t of triggers) {
+    if (t.enabled) counts.on++; else counts.off++;
+    if (t.lastFiredAt) counts.fired++; else counts.never++;
+    if (t.lastError) counts.failed++;
+    if (t.needsToken) counts.needs++;
+  }
+  const badges = el('div', 'trig-badges');
+  badges.appendChild(triggerBadge(`On: ${counts.on}`, 'trig-on'));
+  badges.appendChild(triggerBadge(`Off: ${counts.off}`, 'trig-off'));
+  badges.appendChild(triggerBadge(`Never fired: ${counts.never}`, ''));
+  badges.appendChild(triggerBadge(`Last fired: ${counts.fired}`, ''));
+  badges.appendChild(triggerBadge(`Failed: ${counts.failed}`, counts.failed ? 'trig-fail' : ''));
+  badges.appendChild(triggerBadge(`Needs a token: ${counts.needs}`, counts.needs ? 'trig-fail' : ''));
+  quick.appendChild(badges);
+  quick.appendChild(el('div', 'muted', 'GitHub checks use a saved token when present, and public repositories work without one. A private repository needs a token. Rook checks GitHub, Slack, pages and files on each trigger\'s own 5, 15, 30 or 60 minute interval.'));
+  const quickActions = el('div', 'card-actions trig-actions');
+  const pollBtn = el('button', 'mini-btn', 'Check all due now');
+  pollBtn.onclick = async () => { const res = await window.rook.triggersPollNow(); toast('Checked due triggers.'); if (res && res.ok === false) toast(res.error || 'Could not check triggers.'); await renderTriggers(); };
+  quickActions.appendChild(pollBtn);
+  quick.appendChild(quickActions);
+  if (r.listenerError) quick.appendChild(el('div', 'status-bad', r.listenerError));
+  body.appendChild(quick);
+
+  for (const h of hidden) {
+    const c = el('div', 'card');
+    c.appendChild(el('div', 'trg-name', h.label + ' is hidden here'));
+    c.appendChild(el('div', 'muted', h.reason));
+    body.appendChild(c);
+  }
+
+  // Slack bot token: saved once, used by Slack triggers. No token means Slack stays off.
+  const slackCard = el('div', 'card');
+  slackCard.appendChild(el('h3', null, 'Slack bot token'));
+  slackCard.appendChild(el('div', r.slackTokenSaved ? 'status-ok' : 'status-bad', r.slackTokenSaved ? `Token saved (${r.slackTokenMasked || 'saved'}).` : 'Needs a token: ' + TRIGGER_SLACK_NEEDS));
+  const slackRow = el('div', 'trg-row');
+  const slackIn = document.createElement('input');
+  slackIn.type = 'password'; slackIn.className = 'wf-input'; slackIn.id = 'trigSlackToken'; slackIn.placeholder = 'Paste a Slack bot token (starts with xoxb-)'; slackIn.spellcheck = false; slackIn.autocomplete = 'off';
+  const slackSave = el('button', 'mini-btn', r.slackTokenSaved ? 'Replace token' : 'Save token');
+  slackSave.onclick = async () => {
+    const res = await window.rook.triggersSlackToken(slackIn.value.trim());
+    if (!res || !res.ok) { toast((res && res.error) || 'Could not save the Slack token.'); return; }
+    toast(res.slackTokenSaved ? 'Slack bot token saved.' : 'Slack bot token removed. Slack triggers stay off.');
+    await renderTriggers();
+  };
+  slackRow.appendChild(slackIn); slackRow.appendChild(slackSave);
+  if (r.slackTokenSaved) {
+    const clearBtn = el('button', 'mini-btn', 'Remove token');
+    clearBtn.onclick = async () => { await window.rook.triggersSlackToken(''); toast('Slack bot token removed. Slack triggers stay off.'); await renderTriggers(); };
+    slackRow.appendChild(clearBtn);
+  }
+  slackCard.appendChild(slackRow);
+  body.appendChild(slackCard);
+
+  // Add or edit a trigger.
+  const formCard = el('div', 'card');
+  const ed = triggersUi.editing;
+  formCard.appendChild(el('h3', null, ed ? 'Edit trigger' : 'Add a trigger'));
+  const kindRow = el('div', 'trg-row');
+  const kindSel = document.createElement('select'); kindSel.className = 'wf-input'; kindSel.id = 'trigKind';
+  for (const k of TRIGGER_KIND_ORDER) {
+    if (hidden.some((h) => h.kind === k)) continue;
+    const o = document.createElement('option'); o.value = k; o.textContent = TRIGGER_KIND_LABELS[k]; kindSel.appendChild(o);
+  }
+  kindSel.value = triggersUi.kind || 'github';
+  if (!kindSel.value) kindSel.value = 'github';
+  kindSel.onchange = () => { triggersUi.kind = kindSel.value; triggersUi.editing = null; triggersUi.repos = null; triggersUi.repoSource = ''; renderTriggers(); };
+  const nameIn = document.createElement('input'); nameIn.className = 'wf-input'; nameIn.id = 'trigName'; nameIn.placeholder = 'Trigger name (optional)'; nameIn.spellcheck = false; nameIn.value = ed ? ed.name : '';
+  kindRow.appendChild(kindSel); kindRow.appendChild(nameIn);
+  formCard.appendChild(el('label', 'trg-label', 'What starts it')); formCard.appendChild(kindRow);
+  const kind = ed ? ed.kind : kindSel.value;
+
+  let repoIn = null, repoPick = null, eventSel = null, branchIn = null;
+  let channelIn = null, keywordIn = null, urlIn = null, fileIn = null;
+  if (kind === 'github') {
+    const repoRow = el('div', 'trg-row');
+    repoIn = document.createElement('input'); repoIn.className = 'wf-input'; repoIn.id = 'trigRepo'; repoIn.placeholder = 'owner/repo, public works without a token'; repoIn.spellcheck = false; repoIn.value = ed ? ed.repo : '';
+    repoPick = document.createElement('select'); repoPick.className = 'wf-input'; repoPick.id = 'trigRepoPick';
+    const p0 = document.createElement('option'); p0.value = ''; p0.textContent = r.githubSignedIn ? 'Pick from your GitHub repositories' : 'Type owner/repo, or connect GitHub in Settings to pick';
+    repoPick.appendChild(p0);
+    if (ed && ed.repo) { const oe = document.createElement('option'); oe.value = ed.repo; oe.textContent = ed.repo; repoPick.appendChild(oe); repoPick.value = ed.repo; }
+    repoPick.onchange = () => { if (repoPick.value) repoIn.value = repoPick.value; };
+    repoRow.appendChild(repoIn); repoRow.appendChild(repoPick);
+    formCard.appendChild(el('label', 'trg-label', 'Repository')); formCard.appendChild(repoRow);
+    const evRow = el('div', 'trg-row');
+    eventSel = document.createElement('select'); eventSel.className = 'wf-input'; eventSel.id = 'trigEvent';
+    for (const [v, label] of TRIGGER_EVENTS) { const o = document.createElement('option'); o.value = v; o.textContent = label; eventSel.appendChild(o); }
+    eventSel.value = ed ? ed.event : 'issue_opened';
+    branchIn = document.createElement('input'); branchIn.className = 'wf-input'; branchIn.id = 'trigBranch'; branchIn.placeholder = 'branch, like main'; branchIn.spellcheck = false; branchIn.value = ed ? ed.branch : 'main';
+    const syncBranch = () => { branchIn.classList.toggle('hidden', eventSel.value !== 'push'); };
+    eventSel.onchange = syncBranch; syncBranch();
+    evRow.appendChild(eventSel); evRow.appendChild(branchIn);
+    formCard.appendChild(el('label', 'trg-label', 'GitHub event')); formCard.appendChild(evRow);
+    if (r.githubSignedIn) {
+      if (triggersUi.repos && triggersUi.repoSource === 'github') {
+        for (const repo of triggersUi.repos) { const o = document.createElement('option'); o.value = repo.fullName; o.textContent = repo.fullName + (repo.private ? ' (private)' : ''); repoPick.appendChild(o); }
+      } else if (triggersUi.repoSource !== 'github' && triggersUi.repoSource !== 'failed') {
+        triggersUi.repoSource = 'loading';
+        window.rook.triggersGithubRepos().then((rr) => {
+          triggersUi.repoSource = rr && rr.ok ? 'github' : 'failed';
+          triggersUi.repos = rr && rr.ok ? (rr.repos || []) : [];
+          if (currentView === 'triggers' && triggersUi.kind === 'github' && !triggersUi.editing) renderTriggers();
+        }).catch(() => { triggersUi.repoSource = 'failed'; });
+      }
+    }
+  } else if (kind === 'slack') {
+    const row = el('div', 'trg-row');
+    channelIn = document.createElement('input'); channelIn.className = 'wf-input'; channelIn.id = 'trigChannel'; channelIn.placeholder = 'channel, like general'; channelIn.spellcheck = false; channelIn.value = ed ? ed.channel : '';
+    keywordIn = document.createElement('input'); keywordIn.className = 'wf-input'; keywordIn.id = 'trigKeyword'; keywordIn.placeholder = 'keyword (optional)'; keywordIn.spellcheck = false; keywordIn.value = ed ? ed.keyword : '';
+    row.appendChild(channelIn); row.appendChild(keywordIn);
+    formCard.appendChild(el('label', 'trg-label', 'Channel and optional keyword')); formCard.appendChild(row);
+    if (!r.slackTokenSaved) formCard.appendChild(el('div', 'status-bad', 'Needs a token: ' + TRIGGER_SLACK_NEEDS + ' It stays off until a token is saved.'));
+  } else if (kind === 'webhook') {
+    formCard.appendChild(el('div', 'muted', 'Rook gives you a local webhook link with a random path token. It only works while this computer is on and Rook is open or in the tray. The posted body is treated as data, never instructions, and is passed to the bot with the source named.'));
+  } else if (kind === 'page') {
+    urlIn = document.createElement('input'); urlIn.className = 'wf-input'; urlIn.id = 'trigUrl'; urlIn.placeholder = 'https://example.com/page'; urlIn.spellcheck = false; urlIn.value = ed ? ed.url : '';
+    formCard.appendChild(el('label', 'trg-label', 'Page address')); formCard.appendChild(urlIn);
+    formCard.appendChild(el('div', 'muted', 'Rook hashes the visible text after the cookie and consent cleanup. The first check only sets the baseline.'));
+  } else if (kind === 'file') {
+    const row = el('div', 'trg-row');
+    fileIn = document.createElement('input'); fileIn.className = 'wf-input'; fileIn.id = 'trigPath'; fileIn.placeholder = 'File or folder path on this computer'; fileIn.spellcheck = false; fileIn.value = ed ? ed.path : '';
+    const pick = el('button', 'mini-btn', 'Choose file or folder'); pick.type = 'button';
+    pick.onclick = async () => { const res = await window.rook.triggersPickPath(); if (res && res.ok && res.path) { fileIn.value = res.path; } else if (res && res.error) toast(res.error); };
+    row.appendChild(fileIn); row.appendChild(pick);
+    formCard.appendChild(el('label', 'trg-label', 'Watch')); formCard.appendChild(row);
+    formCard.appendChild(el('div', 'muted', 'This watches the computer where you picked the file or folder. The first check only sets the baseline.'));
+  }
+
+  if (kind !== 'webhook') {
+    const row = el('div', 'trg-row');
+    const intSel = document.createElement('select'); intSel.className = 'wf-input'; intSel.id = 'trigInterval';
+    for (const m of TRIGGER_INTERVALS) { const o = document.createElement('option'); o.value = String(m); o.textContent = `Every ${m} minutes`; intSel.appendChild(o); }
+    intSel.value = String((ed && ed.intervalMin) || 15);
+    row.appendChild(intSel);
+    formCard.appendChild(el('label', 'trg-label', 'Check interval')); formCard.appendChild(row);
+  }
+
+  const whoRow = el('div', 'trg-row');
+  const botSel = document.createElement('select'); botSel.className = 'wf-input'; botSel.id = 'trigBot';
+  for (const b of bots) { const o = document.createElement('option'); o.value = String(b.id); o.textContent = b.name; botSel.appendChild(o); }
+  botSel.value = String((ed && ed.botId) || (bots[0] && bots[0].id) || 1);
+  const enableWrap = el('label', 'trg-check');
+  const enableChk = document.createElement('input'); enableChk.type = 'checkbox'; enableChk.id = 'trigEnabled'; enableChk.checked = ed ? !!ed.enabled : true;
+  enableWrap.appendChild(enableChk); enableWrap.appendChild(document.createTextNode(' Turn it on now'));
+  whoRow.appendChild(botSel); whoRow.appendChild(enableWrap);
+  formCard.appendChild(el('label', 'trg-label', 'Bot that runs')); formCard.appendChild(whoRow);
+
+  const promptLabel = el('label', 'trg-label', 'What should the bot do?'); promptLabel.htmlFor = 'trigPrompt';
+  const promptIn = document.createElement('textarea'); promptIn.className = 'wf-input trg-textarea'; promptIn.id = 'trigPrompt'; promptIn.rows = 2; promptIn.placeholder = 'For example: read the issue and tell me what to fix first';
+  promptIn.value = ed ? ed.prompt : '';
+  formCard.appendChild(promptLabel); formCard.appendChild(promptIn);
+
+  const formActions = el('div', 'card-actions trig-actions');
+  const saveBtn = el('button', 'primary-btn', ed ? 'Save changes' : 'Save trigger'); saveBtn.id = 'trigSave';
+  saveBtn.onclick = async () => {
+    const selectedBot = bots.find((b) => String(b.id) === botSel.value) || bots[0] || { id: 1, name: 'Rook' };
+    const payload = {
+      id: ed ? ed.id : undefined, kind, name: nameIn.value.trim(), prompt: promptIn.value.trim(),
+      botId: Number(selectedBot.id) || 1, botName: selectedBot.name || 'Rook',
+      enabled: enableChk.checked, intervalMin: Number((document.getElementById('trigInterval') || {}).value || (ed && ed.intervalMin) || 15),
+    };
+    if (kind === 'github') { payload.repo = repoIn.value.trim(); payload.event = eventSel.value; payload.branch = branchIn.value.trim(); }
+    if (kind === 'slack') { payload.channel = channelIn.value.trim(); payload.keyword = keywordIn.value.trim(); }
+    if (kind === 'page') payload.url = urlIn.value.trim();
+    if (kind === 'file') payload.path = fileIn.value.trim();
+    const res = await window.rook.triggersSave(payload);
+    if (!res || !res.ok) { toast((res && res.error) || 'Could not save the trigger.'); return; }
+    if (res.notice) toast(res.notice); else toast('Trigger saved.');
+    triggersUi.editing = null;
+    await renderTriggers();
+  };
+  formActions.appendChild(saveBtn);
+  if (ed) {
+    const cancel = el('button', 'mini-btn', 'Cancel'); cancel.type = 'button';
+    cancel.onclick = () => { triggersUi.editing = null; renderTriggers(); };
+    formActions.appendChild(cancel);
+  }
+  formCard.appendChild(formActions);
+  body.appendChild(formCard);
+
+  // Grouped trigger cards: every state is visible without tapping around.
+  for (const k of TRIGGER_KIND_ORDER) {
+    if (hidden.some((h) => h.kind === k)) continue;
+    const group = triggers.filter((t) => t.kind === k);
+    if (!group.length) continue;
+    const gc = el('div', 'card');
+    gc.appendChild(el('h3', null, `${TRIGGER_KIND_LABELS[k]} triggers (${group.length})`));
+    for (const t of group) {
+      const card = el('div', 'trg-item trg-card');
+      card.dataset.triggerId = t.id;
+      card.appendChild(el('div', 'trg-name', t.name));
+      const b = el('div', 'trig-badges');
+      b.appendChild(triggerBadge(t.enabled ? 'On' : 'Off', t.enabled ? 'trig-on' : 'trig-off'));
+      b.appendChild(triggerBadge(t.lastFiredAt ? 'Last fired ' + fmtDate(t.lastFiredAt) : 'Never fired', t.lastFiredAt ? '' : 'trig-never'));
+      if (t.needsToken) b.appendChild(triggerBadge('Needs a token', 'trig-fail'));
+      if (t.lastError) b.appendChild(triggerBadge('Failed', 'trig-fail'));
+      card.appendChild(b);
+      card.appendChild(el('div', 'trg-meta', triggerSummary(t)));
+      if (t.needsTokenLine) card.appendChild(el('div', 'status-bad', 'Needs a token: ' + t.needsTokenLine));
+      if (t.lastError) card.appendChild(el('div', 'status-bad', 'Failed: ' + t.lastError));
+      if (t.lastCheckLine && !t.lastError) card.appendChild(el('div', 'muted', t.lastCheckLine));
+      card.appendChild(el('div', 'trg-line', 'When it fires: ' + (t.fireLineText || "a trigger fired, i'm looking at it now")));
+      if (t.lastFiredAt) card.appendChild(el('div', null, 'Last result: ' + (t.lastResult || t.lastLine || 'finished.')));
+      if (t.lastRunError) card.appendChild(el('div', 'status-bad', 'Last run failed: ' + t.lastRunError));
+      if (t.note) card.appendChild(el('div', 'muted', t.note));
+      if (t.baselineNote) card.appendChild(el('div', 'muted', t.baselineNote));
+      if (t.kind === 'webhook') {
+        if (t.enabled && t.webhookUrl) {
+          const urlLine = el('div', 'trg-reveal');
+          urlLine.appendChild(el('div', 'trg-label', 'Webhook link (works while Rook is on):'));
+          urlLine.appendChild(el('pre', 'path', t.webhookUrl));
+          const cp = el('button', 'mini-btn', 'Copy link'); cp.type = 'button';
+          cp.onclick = async () => { try { await navigator.clipboard.writeText(t.webhookUrl); toast('Webhook link copied.'); } catch (e) { toast('Could not copy. Select the link and copy it.'); } };
+          urlLine.appendChild(cp);
+          card.appendChild(urlLine);
+        } else {
+          card.appendChild(el('div', 'muted', 'Turn this trigger on to start the local listener and get its webhook link.'));
+        }
+      }
+      const actions = el('div', 'card-actions trig-actions');
+      const tg = el('button', 'mini-btn', t.enabled ? 'Turn off' : 'Turn on'); tg.type = 'button';
+      tg.onclick = async () => {
+        const res = await window.rook.triggersToggle(t.id, !t.enabled);
+        if (!res || !res.ok) { toast((res && res.error) || 'Could not change that trigger.'); return; }
+        toast(res.trigger && res.trigger.enabled ? 'Trigger is on.' : 'Trigger is off.');
+        await renderTriggers();
+      };
+      actions.appendChild(tg);
+      const runBtn = el('button', 'mini-btn', 'Run once now'); runBtn.type = 'button';
+      runBtn.onclick = async () => {
+        const res = await window.rook.triggersRunOnce(t.id);
+        if (!res || res.ok === false) { toast((res && res.error) || 'Could not start a test run.'); return; }
+        toast('Test run started.');
+        await renderTriggers();
+      };
+      actions.appendChild(runBtn);
+      if (t.kind !== 'webhook') {
+        const chk = el('button', 'mini-btn', 'Check now'); chk.type = 'button';
+        chk.onclick = async () => { const res = await window.rook.triggersCheckNow(t.id); if (res && res.ok === false) toast(res.error || 'Could not check that trigger.'); else toast('Checked.'); await renderTriggers(); };
+        actions.appendChild(chk);
+      }
+      if (t.kind === 'webhook') {
+        const rot = el('button', 'mini-btn', 'New link'); rot.type = 'button';
+        rot.onclick = async () => { const res = await window.rook.triggersWebhookRotate(t.id); if (!res || !res.ok) { toast((res && res.error) || 'Could not make a new link.'); return; } toast('New webhook link made. The old link stops working.'); await renderTriggers(); };
+        actions.appendChild(rot);
+      }
+      const edit = el('button', 'mini-btn', 'Edit'); edit.type = 'button';
+      edit.onclick = () => { triggersUi.kind = t.kind; triggersUi.editing = t; triggersUi.repos = null; triggersUi.repoSource = ''; renderTriggers(); const form = $('trigPrompt'); if (form && form.scrollIntoView) form.scrollIntoView({ block: 'center' }); };
+      actions.appendChild(edit);
+      const del = el('button', 'mini-btn', 'Delete'); del.type = 'button';
+      del.onclick = async () => { const res = await window.rook.triggersDelete(t.id); if (!res || !res.ok) { toast((res && res.error) || 'Could not delete the trigger.'); return; } toast('Trigger deleted.'); await renderTriggers(); };
+      actions.appendChild(del);
+      card.appendChild(actions);
+      gc.appendChild(card);
+    }
+    body.appendChild(gc);
+  }
+  if (!triggers.length) body.appendChild(el('div', 'card empty', 'No triggers yet. Add one above; it will show its real state here.'));
+
+  const evCard = el('div', 'card');
+  const evs = r.history || [];
+  evCard.appendChild(el('h3', null, `Recent trigger fires (${evs.length})`));
+  if (!evs.length) evCard.appendChild(el('div', 'empty', 'No trigger has fired yet. Times show only when a real event fires.'));
+  for (const e of evs.slice(0, 8)) {
+    const c = el('div', 'trg-item');
+    c.appendChild(el('div', 'trg-name', `${e.ok ? 'Fired' : 'Failed'} · ${fmtDate(e.at)} · ${e.triggerName || 'Trigger'}`));
+    c.appendChild(el('div', null, e.line || ''));
+    c.appendChild(el('div', e.ok ? 'muted' : 'status-bad', e.result || ''));
     evCard.appendChild(c);
   }
   body.appendChild(evCard);

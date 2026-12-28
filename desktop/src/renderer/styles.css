@@ -612,6 +612,22 @@ pre.path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; c
 .trg-item { padding: 10px 0; border-bottom: 1px solid var(--divider); }
 .trg-item:last-child { border-bottom: 0; }
 .trg-name { font-weight: 600; color: var(--text-on-card); }
+.trig-badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; align-items: center; }
+.trig-badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12px; line-height: 1.5; border: 1px solid var(--divider); color: var(--text-secondary); background: var(--track-fill); }
+.trig-badge.trig-on { color: var(--text-on-card); border-color: var(--accent-top); font-weight: 600; }
+.trig-badge.trig-off { color: var(--text-secondary); }
+.trig-badge.trig-fail { color: #ffb4b4; border-color: #a14a4a; font-weight: 600; }
+.trig-badge.trig-never { color: var(--text-secondary); font-style: italic; }
+.trig-meta { font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; word-break: break-word; margin: 4px 0; }
+.trig-line { font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; font-style: italic; margin: 4px 0; }
+.trig-actions { flex-wrap: wrap; gap: 6px; }
+.trig-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); padding: 6px 2px; }
+.trg-card { border-bottom: 1px solid var(--divider); }
+@media (max-width: 480px) {
+  .trig-badge { font-size: 11.5px; padding: 2px 8px; }
+  .trig-actions .mini-btn { flex: 1 1 auto; }
+  .trg-row .wf-input { flex: 1 1 100%; }
+}
 
 /* Piece 34: per-bot Library (uses the same palette vars, so Abliterated is red with the same layout) */
 .lib-toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 4px; }

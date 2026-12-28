@@ -348,6 +348,11 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
         val now = System.currentTimeMillis()
         db.finishRun(run.id, status, result, now, away)
         val updated = db.run(run.id) ?: return
+        // Piece 63: a finished trigger job updates that trigger's last result.
+        if (run.source.startsWith("trigger:")) {
+            val ok = status == RunQueueStatus.DONE || status == RunQueueStatus.NEEDS_YOU
+            try { EventTriggerEngine.onRunFinished(applicationContext, run.source, ok, result, if (ok) "" else result) } catch (e: Exception) { }
+        }
         // One notification per finished run, with the real result line. Respect settings and Abliterated mode.
         if (status != RunQueueStatus.INTERRUPTED) {
             val allowed = Notifier.canNotify(applicationContext) && BotNotifyRules.allows(applicationContext, run.botId)

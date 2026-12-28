@@ -1,8 +1,5 @@
 package com.corbin.pocketagent
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.graphics.Typeface
 import android.text.InputType
 import android.view.Gravity
@@ -16,65 +13,49 @@ import android.widget.TextView
 import android.widget.Toast
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 
-/** Phone screen for GitHub and webhook triggers: setup, private link, trigger list and real events. */
+/** Piece 63: one automation screen for all triggers, grouped, with every state visible at a glance. */
 class TriggersActivity : RookScreen("Triggers") {
-    private lateinit var engine: TriggerEngine
-    private lateinit var runner: TriggerRunner
-    private val scope = CoroutineScope(Dispatchers.Main)
-    private var pollJob: Job? = null
-    private var polling = false
-    private var revealedLink: String = ""
-    private var revealedToken: String = ""
+    private lateinit var engine: EventTriggerEngine
+    private lateinit var scope: CoroutineScope
+
+    private var selectedKind = EventTriggerRules.KIND_GITHUB
+    private var editing: EventTrigger? = null
     private var githubRepos: List<String> = emptyList()
-    private var workflowIds: List<String> = emptyList()
-    private var workflowNames: List<String> = emptyList()
+    private var repoLoadStarted = false
 
+    private var kindSpinner: Spinner? = null
+    private var nameField: EditText? = null
     private var repoField: EditText? = null
-    private var branchField: EditText? = null
-    private var instructionField: EditText? = null
-    private var eventSpinner: Spinner? = null
-    private var targetSpinner: Spinner? = null
-    private var workflowSpinner: Spinner? = null
     private var repoSpinner: Spinner? = null
-
-    private var wTargetSpinner: Spinner? = null
-    private var wWorkflowSpinner: Spinner? = null
-    private var wInstructionField: EditText? = null
+    private var eventSpinner: Spinner? = null
+    private var branchField: EditText? = null
+    private var channelField: EditText? = null
+    private var keywordField: EditText? = null
+    private var urlField: EditText? = null
+    private var promptField: EditText? = null
+    private var botSpinner: Spinner? = null
+    private var intervalSpinner: Spinner? = null
+    private var slackField: EditText? = null
 
     override fun onCreateScreen() {
+        scope = CoroutineScope(Dispatchers.Main)
         GitHubSession.store = GitHubSession.store ?: PrefsGitHubStore(this)
-        runner = TriggerRunner(this)
-        engine = TriggerEngine(
-            context = this,
-            abliterated = { mode == Mode.ABLITERATED },
-            runInstruction = { instruction, eventText, trigger -> runner.runInstruction(instruction, eventText, trigger) },
-            runWorkflow = { workflowId, eventText, trigger -> runner.runWorkflow(workflowId, eventText, trigger) }
-        )
+        engine = EventTriggerEngine.fromContext(this)
         if (mode == Mode.ABLITERATED) {
             column.addView(label("Triggers are off in Abliterated mode.", 17f, palette.textPrimary, true))
             column.addView(label("No trigger is read, run or written. Switch to Normal to open triggers.", 14f, palette.textSecondary).apply { setPadding(0, dp(6), 0, 0) })
             return
         }
         rebuildList()
-        loadWorkflows()
         loadRepos()
     }
 
     override fun onResume() {
         super.onResume()
-        startPolling()
-    }
-
-    override fun onPause() {
-        polling = false
-        pollJob?.cancel()
-        super.onPause()
+        if (mode == Mode.NORMAL && ::engine.isInitialized) rebuildList()
     }
 
     override fun renderNow() {
@@ -82,285 +63,22 @@ class TriggersActivity : RookScreen("Triggers") {
             column.removeAllViews()
             column.addView(label("Triggers are off in Abliterated mode.", 17f, palette.textPrimary, true))
             column.addView(label("No trigger is read, run or written. Switch to Normal to open triggers.", 14f, palette.textSecondary).apply { setPadding(0, dp(6), 0, 0) })
-        } else rebuildList()
-    }
-
-    private fun startPolling() {
-        if (polling || mode == Mode.ABLITERATED) return
-        polling = true
-        pollJob = scope.launch {
-            while (polling) {
-                try {
-                    val fired = withContext(Dispatchers.IO) { engine.poll(workflowIds) }
-                    if (fired && polling && mode == Mode.NORMAL) rebuildList()
-                } catch (e: Exception) { }
-                delay(4000)
-            }
-        }
-    }
-
-    private fun loadWorkflows() {
-        scope.launch {
-            val (ids, names) = withContext(Dispatchers.IO) {
-                try {
-                    val store = LrwStore(java.io.File(filesDir, "lrw"), incognito = { false })
-                    val arr = WorkflowRules.workflows(store.load())
-                    val idList = ArrayList<String>()
-                    val nameList = ArrayList<String>()
-                    for (i in 0 until arr.length()) {
-                        val o = arr.optJSONObject(i) ?: continue
-                        idList.add(o.optString("id"))
-                        nameList.add(o.optString("name", o.optString("id")))
-                    }
-                    idList to nameList
-                } catch (e: Exception) { emptyList<String>() to emptyList<String>() }
-            }
-            workflowIds = ids
-            workflowNames = names
-            if (workflowSpinner != null && created && mode == Mode.NORMAL) rebuildList()
-        }
+        } else if (::engine.isInitialized) rebuildList()
     }
 
     private fun loadRepos() {
-        val token = GitHubSession.store?.token()?.takeIf { it.isNotBlank() }
-        if (token == null) return
+        val token = GitHubSession.store?.token()?.takeIf { it.isNotBlank() } ?: return
+        if (repoLoadStarted) return
+        repoLoadStarted = true
         scope.launch {
             val list = withContext(Dispatchers.IO) {
                 try { GitHubClient(token).repoNames(40) } catch (e: Exception) { emptyList() }
             }
             if (list.isNotEmpty()) {
                 githubRepos = list
-                if (created && mode == Mode.NORMAL && repoSpinner != null) {
-                    val field = repoField?.text?.toString().orEmpty()
-                    rebuildList()
-                    repoField?.setText(field)
-                }
+                if (mode == Mode.NORMAL) rebuildList()
             }
         }
-    }
-
-    private fun targetOptions(): List<Pair<String, String>> = listOf(
-        TriggerRules.TARGET_INSTRUCTION to "Saved instruction",
-        TriggerRules.TARGET_WORKFLOW to "Workflow"
-    )
-
-    private fun setSpinner(sp: Spinner, items: List<String>, selected: String) {
-        sp.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items)
-        val idx = items.indexOf(selected)
-        if (idx >= 0) sp.setSelection(idx)
-    }
-
-    private fun rebuildList() {
-        if (mode == Mode.ABLITERATED) return
-        column.removeAllViews()
-        val nowText = TriggerRules.formatTime(System.currentTimeMillis())
-        column.addView(label("Triggers", 20f, palette.textPrimary, true))
-        column.addView(label("Start Rook from GitHub events or a private webhook link. Last checked $nowText. Rook checks every few seconds while this screen is open.", 13f, palette.textSecondary).apply { setPadding(0, dp(2), 0, dp(8)) })
-
-        val check = Button(this).apply {
-            text = "Check now"
-            stateListAnimator = null
-            Ui.quietButton(this, palette, d, 12f)
-            setOnClickListener {
-                scope.launch {
-                    val fired = withContext(Dispatchers.IO) { try { engine.poll(workflowIds) } catch (e: Exception) { false } }
-                    Toast.makeText(this@TriggersActivity, if (fired) "A trigger fired." else "Checked. No new event.", Toast.LENGTH_SHORT).show()
-                    rebuildList()
-                }
-            }
-        }
-        column.addView(check, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)))
-
-        // Recent trigger events
-        val events = engine.events(10)
-        column.addView(section("Recent trigger events"))
-        if (events.isEmpty()) column.addView(label("No trigger events yet. Real events will show here with their real time, what started, and the result.", 13f, palette.textSecondary))
-        for (ev in events) {
-            val c = card()
-            c.addView(label(TriggerRules.formatTime(ev.at) + "  •  " + TriggerRules.kindLabel(ev.kind), 12f, palette.textSecondary, true))
-            c.addView(label("${ev.triggerName}: ${ev.summary}", 14f, palette.textOnCard, true).apply { setPadding(0, dp(2), 0, 0) })
-            c.addView(label("Started: ${ev.startedType} — ${ev.startedName}", 12f, palette.textSecondary).apply { setPadding(0, dp(2), 0, 0) })
-            c.addView(label((if (ev.ok) "Result: " else "Failed: ") + ev.result.ifBlank { "(no answer)" }, 13f, if (ev.ok) palette.textOnCard else palette.errorText).apply { setPadding(0, dp(2), 0, 0) })
-            column.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, dp(3), 0, dp(3)) })
-        }
-
-        // GitHub trigger setup
-        column.addView(section("New GitHub trigger"))
-        val cg = card()
-        cg.addView(label("Repository", 12f, palette.textSecondary, true))
-        repoField = edit("owner/repo, like thatscorb98-create/pocket-agent", TriggerRules.splitRepo(engine.triggers().firstOrNull { it.kind == TriggerRules.KIND_GITHUB }?.repo.orEmpty())?.let { it.first + "/" + it.second }.orEmpty(), false)
-        cg.addView(repoField)
-        if (githubRepos.isNotEmpty()) {
-            repoSpinner = Spinner(this).apply {
-                adapter = ArrayAdapter(this@TriggersActivity, android.R.layout.simple_spinner_dropdown_item, githubRepos)
-                setSelection(0)
-            }
-            cg.addView(label("Or pick from your GitHub repositories", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) })
-            cg.addView(repoSpinner)
-            val use = Button(this).apply {
-                text = "Use picked repository"
-                stateListAnimator = null
-                Ui.quietButton(this, palette, d, 11f)
-                setOnClickListener {
-                    val sel = repoSpinner?.selectedItem?.toString().orEmpty()
-                    if (sel.isNotBlank()) repoField?.setText(sel)
-                }
-            }
-            cg.addView(use, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)).apply { setMargins(0, dp(4), 0, 0) })
-        } else {
-            cg.addView(label(if (GitHubSession.store?.token().isNullOrBlank()) "GitHub is not connected on this phone. Type owner/repo above; public repos still fire real GitHub events." else "Your GitHub repositories are loading. You can type owner/repo now.", 12f, palette.textSecondary).apply { setPadding(0, dp(4), 0, 0) })
-        }
-        cg.addView(label("Event", 12f, palette.textSecondary, true).apply { setPadding(0, dp(8), 0, 2) })
-        eventSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@TriggersActivity, android.R.layout.simple_spinner_dropdown_item, TriggerRules.EVENTS.map { TriggerRules.eventLabel(it) })
-            setSelection(0)
-        }
-        cg.addView(eventSpinner)
-        cg.addView(label("Branch (only for a commit on a branch)", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 2) })
-        branchField = edit("main", "main", false)
-        cg.addView(branchField)
-        cg.addView(label("What Rook should do", 12f, palette.textSecondary, true).apply { setPadding(0, dp(8), 0, 2) })
-        targetSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@TriggersActivity, android.R.layout.simple_spinner_dropdown_item, targetOptions().map { it.second })
-            setSelection(0)
-        }
-        cg.addView(targetSpinner)
-        instructionField = edit("Saved instruction in plain words, like: Tell me in one short line what opened and its title.", "", true)
-        cg.addView(label("Saved instruction", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 2) })
-        cg.addView(instructionField)
-        cg.addView(label("Workflow (used when you pick Workflow above)", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 2) })
-        workflowSpinner = Spinner(this).apply {
-            val labels = if (workflowNames.isEmpty()) listOf("First money loop") else workflowNames
-            adapter = ArrayAdapter(this@TriggersActivity, android.R.layout.simple_spinner_dropdown_item, labels)
-            setSelection(0)
-        }
-        cg.addView(workflowSpinner)
-        val saveG = Button(this).apply {
-            text = "Save GitHub trigger"
-            stateListAnimator = null
-            Ui.primaryButton(this, palette, d, 13f)
-            setOnClickListener { saveGithub() }
-        }
-        cg.addView(saveG, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { setMargins(0, dp(10), 0, 0) })
-        column.addView(cg, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, dp(4), 0, dp(4)) })
-
-        // Webhook section
-        column.addView(section("Private webhook link"))
-        val hook = engine.webhookState()
-        val wTrigger = engine.triggers().firstOrNull { it.kind == TriggerRules.KIND_WEBHOOK }
-        val cw = card()
-        if (revealedLink.isNotBlank()) {
-            cw.addView(label("Your private webhook link (shown once)", 13f, palette.textPrimary, true))
-            val linkView = label(revealedLink, 14f, palette.accentTop, true).apply { setTextIsSelectable(true); setPadding(0, dp(4), 0, dp(2)) }
-            cw.addView(linkView)
-            cw.addView(label("Token: $revealedToken", 12f, palette.textSecondary).apply { setTextIsSelectable(true) })
-            cw.addView(label("Send any HTTP POST with text to this link. The posted text is passed into the run. Copy it now: the link is hidden after you leave this screen.", 12f, palette.textSecondary).apply { setPadding(0, dp(4), 0, 0) })
-            val copy = Button(this).apply {
-                text = "Copy link"
-                stateListAnimator = null
-                Ui.primaryButton(this, palette, d, 12f)
-                setOnClickListener {
-                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    cm?.setPrimaryClip(ClipData.newPlainText("Rook webhook link", revealedLink))
-                    Toast.makeText(this@TriggersActivity, "Webhook link copied.", Toast.LENGTH_SHORT).show()
-                }
-            }
-            cw.addView(copy, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)).apply { setMargins(0, dp(8), 0, 0) })
-        } else if (hook.enabled && hook.token.isNotBlank()) {
-            cw.addView(label("Private webhook link is ON", 14f, palette.accentTop, true))
-            cw.addView(label("The link is hidden. Calls to your private link will start the trigger below. Make a new link to see a new one; the old link stops working.", 13f, palette.textSecondary).apply { setPadding(0, dp(4), 0, 0) })
-        } else {
-            cw.addView(label("Private webhook link is OFF", 14f, palette.textPrimary, true))
-            cw.addView(label("Make a private link and token. Any service that posts text to it starts the run, even from outside Rook. The link is shown once and stays on this phone only.", 13f, palette.textSecondary).apply { setPadding(0, dp(4), 0, 0) })
-        }
-        cw.addView(label("What a webhook call should start", 12f, palette.textSecondary, true).apply { setPadding(0, dp(10), 0, 2) })
-        wTargetSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@TriggersActivity, android.R.layout.simple_spinner_dropdown_item, targetOptions().map { it.second })
-            val curType = wTrigger?.targetType ?: TriggerRules.TARGET_INSTRUCTION
-            setSelection(if (curType == TriggerRules.TARGET_WORKFLOW) 1 else 0)
-        }
-        cw.addView(wTargetSpinner)
-        wInstructionField = edit("Saved instruction. The posted text is passed as {event}.", wTrigger?.instruction ?: "A webhook call arrived. Read the posted text and do what it asks: {event}", true)
-        cw.addView(label("Saved instruction", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 2) })
-        cw.addView(wInstructionField)
-        wWorkflowSpinner = Spinner(this).apply {
-            val labels = if (workflowNames.isEmpty()) listOf("First money loop") else workflowNames
-            adapter = ArrayAdapter(this@TriggersActivity, android.R.layout.simple_spinner_dropdown_item, labels)
-            val curWf = wTrigger?.workflowId.orEmpty()
-            val idx = workflowIds.indexOf(curWf)
-            if (idx >= 0) setSelection(idx)
-        }
-        cw.addView(label("Workflow (used when you pick Workflow above)", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 2) })
-        cw.addView(wWorkflowSpinner)
-        val hookRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
-        val make = Button(this).apply {
-            text = if (revealedLink.isNotBlank()) "New link" else if (hook.enabled) "New link" else "Make private link"
-            stateListAnimator = null
-            Ui.primaryButton(this, palette, d, 12f)
-            setOnClickListener { makeWebhook() }
-        }
-        hookRow.addView(make, LinearLayout.LayoutParams(0, dp(44), 1f))
-        if (hook.enabled && hook.token.isNotBlank()) {
-            val off = Button(this).apply {
-                text = "Turn off"
-                stateListAnimator = null
-                Ui.quietButton(this, palette, d, 12f)
-                setOnClickListener {
-                    val msg = engine.setWebhookEnabled(false)
-                    revealedLink = ""; revealedToken = ""
-                    Toast.makeText(this@TriggersActivity, msg, Toast.LENGTH_SHORT).show()
-                    rebuildList()
-                }
-            }
-            hookRow.addView(off, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(8), 0, 0, 0) })
-        }
-        cw.addView(hookRow)
-        column.addView(cw, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, dp(4), 0, dp(4)) })
-
-        // Trigger list
-        column.addView(section("Your triggers"))
-        val list = engine.triggers()
-        if (list.isEmpty()) column.addView(label("No triggers yet.", 13f, palette.textSecondary))
-        for (t in list) {
-            val c = card()
-            val title = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            title.addView(label(t.name, 15f, palette.textPrimary, true), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            title.addView(label(if (t.enabled) "ON" else "OFF", 11f, if (t.enabled) palette.accentTop else palette.textSecondary, true))
-            c.addView(title)
-            val whenLine = if (t.kind == TriggerRules.KIND_WEBHOOK) "Private webhook link" else {
-                val repo = TriggerRules.splitRepo(t.repo)?.let { it.first + "/" + it.second } ?: t.repo
-                "GitHub $repo • ${TriggerRules.eventLabel(t.event)}" + (if (t.event == TriggerRules.EVENT_PUSH) " • branch ${t.branch}" else "")
-            }
-            c.addView(label(whenLine, 12f, palette.textSecondary).apply { setPadding(0, dp(2), 0, 0) })
-            c.addView(label("Starts " + TriggerRules.targetLabel(t), 13f, palette.textOnCard).apply { setPadding(0, dp(4), 0, 0) })
-            if (t.lastFiredAt > 0L) c.addView(label("Last fired: ${TriggerRules.formatTime(t.lastFiredAt)}", 12f, palette.textSecondary).apply { setPadding(0, dp(2), 0, 0) })
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
-            val toggle = Button(this).apply {
-                text = if (t.enabled) "Turn off" else "Turn on"
-                stateListAnimator = null
-                Ui.quietButton(this, palette, d, 11f)
-                setOnClickListener {
-                    val msg = engine.setTriggerEnabled(t.id, !t.enabled)
-                    if (t.kind == TriggerRules.KIND_WEBHOOK) { revealedLink = ""; revealedToken = "" }
-                    Toast.makeText(this@TriggersActivity, msg, Toast.LENGTH_SHORT).show()
-                    rebuildList()
-                }
-            }
-            val del = Button(this).apply {
-                text = "Delete"
-                stateListAnimator = null
-                Ui.quietButton(this, palette, d, 11f)
-                setOnClickListener {
-                    Toast.makeText(this@TriggersActivity, engine.deleteTrigger(t.id), Toast.LENGTH_SHORT).show()
-                    rebuildList()
-                }
-            }
-            row.addView(toggle, LinearLayout.LayoutParams(0, dp(38), 1f))
-            row.addView(del, LinearLayout.LayoutParams(0, dp(38), 1f).apply { setMargins(dp(8), 0, 0, 0) })
-            c.addView(row)
-            column.addView(c, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, dp(4), 0, dp(4)) })
-        }
-        column.addView(label("Abliterated mode turns every trigger off. Nothing is read or written.", 12f, palette.textSecondary).apply { setPadding(0, dp(14), 0, dp(30)) })
     }
 
     private fun section(text: String): TextView = label(text, 16f, palette.textPrimary, true).apply { setPadding(0, dp(16), 0, dp(4)) }
@@ -371,47 +89,332 @@ class TriggersActivity : RookScreen("Triggers") {
         textSize = 14f
         setTextColor(palette.textPrimary)
         setHintTextColor(palette.textSecondary)
-        if (multi) { minLines = 2; gravity = Gravity.TOP }
-        else inputType = InputType.TYPE_CLASS_TEXT
+        if (multi) { minLines = 2; gravity = Gravity.TOP } else inputType = InputType.TYPE_CLASS_TEXT
     }
 
-    private fun chosenWorkflowId(sp: Spinner?): String {
-        val idx = sp?.selectedItemPosition ?: 0
-        return workflowIds.getOrNull(idx) ?: workflowIds.firstOrNull() ?: WorkflowRules.LRW_ID
+    private fun putCard(view: android.view.View) {
+        column.addView(view, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, dp(3), 0, dp(3)) })
     }
 
-    private fun saveGithub() {
-        val event = TriggerRules.EVENTS.getOrElse(eventSpinner?.selectedItemPosition ?: 0) { TriggerRules.EVENT_ISSUE }
-        val targetType = if ((targetSpinner?.selectedItemPosition ?: 0) == 1) TriggerRules.TARGET_WORKFLOW else TriggerRules.TARGET_INSTRUCTION
-        val repo = repoField?.text?.toString().orEmpty()
-        val name = (TriggerRules.splitRepo(repo)?.second ?: "GitHub") + " " + TriggerRules.eventLabel(event).lowercase()
-        val input = TriggerItem(
-            id = "", name = name, kind = TriggerRules.KIND_GITHUB, repo = repo, event = event,
-            branch = branchField?.text?.toString().orEmpty().ifBlank { "main" }, targetType = targetType,
-            instruction = instructionField?.text?.toString().orEmpty(), workflowId = if (targetType == TriggerRules.TARGET_WORKFLOW) chosenWorkflowId(workflowSpinner) else ""
+    private fun addButtons(card: LinearLayout, buttons: List<Pair<String, () -> Unit>>) {
+        var i = 0
+        while (i < buttons.size) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (j in 0 until 2) {
+                val b = buttons.getOrNull(i + j) ?: break
+                val btn = Button(this).apply {
+                    text = b.first
+                    textSize = 12f
+                    isAllCaps = false
+                    stateListAnimator = null
+                    Ui.quietButton(this, palette, d, 11f)
+                    setOnClickListener { b.second() }
+                }
+                row.addView(btn, LinearLayout.LayoutParams(0, dp(40), 1f).apply { if (j == 0) setMargins(0, 0, dp(3), 0) else setMargins(dp(3), 0, 0, 0) })
+            }
+            card.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { setMargins(0, dp(3), 0, 0) })
+            i += 2
+        }
+    }
+
+    private fun statusCard(t: EventTrigger): LinearLayout {
+        val c = card()
+        c.addView(label(t.name, 15f, palette.textOnCard, true))
+        val badges = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(4), 0, 0) }
+        badges.addView(label(if (t.enabled) "On" else "Off", 12f, if (t.enabled) palette.textOnCard else palette.textSecondary, true))
+        badges.addView(label("  •  ", 12f, palette.textSecondary))
+        badges.addView(label(if (t.lastFiredAt > 0L) "Last fired " + EventTriggerRules.formatTime(t.lastFiredAt) else "Never fired", 12f, palette.textSecondary, false))
+        c.addView(badges)
+        val needsToken = t.kind == EventTriggerRules.KIND_SLACK && !engine.slackTokenSaved()
+        if (needsToken) c.addView(label("Needs a token: " + EventTriggerRules.L_SLACK_TOKEN, 12f, palette.errorText, true).apply { setPadding(0, dp(3), 0, 0) })
+        if (t.lastError.isNotBlank()) c.addView(label("Failed: " + t.lastError, 12f, palette.errorText, true).apply { setPadding(0, dp(3), 0, 0) })
+        if (t.lastCheckLine.isNotBlank() && t.lastError.isBlank()) c.addView(label(t.lastCheckLine, 12f, palette.textSecondary).apply { setPadding(0, dp(3), 0, 0) })
+        val summary = when (t.kind) {
+            EventTriggerRules.KIND_GITHUB -> {
+                val r = EventTriggerRules.splitRepo(t.repo)?.let { it.first + "/" + it.second } ?: t.repo
+                "$r  •  ${EventTriggerRules.eventLabel(t.event)}" + (if (t.event == EventTriggerRules.EVENT_PUSH) "  •  branch ${t.branch}" else "") + "  •  every ${t.intervalMin} min"
+            }
+            EventTriggerRules.KIND_SLACK -> "#${t.channel}" + (if (t.keyword.isNotBlank()) "  •  keyword \"${t.keyword}\"" else "  •  any new message") + "  •  every ${t.intervalMin} min"
+            EventTriggerRules.KIND_PAGE -> "${t.url}  •  every ${t.intervalMin} min"
+            else -> ""
+        }
+        c.addView(label(summary, 13f, palette.textOnCard).apply { setPadding(0, dp(4), 0, 0) })
+        System.currentTimeMillis()
+        val line = when (t.kind) {
+            EventTriggerRules.KIND_GITHUB -> EventTriggerRules.fireLine(t.kind, EventTriggerRules.splitRepo(t.repo)?.let { it.first + "/" + it.second } ?: t.repo, t.event)
+            EventTriggerRules.KIND_SLACK -> EventTriggerRules.fireLine(t.kind, channel = t.channel)
+            else -> EventTriggerRules.fireLine(t.kind)
+        }
+        c.addView(label("When it fires: " + line, 12f, palette.textSecondary).apply { setPadding(0, dp(4), 0, 0) })
+        if (t.lastFiredAt > 0L) c.addView(label("Last result: " + t.lastResult.ifBlank { t.lastLine.ifBlank { "finished." } }, 13f, palette.textOnCard).apply { setPadding(0, dp(3), 0, 0) })
+        if (t.lastRunError.isNotBlank() && t.lastRunError != t.lastError) c.addView(label("Last run failed: " + t.lastRunError, 12f, palette.errorText).apply { setPadding(0, dp(3), 0, 0) })
+        val note = EventTriggerRules.NOTES[t.kind].orEmpty()
+        if (note.isNotBlank()) c.addView(label(note, 12f, palette.textSecondary).apply { setPadding(0, dp(4), 0, 0) })
+        if (t.kind == EventTriggerRules.KIND_PAGE) c.addView(label("The first check only sets the baseline.", 12f, palette.textSecondary).apply { setPadding(0, dp(2), 0, 0) })
+        if (t.kind == EventTriggerRules.KIND_SLACK && !engine.slackTokenSaved()) c.addView(label("Stays off until a Slack bot token is saved.", 12f, palette.textSecondary).apply { setPadding(0, dp(2), 0, 0) })
+
+        val buttons = ArrayList<Pair<String, () -> Unit>>()
+        buttons.add((if (t.enabled) "Turn off" else "Turn on") to {
+            scope.launch {
+                val res = withContext(Dispatchers.IO) { engine.setEnabled(t.id, !t.enabled) }
+                if (!res.ok) Toast.makeText(this@TriggersActivity, res.error, Toast.LENGTH_LONG).show()
+                else {
+                    withContext(Dispatchers.IO) { EventTriggerEngine.rearmAll(applicationContext) }
+                    Toast.makeText(this@TriggersActivity, if (res.trigger?.enabled == true) "Trigger is on." else "Trigger is off.", Toast.LENGTH_SHORT).show()
+                }
+                rebuildList()
+            }
+        })
+        buttons.add("Run once now" to {
+            scope.launch {
+                val res = withContext(Dispatchers.IO) { engine.runOnceNow(t.id) }
+                Toast.makeText(this@TriggersActivity, if (res.ok) "Test run started." else res.error, Toast.LENGTH_LONG).show()
+                rebuildList()
+            }
+        })
+        buttons.add("Check now" to {
+            scope.launch {
+                val res = withContext(Dispatchers.IO) { engine.checkTrigger(t.id) }
+                Toast.makeText(this@TriggersActivity, when {
+                    !res.ok -> res.error
+                    res.baseline -> "First check only sets the baseline."
+                    res.fired > 0 -> "A trigger fired."
+                    else -> "Checked. Nothing new."
+                }, Toast.LENGTH_LONG).show()
+                rebuildList()
+            }
+        })
+        buttons.add("Edit" to { editing = t; selectedKind = t.kind; rebuildList() })
+        buttons.add("Delete" to {
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    engine.deleteTrigger(t.id)
+                    EventTriggerEngine.rearmAll(applicationContext)
+                }
+                Toast.makeText(this@TriggersActivity, "Trigger deleted.", Toast.LENGTH_SHORT).show()
+                rebuildList()
+            }
+        })
+        addButtons(c, buttons)
+        return c
+    }
+
+    private fun rebuildList() {
+        if (mode == Mode.ABLITERATED) return
+        val scroll = (column.parent as? android.widget.ScrollView)
+        val keepY = scroll?.scrollY ?: 0
+        column.removeAllViews()
+        column.addView(label("Triggers", 20f, palette.textPrimary, true))
+        column.addView(label("Automations start on their own from real events and run a real background job that keeps going if you close the app.", 13f, palette.textSecondary).apply { setPadding(0, dp(2), 0, dp(8)) })
+
+        val triggers = engine.triggers()
+        val on = triggers.count { it.enabled }
+        val never = triggers.count { it.lastFiredAt == 0L }
+        val fired = triggers.count { it.lastFiredAt > 0L }
+        val failed = triggers.count { it.lastError.isNotBlank() }
+        val needs = triggers.count { it.kind == EventTriggerRules.KIND_SLACK && !engine.slackTokenSaved() }
+
+        val overview = card()
+        overview.addView(label("On: $on   •   Off: ${triggers.size - on}", 13f, palette.textOnCard, true))
+        overview.addView(label("Never fired: $never   •   Last fired: $fired", 13f, palette.textOnCard).apply { setPadding(0, dp(3), 0, 0) })
+        overview.addView(label("Failed: $failed   •   Needs a token: $needs", 13f, if (failed + needs > 0) palette.errorText else palette.textOnCard).apply { setPadding(0, dp(3), 0, 0) })
+        overview.addView(label("GitHub checks use a saved token when present. Public repositories work without one; a private repository needs a token. Rook polls on each trigger's own 5, 15, 30 or 60 minute interval with a durable background job.", 12f, palette.textSecondary).apply { setPadding(0, dp(5), 0, 0) })
+        addButtons(overview, listOf("Check due now" to {
+            scope.launch {
+                val firedCount = withContext(Dispatchers.IO) { engine.pollDue() }
+                Toast.makeText(this@TriggersActivity, if (firedCount > 0) "A trigger fired." else "Checked due triggers. Nothing new.", Toast.LENGTH_SHORT).show()
+                rebuildList()
+            }
+        }))
+        putCard(overview)
+
+        // Hidden types: a plain reason, never a dead setup.
+        val hiddenCard = card()
+        hiddenCard.addView(label("Not on the phone", 15f, palette.textOnCard, true))
+        for (h in engine.hiddenKinds()) {
+            hiddenCard.addView(label("${h.label} is hidden here", 13f, palette.textOnCard, true).apply { setPadding(0, dp(6), 0, 0) })
+            hiddenCard.addView(label(h.reason, 12f, palette.textSecondary).apply { setPadding(0, dp(2), 0, 0) })
+        }
+        putCard(hiddenCard)
+
+        // Slack token: plain line when needed, stays off until saved.
+        column.addView(section("Slack bot token"))
+        val slackCard = card()
+        slackCard.addView(label(
+            if (engine.slackTokenSaved()) "Token saved (${engine.slackTokenMasked()})." else "Needs a token: ${EventTriggerRules.L_SLACK_TOKEN}",
+            13f, if (engine.slackTokenSaved()) palette.textOnCard else palette.errorText, true))
+        slackField = edit("Paste a Slack bot token (starts with xoxb-)", "", false).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        slackCard.addView(slackField)
+        val slackButtons = ArrayList<Pair<String, () -> Unit>>()
+        slackButtons.add((if (engine.slackTokenSaved()) "Replace token" else "Save token") to {
+            scope.launch {
+                val tok = slackField?.text?.toString().orEmpty().trim()
+                if (tok.isEmpty()) { Toast.makeText(this@TriggersActivity, "Paste a Slack bot token first.", Toast.LENGTH_SHORT).show(); return@launch }
+                withContext(Dispatchers.IO) { engine.saveSlackToken(tok) }
+                Toast.makeText(this@TriggersActivity, "Slack bot token saved.", Toast.LENGTH_SHORT).show()
+                rebuildList()
+            }
+        })
+        if (engine.slackTokenSaved()) {
+            slackButtons.add("Remove token" to {
+                scope.launch {
+                    withContext(Dispatchers.IO) {
+                        engine.saveSlackToken("")
+                        EventTriggerEngine.rearmAll(applicationContext)
+                    }
+                    Toast.makeText(this@TriggersActivity, "Slack bot token removed. Slack triggers stay off.", Toast.LENGTH_LONG).show()
+                    rebuildList()
+                }
+            })
+        }
+        addButtons(slackCard, slackButtons)
+        putCard(slackCard)
+
+        // Grouped trigger cards with all states visible.
+        val groups = listOf(EventTriggerRules.KIND_GITHUB, EventTriggerRules.KIND_SLACK, EventTriggerRules.KIND_PAGE)
+        for (kind in groups) {
+            val list = triggers.filter { it.kind == kind }
+            if (list.isEmpty()) continue
+            column.addView(section("${EventTriggerRules.kindLabel(kind)} triggers (${list.size})"))
+            for (t in list) putCard(statusCard(t))
+        }
+        if (triggers.isEmpty()) {
+            val empty = card()
+            empty.addView(label("No triggers yet. Add one below; it will show its real state here.", 13f, palette.textSecondary))
+            putCard(empty)
+        }
+
+        // Add or edit form.
+        column.addView(section(if (editing != null) "Edit trigger" else "Add a trigger"))
+        val form = card()
+        val kinds = listOf(EventTriggerRules.KIND_GITHUB, EventTriggerRules.KIND_SLACK, EventTriggerRules.KIND_PAGE)
+        kindSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@TriggersActivity, android.R.layout.simple_spinner_dropdown_item, kinds.map { EventTriggerRules.kindLabel(it) })
+            setSelection(kinds.indexOf(selectedKind).coerceAtLeast(0))
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: android.view.View?, position: Int, id: Long) {
+                    val chosen = kinds[position]
+                    if (chosen != selectedKind) { selectedKind = chosen; editing = null; rebuildList() }
+                }
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+            }
+        }
+        form.addView(label("What starts it", 12f, palette.textSecondary, true)); form.addView(kindSpinner)
+        nameField = edit("Trigger name (optional)", editing?.name.orEmpty(), false).apply { setPadding(0, dp(6), 0, 0) }
+        form.addView(label("Name", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) }); form.addView(nameField)
+
+        val ed = editing
+        if (selectedKind == EventTriggerRules.KIND_GITHUB) {
+            repoField = edit("owner/repo, public works without a token", ed?.repo.orEmpty(), false)
+            form.addView(label("Repository", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) }); form.addView(repoField)
+            if (githubRepos.isNotEmpty()) {
+                repoSpinner = Spinner(this).apply { adapter = ArrayAdapter(this@TriggersActivity, android.R.layout.simple_spinner_dropdown_item, githubRepos) }
+                form.addView(label("Or pick from your GitHub repositories", 12f, palette.textSecondary, true).apply { setPadding(0, dp(4), 0, 0) }); form.addView(repoSpinner)
+                val use = Button(this).apply {
+                    text = "Use picked repository"; textSize = 12f; isAllCaps = false; stateListAnimator = null
+                    Ui.quietButton(this, palette, d, 11f)
+                    setOnClickListener { repoField?.setText(repoSpinner?.selectedItem?.toString().orEmpty()) }
+                }
+                form.addView(use, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38)))
+            } else {
+                form.addView(label(
+                    if (GitHubSession.store?.token().isNullOrBlank()) "GitHub is not connected on this phone. Type owner/repo above; public repositories still work without a token."
+                    else "Your GitHub repositories are loading. You can type owner/repo now.", 12f, palette.textSecondary).apply { setPadding(0, dp(4), 0, 0) })
+            }
+            eventSpinner = Spinner(this).apply {
+                adapter = ArrayAdapter(this@TriggersActivity, android.R.layout.simple_spinner_dropdown_item, EventTriggerRules.EVENTS.map { EventTriggerRules.eventLabel(it) })
+                setSelection(EventTriggerRules.EVENTS.indexOf(ed?.event ?: EventTriggerRules.EVENT_ISSUE).coerceAtLeast(0))
+            }
+            form.addView(label("GitHub event", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) }); form.addView(eventSpinner)
+            branchField = edit("branch, like main (push only)", ed?.branch ?: "main", false)
+            form.addView(label("Branch for a push", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) }); form.addView(branchField)
+        } else if (selectedKind == EventTriggerRules.KIND_SLACK) {
+            channelField = edit("channel, like general", ed?.channel.orEmpty(), false)
+            keywordField = edit("keyword (optional)", ed?.keyword.orEmpty(), false)
+            form.addView(label("Channel", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) }); form.addView(channelField)
+            form.addView(label("Optional keyword", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) }); form.addView(keywordField)
+            if (!engine.slackTokenSaved()) form.addView(label("Needs a token: ${EventTriggerRules.L_SLACK_TOKEN} It stays off until a token is saved.", 12f, palette.errorText, true).apply { setPadding(0, dp(6), 0, 0) })
+        } else {
+            urlField = edit("https://example.com/page", ed?.url.orEmpty(), false)
+            form.addView(label("Page address", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) }); form.addView(urlField)
+            form.addView(label("Rook hashes the visible text after the cookie and consent cleanup. The first check only sets the baseline.", 12f, palette.textSecondary).apply { setPadding(0, dp(4), 0, 0) })
+        }
+
+        intervalSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@TriggersActivity, android.R.layout.simple_spinner_dropdown_item, EventTriggerRules.INTERVALS.map { "Every $it minutes" })
+            setSelection(EventTriggerRules.INTERVALS.indexOf(ed?.intervalMin ?: 15).coerceAtLeast(0))
+        }
+        form.addView(label("Check interval", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) }); form.addView(intervalSpinner)
+
+        val bots = try { MemoryDb(this).bots().filter { !it.archived } } catch (e: Exception) { emptyList() }
+        val botList = if (bots.isEmpty()) listOf(Bot(1, "Rook", "", "blue")) else bots
+        botSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@TriggersActivity, android.R.layout.simple_spinner_dropdown_item, botList.map { it.name })
+            val idx = botList.indexOfFirst { it.id == (ed?.botId ?: 1L) }
+            setSelection(if (idx >= 0) idx else 0)
+        }
+        form.addView(label("Bot that runs", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) }); form.addView(botSpinner)
+
+        form.addView(label("What should the bot do?", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) })
+        promptField = edit("For example: read the issue and tell me what to fix first", ed?.prompt.orEmpty(), true)
+        form.addView(promptField)
+
+        val saveButtons = ArrayList<Pair<String, () -> Unit>>()
+        saveButtons.add((if (ed != null) "Save changes" else "Save trigger") to { saveForm(botList) })
+        if (ed != null) saveButtons.add("Cancel" to { editing = null; rebuildList() })
+        addButtons(form, saveButtons)
+        putCard(form)
+
+        val events = engine.history(8)
+        column.addView(section("Recent trigger fires (${events.size})"))
+        if (events.isEmpty()) column.addView(label("No trigger has fired yet. Times show only when a real event fires.", 13f, palette.textSecondary))
+        for (ev in events) {
+            val c = card()
+            c.addView(label((if (ev.ok) "Fired" else "Failed") + "  •  " + EventTriggerRules.formatTime(ev.at) + "  •  " + ev.triggerName, 13f, palette.textOnCard, true))
+            c.addView(label(ev.line, 13f, palette.textOnCard).apply { setPadding(0, dp(2), 0, 0) })
+            c.addView(label(ev.result, 12f, if (ev.ok) palette.textSecondary else palette.errorText).apply { setPadding(0, dp(2), 0, 0) })
+            putCard(c)
+        }
+        if (keepY > 0) column.post { scroll?.scrollTo(0, keepY) }
+    }
+
+    private fun saveForm(bots: List<Bot>) {
+        val ed = editing
+        val repo = repoField?.text?.toString().orEmpty().trim()
+        val event = EventTriggerRules.EVENTS.getOrElse(eventSpinner?.selectedItemPosition ?: 0) { EventTriggerRules.EVENT_ISSUE }
+        val channel = channelField?.text?.toString().orEmpty().trim()
+        val name = nameField?.text?.toString().orEmpty().trim().ifBlank {
+            EventTriggerRules.defaultName(selectedKind, repo, event, channel)
+        }
+        val bot = bots.getOrNull(botSpinner?.selectedItemPosition ?: 0) ?: bots.firstOrNull() ?: Bot(1, "Rook", "", "blue")
+        val interval = EventTriggerRules.INTERVALS.getOrElse(intervalSpinner?.selectedItemPosition ?: 1) { 15 }
+        val input = EventTrigger(
+            id = ed?.id ?: "",
+            name = name,
+            kind = selectedKind,
+            enabled = ed?.enabled ?: true,
+            botId = bot.id,
+            botName = bot.name,
+            prompt = promptField?.text?.toString().orEmpty(),
+            intervalMin = interval,
+            repo = repo,
+            event = event,
+            branch = branchField?.text?.toString().orEmpty().ifBlank { "main" },
+            channel = channel,
+            keyword = keywordField?.text?.toString().orEmpty().trim(),
+            url = urlField?.text?.toString().orEmpty().trim()
         )
-        val msg = engine.saveTrigger(input, workflowIds)
-        Toast.makeText(this, msg, Toast.LENGTH_LONG).show()
-        if (!msg.startsWith("Error")) rebuildList()
-    }
-
-    private fun makeWebhook() {
-        val targetType = if ((wTargetSpinner?.selectedItemPosition ?: 0) == 1) TriggerRules.TARGET_WORKFLOW else TriggerRules.TARGET_INSTRUCTION
-        val instruction = wInstructionField?.text?.toString().orEmpty()
-        val wf = if (targetType == TriggerRules.TARGET_WORKFLOW) chosenWorkflowId(wWorkflowSpinner) else ""
-        val existing = engine.triggers().firstOrNull { it.kind == TriggerRules.KIND_WEBHOOK }
-        val input = TriggerItem(
-            id = existing?.id ?: "trg-webhook", name = existing?.name ?: "Private webhook", kind = TriggerRules.KIND_WEBHOOK,
-            targetType = targetType, instruction = instruction, workflowId = wf, enabled = true,
-            createdAt = existing?.createdAt ?: System.currentTimeMillis()
-        )
-        val saved = engine.saveTrigger(input, workflowIds)
-        if (saved.startsWith("Error")) { Toast.makeText(this, saved, Toast.LENGTH_LONG).show(); return }
-        val (_, link) = engine.rotateWebhook()
-        revealedLink = link
-        revealedToken = link.removePrefix(TriggerRules.NTFY_BASE)
-        rebuildList()
-        Toast.makeText(this, "Private webhook link made. Copy it now; it is shown once.", Toast.LENGTH_LONG).show()
-        column.post { (column.parent as? android.widget.ScrollView)?.scrollTo(0, dp(560)) }
+        val res = engine.saveTrigger(input)
+        if (!res.ok) { Toast.makeText(this, res.error, Toast.LENGTH_LONG).show(); return }
+        Toast.makeText(this, res.notice.ifBlank { "Trigger saved." }, Toast.LENGTH_LONG).show()
+        editing = null
+        val saved = res.trigger
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                if (saved != null) EventTriggerEngine.scheduleTrigger(applicationContext, saved, immediate = true)
+                EventTriggerEngine.rearmAll(applicationContext)
+            }
+            rebuildList()
+        }
     }
 }

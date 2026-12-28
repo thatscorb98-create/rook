@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.40.0': [
+    'Automations now start on their own from real events: a new GitHub issue, pull request, comment or push, a Slack message in a channel with an optional keyword, a webhook call to a local link, a page whose visible text changed, or a file or folder you picked that changed. Every trigger starts a real job in the durable queue, so it keeps going while Rook is in the tray and survives a restart.',
+    'Each trigger has on/off, which bot runs, its prompt, event settings, Run once now, last fired time, last result and a plain failure line when it could not check. One event never starts two runs. Slack stays off with a plain line until a real bot token is saved; public GitHub repositories work without a token and a private one says plainly that it needs a token.',
+    'The webhook listener only runs while its trigger is on, on a stable local port with a random path token, and says plainly that it only works while the computer is on and reachable. Page changed and File changed set a baseline on the first check. Phone 1.56.0 (versionCode 81) has the same trigger system with a durable WorkManager poller and hides Webhook and File changed with a plain reason.',
+  ],
   '0.39.0': [
     "Jobs and long runs keep going when the app is closed. Hiding the Rook window keeps the tray process alive, so a long research run or team run finishes in the tray and the chat says I kept going while Rook stayed in the tray. Here's where I got to.",
     'A durable run queue survives a restart. If Rook is quit or killed mid-run, the next start shows one plain card: that run stopped when Rook closed, tap to run it again, with a Run it again button. Never spins forever. Memory and sync files are written atomically, so a kill cannot leave half a file.',

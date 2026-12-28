@@ -20,6 +20,8 @@ class RookApp : Application(), Application.ActivityLifecycleCallbacks {
         registerActivityLifecycleCallbacks(this)
         // Piece 62: durable background runs and scheduled work do not depend on the activity.
         RunQueueRecovery.recoverOnStart(this)
+        // Piece 63: re-arm one durable WorkManager poll job per enabled trigger.
+        Thread { try { EventTriggerEngine.rearmAll(applicationContext) } catch (e: Exception) { } }.start()
         Thread {
             try {
                 val db = MemoryDb(applicationContext)

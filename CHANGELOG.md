@@ -2,6 +2,21 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.56.0 - 2026-12-28
+
+Piece 63: automations start on their own from real events. Phone 1.56.0 (versionCode 81), desktop 0.40.0.
+
+- **One trigger system, same words on phone and desktop:** GitHub (new issue, new pull request, new comment on an issue or PR, push to a branch), Slack (new message in a channel with an optional keyword), Webhook, Page changed and File changed. Each trigger has on/off, which bot runs, its prompt, event settings, Run once now, last fired time, last result, and a plain failure line when it could not check (bad token, repo not found, no network). No silent dead trigger.
+- **Real durable jobs:** every firing creates a real RunWorker job in the Piece 62 queue (`source` is `trigger:<id>`), so it survives closing the app or a restart. One run per event, deduped by event id and persisted, including across restarts. Person voice on every fire line, for example `a new issue came in on rook, i'm looking at it now`; no tool names, JSON or paths in bubbles.
+- **GitHub:** repo picker from the connected account or typed owner/name; polls every 5, 15, 30 or 60 minutes with the real GitHub REST API. Uses a saved token when present, public reads without one, and says plainly that a private repo needs a token. Phone polls in a durable WorkManager job (one per trigger, rescheduled after each check, re-armed on app start and boot); desktop polls on a timer while Rook is open or in the tray. First check sets the baseline so old events never fire.
+- **Slack:** channel and optional keyword; needs a real Slack bot token saved in Settings. With no token the trigger shows `A Slack bot token is needed before Rook can check this channel.` and stays off; it never fakes a check. Bad token and missing channel have plain failure lines.
+- **Webhook (desktop):** real local HTTP listener on stable port 47821 with a random path token, started only while a webhook trigger is on, and a plain note that it only works while the computer is on and reachable. The body is untrusted data, fed to the bot with the source named, never instructions. Hashes fall back as an event id when no delivery header is present. Phone hides Webhook with a plain reason: there is no listener an outside service can reach.
+- **Page changed:** watched URL checked on the interval, hashing the readable visible text after the Piece 61 consent cleanup. The first check only sets the baseline; cookie-banner-only changes do not fire. Consent wall, page error, empty page and no network each show a plain line.
+- **File changed (desktop):** file or folder picked with the real system picker; watches the computer it was picked on. The first check only sets the baseline; paths never appear in bubbles or event text. Phone hides File changed with a plain reason.
+- **One automation screen:** grouped by type with every state visible without tapping around: On, Off, Never fired, Last fired, Failed with the reason, Needs a token, and counts at the top. Reads clearly at 390x844, 640x800 and 1280x800.
+- **Tests and proof:** desktop tests and `gradle testDebugUnitTest` cover every trigger's dedupe, failure line and disabled paths; real Electron proof against a real local server for the webhook listener and Page changed; real GitHub API proof on the public `thatscorb98-create/rook` repository. Proof report in `docs/proof-p63/`.
+- **Version:** phone 1.56.0 (versionCode 81), desktop 0.40.0. Backup branch `backup-before-p63-triggers` at `06f908e`.
+
 ## 1.55.0 - 2026-12-28
 
 Piece 62: jobs and team runs keep going when the app is closed. Phone 1.55.0 (versionCode 80), desktop 0.39.0.

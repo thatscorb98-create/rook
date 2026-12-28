@@ -65,6 +65,10 @@ class BootReceiver : BroadcastReceiver() {
                 } catch (e: Exception) {
                 }
                 try {
+                    EventTriggerEngine.rearmAll(app)
+                    Log.i("RookTrigger", "BOOT re-armed trigger pollers")
+                } catch (e: Exception) { }
+                try {
                     RunQueueRecovery.resetForTests()
                     if (!ModePrefs.isAbliterated(app)) db.resetInterruptedDelivery()
                     RunQueueRules.recover(db, System.currentTimeMillis()) { r -> RunWorker.enqueue(app, r.id) }

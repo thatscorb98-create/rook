@@ -237,58 +237,60 @@ ownEmail = new OwnEmail.OwnEmailService({
   syncService,
 });
 
-// Piece 30: GitHub and webhook triggers. Abliterated never reads or writes them.
+// Piece 63: one trigger system for phone and desktop, fired into the Piece 62 durable queue.
 const GITHUB_API_BASE = process.env.ROOK_GITHUB_API_BASE || 'https://api.github.com';
+const TRIGGER_WEBHOOK_PORT = Number(process.env.ROOK_WEBHOOK_PORT || Triggers.DEFAULT_PORT);
+function triggerBotInfo(trigger) {
+  const id = Number(trigger && trigger.botId) || 1;
+  const bots = (typeof activeBots === 'function' ? activeBots() : []) || [];
+  const b = bots.find((x) => Number(x.id) === id) || bots.find((x) => Number(x.id) === 1);
+  return { id, name: (b && b.name) || (trigger && trigger.botName) || 'Rook' };
+}
+function pendingTriggerRuns() {
+  return runQueue.rows().filter((r) => String(r.source || '').startsWith('trigger:') && r.status === RunQueue.STATUS.QUEUED)
+    .sort((a, b) => a.startedAt - b.startedAt || a.id - b.id);
+}
+let triggerDraining = false;
+function enqueueTriggerRun(trigger, job) {
+  if (mode !== NORMAL) return { ok: false, error: Triggers.ABL_REFUSAL };
+  if (updating) return { ok: false, error: 'Rook is updating. Try again in a moment.' };
+  const bot = triggerBotInfo(trigger);
+  if (botPaused(bot.id)) return { ok: false, error: 'that run did not start because this bot is paused.' };
+  const row = runQueue.add({ botId: bot.id, botName: bot.name, prompt: job.prompt, source: 'trigger:' + trigger.id });
+  if (mode === NORMAL) sendEvent({ type: 'triggerFired', text: job.line, triggerId: trigger.id, triggerName: trigger.name });
+  setTimeout(() => { try { drainTriggerRuns(); } catch (e) { /* queue drain never crashes */ } }, 0);
+  return { ok: true, queued: true, rowId: row.id };
+}
+function drainTriggerRuns() {
+  if (triggerDraining || busy || updating || mode !== NORMAL) return;
+  const pending = pendingTriggerRuns()[0];
+  if (!pending) return;
+  triggerDraining = true;
+  const bot = triggerBotInfo({ botId: pending.botId, botName: pending.botName });
+  Promise.resolve(runTurn(pending.prompt, [], false, {
+    triggerRun: true, queueRowId: pending.id, botId: bot.id, botName: bot.name, source: pending.source,
+  })).catch((e) => ({ ok: false, error: (e && e.message) || 'that run failed.' })).then((res) => {
+    const after = runQueue.row(pending.id);
+    if (after && (after.status === RunQueue.STATUS.QUEUED || after.status === RunQueue.STATUS.RUNNING)) {
+      runQueue.finish(pending.id, RunQueue.STATUS.FAILED, (res && res.error) || 'that run could not start.');
+    }
+    if (String(pending.source || '').startsWith('trigger:')) {
+      triggerService.completeRun(pending.source.slice('trigger:'.length), {
+        ok: !(res && res.ok === false), text: res && (res.text || res.error), error: res && res.error,
+      });
+    }
+    triggerDraining = false;
+    setTimeout(() => { try { drainTriggerRuns(); } catch (e) { /* ignore */ } }, 0);
+  });
+}
 const triggerService = new Triggers.TriggerService({
   filePath: path.join(appDataDir(), 'triggers.json'),
+  platform: 'desktop',
   isAbliterated: () => mode === ABLITERATED,
-  workflows: () => Lrw.listWorkflows(lrwWorkspace.load()),
-  fetchGithubEvents: async (owner, repo) => {
-    const token = auth.token();
-    if (!token) return { ok: false, error: 'GitHub is not connected. Sign in with GitHub in Settings first.' };
-    try {
-      const res = await fetch(`${GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/events?per_page=30`, {
-        headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'User-Agent': 'Rook-Desktop/0.14.0' },
-        signal: AbortSignal.timeout(20000),
-      });
-      const body = await res.json().catch(() => null);
-      if (!res.ok) return { ok: false, error: `GitHub error ${res.status}: ${(body && body.message) || 'request failed'}` };
-      return { ok: true, events: Array.isArray(body) ? body : [] };
-    } catch (e) { return { ok: false, error: 'GitHub is unreachable: ' + (e && e.message ? e.message : 'network error') }; }
-  },
-  fetchWebhookMessages: async (token, since) => {
-    try {
-      const res = await fetch(`${Triggers.NTFY_BASE}/${encodeURIComponent(token)}/json?poll=1&since=${encodeURIComponent(String(since))}`, { signal: AbortSignal.timeout(20000) });
-      if (!res.ok) return { ok: false, error: 'Webhook relay returned HTTP ' + res.status };
-      const text = await res.text();
-      const messages = [];
-      for (const line of text.split(/\r?\n/)) {
-        if (!line.trim()) continue;
-        try { messages.push(JSON.parse(line)); } catch (e) { /* skip bad line */ }
-      }
-      return { ok: true, messages };
-    } catch (e) { return { ok: false, error: 'Webhook relay is unreachable: ' + (e && e.message ? e.message : 'network error') }; }
-  },
-  runInstruction: async (instruction, eventText) => {
-    if (mode !== NORMAL) return { ok: false, error: Triggers.ABL_REFUSAL };
-    if (botPaused(1)) return pausedReply(1);
-    if (busy || updating) return { ok: false, busy: true, error: 'Rook is busy with another task.' };
-    const prompt = `Trigger instruction:\n${instruction}\n\nEvent details:\n${eventText}`;
-    const r = await runTurn(prompt, [], false, {});
-    return { ok: !!(r && r.ok !== false), text: (r && (r.text || r.error)) || 'Finished.', error: r && r.error };
-  },
-  runWorkflow: async (workflowId, eventText) => {
-    if (mode !== NORMAL) return { ok: false, error: Triggers.ABL_REFUSAL };
-    if (botPaused(1)) return pausedReply(1);
-    if (busy || updating) return { ok: false, busy: true, error: 'Rook is busy with another task.' };
-    const ws = lrwWorkspace.load();
-    const wf = Lrw.listWorkflows(ws).find((x) => x.id === workflowId);
-    if (!wf) return { ok: false, error: 'That workflow no longer exists.' };
-    let r;
-    if (workflowId === 'money-loop') r = await runLrwTurn('trigger');
-    else r = await runCustomWorkflow(workflowId);
-    return { ok: !!(r && r.ok !== false), text: (r && (r.summary || r.text || r.error)) || 'Finished.', error: r && r.error };
-  },
+  getGithubToken: () => auth.token(),
+  githubApiBase: GITHUB_API_BASE,
+  webhookPort: TRIGGER_WEBHOOK_PORT,
+  runJob: async (trigger, job) => enqueueTriggerRun(trigger, job),
   onChange: (st) => {
     if (mode === NORMAL) sendEvent({ type: 'triggersUpdated', triggers: st });
   },
@@ -898,6 +900,8 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
 async function runTurn(text, attachments, retry, opts = {}) {
   if (busy) return { ok: false, busy: true, error: 'Wait for the current task to finish first.' };
   const lrwMode = !!opts.lrwTrigger;
+  const runBotId = Number(opts.botId) || 1;
+  const runBotName = String(opts.botName || 'Rook');
   const lrwStartedAt = Date.now();
   if (lrwMode && mode !== NORMAL) return { ok: false, error: 'Abliterated mode: Local Reach Workshop is off. Nothing is read or written.' };
   const modelText = String(text || '').trim();
@@ -905,9 +909,9 @@ async function runTurn(text, attachments, retry, opts = {}) {
   if (!modelText && (!attachments || attachments.length === 0)) return { ok: true };
   const activeMode = mode;
   const isNormal = activeMode === NORMAL;
-  if (!retry && !lrwMode) sendEvent({ type: 'user', text: String(text || ''), attachments: (attachments || []).map((a) => a.name) });
+  if (!retry && !lrwMode && !opts.triggerRun) sendEvent({ type: 'user', text: String(text || ''), attachments: (attachments || []).map((a) => a.name) });
   if (lrwMode && opts.notice) sendEvent({ type: 'lrwNotice', text: opts.notice });
-  const rookBot = activeBots().find((b) => Number(b.id) === 1) || { name: 'Rook', model: '' };
+  const rookBot = activeBots().find((b) => Number(b.id) === runBotId) || activeBots().find((b) => Number(b.id) === 1) || { name: runBotName, model: '' };
   const botChoice = String(rookBot.model || '');
   const turnPurpose = BotModel.purpose(lrwMode ? 'Workshop' : 'Chat', rookBot.name || 'Rook', botChoice);
   const eps = endpointsFor((attachments || []).some((a) => a.base64), botChoice);
@@ -926,23 +930,28 @@ async function runTurn(text, attachments, retry, opts = {}) {
     .filter((m) => !m.error && m.role)
     .map((m) => ({ role: m.role, content: m.content, attachments: m.attachments || [] }));
   historySnapshot.push({ role: 'user', content: modelText, attachments: attachments || [] });
-  if (!retry) {
+  if (!retry && !opts.triggerRun) {
     sessions[activeMode].push({ role: 'user', content: String(text || ''), at: Date.now(), attachments: attachments || [] });
   }
 
-  if (isNormal && !lrwMode && runQueue.findActive(1, shownText || 'Read the attached file')) {
+  if (isNormal && !lrwMode && !opts.queueRowId && runQueue.findActive(runBotId, shownText || 'Read the attached file')) {
     sendEvent({ type: 'error', text: 'that run is already running in the background.' });
     return { ok: false, error: 'that run is already running in the background.' };
   }
   busy = true;
   abort = new AbortController();
   const taskId = isNormal ? memory.startTask(shownText || 'Read the attached file') : null;
-  if (isNormal && !opts.retryRun) memory.saveMessage('user', shownText || 'Read the attached file');
-  // Piece 62: persist the run row before any model call, then update step and note as it goes.
+  if (isNormal && !opts.retryRun && !opts.triggerRun) memory.saveMessage('user', shownText || 'Read the attached file');
+  // Piece 62/63: persist the run row before any model call, then update step and note as it goes.
   let queueRow = null;
   if (isNormal && !lrwMode) {
-    queueRow = runQueue.add({ botId: 1, botName: 'Rook', prompt: shownText || 'Read the attached file', source: 'chat' });
-    runQueue.start(queueRow.id, RunQueue.RULES.RUNNING_LINE);
+    if (opts.queueRowId) {
+      queueRow = runQueue.row(opts.queueRowId);
+      if (queueRow) runQueue.start(queueRow.id, RunQueue.RULES.RUNNING_LINE);
+    } else {
+      queueRow = runQueue.add({ botId: runBotId, botName: (rookBot && rookBot.name) || runBotName, prompt: shownText || 'Read the attached file', source: opts.source || 'chat' });
+      runQueue.start(queueRow.id, RunQueue.RULES.RUNNING_LINE);
+    }
   }
 
   let delegationSession = null;
@@ -1156,6 +1165,9 @@ async function runTurn(text, attachments, retry, opts = {}) {
     // Push after each finished Normal turn, the same as the phone.
     if (isNormal) syncService.requestSync();
     schedulePendingUpdate();
+    if (isNormal && !lrwMode && !opts.triggerRun) {
+      setTimeout(() => { try { drainTriggerRuns(); } catch (e) { /* ignore */ } }, 0);
+    }
   }
 }
 
@@ -1481,6 +1493,8 @@ function registerIpc() {
     }
     // Abliterated never fires or arms timers; leaving it re-arms and fires anything due.
     timerService.onModeChange(next === NORMAL);
+    if (next === NORMAL) { triggerService.syncListener().catch(() => {}); setTimeout(() => { try { drainTriggerRuns(); } catch (e) { /* ignore */ } }, 0); }
+    else { triggerService.stopListener().catch(() => {}); }
     if (next === NORMAL) {
       maybeCheckForUpdate('mode');
       if (ownEmail) ownEmail.ensureInbox().catch(() => {});
@@ -2321,35 +2335,41 @@ function registerIpc() {
     }
   });
 
-  // Piece 30: trigger setup, private webhook link and event checks.
+  // Piece 63: one trigger system on top of the durable queue.
+  const triggerStateWithBots = () => ({
+    ...triggerService.state(),
+    githubSignedIn: auth.signedIn(),
+    bots: (mode === ABLITERATED ? [] : activeBots()).map((b) => ({ id: Number(b.id) || 1, name: b.name || 'Rook' })),
+  });
   ipcMain.handle('rook:triggersList', () => {
     if (mode === ABLITERATED) return { ok: true, ...triggerService.state() };
-    const ws = lrwWorkspace.load();
-    return { ...triggerService.state(), workflows: Lrw.listWorkflows(ws), githubSignedIn: auth.signedIn() };
+    return triggerStateWithBots();
   });
-  ipcMain.handle('rook:triggersSave', (e, { trigger }) => {
-    if (mode === ABLITERATED) return { ok: false, error: Triggers.ABL_REFUSAL };
-    const ws = lrwWorkspace.load();
-    return triggerService.saveTrigger({ ...(trigger || {}), workflows: Lrw.listWorkflows(ws) });
-  });
+  ipcMain.handle('rook:triggersSave', (e, { trigger }) => triggerService.saveTrigger(trigger || {}));
   ipcMain.handle('rook:triggersDelete', (e, { id }) => triggerService.deleteTrigger(String(id || '')));
   ipcMain.handle('rook:triggersToggle', (e, { id, enabled }) => triggerService.setEnabled(String(id || ''), !!enabled));
-  ipcMain.handle('rook:triggersWebhookCreate', (e, payload) => {
+  ipcMain.handle('rook:triggersRunOnce', (e, { id }) => triggerService.runOnceNow(String(id || '')));
+  ipcMain.handle('rook:triggersCheckNow', (e, { id }) => triggerService.checkTrigger(String(id || ''), { force: true }));
+  ipcMain.handle('rook:triggersPickPath', async () => {
     if (mode === ABLITERATED) return { ok: false, error: Triggers.ABL_REFUSAL };
-    const ws = lrwWorkspace.load();
-    const p = payload && typeof payload === 'object' ? { ...payload, workflows: Lrw.listWorkflows(ws) } : payload;
-    return triggerService.createWebhook(p);
+    try {
+      const picked = await dialog.showOpenDialog(win, { title: 'Choose a file or folder for Rook to watch', properties: ['openFile', 'openDirectory'] });
+      if (picked.canceled || !picked.filePaths || !picked.filePaths.length) return { ok: false, canceled: true };
+      return { ok: true, path: picked.filePaths[0] };
+    } catch (e) { return { ok: false, error: 'Could not open the picker.' }; }
   });
-  ipcMain.handle('rook:triggersWebhookRotate', () => triggerService.rotateWebhook());
+  ipcMain.handle('rook:triggersSlackToken', (e, { token }) => triggerService.saveSlackToken(String(token || '')));
+  ipcMain.handle('rook:triggersWebhookCreate', (e, payload) => triggerService.createWebhook(payload));
+  ipcMain.handle('rook:triggersWebhookRotate', (e, payload) => triggerService.rotateWebhook(payload && payload.id ? String(payload.id) : undefined));
   ipcMain.handle('rook:triggersWebhookOff', () => triggerService.webhookOff());
   ipcMain.handle('rook:triggersPollNow', async () => {
     if (mode === ABLITERATED) return { ok: false, error: Triggers.ABL_REFUSAL, ...triggerService.state() };
-    return triggerService.poll();
+    return triggerService.poll({ force: true });
   });
   ipcMain.handle('rook:triggersGithubRepos', async () => {
     if (mode === ABLITERATED) return { ok: false, error: Triggers.ABL_REFUSAL, repos: [] };
     const token = auth.token();
-    if (!token) return { ok: false, error: 'GitHub is not connected. Sign in with GitHub in Settings first.', repos: [] };
+    if (!token) return { ok: false, error: 'GitHub is not connected. Sign in with GitHub in Settings first, or type owner/repo.', repos: [] };
     try {
       const res = await fetch(`${GITHUB_API_BASE}/user/repos?sort=updated&per_page=50`, {
         headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', 'User-Agent': 'Rook-Desktop/0.14.0' },
@@ -2522,11 +2542,12 @@ let triggersStarting = false;
 function startTriggersTimer() {
   if (triggersTimer) return;
   const tick = () => {
-    if (mode !== NORMAL || triggersStarting || botPaused(1)) return;
+    if (mode !== NORMAL || triggersStarting) return;
     triggersStarting = true;
     triggerService.poll().catch(() => {}).finally(() => { triggersStarting = false; });
   };
-  triggersTimer = setInterval(tick, Triggers.GITHUB_POLL_MS);
+  // Each trigger keeps its own 5/15/30/60 minute interval; this timer only checks which are due.
+  triggersTimer = setInterval(tick, 15000);
   if (triggersTimer.unref) triggersTimer.unref();
   setTimeout(tick, 2000);
 }
@@ -2699,6 +2720,7 @@ app.on('before-quit', (e) => {
   if (lrwTimer) { clearInterval(lrwTimer); lrwTimer = null; }
   if (groupCheckTimer) { clearInterval(groupCheckTimer); groupCheckTimer = null; }
   stopTriggersTimer();
+  try { triggerService.stopListener().catch(() => {}); } catch (e) { /* ignore */ }
   stopVaultIdleTimer();
   vaultSession.lock();
   vaultClipboard.clearNow();
@@ -2725,6 +2747,7 @@ app.whenReady().then(() => {
   createWindow();
   startLrwTimer();
   startTriggersTimer();
+  if (mode === NORMAL) { triggerService.syncListener().catch(() => {}); setTimeout(() => { try { drainTriggerRuns(); } catch (e) { /* ignore */ } }, 0); }
   // Re-arm saved timers on every app start so they survive restarts.
   timerService.start();
   startGroupCheckTimer();
