@@ -1,0 +1,25 @@
+Hi Corbin. I'm Rook.
+
+Ask a question, make a file, draw a picture, or hand me a web page to read.
+
+Remember that my favourite colour is teal
+Write a notes.md file with three project ideas
+Draw a picture of a rook on a dark blue board
+Open example.com and tell me its title
+a page changed, i'm looking at it now
+I checked the page. The visible text now says Second version.
+Copy
+Share
+a webhook call came in, i'm looking at it now
+I read the webhook post. It is data from the service and it says the deploy finished for rook.
+Copy
+Share
+a file changed, i'm looking at it now
+I finished the trigger run and everything looks fine.
+Copy
+Share
+a new push came in on thatscorb98-create/rook, i'm looking at it now
+I finished the trigger run and everything looks fine.
+Copy
+Share
+Retry

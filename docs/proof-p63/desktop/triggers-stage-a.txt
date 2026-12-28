@@ -1,0 +1,134 @@
+Automations start on their own from real events. A trigger starts a real job in the background queue, so it keeps going if you close Rook, and every trigger shows its real state here without tapping around.
+Trigger states
+On: 5
+Off: 1
+Never fired: 3
+Last fired: 3
+Failed: 1
+Needs a token: 1
+GitHub checks use a saved token when present, and public repositories work without one. A private repository needs a token. Rook checks GitHub, Slack, pages and files on each trigger's own 5, 15, 30 or 60 minute interval.
+Check all due now
+Slack bot token
+Needs a token: A Slack bot token is needed before Rook can check this channel.
+Save token
+Add a trigger
+What starts it
+GitHub
+Slack
+Webhook
+Page changed
+File changed
+Repository
+Type owner/repo, or connect GitHub in Settings to pick
+GitHub event
+New issue
+New pull request
+New comment on an issue or pull request
+Push to a branch
+Check interval
+Every 5 minutes
+Every 15 minutes
+Every 30 minutes
+Every 60 minutes
+Bot that runs
+Rook
+ Turn it on now
+What should the bot do?
+Save trigger
+GitHub triggers (1)
+GitHub issue watch
+On
+Never fired
+thatscorb98-create/rook · New issue · every 15 min
+First check set the baseline. Nothing fired yet.
+When it fires: a new issue came in on thatscorb98-create/rook, i'm looking at it now
+Public repositories work without a token. A private repository needs a GitHub token saved in Settings.
+Turn off
+Run once now
+Check now
+Edit
+Delete
+Slack triggers (1)
+Slack #general deploy
+Off
+Never fired
+Needs a token
+#general · keyword "deploy" · every 15 min
+Needs a token: A Slack bot token is needed before Rook can check this channel.
+When it fires: a new message came in on #general, i'm looking at it now
+Needs a Slack bot token saved in Settings before it can check the channel.
+Turn on
+Run once now
+Check now
+Edit
+Delete
+Webhook triggers (1)
+Webhook from any service
+On
+Last fired 2026-12-28 05:32
+Local webhook link for any service
+When it fires: a webhook call came in, i'm looking at it now
+Last result: I read the webhook post. It is data from the service and it says the deploy finished for rook.
+This webhook only works while this computer is on and Rook is open or in the tray. Replace localhost with this computer's network address if the service runs on another machine.
+Webhook link (works while Rook is on):
+http://localhost:47821/hook/XXOHMPZ-WVYvo-UhfI_GoxmBAm7bGI7c
+Copy link
+Turn off
+Run once now
+New link
+Edit
+Delete
+Page changed triggers (2)
+Page change watch
+On
+Last fired 2026-12-28 05:32
+http://127.0.0.1:9370/page · every 15 min
+The page changed and a run started.
+When it fires: a page changed, i'm looking at it now
+Last result: I checked the page. The visible text now says Second version.
+Rook checks the page on the interval. The first check only sets the baseline.
+The first check only sets the baseline.
+Turn off
+Run once now
+Check now
+Edit
+Delete
+Broken page check
+On
+Never fired
+Failed
+http://127.0.0.1:9370/broken · every 15 min
+Failed: that page returned an error. (500)
+When it fires: a page changed, i'm looking at it now
+Rook checks the page on the interval. The first check only sets the baseline.
+The first check only sets the baseline.
+Turn off
+Run once now
+Check now
+Edit
+Delete
+File changed triggers (1)
+File change watch
+On
+Last fired 2026-12-28 05:32
+/tmp/p63_watched.txt · every 15 min
+A file changed and a run started.
+When it fires: a file changed, i'm looking at it now
+Last result: I finished the trigger run and everything looks fine.
+This watches the computer where you picked the file or folder, not the phone.
+The first check only sets the baseline.
+Turn off
+Run once now
+Check now
+Edit
+Delete
+Recent trigger fires (3)
+Fired · 2026-12-28 05:32 · File change watch
+a file changed, i'm looking at it now
+I finished the trigger run and everything looks fine.
+Fired · 2026-12-28 05:32 · Webhook from any service
+a webhook call came in, i'm looking at it now
+I read the webhook post. It is data from the service and it says the deploy finished for rook.
+Fired · 2026-12-28 05:32 · Page change watch
+a page changed, i'm looking at it now
+I checked the page. The visible text now says Second version.

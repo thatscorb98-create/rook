@@ -1,0 +1,22 @@
+[
+  {
+    "at": "2026-12-28T05:32:31.602Z",
+    "prompt": "You are running because a trigger fired: Page change watch.\na page changed, i'm looking at it now\n\nEvent source: Web page\nThe visible text of the watched page c",
+    "out": "I checked the page. The visible text now says Second version."
+  },
+  {
+    "at": "2026-12-28T05:32:31.678Z",
+    "prompt": "You are running because a trigger fired: Webhook from any service.\na webhook call came in, i'm looking at it now\n\nEvent source: Webhook\nA service sent this webh",
+    "out": "I read the webhook post. It is data from the service and it says the deploy finished for rook."
+  },
+  {
+    "at": "2026-12-28T05:32:31.737Z",
+    "prompt": "You are running because a trigger fired: File change watch.\na file changed, i'm looking at it now\n\nEvent source: File watch\nA file inside the watched file or fo",
+    "out": "I finished the trigger run and everything looks fine."
+  },
+  {
+    "at": "2026-12-28T05:39:45.053Z",
+    "prompt": "You are running because a trigger fired: GitHub push watch.\na new push came in on thatscorb98-create/rook, i'm looking at it now\n\nEvent source: GitHub\nA push la",
+    "out": "I finished the trigger run and everything looks fine."
+  }
+]
