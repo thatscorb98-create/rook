@@ -64,4 +64,9 @@ Extra update-failure proof: `update-failure-640x800.png` with a very long error/
 
 ## Release artifacts
 
-Pending CI release.
+CI builds from `main`: `android.yml` (phone tag `v1.63.0`, asset `pocket-agent.apk`) and `desktop.yml` (tag `desktop-v0.47.0`, assets `Rook-Setup-0.47.0.exe` and `Rook-0.47.0-win.zip`). Artifact sizes and sha256 from the completed CI runs (both hosted builds, commit `8d738588`).
+
+- Phone `pocket-agent.apk` (v1.63.0, versionCode 88): 5,824,921 bytes, sha256 `4b640111e617588199ce550a82b5cb8f59b7f463699fdbfc5721509eb481cc41` (release tag `v1.63.0`, commit `8d738588`).
+- Desktop `Rook-Setup-0.47.0.exe`: 88,171,347 bytes, sha256 `1392235660d088f5d1709292cf686f1de2c2ae9f50dc8974ad1f1237775ee162` (release tag `desktop-v0.47.0`, commit `8d738588`).
+- Desktop `Rook-0.47.0-win.zip`: 122,087,020 bytes, sha256 `60cfe0699c06f4cbb33772b3f005df76c5cff7f85c23298469adc5df904aa4b7` (release tag `desktop-v0.47.0`, commit `8d738588`).
+
