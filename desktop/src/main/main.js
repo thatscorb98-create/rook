@@ -944,6 +944,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
         sendEvent({
           type: 'step', label, state: 'running',
           thinking: (info && info.thinking) || '', raw: (info && info.raw) || '',
+          note: (info && info.note) || '',
         });
       },
       onStepEnd: (label, ok, snippet, file, info) => {
@@ -955,6 +956,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
           thinking: (info && info.thinking) || '',
           raw: (info && info.raw) || '',
           rawResult: (info && info.rawResult) || String(snippet || '').slice(0, 300),
+          note: (info && info.note) || '',
         });
       },
       onModelSwitch: (line) => {

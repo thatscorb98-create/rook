@@ -82,9 +82,9 @@ test('a helper call that never resolves times out twice and returns a plain mess
   const elapsed = Date.now() - started;
   assert.ok(elapsed < 800, `run took ${elapsed} ms`);
   assert.equal(searches, 1);
-  assert.match(out, /^I stopped because the step "Asking Researcher to find 5 shops" \(delegate_to_bot\) timed out after 1 s and did not finish\./);
+  assert.match(out, /^that step took too long, so i'm stopping here and will try another way next time\./);
   assert.match(out, /What I found so far:/);
-  assert.match(out, /- Searching the web for Cleveland tire shops: Found 2 results for: Cleveland tire shops/);
+  assert.match(out, /- Found 2 results for: Cleveland tire shops/);
   assert.match(out, /A Tire Shop/);
 });
 

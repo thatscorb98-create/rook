@@ -310,4 +310,179 @@ function thinkingOf(call) {
   return s.startsWith('{') || s.startsWith('[') ? '' : s;
 }
 
-module.exports = { stepLabel, resultLine, thinkingOf, jsonSummary, isJsonText, searchQuery, pageName, itemCount, clean };
+
+/** Piece 57: first-person progress notes. One short lower-case sentence, no machine text. */
+const TOOL_WORDS = /\b(web_search|open_url|read_page|delegate_to_bot|spawn_agent|read_inbox|join_delegations|write_file|make_file|run_command|run_shell|tool|args)\b/i;
+const PATH_TEXT = /(^|\s)(?:\/[\w.-]+){2,}|[A-Za-z]:\\/;
+
+function cleanNote(value, max = 100) {
+  let s = String(value == null ? '' : value).trim();
+  if (!s || s.startsWith('{') || s.startsWith('[')) return '';
+  if (TOOL_WORDS.test(s) || /delegat/i.test(s) || /https?:\/\//i.test(s) || PATH_TEXT.test(s)) return '';
+  s = clean(s, max).replace(/^["']|["']$/g, '').replace(/[.!?]+$/, '').trim();
+  if (!s || /[{}]/.test(s)) return '';
+  return s.toLowerCase();
+}
+
+function noteOf(call) {
+  if (!call || typeof call !== 'object') return '';
+  const v = call.note != null ? call.note : call.progress;
+  return cleanNote(v);
+}
+
+function helperWho(value) {
+  const h = helperName(value || '');
+  return h ? h.toLowerCase() : '';
+}
+
+function plainTask(value, max = 64) {
+  let s = String(value == null ? '' : value).trim().split(/\r?\n/)[0] || '';
+  s = s.replace(/https?:\/\/\S+/gi, '').replace(/\b(?:search|open|read|use|call)\b\s+(?:with|first|the|web_search|open_url)\b.*$/i, '').trim();
+  if (!s || TOOL_WORDS.test(s) || PATH_TEXT.test(s) || /[{}]/.test(s) || /delegat/i.test(s)) return '';
+  s = clean(s.replace(/^(?:to\s+)?/i, ''), max).toLowerCase();
+  return s;
+}
+
+/** Fallback note built from the tool only when the model gives no note. Reads like a person. */
+function fallbackNote(call) {
+  const name = String((call && call.name) || '');
+  const a = (call && call.args) || {};
+  if (name === 'spawn_agent') {
+    const who = helperWho(a.name || a.helper || a.agent || '');
+    const what = plainTask(a.brief || a.task || a.prompt || '');
+    if (who && what) return `i'm asking ${who} to ${what}`;
+    if (who) return `i'm asking ${who} to help with that`;
+    return "i'm asking a helper to help with that";
+  }
+  if (name === 'delegate_to_bot') {
+    const who = helperWho(a.bot || a.name || a.agent || '') || 'the other bot';
+    const what = plainTask(a.task || a.brief || a.piece || '');
+    return what ? `i'm asking ${who} to ${what}` : `i'm asking ${who} to help with that`;
+  }
+  if (name === 'read_inbox' || name === 'join_delegations') return 'checking on the helpers now';
+  if (name === 'send_message') return 'passing a note to the team';
+  if (['web_search', 'open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'scroll', 'wait_for', 'go_back', 'search_contacts'].includes(name)) return 'looking that up';
+  if (['make_file', 'write_file', 'lrw_save_draft', 'lrw_make_demo', 'lrw_make_demo', 'mail_draft'].includes(name)) return 'writing this up for you';
+  if (name === 'remember' || name === 'lrw_note' || name === 'lrw_save_lead') return 'saving that';
+  if (name === 'make_image') return 'making that picture for you';
+  if (name === 'open_file') return 'opening that for you';
+  if (name === 'ask') return 'i need one quick answer from you';
+  return 'working on that';
+}
+
+/** Group used by the merge rule: consecutive calls in one group get one note. */
+function noteGroup(call) {
+  const name = String((call && call.name) || '');
+  const a = (call && call.args) || {};
+  if (['web_search', 'open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'scroll', 'wait_for', 'go_back', 'search_contacts'].includes(name)) return 'web';
+  if (name === 'spawn_agent') return 'helper:' + (helperWho(a.name || a.helper || a.agent || '') || 'helper');
+  if (name === 'delegate_to_bot') return 'helper:' + (helperWho(a.bot || a.name || a.agent || '') || 'other');
+  if (name === 'read_inbox' || name === 'join_delegations') return 'helper:inbox';
+  if (name === 'send_message') return 'helper:message';
+  if (['make_file', 'write_file', 'lrw_save_draft', 'lrw_make_demo', 'mail_draft'].includes(name)) return 'write';
+  return 'tool:' + name;
+}
+
+function helperReport(text, call) {
+  const raw = String(text == null ? '' : text);
+  if (!raw.trim() || /^No hand-offs|^No matching hand-offs/i.test(raw.trim())) return '';
+  let who = '';
+  let body = '';
+  const from = raw.match(/From\s+(helper[\s_-]*\d+|[A-Za-z0-9 _-]{2,30}):\s*([^\n]+)/i);
+  if (from) {
+    who = helperWho(from[1]);
+    body = from[2];
+  } else {
+    const joined = raw.match(/\[\d+\]\s*([^—\n-]+?)\s*[—-]\s*(?:done|failed|timeout)[^\n]*\n+([^\n]+)/i);
+    if (joined) {
+      who = helperWho(joined[1]) || clean(joined[1], 30).toLowerCase();
+      body = joined[2];
+    }
+  }
+  if (!body) return '';
+  body = body.replace(/https?:\/\/\S+/gi, '').replace(/\bLink:\s*/gi, '').replace(/^\s*[-*]\s*/, '').trim();
+  const first = body.split(/(?<=[.!?])\s+/)[0] || body;
+  const sentence = cleanNote(first, 92);
+  if (!sentence) return '';
+  if (who) return `${who} says ${sentence}`;
+  return `the helpers say ${sentence}`;
+}
+
+/** Person-voice note for a step result: helper report, missing helper, or a plain setback. */
+function resultNote(call, ok, text, info) {
+  const name = String((call && call.name) || '');
+  const raw = String(text == null ? '' : text);
+  const a = (call && call.args) || {};
+  const helperTool = ['spawn_agent', 'delegate_to_bot', 'read_inbox', 'join_delegations', 'send_message'].includes(name);
+  const missing = helperTool && ((info && info.helperFallback) || /helpers are not available|no active bot named|not available here|no helper|helpers are off/i.test(raw));
+  if (missing) return "no helper for that, i'll do it";
+  if (name === 'spawn_agent') return ok ? '' : "that helper didn't work, so i'll do it";
+  if (helperTool) {
+    if (name === 'send_message') return '';
+    if (!ok) return "the helper didn't come back with an answer, so i'll do it";
+    if (/^Started hand-off/i.test(raw)) return '';
+    const report = helperReport(raw, call);
+    if (report) return report;
+    if (name === 'read_inbox' || name === 'join_delegations') return 'the helpers are back and i have their answers';
+    return '';
+  }
+  if (!ok) return "that hit a wall, so i'm trying another way";
+  return '';
+}
+
+/** Live merge gate for one run: one note per group and at most one note every three steps. */
+function createNoteGate() {
+  let index = -1;
+  let lastGroup = '';
+  let lastEmitted = -99;
+  let lastWasHelper = false;
+  let current = '';
+  function accept(call, text, force) {
+    if (!text) return '';
+    const group = noteGroup(call);
+    const helper = group.startsWith('helper');
+    if (!force && index > 0) {
+      if (group === lastGroup) return '';
+      if (!helper && !lastWasHelper && lastEmitted >= 0 && index - lastEmitted < 2) return '';
+    }
+    lastGroup = group;
+    lastEmitted = index;
+    lastWasHelper = helper;
+    return text;
+  }
+  return {
+    start(call) {
+      index++;
+      current = accept(call, noteOf(call) || fallbackNote(call), false);
+      return current;
+    },
+    end(call, ok, text, info) {
+      const next = resultNote(call, ok, text, info || {});
+      if (!next) return current;
+      if (current) { current = next; return current; }
+      current = accept(call, next, true);
+      return current;
+    },
+  };
+}
+
+/** Pure note plan for a step list. Phone StepRules.planNotes mirrors this exactly. */
+function planNotes(steps) {
+  const gate = createNoteGate();
+  const out = [];
+  const list = Array.isArray(steps) ? steps : [];
+  for (let i = 0; i < list.length; i++) {
+    const st = list[i] || {};
+    const call = st.call || st;
+    gate.start(call);
+    const end = gate.end(call, st.ok !== false, st.text || '', st.info || {});
+    if (end) out.push({ index: i, note: end });
+  }
+  return out;
+}
+
+module.exports = {
+  stepLabel, resultLine, thinkingOf, jsonSummary, isJsonText, searchQuery, pageName, itemCount, clean,
+  cleanNote, noteOf, fallbackNote, resultNote, noteGroup, helperReport, createNoteGate, planNotes,
+};
+

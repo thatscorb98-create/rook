@@ -513,36 +513,52 @@ function addSkillOffer(info) {
 
 function addStep(label, state, opts) {
   const o = opts || {};
-  const row = el('div', 'step-row ' + state);
-  const icon = el('span', 'step-icon');
-  icon.innerHTML = state === 'done' ? ICONS.check : state === 'failed' ? ICONS.close : ICONS.chevron;
-  const body = el('div', 'step-body');
-  const thinking = cleanThinking(o.thinking);
-  if (thinking) body.appendChild(el('div', 'step-thinking', thinking));
-  const main = el('div', 'step-main');
-  const txt = el('span', 'step-label', label);
-  main.appendChild(txt);
-  let rawEl = null;
-  if (o.raw) {
-    const toggle = el('button', 'step-toggle', 'Show command');
-    rawEl = el('pre', 'step-raw hidden', String(o.raw));
-    bindToggle(toggle, rawEl, 'Show command', 'Hide command');
-    main.appendChild(toggle);
-  }
-  body.appendChild(main);
-  if (state !== 'running' && o.text) {
-    const line = el('div', 'step-result-line');
-    line.appendChild(el('span', 'step-result', o.text));
-    body.appendChild(line);
-  }
-  if (rawEl) body.appendChild(rawEl);
-  row.appendChild(icon);
+  const row = el('div', 'step-row note-row ' + state);
+  row.dataset.label = String(label || '');
+  row.dataset.side = 'agent';
+  if (!o.note) row.classList.add('hidden');
+  const avatar = el('span', 'note-avatar', 'R');
+  avatar.setAttribute('aria-hidden', 'true');
+  const body = el('div', 'step-body note-body');
+  const noteEl = el('span', 'note-text', o.note || '');
+  body.appendChild(noteEl);
+  const working = el('span', 'note-working', 'working');
+  if (state === 'running') body.appendChild(working);
+  const rawBtn = el('button', 'step-toggle note-raw-btn', '...');
+  rawBtn.type = 'button';
+  rawBtn.title = 'show raw call';
+  rawBtn.setAttribute('aria-label', 'show raw call');
+  rawBtn.setAttribute('aria-expanded', 'false');
+  const rawEl = el('pre', 'step-raw note-raw hidden', '');
+  rawBtn.onclick = (e) => {
+    if (e) e.stopPropagation();
+    const hidden = rawEl.classList.toggle('hidden');
+    if (!hidden) rawEl.textContent = String(row._raw || '');
+    rawBtn.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+    rawBtn.title = hidden ? 'show raw call' : 'hide raw call';
+  };
+  const rawLine = el('span', 'note-raw-line');
+  rawLine.appendChild(rawBtn);
+  body.appendChild(rawLine);
+  body.appendChild(rawEl);
+  row.appendChild(avatar);
   row.appendChild(body);
+  row._raw = String(o.raw || '');
+  if (!o.raw) rawBtn.classList.add('hidden');
   $('messages').appendChild(row);
   scrollToBottom();
-  return { row, txt, label, body, rawEl };
+  return {
+    row, txt: noteEl, label, body, rawEl, rawBtn,
+    setNote(note) {
+      const text = String(note || '');
+      if (text) { noteEl.textContent = text; row.classList.remove('hidden'); }
+    },
+    setRaw(raw) {
+      row._raw = String(raw || '');
+      if (row._raw) rawBtn.classList.remove('hidden');
+    },
+  };
 }
-
 const viewerState = { zoom: 1, x: 0, y: 0, img: null, dragging: false, sx: 0, sy: 0 };
 
 function applyViewerTransform() {
@@ -703,8 +719,11 @@ function handoffLineText(h) {
   const task = String((h && h.task) || '').replace(/\s+/g, ' ').trim();
   const short = task.length > 70 ? task.slice(0, 69).trimEnd() + '…' : task;
   const status = String((h && h.status) || 'running');
-  const suffix = status === 'running' ? '' : status === 'done' ? ' · done' : status === 'timeout' ? ' · timed out' : status === 'cancelled' ? ' · stopped' : ' · failed';
-  return `→ ${target} took: ${short}${suffix}`;
+  if (status === 'running') return `i'm asking ${target} to ${short}`;
+  if (status === 'done') return `${target} is done with that`;
+  if (status === 'timeout') return `${target} ran out of time on that`;
+  if (status === 'cancelled') return `i stopped asking ${target}`;
+  return `${target} could not finish that`;
 }
 
 function addHandoffLine(h) {
@@ -1444,58 +1463,28 @@ function handleEvent(ev) {
     scrollToBottom();
   } else if (ev.type === 'step') {
     if (ev.state === 'running') {
-      // A streamed tool call is raw JSON. Drop that bubble; the plain step row replaces it.
+      // A streamed tool call is raw JSON. Drop that bubble; the bot's progress note replaces it.
       if (live && !live.step) { live.row.remove(); live = null; }
       live = null;
-      const s = addStep(ev.label, 'running', { thinking: ev.thinking || '', raw: ev.raw || '' });
+      const s = addStep(ev.label, 'running', { note: ev.note || '', raw: ev.raw || '' });
       live = { row: s.row, t: { textContent: '' }, step: s };
     } else if (ev.state === 'done' || ev.state === 'failed') {
-      // Update the first matching running step row.
       const all = [...$('messages').querySelectorAll('.step-row.running')];
       for (const r of all) {
-        const labelEl = r.querySelector('.step-label');
-        if (labelEl && labelEl.textContent === ev.label) {
-          r.classList.remove('running');
-          r.classList.add(ev.state);
-          r.querySelector('.step-icon').innerHTML = ev.state === 'done' ? ICONS.check : ICONS.close;
-          const body = r.querySelector('.step-body');
-          if (body) {
-            const thinking = cleanThinking(ev.thinking);
-            if (thinking && !body.querySelector('.step-thinking')) {
-              body.insertBefore(el('div', 'step-thinking', thinking), body.firstChild);
-            }
-            let line = body.querySelector('.step-result-line');
-            let resultEl = body.querySelector('.step-result');
-            if (ev.text) {
-              if (!line) {
-                line = el('div', 'step-result-line');
-                const mainEl = body.querySelector('.step-main');
-                if (mainEl && mainEl.nextSibling) body.insertBefore(line, mainEl.nextSibling);
-                else body.appendChild(line);
-              }
-              if (!resultEl) { resultEl = el('span', 'step-result'); line.appendChild(resultEl); }
-              resultEl.textContent = ev.text;
-            }
-            const mainEl = body.querySelector('.step-main');
-            if (ev.raw && mainEl && !mainEl.querySelector('.step-toggle')) {
-              const toggle = el('button', 'step-toggle', 'Show command');
-              const rawEl = el('pre', 'step-raw hidden', String(ev.raw));
-              bindToggle(toggle, rawEl, 'Show command', 'Hide command');
-              mainEl.appendChild(toggle);
-              body.appendChild(rawEl);
-            }
-            if (looksJsonText(ev.rawResult) && !body.querySelector('.step-result-raw')) {
-              if (line) {
-                const rawToggle = el('button', 'step-toggle', 'Show raw');
-                const rawEl = el('pre', 'step-raw step-result-raw hidden', String(ev.rawResult));
-                bindToggle(rawToggle, rawEl, 'Show raw', 'Hide raw');
-                line.appendChild(rawToggle);
-                body.appendChild(rawEl);
-              }
-            }
-          }
-          break;
+        if (r.dataset.label !== String(ev.label || '')) continue;
+        r.classList.remove('running');
+        r.classList.add(ev.state);
+        const working = r.querySelector('.note-working');
+        if (working) working.remove();
+        const noteEl = r.querySelector('.note-text');
+        const note = ev.note || (ev.state === 'failed' ? "that didn't work, so i'm trying another way" : '');
+        if (noteEl && note) { noteEl.textContent = note; r.classList.remove('hidden'); }
+        if (ev.raw) {
+          r._raw = String(ev.raw);
+          const rawBtn = r.querySelector('.note-raw-btn');
+          if (rawBtn) rawBtn.classList.remove('hidden');
         }
+        break;
       }
       if (live && live.step) live = null;
     }

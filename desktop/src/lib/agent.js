@@ -36,8 +36,8 @@ function findingsText(found) {
   const list = (Array.isArray(found) ? found : [])
     .filter((f) => f && String(f.text || '').trim())
     .slice(-4)
-    .map((f) => `- ${f.label}: ${String(f.text).replace(/\s+/g, ' ').trim().slice(0, 420)}`);
-  return list.length ? `What I found so far:\n${list.join('\n')}` : 'No results came back before the step limit.';
+    .map((f) => `- ${String(f.text).replace(/\s+/g, ' ').trim().slice(0, 420)}`);
+  return list.length ? `What I found so far:\n${list.join('\n')}` : 'I did not find a confirmed result yet.';
 }
 
 function matchingBrace(text, start) {
@@ -88,6 +88,12 @@ function thinkingFrom(obj) {
   return Steps.thinkingOf(v);
 }
 
+function noteFrom(obj) {
+  if (!obj) return '';
+  const v = obj.note != null ? obj.note : obj.progress;
+  return Steps.cleanNote(v);
+}
+
 function toReply(obj) {
   const tool = String(obj.tool || '').trim();
   if (tool) {
@@ -96,6 +102,8 @@ function toReply(obj) {
     const call = { name: tool, args };
     const thinking = thinkingFrom(obj);
     if (thinking) call.thinking = thinking;
+    const note = noteFrom(obj);
+    if (note) call.note = note;
     return { type: 'tool', call };
   }
   if (Object.prototype.hasOwnProperty.call(obj, 'final')) {
@@ -158,6 +166,7 @@ async function run({
   retryDelayMs = 1200, sleepImpl = null, modelTimeoutMs = DEFAULT_MODEL_TIMEOUT_MS, toolTimeoutMs = DEFAULT_TOOL_TIMEOUT_MS,
 }) {
   const messages = history.map((m) => ({ role: m.role, content: m.content, attachments: m.attachments || [] }));
+  const gate = Steps.createNoteGate();
   const requestText = ([...history].reverse().find((m) => m.role === 'user') || {}).content || '';
   const successfulTools = [];
   const found = [];
@@ -255,9 +264,10 @@ async function run({
     const thinking = Steps.thinkingOf(call);
     const rawCall = JSON.stringify({ tool: call.name, args: call.args || {} });
     if (stepCount > maxSteps) {
-      return `I stopped after ${maxSteps} steps so I would not run forever. Last step: ${label}.\n\n${findingsText(found)}`;
+      return `i hit my step limit, so i'm stopping here with what i found.\n\n${findingsText(found)}`;
     }
-    if (onStepStart) onStepStart(label, { thinking, raw: rawCall, tool: call.name });
+    const startNote = gate.start(call);
+    if (onStepStart) onStepStart(label, { thinking, raw: rawCall, tool: call.name, note: startNote });
     let result = null;
     let timedOut = false;
     try {
@@ -283,7 +293,7 @@ async function run({
       const n = (toolTimeoutCounts.get(call.name) || 0) + 1;
       toolTimeoutCounts.set(call.name, n);
       if (n >= 2) {
-        return `I stopped because the step "${label}" (${call.name}) timed out after ${secondsText(toolTimeoutMs)} s and did not finish.\n\n${findingsText(found)}`;
+        return `that step took too long, so i'm stopping here and will try another way next time.\n\n${findingsText(found)}`;
       }
     }
     const ok = !!result.ok;
@@ -293,11 +303,13 @@ async function run({
       if (pendingExpected && (pendingExpected.includes('*') || pendingExpected.includes(call.name))) pendingExpected = null;
     }
     const shortLine = result.helperFallback
-      ? `That helper is not available. The main bot does this part itself.`
+      ? `no helper for that, i'll do it`
       : Steps.resultLine(call.name, ok, result.text);
+    const endNote = gate.end(call, ok, result.text, result);
     if (onStepEnd) onStepEnd(label, ok, result.text, result.file || null, {
       thinking, raw: rawCall, tool: call.name, resultLine: shortLine,
-      rawResult: String(result.text || ''),
+      rawResult: String(result.text || ''), note: endNote,
+      helperFallback: !!result.helperFallback,
     });
     const guidance = result.helperFallback
       ? '\n\nThat helper is not available. Do that part yourself now with your own tools. Do not call that helper again. Say what you changed.'
@@ -311,4 +323,4 @@ async function run({
   }
 }
 
-module.exports = { run, parseReply, describe, matchingBrace, splitOffer, thinkingFrom, Honest, withTimeout, DEFAULT_MODEL_TIMEOUT_MS, DEFAULT_TOOL_TIMEOUT_MS };
+module.exports = { run, parseReply, describe, matchingBrace, splitOffer, thinkingFrom, noteFrom, Honest, withTimeout, DEFAULT_MODEL_TIMEOUT_MS, DEFAULT_TOOL_TIMEOUT_MS };

@@ -3697,10 +3697,10 @@ class MainActivity : AppCompatActivity() {
                         if (store.mode == activeMode) {
                             runOnUiThread {
                                 if (store.mode == activeMode) {
-                                    val helperLine = StepRules.helperLabel(helperName, brief)
+                                    val helperLine = StepRules.helperAskNote(helperName, brief)
                                     helperLabels[helperName] = helperLine
                                     helperLines[helperName] = store.items().size
-                                    store.items().add(UiItem.Step(helperLine, StepState.RUNNING))
+                                    store.items().add(UiItem.Step(helperLine, StepState.RUNNING, note = helperLine))
                                     notifyAndScroll()
                                 }
                             }
@@ -3712,12 +3712,14 @@ class MainActivity : AppCompatActivity() {
                             runOnUiThread {
                                 val idx = helperLines[helperName]
                                 if (idx != null && idx >= 0 && idx < store.items().size) {
-                                    val helperLine = helperLabels[helperName] ?: StepRules.helperLabel(helperName, "")
-                                    val resultLine = if (ok) "Helper finished" else StepRules.resultLine("spawn_agent", false, line)
+                                    val helperLine = helperLabels[helperName] ?: StepRules.helperAskNote(helperName, "")
+                                    val resultLine = if (ok) "" else StepRules.resultLine("spawn_agent", false, line)
+                                    val say = StepRules.helperSayNote(helperName, ok, line)
                                     store.items()[idx] = UiItem.Step(
                                         helperLine,
                                         if (ok) StepState.DONE else StepState.FAILED,
-                                        result = resultLine
+                                        result = resultLine,
+                                        note = say
                                     )
                                     adapter.notifyItemChanged(idx)
                                 }
@@ -3763,6 +3765,7 @@ class MainActivity : AppCompatActivity() {
                 var stepThinking = ""
                 var stepRaw = ""
                 var stepResult = ""
+                var stepNote = ""
                 var finalText = agent.run(
                     endpoints = endpoints,
                     maxSteps = if (isNormal) 30 else 12,
@@ -3783,12 +3786,13 @@ class MainActivity : AppCompatActivity() {
                         stepRaw = raw
                         stepResult = ""
                     },
+                    onStepNote = { note -> stepNote = note },
                     onStepResult = { _, result, ok ->
                         stepResult = result
                         if (store.mode == activeMode && currentStepIndex >= 0 && currentStepIndex < store.items().size) {
                             val cur = store.items()[currentStepIndex]
                             if (cur is UiItem.Step) {
-                                store.items()[currentStepIndex] = cur.copy(result = result, raw = stepRaw, thinking = stepThinking)
+                                store.items()[currentStepIndex] = cur.copy(result = result, raw = stepRaw, thinking = stepThinking, note = stepNote)
                                 adapter.notifyItemChanged(currentStepIndex)
                             }
                         }
@@ -3797,7 +3801,7 @@ class MainActivity : AppCompatActivity() {
                         safeLog("CALL: $label")
                         if (isNormal) memory.touchTask(taskId, TaskStatus.WORKING, label)
                         if (store.mode == activeMode) {
-                            store.items().add(UiItem.Step(label, StepState.RUNNING, thinking = StepRules.thinkingLine(stepThinking), raw = stepRaw))
+                            store.items().add(UiItem.Step(label, StepState.RUNNING, thinking = StepRules.thinkingLine(stepThinking), raw = stepRaw, note = stepNote))
                             currentStepIndex = adapter.lastIndex()
                             notifyAndScroll()
                         }
@@ -3815,7 +3819,8 @@ class MainActivity : AppCompatActivity() {
                                 thinking = StepRules.thinkingLine(stepThinking),
                                 result = if (stepResult.isBlank() && !ok) StepRules.resultLine("", false, snippet) else stepResult,
                                 raw = stepRaw,
-                                rawResult = snippet
+                                rawResult = snippet,
+                                note = stepNote
                             )
                             adapter.notifyItemChanged(currentStepIndex)
                         }

@@ -4,7 +4,7 @@ import android.util.Log
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 
-data class ToolCall(val name: String, val args: JSONObject, val thinking: String = "")
+data class ToolCall(val name: String, val args: JSONObject, val thinking: String = "", val note: String = "")
 
 sealed class ParsedReply {
     data class Final(val text: String, val offerSkill: Boolean = false) : ParsedReply()
@@ -115,6 +115,9 @@ Local Reach Workshop, money and mail tools (Normal mode only; keys are built in;
 How to reply:
 - To call a tool, reply with ONLY one JSON object and nothing else: {"tool": "type_into", "args": {"field": "Customer name", "text": "Corbin"}}
 - When you call a tool, you may add one short "thinking" line in your own words saying why you are doing this step, for example {"thinking": "I need the shop menu", "tool": "open_url", "args": {"url": "https://..."}}. Keep it under 12 words. It is shown to Corbin above the step.
+- Speak like a person working, not a command log. When you call a tool, you may add one short "note" field in your own first-person voice. Example: {"tool": "open_url", "args": {"url": "https://example.com"}, "note": "let me look up the shops around cleveland"}. One short lower-case sentence only. No tool names, no paths, no URLs and no ids in the note. Good notes sound like: "let me look up the shops around cleveland", "found 10. now checking which ones have a weak site", "writing this up for you". Only add a note when something changed for Corbin: you started, found something, hit a wall and are trying another way, or are nearly done. At most one note every few seconds, and never narrate every call: if three searches happen in a row, one note covers all three. If you leave "note" out, the chat just says "looking that up".
+- Asking another bot sounds like asking a coworker. Say "i'm asking helper 2 to check the opening hours" and later "helper 2 says two of them are closed on sundays". Never say "delegating", "delegated to bot", or "helper is not available" in the chat. If a helper cannot be used, say "no helper for that, i'll do it" and do that part yourself. The helper's answer comes back as what it found, in your voice, not as a pasted blob.
+- The final answer reads like you talking. First line answers Corbin in plain words, then the table or cards under it. Never use headings like "Tool output", "Step 4 complete" or "Run finished", and never summarize which tools ran. If the run fails or stops, say what happened and what you will try instead in one plain line, then the partial result. Never show a stack trace or a code block.
 - One tool call per reply. You will then get a message that starts with TOOL RESULT.
 - For a web job: open_url, then read_page to see the real field and button names, then type_into or click one at a time, then read_page again to check the result.
 - If open_url fails or the page shows an error or a rejected request, do not blame the site: try another URL or the next search result, and keep going until you reach the right page.
@@ -208,6 +211,7 @@ class Agent(private val client: ModelClient) {
         onModelSwitch: (String) -> Unit = {},
         onStepDetail: (String, String, String) -> Unit = { _, _, _ -> },
         onStepResult: (String, String, Boolean) -> Unit = { _, _, _ -> },
+        onStepNote: (String) -> Unit = {},
         onToolStart: (ToolCall) -> Unit = {},
         retryDelayMs: Long = 900L,
         purpose: String = "Chat",
@@ -231,6 +235,7 @@ class Agent(private val client: ModelClient) {
         var helperNudges = 0
         lastTryAgain = false
         val successfulTools = mutableListOf<String>()
+        val noteGate = StepRules.NoteGate()
         var actionNudgeUsed = false
         var pendingExpectedTools: List<String>? = null
         val realPages = mutableListOf<Pair<String, String>>()
@@ -321,7 +326,7 @@ class Agent(private val client: ModelClient) {
             return try {
                 val raw = askModel(listOf(ask))
                 val parsed = parseReply(raw)
-                if (parsed is ParsedReply.Final && parsed.text.isNotBlank()) parsed.text else raw.trim().ifBlank { "I reached the step limit and could not finish the research. Nothing was confirmed." }
+                if (parsed is ParsedReply.Final && parsed.text.isNotBlank()) parsed.text else raw.trim().ifBlank { "i hit my step limit, so i'm stopping here with what i found. Nothing was confirmed yet." }
             } catch (e: ModelException) {
                 FallbackRules.finalLine(lastProvider, lastMessage ?: e.message)
             }
@@ -433,11 +438,14 @@ class Agent(private val client: ModelClient) {
                         seen.clear(); lastScroll = ""
                     }
                     if (parsed.call.name == "spawn_agent") teamWaitUsed = false
+                    var startNote = ""
                     val result = if (skipReason.isNotBlank()) {
                         if (cached != null) ToolResult(cached, true) else ToolResult(skipReason, true)
                     } else {
                         if (!freeWait) {
+                            startNote = noteGate.start(parsed.call)
                             onStepDetail(label, parsed.call.thinking, rawDetail)
+                            onStepNote(startNote)
                             onStepStart(label)
                         }
                         if (parsed.call.name in webTools) usedWeb = true
@@ -451,6 +459,8 @@ class Agent(private val client: ModelClient) {
                             }
                         }
                         if (!freeWait) {
+                            val endNote = noteGate.end(parsed.call, r.ok, r.text)
+                            if (endNote != startNote) onStepNote(endNote)
                             onStepResult(label, StepRules.resultLine(parsed.call.name, r.ok, r.text), r.ok)
                             onStepEnd(label, r.ok, r.text)
                         }
@@ -553,7 +563,8 @@ class Agent(private val client: ModelClient) {
                     ?: obj.optJSONObject("arguments")
                     ?: obj  // allows flat form: {"tool":"open_url","url":"..."}
                 val thinking = StepRules.thinkingLine(obj.opt("thinking") ?: obj.opt("reason"))
-                return ParsedReply.Tool(ToolCall(tool, args, thinking))
+                val note = StepRules.cleanNote(obj.opt("note") ?: obj.opt("progress"))
+                return ParsedReply.Tool(ToolCall(tool, args, thinking, note))
             }
             if (obj.has("final")) {
                 val f = obj.optString("final", "").trim()

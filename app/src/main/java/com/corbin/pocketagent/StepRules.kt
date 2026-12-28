@@ -203,6 +203,200 @@ object StepRules {
         }
     }
 
+    // Piece 57: first-person progress notes. One short lower-case sentence, no machine text.
+    private val TOOL_WORDS = Regex("(?i)\\b(web_search|open_url|read_page|delegate_to_bot|spawn_agent|read_inbox|join_delegations|write_file|make_file|run_command|run_shell|tool|args)\\b")
+    private val PATH_TEXT = Regex("""(^|\s)(?:/[\w.-]+){2,}|[A-Za-z]:\\""")
+
+    fun cleanNote(value: Any?, max: Int = 100): String {
+        var s = value?.toString().orEmpty().trim()
+        if (s.isEmpty() || s.startsWith("{") || s.startsWith("[")) return ""
+        if (TOOL_WORDS.containsMatchIn(s) || s.contains(Regex("(?i)delegat")) || s.contains(Regex("(?i)https?://")) || PATH_TEXT.containsMatchIn(s)) return ""
+        s = clean(s).take(max).trim().trim('"', '\'').trimEnd('.', '!', '?')
+        if (s.isEmpty() || s.contains("{") || s.contains("}")) return ""
+        return s.lowercase()
+    }
+
+    fun noteOf(call: ToolCall): String {
+        val v: Any? = call.note.ifBlank { "" }
+        return cleanNote(v)
+    }
+
+    private fun helperWho(value: String): String = helperName(value).lowercase()
+
+    private fun plainTask(value: String, max: Int = 64): String {
+        var s = value.trim().lineSequence().firstOrNull().orEmpty()
+        s = s.replace(Regex("(?i)https?://\\S+"), "")
+            .replace(Regex("(?i)\\b(?:search|open|read|use|call)\\b\\s+(?:with|first|the|web_search|open_url)\\b.*$"), "").trim()
+        if (s.isEmpty() || TOOL_WORDS.containsMatchIn(s) || PATH_TEXT.containsMatchIn(s) || s.contains("{") || s.contains("}") || s.contains(Regex("(?i)delegat"))) return ""
+        s = clean(s.replace(Regex("(?i)^(?:to\\s+)?"), "")).take(max).lowercase()
+        return s
+    }
+
+    /** Fallback note built from the tool only when the model gives no note. Reads like a person. */
+    fun progressNote(call: ToolCall): String {
+        val a = call.args
+        fun v(vararg names: String): String {
+            for (n in names) { val x = a.optString(n, "").trim(); if (x.isNotEmpty()) return x }
+            return ""
+        }
+        return when (call.name) {
+            "spawn_agent" -> {
+                val who = helperWho(v("name", "helper", "agent"))
+                val what = plainTask(v("brief", "task", "prompt"))
+                when {
+                    who.isNotEmpty() && what.isNotEmpty() -> "i'm asking $who to $what"
+                    who.isNotEmpty() -> "i'm asking $who to help with that"
+                    else -> "i'm asking a helper to help with that"
+                }
+            }
+            "delegate_to_bot" -> {
+                val who = helperWho(v("bot", "name", "agent")).ifBlank { "the other bot" }
+                val what = plainTask(v("task", "brief", "piece"))
+                if (what.isNotEmpty()) "i'm asking $who to $what" else "i'm asking $who to help with that"
+            }
+            "read_inbox", "join_delegations" -> "checking on the helpers now"
+            "send_message" -> "passing a note to the team"
+            "web_search", "open_url", "read_page", "describe_screen", "click", "type_into", "scroll", "wait_for", "go_back", "search_contacts" -> "looking that up"
+            "make_file", "write_file", "lrw_save_draft", "lrw_make_demo", "mail_draft" -> "writing this up for you"
+            "remember", "lrw_note", "lrw_save_lead" -> "saving that"
+            "make_image" -> "making that picture for you"
+            "open_file" -> "opening that for you"
+            "ask" -> "i need one quick answer from you"
+            else -> "working on that"
+        }
+    }
+
+    /** Group used by the merge rule: consecutive calls in one group get one note. */
+    fun noteGroup(call: ToolCall): String {
+        val a = call.args
+        fun v(vararg names: String): String {
+            for (n in names) { val x = a.optString(n, "").trim(); if (x.isNotEmpty()) return x }
+            return ""
+        }
+        return when (call.name) {
+            "web_search", "open_url", "read_page", "describe_screen", "click", "type_into", "scroll", "wait_for", "go_back", "search_contacts" -> "web"
+            "spawn_agent" -> "helper:" + helperWho(v("name", "helper", "agent")).ifBlank { "helper" }
+            "delegate_to_bot" -> "helper:" + helperWho(v("bot", "name", "agent")).ifBlank { "other" }
+            "read_inbox", "join_delegations" -> "helper:inbox"
+            "send_message" -> "helper:message"
+            "make_file", "write_file", "lrw_save_draft", "lrw_make_demo", "mail_draft" -> "write"
+            else -> "tool:" + call.name
+        }
+    }
+
+    fun helperReport(text: String): String {
+        val raw = text.trim()
+        if (raw.isEmpty() || raw.startsWith("No hand-offs") || raw.startsWith("No matching hand-offs")) return ""
+        var who = ""
+        var body = ""
+        val from = Regex("(?i)From\\s+(helper[\\s_-]*\\d+|[A-Za-z0-9 _-]{2,30}):\\s*([^\\n]+)").find(raw)
+        if (from != null) {
+            who = helperWho(from.groupValues[1])
+            body = from.groupValues[2]
+        } else {
+            val joined = Regex("\\[\\d+\\]\\s*([^—\\n-]+?)\\s*[—-]\\s*(?:done|failed|timeout)[^\\n]*\\n+([^\\n]+)").find(raw)
+            if (joined != null) {
+                who = helperWho(joined.groupValues[1]).ifBlank { clean(joined.groupValues[1]).take(30).lowercase() }
+                body = joined.groupValues[2]
+            }
+        }
+        if (body.isEmpty()) return ""
+        body = body.replace(Regex("(?i)https?://\\S+"), "").replace(Regex("(?i)\\bLink:\\s*"), "").replace(Regex("^\\s*[-*]\\s*"), "").trim()
+        val first = body.split(Regex("(?<=[.!?])\\s+")).firstOrNull().orEmpty()
+        val sentence = cleanNote(first, 92)
+        if (sentence.isEmpty()) return ""
+        return if (who.isNotEmpty()) "$who says $sentence" else "the helpers say $sentence"
+    }
+
+    /** Person-voice note for a step result: helper report, missing helper, or a plain setback. */
+    fun resultNote(call: ToolCall, ok: Boolean, text: String, helperFallback: Boolean = false): String {
+        val raw = text
+        val helperTool = call.name in listOf("spawn_agent", "delegate_to_bot", "read_inbox", "join_delegations", "send_message")
+        val missing = helperTool && (helperFallback || Regex("(?i)helpers are not available|no active bot named|not available here|no helper|helpers are off").containsMatchIn(raw))
+        if (missing) return "no helper for that, i'll do it"
+        if (call.name == "spawn_agent") return if (ok) "" else "that helper didn't work, so i'll do it"
+        if (helperTool) {
+            if (call.name == "send_message") return ""
+            if (!ok) return "the helper didn't come back with an answer, so i'll do it"
+            if (raw.startsWith("Started hand-off")) return ""
+            val report = helperReport(raw)
+            if (report.isNotEmpty()) return report
+            if (call.name == "read_inbox" || call.name == "join_delegations") return "the helpers are back and i have their answers"
+            return ""
+        }
+        if (!ok) return "that hit a wall, so i'm trying another way"
+        return ""
+    }
+
+    /** Plain helper ask note for team rows. Never says delegating. */
+    fun helperAskNote(name: String, brief: String): String {
+        val who = helperWho(name).ifBlank { "a helper" }
+        val what = plainTask(brief)
+        return if (what.isNotEmpty()) "i'm asking $who to $what" else "i'm asking $who to help with that"
+    }
+
+    /** Plain helper report note for team rows. Never pastes a blob or says delegating. */
+    fun helperSayNote(name: String, ok: Boolean, line: String): String {
+        if (!ok) return "that helper didn't work, so i'll do it"
+        val report = helperReport("From $name: $line")
+        if (report.isNotEmpty()) return report
+        return "the helpers are back and i have their answers"
+    }
+
+    /** Live merge gate for one run: one note per group and at most one note every three steps. */
+    class NoteGate {
+        private var index = -1
+        private var lastGroup = ""
+        private var lastEmitted = -99
+        private var lastWasHelper = false
+        private var current = ""
+
+        private fun accept(call: ToolCall, text: String, force: Boolean): String {
+            if (text.isEmpty()) return ""
+            val group = noteGroup(call)
+            val helper = group.startsWith("helper")
+            if (!force && index > 0) {
+                if (group == lastGroup) return ""
+                if (!helper && !lastWasHelper && lastEmitted >= 0 && index - lastEmitted < 2) return ""
+            }
+            lastGroup = group
+            lastEmitted = index
+            lastWasHelper = helper
+            return text
+        }
+
+        fun start(call: ToolCall): String {
+            index++
+            val text = noteOf(call).ifBlank { progressNote(call) }
+            current = accept(call, text, false)
+            return current
+        }
+
+        fun end(call: ToolCall, ok: Boolean, text: String, helperFallback: Boolean = false): String {
+            val next = resultNote(call, ok, text, helperFallback)
+            if (next.isEmpty()) return current
+            if (current.isNotEmpty()) { current = next; return current }
+            current = accept(call, next, true)
+            return current
+        }
+    }
+
+    data class NoteStep(val call: ToolCall, val ok: Boolean = true, val text: String = "", val helperFallback: Boolean = false)
+    data class PlannedNote(val index: Int, val note: String)
+
+    /** Pure note plan for a step list. Mirrors desktop Steps.planNotes exactly. */
+    fun planNotes(steps: List<NoteStep>): List<PlannedNote> {
+        val gate = NoteGate()
+        val out = ArrayList<PlannedNote>()
+        for (i in steps.indices) {
+            val st = steps[i]
+            gate.start(st.call)
+            val end = gate.end(st.call, st.ok, st.text, st.helperFallback)
+            if (end.isNotEmpty()) out.add(PlannedNote(i, end))
+        }
+        return out
+    }
+
     fun isJsonText(text: String): Boolean {
         val s = text.trim()
         if (!s.startsWith("{") && !s.startsWith("[")) return false

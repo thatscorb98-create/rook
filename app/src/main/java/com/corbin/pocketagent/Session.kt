@@ -11,7 +11,8 @@ sealed class UiItem {
         val thinking: String = "",
         val result: String = "",
         val raw: String = "",
-        val rawResult: String = ""
+        val rawResult: String = "",
+        val note: String = ""
     ) : UiItem()
     data class Ask(val id: Long, val question: String, var answer: String? = null) : UiItem()
     data class PhoneSetup(val text: String) : UiItem()

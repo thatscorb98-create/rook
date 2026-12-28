@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.50.0" to listOf(
+            "Rook now talks while it works, in its own first-person voice. Short notes appear under Rook's avatar like 'let me look up the shops around cleveland', 'found 10. now checking which ones have a weak site' and 'writing this up for you', with a quiet working marker and no bubble border. No tool names, paths or JSON appear in the chat by default.",
+            "Rook merges calls: several searches in a row get one note, not one per call. Asking a helper sounds like a coworker: 'i'm asking helper 2 to check the opening hours' and later 'helper 2 says two of them are closed on sundays'. Never delegating or helper is not available. If a helper is missing, Rook says 'no helper for that, i'll do it' and does the work itself.",
+            "The Show command link is replaced by a tiny ... at the end of a note that opens the real copyable raw call, closed by default and not reopened after reload. Failed steps read as one plain sentence plus what was found. Final answers start with a plain answer, then the table or cards. Desktop uses the same words."
+        ),
         "1.49.0" to listOf(
             "Weekly money review: Local Reach Workshop now has a This week button next to Dashboard. It covers Monday 00:00 to Sunday 23:59 local time, with < and > to step one week and This week to jump back. A week with no events says No activity recorded this week.",
             "Five money cards show invoiced this week, paid this week, still unpaid across all open invoices, deals closed this week with total value, and average deal value. Five work cards show leads found, emails or drafts sent, replies, interested replies, and calls and visits logged, each with +2, -1 or same against last week. Rates show the counts behind each percentage and say Not enough data yet when the base is zero. The last 8 weeks sit in one table, newest first, scrolls sideways inside its card.",

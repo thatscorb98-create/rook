@@ -386,15 +386,22 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             }
             is UiItem.Step -> {
                 val row = holder.itemView
-                row.visibility = View.VISIBLE
                 val icon = row.findViewById<ImageView>(R.id.stepIcon)
                 val tv = row.findViewById<TextView>(R.id.stepText)
+                val working = row.findViewById<TextView>(R.id.stepWorking)
                 val thinking = row.findViewById<TextView>(R.id.stepThinking)
                 val result = row.findViewById<TextView>(R.id.stepResult)
+                val resultRow = row.findViewById<LinearLayout>(R.id.stepResultRow)
                 val toggle = row.findViewById<TextView>(R.id.stepDetailToggle)
                 val detail = row.findViewById<TextView>(R.id.stepDetail)
                 val rawToggle = row.findViewById<TextView>(R.id.stepResultRawToggle)
                 val rawView = row.findViewById<TextView>(R.id.stepResultRaw)
+                val noteText = item.note.trim()
+                // Piece 57: a bot note is the only default text. No tool name, result line or JSON is shown.
+                row.visibility = if (noteText.isBlank()) View.GONE else View.VISIBLE
+                tv.text = noteText
+                tv.setTextColor(if (item.state == StepState.FAILED) palette.errorText else palette.textOnCard)
+                tv.visibility = if (noteText.isBlank()) View.GONE else View.VISIBLE
                 when (item.state) {
                     StepState.RUNNING -> {
                         icon.setImageResource(R.drawable.ic_chevron_right)
@@ -409,44 +416,26 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                         tint(icon, palette.errorText)
                     }
                 }
-                tv.text = item.label
-                tv.setTextColor(palette.stepText)
-                tv.visibility = if (item.label.isBlank()) View.GONE else View.VISIBLE
-                val thinkingText = StepRules.thinkingLine(item.thinking)
-                thinking.text = thinkingText
-                thinking.setTextColor(palette.textSecondary)
-                thinking.visibility = if (thinkingText.isBlank()) View.GONE else View.VISIBLE
-                val resultText = if (item.state == StepState.FAILED) item.result.ifBlank { StepRules.resultLine("", false, item.rawResult) } else item.result
-                result.text = resultText
-                result.setTextColor(if (item.state == StepState.FAILED) palette.errorText else palette.textSecondary)
-                result.visibility = if (resultText.isBlank()) View.GONE else View.VISIBLE
+                working.setTextColor(palette.textSecondary)
+                working.visibility = if (item.state == StepState.RUNNING && noteText.isNotBlank()) View.VISIBLE else View.GONE
+                thinking.visibility = View.GONE
+                result.visibility = View.GONE
+                resultRow.visibility = View.GONE
+                rawToggle.visibility = View.GONE
+                rawView.visibility = View.GONE
                 val rawText = item.raw.trim()
                 toggle.setTextColor(palette.textSecondary)
                 toggle.visibility = if (rawText.isBlank()) View.GONE else View.VISIBLE
-                detail.text = rawText
+                detail.text = ""
                 detail.setTextColor(palette.textSecondary)
                 detail.visibility = View.GONE
-                toggle.text = "Show command"
+                toggle.text = "..."
+                toggle.contentDescription = "show raw call"
                 toggle.setOnClickListener {
                     val open = detail.visibility == View.VISIBLE
+                    detail.text = if (open) "" else rawText
                     detail.visibility = if (open) View.GONE else View.VISIBLE
-                    toggle.text = if (open) "Show command" else "Hide command"
                 }
-                val rawResult = item.rawResult.trim()
-                val showRaw = rawResult.isNotBlank() && StepRules.isJsonText(rawResult) && resultText.isNotBlank()
-                rawToggle.setTextColor(palette.textSecondary)
-                rawToggle.visibility = if (showRaw) View.VISIBLE else View.GONE
-                rawView.text = if (showRaw) rawResult else ""
-                rawView.setTextColor(palette.textSecondary)
-                rawView.visibility = View.GONE
-                rawToggle.text = "Show raw"
-                rawToggle.setOnClickListener {
-                    if (!showRaw) return@setOnClickListener
-                    val open = rawView.visibility == View.VISIBLE
-                    rawView.visibility = if (open) View.GONE else View.VISIBLE
-                    rawToggle.text = if (open) "Show raw" else "Hide raw"
-                }
-                row.visibility = if (item.label.isBlank()) View.GONE else View.VISIBLE
             }
             is UiItem.Ask -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.card)

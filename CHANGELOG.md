@@ -2,6 +2,17 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.50.0 - 2026-12-28
+
+Piece 57: Rook talks like a person working, not a command log, on phone and desktop. Phone 1.50.0 (versionCode 75), desktop 0.34.0.
+
+- **Progress notes in Rook's own voice:** the model writes one short lower-case `note` in each tool step output. The chat shows it under Rook's avatar with a quiet `working` marker and no bubble border, for example `let me look up the shops around cleveland`, `found 10. now checking which ones have a weak site`, `helper 2 is checking their hours, 4 of 10 done`, `writing this up for you`. No tool names, paths, arrows, ids or JSON appear in the default view. If the model gives no note, a human fallback from the tool is used (`looking that up`, `writing this up for you`).
+- **Merge rule:** consecutive calls in the same group (for example three searches in a row) post one note, with at most one non-helper note every three steps. Helper asks and reports each keep their own plain line.
+- **Helper calls sound like a coworker:** `i'm asking helper 2 to check the opening hours` and later `helper 2 says two of them are closed on sundays`. The words `delegating`, `delegated to bot` and `helper is not available` never appear in chat. A missing or failed helper is replaced plainly: `no helper for that, i'll do it`.
+- **Quiet raw view:** the `Show command` link is gone. Each note ends with a tiny `...` control that opens the real copyable raw call; raw text is not in the page until opened, and it starts closed for every step with no reopen after reload. Failed steps read as one plain sentence (`that hit a wall, so i'm trying another way`) plus the partial result.
+- **Final answer and stop:** the first line answers in plain words, then the table or cards. Stop or timeout messages are one plain line from Rook plus what was found, with no tool summary, stack trace or code block. Piece 55 file cards, markdown tables and rendered viewer are unchanged.
+- **Version:** phone 1.50.0 (versionCode 75), desktop 0.34.0. Backup branch `backup-before-p57-person-voice` at `ffe63cb`. Proof in `docs/proof-p57/`.
+
 ## 1.49.0 - 2026-12-28
 
 Piece 56: Local Reach Workshop weekly money review on phone and desktop. Phone 1.49.0 (versionCode 74), desktop 0.33.0.

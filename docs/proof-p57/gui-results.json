@@ -1,0 +1,46 @@
+{
+  "results": [
+    {
+      "name": "shared note plan narrated the multi-helper run",
+      "pass": true,
+      "detail": "[\"i'm asking helper 1 to look up 10 auto repair shops around cleveland\",\"i'm asking helper 2 to check the opening hours\",\"helper 1 says six of the ten shops have a weak or missing website\",\"helper 2 says two of them are closed on sundays\",\"writing this up for you\"]"
+    },
+    {
+      "name": "run shows notes under bot avatar with working marker",
+      "pass": true,
+      "detail": "{\"working\":1,\"notes\":[\"i'm asking helper 1 to look up 10 auto repair shops around cleveland\",\"i'm asking helper 2 to check the opening hours\",\"helper 1 says six of the ten shops have a weak or missing website\",\"helper 2 says two of them are closed on sundays\",\"writing this up for you\"],\"avatars\":5}"
+    },
+    {
+      "name": "final answer answers first and keeps markdown table",
+      "pass": true,
+      "detail": "table=true rows=4"
+    },
+    {
+      "name": "default DOM has zero machine text and no delegat",
+      "pass": true,
+      "detail": "{\"machine\":false,\"delegat\":false,\"showCommand\":false}"
+    },
+    {
+      "name": "raw view starts closed with empty text and a tiny ... control",
+      "pass": true,
+      "detail": "{\"rawDefault\":\"\",\"hidden\":true,\"btn\":\"...\"}"
+    },
+    {
+      "name": "raw view opens the real copyable call and state stays per step",
+      "pass": true,
+      "detail": "{\"visible\":true,\"text\":\"{\\\"tool\\\":\\\"spawn_agent\\\",\\\"args\\\":{\\\"name\\\":\\\"helper1\\\",\\\"brief\\\":\\\"look up 10 auto repair shops around cleveland\\\"}}\",\"userSelect\":\"text\",\"secondHidden\":true}"
+    },
+    {
+      "name": "raw view closes again",
+      "pass": true,
+      "detail": "{\"hidden\":true,\"text\":\"{\\\"tool\\\":\\\"spawn_agent\\\",\\\"args\\\":{\\\"name\\\":\\\"helper1\\\",\\\"brief\\\":\\\"look up 10 auto repair shops around cleveland\\\"}}\"}"
+    },
+    {
+      "name": "failed step reads as plain sentence plus partial result",
+      "pass": true,
+      "detail": "{\"failedNote\":\"that hit a wall, so i'm trying another way\",\"bad\":false}"
+    }
+  ],
+  "checks": 8,
+  "failed": 0
+}
