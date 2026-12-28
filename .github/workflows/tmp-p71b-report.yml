@@ -1,0 +1,26 @@
+name: tmp p71b report
+on:
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Update report and remove temp workflows
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://tmpfiles.org/dl/1798477582.ec27377f84e41890/wHA68EpI3V6R/report.md" -o docs/proof-p71b/REPORT.md
+          grep -q "7b9f99370716682e204f635853da22d2db1d899ce520c848a282812aa05c5333" docs/proof-p71b/REPORT.md
+          git rm -f .github/workflows/tmp-p71b-apply.yml .github/workflows/tmp-p71b-report.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; else
+            git commit -m "docs: Piece 71b report with release sizes and sha256"
+            git push
+          fi
+          git log -1 --format="COMMIT=%H"
