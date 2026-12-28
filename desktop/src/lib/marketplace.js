@@ -254,11 +254,38 @@ function scanBotSecrets(b, prefix = '') {
   return null;
 }
 
+function scanSettingsValue(value, path) {
+  if (value == null) return null;
+  if (typeof value === 'string') {
+    const hit = secretShapeIn(value);
+    return hit ? { field: path, label: hit } : null;
+  }
+  if (Array.isArray(value)) {
+    for (let i = 0; i < value.length; i++) {
+      const h = scanSettingsValue(value[i], `${path} ${i + 1}`);
+      if (h) return h;
+    }
+    return null;
+  }
+  if (typeof value === 'object') {
+    for (const k of Object.keys(value)) {
+      const h = scanSettingsValue(value[k], path === 'team settings' ? `team settings ${k}` : `${path} ${k}`);
+      if (h) return h;
+    }
+  }
+  return null;
+}
+
 function scanPackSecrets(raw) {
   if (!raw || typeof raw !== 'object') return null;
   if (raw.kind === 'team' && raw.team) {
     const hitHandoff = secretShapeIn(raw.team.handoff);
     if (hitHandoff) return { field: 'team handoff', label: hitHandoff };
+    const settings = raw.team.settings && typeof raw.team.settings === 'object' ? raw.team.settings : null;
+    if (settings) {
+      const hit = scanSettingsValue(settings, 'team settings');
+      if (hit) return hit;
+    }
     for (const b of (Array.isArray(raw.team.bots) ? raw.team.bots : [])) {
       const name = cleanText(b && b.name) || 'Bot';
       const hit = scanBotSecrets(b, `bot "${name}"`);
@@ -360,7 +387,38 @@ function normalizePackObject(o) {
       if (!n.ok) return n;
       bots.push(n.bot);
     }
-    return { ok: true, kind: 'team', teamName, handoff, bots };
+    const rawSettings = team.settings && typeof team.settings === 'object' && !Array.isArray(team.settings) ? team.settings : null;
+    let settings = null;
+    if (rawSettings) {
+      const rulesIn = rawSettings.rules && typeof rawSettings.rules === 'object' ? rawSettings.rules : {};
+      const cleanMap = (m, valueFn) => {
+        const out = {};
+        if (m && typeof m === 'object' && !Array.isArray(m)) {
+          for (const k of Object.keys(m)) {
+            const name = cleanText(k);
+            if (!name) continue;
+            const v = valueFn(m[k]);
+            if (v != null) out[name] = v;
+          }
+        }
+        return out;
+      };
+      const apps = cleanMap(rulesIn.apps, (v) => (Array.isArray(v) ? v.map((x) => cleanText(x)).filter((x) => Permissions.APPS.some((a) => a.key === x)) : null));
+      const lim = Number(rulesIn.stepLimit);
+      settings = {
+        lead: cleanText(rawSettings.lead).slice(0, Nav.MAX_NAME),
+        rules: {
+          models: cleanMap(rulesIn.models, (v) => { const s = cleanText(v).slice(0, 60); return s || null; }),
+          apps,
+          stepLimit: Number.isFinite(lim) ? Math.min(8, Math.max(1, Math.trunc(lim))) : 4,
+          requireSend: rulesIn.requireSend == null ? true : !!rulesIn.requireSend,
+          requirePay: rulesIn.requirePay == null ? true : !!rulesIn.requirePay,
+          requireDelete: rulesIn.requireDelete == null ? true : !!rulesIn.requireDelete,
+        },
+      };
+      if (!settings.lead) settings.lead = '';
+    }
+    return { ok: true, kind: 'team', teamName, handoff, bots, settings };
   }
   // Old v1 pack missing kind: treat as a single bot when bot is present.
   if (o.bot && typeof o.bot === 'object') {
@@ -386,6 +444,8 @@ function previewFor(norm, existing) {
   if (norm.kind === 'team') {
     return {
       kind: 'team', name: norm.teamName, purpose: norm.handoff, handoff: norm.handoff,
+      settings: norm.settings || null,
+      settingsLine: norm.settings ? `Lead: ${norm.settings.lead || 'first chosen bot'} · Step limit: ${norm.settings.rules.stepLimit}` : '',
       bots, botNames: bots.map((b) => b.name), skillNames: bots.flatMap((b) => b.skillNames),
       toolsLine: bots.map((b) => `${b.name}: ${b.toolsLine}`).join('; '),
     };
@@ -401,7 +461,7 @@ function parsePack(text, existing = []) {
   if (hit) return { ok: false, error: refusal(hit), field: hit.field, refused: true };
   const norm = normalizePackObject(o);
   if (!norm.ok) return norm;
-  return { ok: true, kind: norm.kind, teamName: norm.teamName, handoff: norm.handoff, bots: norm.bots, preview: previewFor(norm, existing) };
+  return { ok: true, kind: norm.kind, teamName: norm.teamName, handoff: norm.handoff, bots: norm.bots, settings: norm.settings || null, preview: previewFor(norm, existing) };
 }
 
 function makeBotPackObject(bot, skills, routines) {
@@ -417,7 +477,7 @@ function buildBotPack({ bot, skills = [], routines = [] } = {}) {
   return { ok: true, pack, text, fileName: exportFileName(bot.name || 'bot') };
 }
 
-function buildTeamPack({ name, handoff, members = [] } = {}) {
+function buildTeamPack({ name, handoff, members = [], settings = null } = {}) {
   const teamName = cleanText(name);
   const handoffText = cleanText(handoff);
   if (!teamName) return { ok: false, error: 'A team pack needs a team name.' };
@@ -430,6 +490,7 @@ function buildTeamPack({ name, handoff, members = [] } = {}) {
     format: FORMAT, version: VERSION, kind: 'team',
     team: { name: teamName, handoff: handoffText, bots: list.map((m) => botToPackBot(m && m.bot, m && m.skills, m && m.routines)) },
   };
+  if (settings && typeof settings === 'object') pack.team.settings = settings;
   const hit = scanPackSecrets(pack);
   if (hit) return { ok: false, error: refusal(hit), field: hit.field, refused: true };
   return { ok: true, pack, text: JSON.stringify(pack, null, 2), fileName: exportFileName(teamName) };

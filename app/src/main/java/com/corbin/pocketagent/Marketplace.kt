@@ -61,7 +61,8 @@ data class PackResult(
     val preview: PreviewBot? = null,
     val error: String = "",
     val field: String = "",
-    val refused: Boolean = false
+    val refused: Boolean = false,
+    val settings: JSONObject? = null
 )
 
 data class ExportPackResult(
@@ -276,6 +277,32 @@ object MarketplaceRules {
         return null
     }
 
+    private fun scanSettingsJson(o: Any?, field: String): Pair<String, String>? {
+        return when (o) {
+            is JSONObject -> {
+                val keys = o.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val hit = scanSettingsJson(o.opt(k), if (field == "team settings") "team settings $k" else "$field $k")
+                    if (hit != null) return hit
+                }
+                null
+            }
+            is JSONArray -> {
+                for (i in 0 until o.length()) {
+                    val hit = scanSettingsJson(o.opt(i), field)
+                    if (hit != null) return hit
+                }
+                null
+            }
+            is String -> {
+                val h = secretShapeIn(o)
+                if (h.isNotEmpty()) field to h else null
+            }
+            else -> null
+        }
+    }
+
     fun scanPackSecrets(o: JSONObject): Pair<String, String>? {
         val kind = txt(o, "kind")
         if (kind == "team") {
@@ -288,6 +315,11 @@ object MarketplaceRules {
                 val name = txt(b, "name").ifBlank { "Bot" }
                 val hit = scanBotJson(b, "bot \"$name\"")
                 if (hit != null) return hit
+            }
+            val settings = team.optJSONObject("settings")
+            if (settings != null) {
+                val hs = scanSettingsJson(settings, "team settings")
+                if (hs != null) return hs
             }
             return null
         }
@@ -336,7 +368,7 @@ object MarketplaceRules {
         return ExportPackResult(ok = true, text = pack.toString(2), fileName = exportFileName(bot.name))
     }
 
-    fun buildTeamPack(name: String, handoff: String, members: List<TeamPackMember>): ExportPackResult {
+    fun buildTeamPack(name: String, handoff: String, members: List<TeamPackMember>, settings: JSONObject? = null): ExportPackResult {
         val teamName = name.trim()
         val handoffText = handoff.trim()
         if (teamName.isEmpty()) return ExportPackResult(ok = false, error = "A team pack needs a team name.")
@@ -349,6 +381,7 @@ object MarketplaceRules {
             put("team", JSONObject().apply {
                 put("name", teamName); put("handoff", handoffText)
                 put("bots", JSONArray(members.map { packBotJson(it.bot, it.bot.name, it.skills, it.routines) }))
+                if (settings != null) put("settings", settings)
             })
         }
         scanPackSecrets(pack)?.let { (field, label) ->
@@ -442,7 +475,7 @@ object MarketplaceRules {
                 if (b == null) return PackResult(ok = false, error = err)
                 bots.add(b)
             }
-            return PackResult(ok = true, kind = "team", teamName = teamName, handoff = handoff, bots = bots)
+            return PackResult(ok = true, kind = "team", teamName = teamName, handoff = handoff, bots = bots, settings = team.optJSONObject("settings"))
         }
         if (o.optJSONObject("bot") != null) {
             val (b, err) = normalizePackBot(o.optJSONObject("bot"), null)

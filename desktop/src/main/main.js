@@ -56,6 +56,7 @@ const AutoReview = require('../lib/auto-review');
 const ApprovalInbox = require('../lib/approval-inbox');
 const ModelCenter = require('../lib/models-center');
 const Groups = require('../lib/groups');
+const Teams = require('../lib/teams');
 const RunQueue = require('../lib/run-queue');
 const Video = require('../lib/video');
 const Connections = require('../lib/connections');
@@ -2489,6 +2490,311 @@ function startGroupCheckTimer() {
   groupCheckTimer = setInterval(() => { runScheduledCheckin().catch(() => {}); }, 20000);
 }
 
+// ---- Piece 72: saved teams, team rules, team run, history and .rookpack settings ----
+let runningTeamId = null;
+let teamAbort = null;
+
+function teamBotsRaw(db) {
+  return (Array.isArray(db.bots) ? db.bots : []).filter((b) => b && !b.archived);
+}
+
+function teamMembersOf(db, team) {
+  return ((team && team.botIds) || []).map((id) => (db.bots || []).find((b) => Number(b.id) === Number(id))).filter((b) => b && !b.archived);
+}
+
+function teamPublicBot(bot) {
+  return { id: Number(bot.id), name: String(bot.name || 'Bot'), job: String(bot.job || ''), color: String(bot.color || 'blue'), archived: !!bot.archived, model: String(bot.model || '') };
+}
+
+function teamPublicRecord(db, team) {
+  const members = teamMembersOf(db, team);
+  const bots = members.map(teamPublicBot);
+  const lead = Teams.selectLead(team, bots);
+  const rules = Teams.normalizeRules(team.rules, bots);
+  const runs = Teams.historyRows(db.teamRuns || [], team.id, 5).map(Teams.historyEntry);
+  return {
+    id: Number(team.id), name: String(team.name || 'Team'), botIds: (team.botIds || []).map(Number),
+    handoff: String(team.handoff || ''), createdAt: Number(team.createdAt) || 0, updatedAt: Number(team.updatedAt) || 0,
+    leadId: lead ? Number(lead.id) : null, leadName: lead ? String(lead.name || 'Bot') : '',
+    rules, bots: members.map((b) => ({
+      ...teamPublicBot(b), role: Teams.roleOf(b),
+      model: Teams.modelFor(rules, b), modelSet: String((rules.models || {})[String(b.id)] || ''),
+      allowedApps: Teams.allowedAppsFor(rules, b), isLead: !!lead && Number(lead.id) === Number(b.id),
+    })),
+    history: runs,
+  };
+}
+
+function teamsState() {
+  if (mode === ABLITERATED) {
+    return { ok: true, off: true, line: Teams.OFF_LINE, body: Teams.OFF_BODY, teams: [], bots: [], apps: [], maxBots: 0, minBots: 2, maxStepLimit: Teams.MAX_STEP_LIMIT, defaultStepLimit: Teams.DEFAULT_STEP_LIMIT };
+  }
+  const db = store.load();
+  const bots = teamBotsRaw(db).map(teamPublicBot).sort((a, b) => (a.id === 1 ? -1 : 0) - (b.id === 1 ? -1 : 0) || a.name.localeCompare(b.name));
+  const teams = (Array.isArray(db.teams) ? db.teams : []).slice()
+    .sort((a, b) => (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0) || Number(b.id) - Number(a.id))
+    .map((t) => teamPublicRecord(db, t));
+  return {
+    ok: true, off: false, teams, bots, apps: Permissions.APPS.map((a) => ({ key: a.key, label: a.label, help: a.help || '' })),
+    maxBots: Teams.MAX_BOTS, minBots: Teams.MIN_BOTS, maxStepLimit: Teams.MAX_STEP_LIMIT, defaultStepLimit: Teams.DEFAULT_STEP_LIMIT,
+  };
+}
+
+function teamChatPublic(db, team) {
+  const pub = teamPublicRecord(db, team);
+  const messages = (Array.isArray(db.teamMessages) ? db.teamMessages : [])
+    .filter((m) => Number(m.teamId) === Number(team.id)).slice().sort((a, b) => (Number(a.id) || 0) - (Number(b.id) || 0));
+  return { ok: true, off: false, team: pub, bots: pub.bots, leadId: pub.leadId, messages, history: pub.history };
+}
+
+function teamChatState(teamId) {
+  if (mode === ABLITERATED) return { ok: true, off: true, line: Teams.OFF_LINE, body: Teams.OFF_BODY };
+  const db = store.load();
+  const team = (Array.isArray(db.teams) ? db.teams : []).find((t) => Number(t.id) === Number(teamId));
+  if (!team) return { ok: false, error: 'That team was not found.' };
+  return teamChatPublic(db, team);
+}
+
+function saveTeamRecord(db, payload, existing = null) {
+  const now = Date.now();
+  const name = String(payload.name != null ? payload.name : (existing ? existing.name : '')).trim();
+  const botIds = [...new Set((Array.isArray(payload.botIds) ? payload.botIds : (existing ? existing.botIds : [])).map(Number).filter((x) => Number.isFinite(x) && x > 0))];
+  const err = Teams.validateTeam(name, botIds, db.bots || [], mode === ABLITERATED);
+  if (err) return { ok: false, error: err };
+  const members = botIds.map((id) => (db.bots || []).find((b) => Number(b.id) === id)).filter(Boolean);
+  let leadId = payload.leadId != null ? Number(payload.leadId) : (existing ? Number(existing.leadId) : -1);
+  if (!botIds.includes(leadId)) leadId = members.find((b) => Number(b.id) === 1) ? 1 : Number(botIds[0]);
+  const leadErr = Teams.validateLead({ botIds }, leadId, db.bots || []);
+  if (leadErr) return { ok: false, error: leadErr };
+  const rules = Teams.normalizeRules(payload.rules != null ? payload.rules : (existing ? existing.rules : {}), members);
+  const handoff = String(payload.handoff != null ? payload.handoff : (existing ? existing.handoff : '')).trim().slice(0, 1000);
+  if (!existing) {
+    if (!Array.isArray(db.teams)) db.teams = [];
+    const rec = { id: store.nextId(db.teams, 'teams'), name, botIds, leadId, rules, handoff, createdAt: now, updatedAt: now };
+    db.teams.push(rec);
+    return { ok: true, team: rec, message: `Created team ${name}. Lead: ${leadName(db, rec)}.` };
+  }
+  existing.name = name;
+  existing.botIds = botIds;
+  existing.leadId = leadId;
+  existing.rules = rules;
+  existing.handoff = handoff;
+  existing.updatedAt = now;
+  return { ok: true, team: existing, message: `Saved team ${name}. Lead: ${leadName(db, existing)}.` };
+}
+
+function leadName(db, team) {
+  const lead = Teams.selectLead(team, teamMembersOf(db, team).map(teamPublicBot));
+  return lead ? lead.name : 'Rook';
+}
+
+async function addTeamMessage(teamId, opts) {
+  if (mode === ABLITERATED) return null;
+  let saved = null;
+  await syncService.applyLocal(() => {
+    if (mode === ABLITERATED) return;
+    const db = store.load();
+    if (!Array.isArray(db.teamMessages)) db.teamMessages = [];
+    const rec = {
+      id: store.nextId(db.teamMessages, 'teamMessages'), teamId: Number(teamId), botId: Number(opts.botId) || 0,
+      senderName: String(opts.senderName || ''), color: String(opts.color || 'blue'), text: String(opts.text || ''),
+      isUser: !!opts.isUser, kind: String(opts.kind || 'text'), createdAt: Date.now(),
+    };
+    if (opts.table && Array.isArray(opts.table)) rec.table = opts.table.map((r) => ({ bot: String(r.bot || ''), step: String(r.step || ''), result: String(r.result || ''), status: r.status === 'skipped' ? 'skipped' : 'done' }));
+    db.teamMessages.push(rec);
+    store.save();
+    saved = rec;
+  });
+  return saved;
+}
+
+const TEAM_SELF_APPROVING = ['gmail_send', 'mail_send', 'send_sms', 'request_payment', 'stripe_payment_link', 'stripe_refund', 'payment_use', 'payment_handoff', 'booking_confirm', 'vault_use', ...Connections.TOOL_NAMES];
+
+async function teamAskBot(team, rules, bot, prompt, eps, signal, onStep) {
+  const overlay = Teams.overlayBot(bot, rules);
+  const botMemory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, botId: Number(bot.id) });
+  botMemory.permissionBot = () => overlay;
+  const skills = typeof botMemory.listSkills === 'function' ? botMemory.listSkills() : [];
+  const others = teamMembersOf(store.load(), team).filter((b) => Number(b.id) !== Number(bot.id)).map(teamPublicBot);
+  const system = Prompt.groupSystem(overlay, botMemory.promptBlock(prompt), skills, others, 0, '', { maxAnswers: 1, maxHandoffs: 0 });
+  const approve = async (details = {}) => {
+    const tool = String(details.tool || details.action || '').trim();
+    const ctx = { botId: Number(bot.id), botName: String(bot.name || 'Bot'), chat: `Team: ${String(team.name || 'Team').slice(0, 60)}` };
+    if (Teams.requiresApproval(rules, tool)) return approvalInbox.ask(details, ctx);
+    return askApproval(details.action || tool, details, ctx);
+  };
+  const preApproval = async (name, args) => {
+    if (!Teams.requiresApproval(rules, name)) return null;
+    if (TEAM_SELF_APPROVING.includes(name)) return null;
+    const argText = Teams.oneLine(JSON.stringify(args || {}), 200);
+    return { needs: true, details: { action: name, tool: name, title: `Team: ${String(team.name || 'Team')}`, asked: `${bot.name} wants to use ${name}`, detail: argText || 'Team rule requires an approval card.', extra: '', target: argText } };
+  };
+  const runner = new Tools.ToolRunner({
+    memory: botMemory, files, readers: Readers, keys, ownEmail, connections, timers: timerService, alarms: alarmService, team, agentName: bot.name, depth: 1,
+    approve, web: webBrowser,
+    onFileMade: (file) => { let bytes = 0; try { bytes = fs.statSync(file).size; } catch (e) { /* size optional */ } sendEvent({ type: 'file', name: path.basename(file), path: file, bytes }); },
+    libraryAdd: (item) => syncService.recordLibraryItem(item),
+    vault: vaultTool, payment: paymentTool,
+    onBlocked: (line) => { logPermissionBlock(line); if (mode === NORMAL) onStep(line).catch(() => {}); },
+  });
+  runner.preApproval = preApproval;
+  const model = Teams.modelFor(rules, bot) || overlay.model || '';
+  const botEps = BotModel.resolve(eps, model);
+  const ctl = new AbortController();
+  let timedOut = false;
+  let timer = null;
+  if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener('abort', () => ctl.abort(), { once: true }); }
+  const timeout = new Promise((resolve) => { timer = setTimeout(() => { timedOut = true; ctl.abort(); resolve(null); }, Groups.GroupRules.BOT_TIMEOUT_MS); });
+  try {
+    const work = Promise.resolve().then(() => Agent.run({
+      endpoints: botEps, system, history: [{ role: 'user', content: prompt, attachments: [] }], tools: runner,
+      maxSteps: Teams.stepLimit(rules), purpose: BotModel.purpose('Team', bot.name, model || ''), chatImpl: modelChatHealth, signal: ctl.signal,
+      onStepStart: (label) => { if (mode === NORMAL) sendEvent({ type: 'teamThinking', teamId: Number(team.id), botId: Number(bot.id), name: bot.name, color: bot.color || 'blue', label: String(label || '').slice(0, 50) }); },
+      onStepEnd: () => {},
+      onActionRetry: (ep) => { if (mode === NORMAL && ep) modelHealth.recordActionRetry(ep, 'Team'); },
+      onModelSwitch: (line) => { if (mode === NORMAL) onStep(line).catch(() => {}); },
+    }));
+    const out = await Promise.race([work, timeout]);
+    if (timedOut || out == null) return null;
+    const reply = String(out || '').trim();
+    return reply || null;
+  } catch (e) {
+    if (e && (e.name === 'AbortError' || signal && signal.aborted)) return null;
+    return null;
+  } finally {
+    if (timer) clearTimeout(timer);
+    sendEvent({ type: 'teamThinking', teamId: Number(team.id), botId: null });
+  }
+}
+
+async function runTeamGoal(teamId, goal) {
+  if (mode !== NORMAL) return { ok: false, error: 'Teams: off. Abliterated mode has no teams.' };
+  if (busy || updating || runningTeamId != null) return { ok: false, error: 'Wait for the current task to finish first.' };
+  const clean = String(goal || '').trim();
+  if (!clean) return { ok: true, messages: (teamChatState(teamId) || {}).messages || [] };
+  const db0 = store.load();
+  const team = (Array.isArray(db0.teams) ? db0.teams : []).find((t) => Number(t.id) === Number(teamId));
+  if (!team) return { ok: false, error: 'That team was not found.' };
+  const members = teamMembersOf(db0, team);
+  const tid = Number(team.id);
+  const addMessageEvent = async (opts) => {
+    const msg = await addTeamMessage(tid, opts);
+    if (msg) sendEvent({ type: 'teamMessage', teamId: tid, message: msg });
+    return msg;
+  };
+  const addSystem = (line) => addMessageEvent({ botId: 0, senderName: '', color: '', text: String(line), isUser: false, kind: 'system' });
+  if (members.length < Teams.MIN_BOTS) {
+    await addSystem(`This team needs at least ${Teams.MIN_BOTS} active bots. Open Teams and add another bot.`);
+    return { ok: true, teamId: tid, messages: (teamChatState(tid) || {}).messages || [] };
+  }
+  const eps = endpointsFor(false);
+  await addMessageEvent({ botId: 0, senderName: 'You', color: '', text: clean, isUser: true });
+  if (!eps.length) {
+    await addSystem('This build has no built-in model key, so the team cannot run.');
+    return { ok: true, teamId: tid, messages: (teamChatState(tid) || {}).messages || [] };
+  }
+  busy = true; runningTeamId = tid; teamAbort = new AbortController();
+  const signal = teamAbort.signal;
+  sendEvent({ type: 'teamBusy', teamId: tid, busy: true });
+  const rules = Teams.normalizeRules(team.rules, members.map(teamPublicBot));
+  try {
+    const run = await Teams.runTeamRun({
+      team, bots: members, goal: clean, rules,
+      askLead: async (bot, prompt, modeName) => {
+        sendEvent({ type: 'teamThinking', teamId: tid, botId: Number(bot.id), name: bot.name, color: bot.color || 'blue', label: modeName === 'plan' ? 'planning the steps' : 'writing the answer' });
+        return teamAskBot(team, rules, bot, prompt, eps, signal, addSystem);
+      },
+      askStep: async (bot, step, teamGoal) => {
+        sendEvent({ type: 'teamThinking', teamId: tid, botId: Number(bot.id), name: bot.name, color: bot.color || 'blue', label: `working on: ${Teams.oneLine(step.step, 40)}` });
+        return teamAskBot(team, rules, bot, Teams.stepPrompt(bot, step.step, teamGoal), eps, signal, addSystem);
+      },
+      addSystem,
+      addBubble: async (name, color, text) => {
+        const mem = teamMembersOf(store.load(), team).find((b) => String(b.name) === String(name));
+        await addMessageEvent({ botId: mem ? Number(mem.id) : 0, senderName: name, color, text, isUser: false, kind: 'text' });
+      },
+    });
+    await addMessageEvent({ botId: 0, senderName: '', color: '', text: 'Who did what', isUser: false, kind: 'table', table: run.table });
+    let savedRun = null;
+    await syncService.applyLocal(() => {
+      if (mode === ABLITERATED) return;
+      const db = store.load();
+      if (!Array.isArray(db.teamRuns)) db.teamRuns = [];
+      savedRun = { id: store.nextId(db.teamRuns, 'teamRuns'), ...run };
+      db.teamRuns.push(savedRun);
+      store.save();
+    });
+    sendEvent({ type: 'teamRunDone', teamId: tid, run: savedRun });
+    sendEvent({ type: 'teamsUpdated' });
+  } catch (e) {
+    if (mode === NORMAL) await addSystem(Fallback.finalLine(null, e && e.message ? e.message : 'unknown error'));
+  } finally {
+    busy = false; runningTeamId = null; teamAbort = null;
+    sendEvent({ type: 'teamThinking', teamId: tid, botId: null });
+    sendEvent({ type: 'teamBusy', teamId: tid, busy: false });
+  }
+  return { ok: true, teamId: tid, messages: (teamChatState(tid) || {}).messages || [] };
+}
+
+function teamPackFor(db, team) {
+  const members = teamMembersOf(db, team);
+  const lead = Teams.selectLead(team, members.map(teamPublicBot));
+  const handoff = String(team.handoff || '').trim() || `Lead ${lead ? lead.name : 'Rook'} splits the goal into steps and hands them to the team.`;
+  return Marketplace.buildTeamPack({
+    name: team.name, handoff,
+    members: members.map((bot) => ({ bot, skills: marketplaceSkillsFor(db, bot.id), routines: marketplaceRoutinesFor(db, bot.id) })),
+    settings: Teams.settingsForPack(team, db.bots || []),
+  });
+}
+
+async function commitTeamPackText(packText, sourceLabel = 'team pack') {
+  if (mode === ABLITERATED) return { ok: false, error: Marketplace.ABLITERATED_BODY };
+  if (!packText) return { ok: false, error: 'That pack is empty.' };
+  const db = store.load();
+  const res = Marketplace.parsePack(packText, db.bots || []);
+  if (!res.ok) return { ok: false, error: res.error, field: res.field, refused: !!res.refused };
+  if (res.kind !== 'team') return { ok: false, error: 'That file is a bot pack, not a team pack.' };
+  const now = Date.now();
+  const added = [];
+  const memberIds = [];
+  for (const pb of res.bots) {
+    let existing = (db.bots || []).find((b) => b && !b.archived && String(b.name || '').toLowerCase() === String(pb.name || '').toLowerCase());
+    if (!existing) {
+      const targetName = Marketplace.uniquePackName(pb.name, db.bots || []);
+      const rec = Marketplace.recordFromPackBot(pb, targetName, now);
+      const id = db.bots.reduce((m, b) => Math.max(m, Number(b.id) || 0), 0) + 1;
+      const bot = { id, ...rec.bot };
+      db.bots.push(bot);
+      added.push({ id, name: targetName, originalName: pb.name, skills: rec.skills.length, routines: rec.routines.length });
+      for (const s of rec.skills) db.skills.push({ id: store.nextId(db.skills, 'skills'), botId: id, name: s.name, whenToUse: s.whenToUse, steps: s.steps, createdAt: now, updatedAt: now });
+      for (const r of rec.routines) db.routines.push({ id: store.nextId(db.routines, 'routines'), botId: id, ...r, nextRunAt: 0, lastSnapshot: '', lastTriggerAt: 0, createdAt: now });
+      existing = bot;
+    }
+    if (existing && !memberIds.includes(Number(existing.id))) memberIds.push(Number(existing.id));
+  }
+  if (memberIds.length < Teams.MIN_BOTS) return { ok: false, error: `A team pack needs ${Teams.MIN_BOTS} to ${Teams.MAX_BOTS} bots.` };
+  const members = memberIds.map((id) => db.bots.find((b) => Number(b.id) === id)).filter(Boolean);
+  const existingTeam = (Array.isArray(db.teams) ? db.teams : []).find((t) => String(t.name || '').toLowerCase() === String(res.teamName || '').toLowerCase());
+  const applied = Teams.applySettings(res.settings, members);
+  let leadId = applied.leadId;
+  if (!memberIds.includes(Number(leadId))) leadId = memberIds.includes(1) ? 1 : memberIds[0];
+  let team = existingTeam || null;
+  if (!team) {
+    if (!Array.isArray(db.teams)) db.teams = [];
+    team = { id: store.nextId(db.teams, 'teams'), name: res.teamName, botIds: memberIds, leadId, rules: applied.rules, handoff: res.handoff, createdAt: now, updatedAt: now };
+    db.teams.push(team);
+  } else {
+    team.botIds = memberIds; team.leadId = leadId; team.rules = applied.rules; team.handoff = res.handoff; team.updatedAt = now;
+  }
+  marketplaceStore.recordAdded({ kind: 'team', name: team.name, source: sourceLabel, botNames: members.map((b) => b.name), at: now });
+  store.save();
+  syncService.requestSync();
+  sendEvent({ type: 'botsUpdated' });
+  sendEvent({ type: 'teamsUpdated' });
+  const importedSettings = res.settings ? ` Lead: ${leadName(db, team)}. Rules: ${applied.rules.stepLimit} steps.` : '';
+  return { ok: true, added, team: teamPublicRecord(db, team), kind: 'team', message: `Imported team ${team.name} with ${memberIds.length} bots.${importedSettings} ${Marketplace.NO_SECRETS_LINE}` };
+}
+
 function registerIpc() {
   ipcMain.handle('rook:init', () => state());
   ipcMain.on('rook:browserGuest', (e, id) => { webBrowser.attachGuest(id); });
@@ -2913,6 +3219,107 @@ function registerIpc() {
     return syncService.postCheckinNow({ ...(payload || {}), persistConfig: false });
   });
 
+  // Piece 72: saved teams, team rules, team run, history and team pack settings. Abliterated reads/writes nothing.
+  ipcMain.handle('rook:teamsGet', () => teamsState());
+  ipcMain.handle('rook:teamsCreate', async (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Teams.ABLITERATED_ERROR };
+    let out = null;
+    await syncService.applyLocal(() => { if (mode === ABLITERATED) return; const db = store.load(); out = saveTeamRecord(db, payload || {}); if (out.ok) store.save(); });
+    if (!out) return { ok: false, error: Teams.ABLITERATED_ERROR };
+    if (out.ok) sendEvent({ type: 'teamsUpdated' });
+    return out;
+  });
+  ipcMain.handle('rook:teamsUpdate', async (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Teams.ABLITERATED_ERROR };
+    let out = null;
+    await syncService.applyLocal(() => {
+      if (mode === ABLITERATED) return;
+      const db = store.load();
+      const cur = (Array.isArray(db.teams) ? db.teams : []).find((t) => Number(t.id) === Number(payload.id));
+      if (!cur) { out = { ok: false, error: 'That team was not found.' }; return; }
+      out = saveTeamRecord(db, payload || {}, cur);
+      if (out.ok) store.save();
+    });
+    if (!out) return { ok: false, error: Teams.ABLITERATED_ERROR };
+    if (out.ok) sendEvent({ type: 'teamsUpdated' });
+    return out;
+  });
+  ipcMain.handle('rook:teamSetLead', async (e, { id, leadId } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Teams.ABLITERATED_ERROR };
+    const db = store.load();
+    const cur = (Array.isArray(db.teams) ? db.teams : []).find((t) => Number(t.id) === Number(id));
+    if (!cur) return { ok: false, error: 'That team was not found.' };
+    const err = Teams.validateLead(cur, Number(leadId), db.bots || []);
+    if (err) return { ok: false, error: err };
+    cur.leadId = Number(leadId);
+    cur.updatedAt = Date.now();
+    store.save();
+    sendEvent({ type: 'teamsUpdated' });
+    return { ok: true, team: teamPublicRecord(db, cur), message: `Lead changed to ${leadName(db, cur)}.` };
+  });
+  ipcMain.handle('rook:teamRulesSave', async (e, { id, rules } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Teams.RULES_ABLITERATED };
+    const db = store.load();
+    const cur = (Array.isArray(db.teams) ? db.teams : []).find((t) => Number(t.id) === Number(id));
+    if (!cur) return { ok: false, error: 'That team was not found.' };
+    cur.rules = Teams.normalizeRules(rules || {}, teamMembersOf(db, cur).map(teamPublicBot));
+    cur.updatedAt = Date.now();
+    store.save();
+    sendEvent({ type: 'teamsUpdated' });
+    return { ok: true, team: teamPublicRecord(db, cur), message: 'Saved team rules.' };
+  });
+  ipcMain.handle('rook:teamsDelete', async (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Teams.ABLITERATED_ERROR };
+    let out = null;
+    await syncService.applyLocal(() => {
+      if (mode === ABLITERATED) return;
+      const db = store.load();
+      const list = Array.isArray(db.teams) ? db.teams : [];
+      const cur = list.find((t) => Number(t.id) === Number(id));
+      if (!cur) { out = { ok: false, error: 'That team was not found.' }; return; }
+      db.teams = list.filter((t) => Number(t.id) !== Number(id));
+      db.teamRuns = (Array.isArray(db.teamRuns) ? db.teamRuns : []).filter((r) => Number(r.teamId) !== Number(id));
+      db.teamMessages = (Array.isArray(db.teamMessages) ? db.teamMessages : []).filter((m) => Number(m.teamId) !== Number(id));
+      store.save();
+      out = { ok: true, message: `Deleted team ${cur.name}. The bots were kept.` };
+    });
+    if (!out) return { ok: false, error: Teams.ABLITERATED_ERROR };
+    if (out.ok) sendEvent({ type: 'teamsUpdated' });
+    return out;
+  });
+  ipcMain.handle('rook:teamChat', (e, { teamId } = {}) => teamChatState(teamId));
+  ipcMain.handle('rook:teamRun', (e, { teamId, goal } = {}) => runTeamGoal(teamId, goal));
+  ipcMain.handle('rook:teamExportPack', async (e, { teamId } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Marketplace.ABLITERATED_BODY };
+    const db = store.load();
+    const team = (Array.isArray(db.teams) ? db.teams : []).find((t) => Number(t.id) === Number(teamId));
+    if (!team) return { ok: false, error: 'That team was not found.' };
+    const built = teamPackFor(db, team);
+    if (!built.ok) return { ok: false, error: built.error, field: built.field, refused: !!built.refused };
+    try {
+      const out = await dialog.showSaveDialog(win, { title: 'Export team pack', defaultPath: built.fileName, filters: [{ name: 'Rook team pack', extensions: ['rookpack'] }] });
+      if (out.canceled || !out.filePath) return { ok: false, canceled: true, error: 'Export canceled.' };
+      const fileName = path.basename(out.filePath).endsWith(Marketplace.EXTENSION) ? path.basename(out.filePath) : path.basename(out.filePath) + Marketplace.EXTENSION;
+      const target = path.join(path.dirname(out.filePath), fileName);
+      fs.writeFileSync(target, built.text, 'utf8');
+      marketplaceStore.recordShared({ kind: 'team', name: team.name, fileName, count: (team.botIds || []).length, filePath: target });
+      return { ok: true, filePath: target, fileName, message: `Exported team pack ${fileName} with lead and rules. ${Marketplace.NO_LINK_LINE} ${Marketplace.NO_SECRETS_LINE}` };
+    } catch (err) { return { ok: false, error: 'Could not write that team pack.' }; }
+  });
+  ipcMain.handle('rook:teamPickPack', async () => {
+    if (mode === ABLITERATED) return { ok: false, error: Marketplace.ABLITERATED_BODY };
+    try {
+      const picked = await dialog.showOpenDialog(win, { title: 'Import team pack', properties: ['openFile'], filters: [{ name: 'Rook team pack', extensions: ['rookpack', 'json'] }] });
+      if (picked.canceled || !picked.filePaths || !picked.filePaths[0]) return { ok: false, canceled: true, error: 'Import canceled.' };
+      const text = fs.readFileSync(picked.filePaths[0], 'utf8');
+      const res = Marketplace.parsePack(text, store.load().bots || []);
+      if (!res.ok) return { ok: false, error: res.error, field: res.field, refused: !!res.refused };
+      if (res.kind !== 'team') return { ok: false, error: 'That file is a bot pack, not a team pack.' };
+      return { ok: true, preview: res.preview, packText: text, fileName: path.basename(picked.filePaths[0]), settings: res.settings || null };
+    } catch (err) { return { ok: false, error: 'Could not read that pack file.' }; }
+  });
+  ipcMain.handle('rook:teamImportPack', async (e, { packText } = {}) => commitTeamPackText(packText || '', 'team pack'));
+
   // Piece 44: Bots area. New bot and one settings page per bot. Abliterated reads and writes no bots.
   ipcMain.handle('rook:botCreate', (e, payload = {}) => {
     if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.' };
@@ -3093,12 +3500,13 @@ function registerIpc() {
       return { ok: true, preview: res.preview, packText: text, fileName: path.basename(picked.filePaths[0]) };
     } catch (err) { return { ok: false, error: 'Could not read that pack file.' }; }
   });
-  ipcMain.handle('rook:marketplaceCommitImport', (e, { packText } = {}) => {
+  ipcMain.handle('rook:marketplaceCommitImport', async (e, { packText } = {}) => {
     if (mode === ABLITERATED) return { ok: false, error: Marketplace.ABLITERATED_BODY };
     if (!packText) return { ok: false, error: 'That pack is empty.' };
     const db = store.load();
     const res = Marketplace.parsePack(packText, db.bots || []);
     if (!res.ok) return { ok: false, error: res.error, field: res.field, refused: !!res.refused };
+    if (res.kind === 'team') return commitTeamPackText(packText, 'pack');
     const added = marketplaceAddParsed(db, res, 'pack', Date.now());
     store.save();
     syncService.requestSync();

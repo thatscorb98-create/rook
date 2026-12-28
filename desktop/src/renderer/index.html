@@ -197,6 +197,29 @@
         </div>
       </section>
 
+      <section class="view hidden" id="teamsView">
+        <div class="chat-scroll">
+          <div class="page-column" id="teamsBody"></div>
+        </div>
+      </section>
+
+      <section class="view hidden" id="teamChatView">
+        <div class="page-column group-chat-head" id="teamChatHead"></div>
+        <div class="chat-scroll">
+          <div class="chat-column" id="teamChatMessages"></div>
+        </div>
+        <div class="composer-wrap">
+          <div class="composer-inner">
+            <div class="composer">
+              <span class="prompt-mark" aria-hidden="true">&gt;</span>
+              <textarea id="teamInput" rows="1" placeholder="Give the team one goal..." spellcheck="false"></textarea>
+              <button class="send-btn" id="teamSendBtn" type="button" title="Send" aria-label="Send">↵</button>
+            </div>
+            <div class="composer-note" id="teamNote">One goal per run. Enter sends. Shift+Enter adds a new line.</div>
+          </div>
+        </div>
+      </section>
+
       <section class="view hidden" id="libraryView">
         <div class="chat-scroll">
           <div class="page-column" id="libraryBody"></div>

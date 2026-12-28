@@ -169,6 +169,30 @@ class ApprovalGate(
         return ApprovalDecision(ok)
     }
 
+    /** Team rules: always show a real approval card, never auto-approve. Reuses the same inbox row and card. */
+    suspend fun requestCard(req: ApprovalRequest): Boolean {
+        val now = clock()
+        val inc = incognito()
+        val risk = ApprovalInboxRules.riskFor(req.tool, req.action)
+        val botId = if (req.botId > 0L) req.botId else 1L
+        val payload = req.payloadJson()
+        val botName = req.botName.ifBlank { "Rook" }
+        val chat = req.chat.ifBlank { "Chat" }
+        val id = if (!inc && store != null) store.addApprovalFull(req.oneLine(), req.target, payload, now, botId, botName, chat, risk) else 0L
+        val rec = ApprovalRecord(id, req.oneLine(), req.target, payload, "waiting", now, 0L, botId, botName, chat, risk, 0L)
+        val ok = show(req, rec)
+        if (!inc && id > 0 && store != null) {
+            val current = try { store.approvals().firstOrNull { it.id == id }?.status } catch (e: Exception) { null }
+            if (current == null || current == ApprovalInboxRules.STATUS_WAITING) {
+                val at = clock()
+                val status = if (ok) ApprovalInboxRules.STATUS_APPROVED else ApprovalInboxRules.STATUS_DENIED
+                store.setApprovalStatus(id, status, at)
+                store.addApprovalHistory(ApprovalHistoryEntry(0L, id, req.action, req.target, botId, botName, chat, risk, status, at))
+            }
+        }
+        return ok
+    }
+
     suspend fun request(req: ApprovalRequest): Boolean = decide(req).allowed
 
     /** Runs effect only after Approve. Deny returns one plain line and never runs effect. */

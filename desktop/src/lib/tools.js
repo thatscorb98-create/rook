@@ -170,6 +170,8 @@ class ToolRunner {
     this.autoFollowUp = autoFollowUp;
     this.web = web;
     this.hasVision = hasVision;
+    this.preApproval = null;
+    this.skipApprovalFor = '';
     this.webActionLog = [];
     this.webTyped = [];
     this.webSignInUrls = new Set();
@@ -469,6 +471,15 @@ class ToolRunner {
       const bot = this.memory && typeof this.memory.permissionBot === 'function' ? this.memory.permissionBot() : null;
       const blocked = Permissions.blockedLine(bot, name);
       if (blocked) return this.blocked(blocked);
+      if (typeof this.preApproval === 'function') {
+        const pre = await this.preApproval(name, a);
+        if (pre && pre.needs) {
+          if (typeof this.approve !== 'function') return { text: 'Error: this action needs approval, but approvals are not available here.', ok: false };
+          const yes = await this.approve(pre.details);
+          if (!yes) return { text: `Denied: cancelled — ${pre.details.asked || pre.details.action || name}.`, ok: false, denied: true };
+          this.skipApprovalFor = name;
+        }
+      }
       if (Connections.TOOL_NAMES.includes(name)) {
         if (!this.connections) return { text: 'Connections are not available here. Open Settings > Connections.', ok: false };
         const incognito = !!(this.memory && typeof this.memory.isIncognito === 'function' && this.memory.isIncognito());

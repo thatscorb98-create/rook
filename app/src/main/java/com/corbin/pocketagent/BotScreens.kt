@@ -502,6 +502,14 @@ class BotsActivity : RookScreen("Bots") {
             addCard(c)
         }
 
+        // Teams (piece 72)
+        val teamsHead = label("Teams", 16f, palette.textPrimary, true).apply { layoutParams = gapTop(20) }
+        column.addView(teamsHead)
+        val teamsBtn = button("Open Teams")
+        teamsBtn.tag = "open_teams"
+        teamsBtn.setOnClickListener { startActivity(Intent(this, TeamsActivity::class.java).putExtra("mode", mode.name)) }
+        column.addView(teamsBtn, gapTop(8))
+
         // Group chats
         val head = label("Group chats", 16f, palette.textPrimary, true).apply { layoutParams = gapTop(20) }
         column.addView(head)

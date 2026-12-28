@@ -1,0 +1,264 @@
+{
+  "checks": {
+    "botsSeeded": true,
+    "createTeamShowsLeadRolesAndRules": true,
+    "rulesSavedStepLimitAndApprovals": true,
+    "leadChangeShown": true,
+    "botAddedShown": true,
+    "botRemovedKept": true,
+    "exportWrotePackWithSettings": true,
+    "importPreviewShowsLeadAndRules": true,
+    "successRunThreadAndTable": true,
+    "failedBotRetriedThenSkippedPlainly": true,
+    "historyShowsLastRuns": true,
+    "deleteCardSaysBotsKept": true,
+    "layout390NoOverflowOrOverlap": true,
+    "scriptedModelWasCalled": true
+  },
+  "shots": [
+    {
+      "name": "teams-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "teams-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "teams-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "create-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "create-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "create-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "team-screen-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "team-screen-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "team-screen-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "rules-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "rules-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "rules-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "lead-change-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "lead-change-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "lead-change-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "add-bot-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "add-bot-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "add-bot-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "remove-bot-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "remove-bot-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "remove-bot-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "export-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "export-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "export-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "import-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "import-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "import-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "run-success-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "run-success-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "run-success-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "failed-bot-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "failed-bot-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "failed-bot-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "history-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "history-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "history-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "delete-confirm-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "delete-confirm-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "delete-confirm-390x844.png",
+      "w": 390,
+      "h": 844
+    }
+  ],
+  "info": {
+    "seeded": [
+      {
+        "ok": true,
+        "id": 1,
+        "name": "Rook"
+      },
+      {
+        "ok": true,
+        "id": 2,
+        "name": "Scout"
+      },
+      {
+        "ok": true,
+        "id": 3,
+        "name": "Writer"
+      },
+      {
+        "ok": true,
+        "id": 4,
+        "name": "Errand runner"
+      }
+    ],
+    "createFormText": "New team\nTeam name\nPick bots (2 to 6)\nRook — Keeps the team on track and checks the work\nErrand runner — Books follow-ups and runs errands\nScout — Finds local leads and facts\nWriter — Drafts short notes\nLead bot (takes the task first, breaks it into steps and hands steps out)\nCreate team\nCancel",
+    "initialTeamText": "Local Reach crew\nLead: Rook\nLead: Rook takes the task first, breaks it into steps and hands steps to the others.\nRook (lead) — Keeps the team on track and checks the work\nModel: shared chain · Apps: all\nScout — Finds local leads and facts\nModel: shared chain · Apps: all\nRemove\nWriter — Drafts short notes\nModel: shared chain · Apps: all\nRemove\nLead bot\nRook\nScout\nWriter\nRules: up to 4 steps per run · Approval cards: send, pay, delete\nRun chat\nRules\nAdd bot\nEdit\nExport\nDelete\nLast runs\nNo runs yet.",
+    "apps": [
+      "gmail",
+      "calendar",
+      "drive",
+      "contacts",
+      "github",
+      "mcp",
+      "workshop"
+    ],
+    "rulesSummary": "Rules: up to 3 steps per run · Approval cards: send, pay, delete",
+    "leadChangedText": "Local Reach crew\nLead: Writer\nLead: Writer takes the task first, breaks it into steps and hands steps to the others.\nRook — Keeps the team on track and checks the work\nModel: shared chain · Apps: gmail, calendar, drive, contacts, github, mcp, workshop\nRemove\nScout — Finds local leads and facts\nModel: gemini · Apps: calendar, drive, contacts, github, mcp, workshop\nRemove\nWriter (lead) — Drafts short notes\nModel: nvidia · Apps: calendar, drive, contacts, github, mcp, workshop\nLead bot\nRook\nScout\nWriter\nRules: up to 3 steps per run · Approval cards: send, pay, delete\nRun chat\nRules\nAdd bot\nEdit\nExport\nDelete\nLast runs\nNo runs yet.",
+    "removeMessage": "Removed Errand runner from Local Reach crew. The bot was kept.",
+    "exportMessage": "Exported team pack Local-Reach-crew.rookpack with lead and rules. No share link service is built in Rook, so the pack file is the handoff. No keys, no memory, no chats, no files and no Vault entries are in this pack.",
+    "packFile": "/tmp/p72_proof/packs/Local-Reach-crew.rookpack",
+    "importPreviewText": "Import team pack: Local Reach crew\nLead: Writer · Step limit: 3\nBots: Rook 2, Scout 2, Writer 2\n\nLead and run rules from the file are applied by bot name. Bots that are missing are added. Secrets are refused before anything is saved. No share link service is built in Rook, so the pack file is the handoff.\n\nImport team\nCancel",
+    "importMessage": "Imported team Local Reach crew with 3 bots. Lead: Writer. Rules: 3 steps. No keys, no memory, no chats, no files and no Vault entries are in this pack.",
+    "successChatText": "Plan a small launch for our bike repair shop\nWriter\n\nI'll lead this goal and split it into 3 steps.\n\nPlan: Scout — Find three local bike shops with open bays; Writer — Draft a short launch note for the shop; Rook — Check the note and list the next steps\nScout\n\nI found three local bike shops with open bays this week.\n\nWriter\n\nI drafted a short launch note for the shop.\n\nRook\n\nI checked the note and listed three next steps.\n\nWriter\n\nThe team found three local shops, drafted the launch note and listed the next steps. Nothing was left undone.\n\nWho did what\nBot\tStep\tResult\nScout\tFind three local bike shops with open bays\tI found three local bike shops with open bays this week.\nWriter\tDraft a short launch note for the shop\tI drafted a short launch note for the shop.\nRook\tCheck the note and list the next steps\tI checked the note and listed three next steps.",
+    "failChatText": "Plan a small launch for our bike repair shop\nWriter\n\nI'll lead this goal and split it into 3 steps.\n\nPlan: Scout — Find three local bike shops with open bays; Writer — Draft a short launch note for the shop; Rook — Check the note and list the next steps\nScout\n\nI found three local bike shops with open bays this week.\n\nWriter\n\nI drafted a short launch note for the shop.\n\nRook\n\nI checked the note and listed three next steps.\n\nWriter\n\nThe team found three local shops, drafted the launch note and listed the next steps. Nothing was left undone.\n\nWho did what\nBot\tStep\tResult\nScout\tFind three local bike shops with open bays\tI found three local bike shops with open bays this week.\nWriter\tDraft a short launch note for the shop\tI drafted a short launch note for the shop.\nRook\tCheck the note and list the next steps\tI checked the note and listed three next steps.\nCheck shop prices and draft a price note\nWriter\n\nI'll lead this goal and split it into 3 steps.\n\nPlan: Scout — Check prices at three local shops; Writer — Draft a short price note; Rook — List the next steps for Corbin\nScout\n\nI checked three local shops and their prices this week.\n\nWriter failed on \"Draft a short price note\". Retrying once.\nSkipped Writer after one retry: it could not do \"Draft a short price note\".\nRook\n\nI listed three next steps for you.\n\nWriter\n\nScout checked shop prices and I listed the next steps, but Writer could not draft the note.\n\nWhat the team could not do:\n- Writer: draft the price note\n\nWho did what\nBot\tStep\tResult\nScout\tCheck prices at three local shops\tI checked three local shops and their prices this week.\nWriter\tDraft a short price note\tCould not do it\nRook\tList the next steps for Corbin\tI listed three next steps for you.",
+    "historyText": "Last runs\nGoal: Check shop prices and draft a price note\nFinished with skipped work — Scout checked shop prices and I listed the next steps, but Writer could not draft the note. What the team could not do: - Writer: draft the price note\nWho did what: Scout: done — Check prices at three local shops; Writer: skipped — Draft a short price note; Rook: done — List the next steps for Corbin\nTokens: not known · Cost: not known\nGoal: Plan a small launch for our bike repair shop\nFinished — The team found three local shops, drafted the launch note and listed the next steps. Nothing was left undone.\nWho did what: Scout: done — Find three local bike shops with open bays; Writer: done — Draft a short launch note for the shop; Rook: done — Check the note and list the next steps\nTokens: not known · Cost: not known",
+    "deleteCardText": "Delete team Local Reach crew?\n\nThis removes the team, its run history and its thread. The bots themselves are not deleted — their chats, memory and settings stay.\n\nDelete team\nKeep team",
+    "modelRequests": 14
+  },
+  "layoutProblems": [],
+  "allChecksPass": true
+}

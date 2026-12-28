@@ -21,6 +21,7 @@ object OptionsMap {
     const val TARGET_MEMORY = "memory"
     const val TARGET_CHAT = "chat"
     const val TARGET_GROUP_CHATS = "group_chats"
+    const val TARGET_TEAMS = "teams"
     const val TARGET_MODELS = "models"
     const val TARGET_ADD_PROVIDER = "add_provider"
     const val TARGET_SETTINGS_AI = "settings_ai"
@@ -77,10 +78,12 @@ object OptionsMap {
             OptionRow("new-bot", "New bot", "Name a bot and give it a one-line job.", TARGET_NEW_BOT),
             OptionRow("memory", "What I remember", "Facts kept for Rook.", TARGET_MEMORY),
             OptionRow("groups", "Group chats", "2 to 6 bots in one thread, with a lead check-in.", TARGET_GROUP_CHATS),
+            OptionRow("teams", "Teams", "Saved teams with a lead, run rules, one-goal runs and history.", TARGET_TEAMS),
         ),
         AREA_CHAT to listOf(
             OptionRow("open-chat", "Open chat", "Talk with your active bot.", TARGET_CHAT),
             OptionRow("groups", "Group chats", "Group chats live with the bots.", TARGET_GROUP_CHATS),
+            OptionRow("teams", "Teams", "Saved teams run from Bots > Teams.", TARGET_TEAMS),
         ),
         AREA_AI to listOf(
             OptionRow("models", "Models", "The model chain and provider status.", TARGET_MODELS),

@@ -29,6 +29,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createLrwEventsTable(db)
         createRunQueueTable(db)
         createBookingsTables(db)
+        createTeamsTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -110,6 +111,8 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
             try { db.execSQL("ALTER TABLE run_queue ADD COLUMN kind TEXT NOT NULL DEFAULT 'run'") } catch (e: Exception) { }
             try { db.execSQL("ALTER TABLE run_queue ADD COLUMN video_json TEXT NOT NULL DEFAULT ''") } catch (e: Exception) { }
         }
+        // Piece 72: saved teams, team runs and team chat messages.
+        if (oldVersion < 27) createTeamsTables(db)
         // Piece 67: Vault per bot, key/token entries, last used and encrypted vault_meta.
         if (oldVersion >= 9 && oldVersion < 24) {
             db.execSQL("ALTER TABLE vault_items ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1")
@@ -150,6 +153,12 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     /** Per-bot Library items share the existing SQLite database. No new dependency. */
     private fun createLibraryTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS library_items (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, kind TEXT NOT NULL, title TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', preview TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '', bytes INTEGER NOT NULL DEFAULT 0, mime TEXT NOT NULL DEFAULT '', chat_title TEXT NOT NULL DEFAULT '', turn_text TEXT NOT NULL DEFAULT '')")
+    }
+
+    private fun createTeamsTables(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS teams (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, bot_ids TEXT NOT NULL, lead_id INTEGER NOT NULL DEFAULT -1, rules_json TEXT NOT NULL DEFAULT '', handoff TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS team_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, team_id INTEGER NOT NULL, goal TEXT NOT NULL, result TEXT NOT NULL, table_json TEXT NOT NULL DEFAULT '[]', tokens TEXT NOT NULL DEFAULT '', cost TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'done', started_at INTEGER NOT NULL, finished_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS team_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, team_id INTEGER NOT NULL, bot_id INTEGER NOT NULL DEFAULT 0, sender_name TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT 'blue', text TEXT NOT NULL, is_user INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)")
     }
 
     private fun createVaultTable(db: SQLiteDatabase) {
@@ -698,6 +707,86 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         val out = mutableListOf<GroupMessage>()
         readableDatabase.query("group_messages", arrayOf("id", "thread_id", "bot_id", "sender_name", "color", "text", "is_user", "created_at"), "thread_id = ?", arrayOf(threadId.toString()), null, null, "id ASC").use { c ->
             while (c.moveToNext()) out.add(GroupMessage(c.getLong(0), c.getLong(1), c.getLong(2), c.getString(3), c.getString(4), c.getString(5), c.getInt(6) != 0, c.getLong(7)))
+        }
+        return out
+    }
+
+    // ---------- Piece 72: saved teams, team runs and team chat ----------
+    private fun teamFrom(c: Cursor): TeamRecord = TeamRecord(
+        c.getLong(0), c.getString(1), threadBotIds(c.getString(2)), c.getLong(3), c.getString(4), c.getString(5), c.getLong(6), c.getLong(7)
+    )
+
+    fun teams(): List<TeamRecord> {
+        val out = mutableListOf<TeamRecord>()
+        readableDatabase.query("teams", arrayOf("id", "name", "bot_ids", "lead_id", "rules_json", "handoff", "created_at", "updated_at"), null, null, null, null, "updated_at DESC, id DESC").use { c ->
+            while (c.moveToNext()) out.add(teamFrom(c))
+        }
+        return out
+    }
+
+    fun team(id: Long): TeamRecord? {
+        readableDatabase.query("teams", arrayOf("id", "name", "bot_ids", "lead_id", "rules_json", "handoff", "created_at", "updated_at"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
+            return if (c.moveToFirst()) teamFrom(c) else null
+        }
+    }
+
+    fun addTeam(name: String, botIds: List<Long>, leadId: Long, rulesJson: String, handoff: String, at: Long): Long {
+        val v = ContentValues().apply {
+            put("name", name); put("bot_ids", botIds.distinct().joinToString(",")); put("lead_id", leadId)
+            put("rules_json", rulesJson); put("handoff", handoff); put("created_at", at); put("updated_at", at)
+        }
+        return writableDatabase.insert("teams", null, v)
+    }
+
+    fun updateTeam(id: Long, name: String, botIds: List<Long>, leadId: Long, rulesJson: String, handoff: String, updatedAt: Long = System.currentTimeMillis()): Boolean {
+        val v = ContentValues().apply {
+            put("name", name); put("bot_ids", botIds.distinct().joinToString(",")); put("lead_id", leadId)
+            put("rules_json", rulesJson); put("handoff", handoff); put("updated_at", updatedAt)
+        }
+        return writableDatabase.update("teams", v, "id = ?", arrayOf(id.toString())) > 0
+    }
+
+    /** Deletes the team, its chat and its run history only. Bots are never touched. */
+    fun deleteTeam(id: Long) {
+        writableDatabase.delete("teams", "id = ?", arrayOf(id.toString()))
+        writableDatabase.delete("team_runs", "team_id = ?", arrayOf(id.toString()))
+        writableDatabase.delete("team_messages", "team_id = ?", arrayOf(id.toString()))
+    }
+
+    fun addTeamRun(run: TeamRunRow): Long {
+        val v = ContentValues().apply {
+            put("team_id", run.teamId); put("goal", run.goal); put("result", run.result); put("table_json", run.tableJson)
+            put("tokens", run.tokens); put("cost", run.cost); put("status", run.status)
+            put("started_at", run.startedAt); put("finished_at", run.finishedAt)
+        }
+        val id = writableDatabase.insert("team_runs", null, v)
+        // Keep the last 20 runs per team so history stays small.
+        writableDatabase.execSQL("DELETE FROM team_runs WHERE team_id = ? AND id NOT IN (SELECT id FROM team_runs WHERE team_id = ? ORDER BY id DESC LIMIT 20)", arrayOf(run.teamId.toString(), run.teamId.toString()))
+        return id
+    }
+
+    fun teamRuns(teamId: Long, limit: Int = 5): List<TeamRunRow> {
+        val out = mutableListOf<TeamRunRow>()
+        readableDatabase.query("team_runs", arrayOf("id", "team_id", "goal", "result", "table_json", "tokens", "cost", "status", "started_at", "finished_at"), "team_id = ?", arrayOf(teamId.toString()), null, null, "id DESC", limit.toString()).use { c ->
+            while (c.moveToNext()) out.add(TeamRunRow(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getString(6), c.getString(7), c.getLong(8), c.getLong(9)))
+        }
+        return out
+    }
+
+    fun addTeamMessage(teamId: Long, botId: Long, senderName: String, color: String, text: String, isUser: Boolean, at: Long): Long {
+        val v = ContentValues().apply {
+            put("team_id", teamId); put("bot_id", botId); put("sender_name", senderName); put("color", color)
+            put("text", text); put("is_user", if (isUser) 1 else 0); put("created_at", at)
+        }
+        val id = writableDatabase.insert("team_messages", null, v)
+        writableDatabase.execSQL("DELETE FROM team_messages WHERE team_id = ? AND id NOT IN (SELECT id FROM team_messages WHERE team_id = ? ORDER BY id DESC LIMIT 200)", arrayOf(teamId.toString(), teamId.toString()))
+        return id
+    }
+
+    fun teamMessages(teamId: Long): List<TeamMessageRow> {
+        val out = mutableListOf<TeamMessageRow>()
+        readableDatabase.query("team_messages", arrayOf("id", "team_id", "bot_id", "sender_name", "color", "text", "is_user", "created_at"), "team_id = ?", arrayOf(teamId.toString()), null, null, "id ASC").use { c ->
+            while (c.moveToNext()) out.add(TeamMessageRow(c.getLong(0), c.getLong(1), c.getLong(2), c.getString(3), c.getString(4), c.getString(5), c.getInt(6) != 0, c.getLong(7)))
         }
         return out
     }
@@ -1805,6 +1894,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 26
+        private const val VERSION = 27
     }
 }

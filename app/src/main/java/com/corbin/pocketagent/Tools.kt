@@ -499,8 +499,28 @@ class ToolRunner(
     private val onBlocked: ((String) -> Unit)? = null,
     private val hasVision: () -> Boolean = { true },
     private val videoStart: (suspend (String, Int, String) -> VideoStartResult)? = null,
-    private val connections: ConnectionsService? = null
+    private val connections: ConnectionsService? = null,
+    /** Team runs pass the rule overlay (model and apps) for this bot so permissions apply without editing the bot. */
+    private val permissionBot: Bot? = null,
+    /** Team rules: tools for which this returns true always need an approval card and never auto-approve. */
+    private val forceApproval: ((String) -> Boolean)? = null
 ) {
+    private val preApproved = mutableSetOf<String>()
+    private fun permissionNow(): Bot? = permissionBot ?: memory.permissionBot()
+
+    private fun teamApprovalRequest(call: ToolCall): ApprovalRequest {
+        val t = call.name
+        val cat = TeamAdminRules.approvalCategory(t)
+        val action = when (cat) {
+            "send" -> "Send with $t"
+            "pay" -> "Pay with $t"
+            "delete" -> "Delete with $t"
+            else -> "Run $t"
+        }
+        val detail = call.args.toString().take(400)
+        return ApprovalRequest(tool = t, action = action, target = "Team rule", detail = detail, argsJson = call.args.toString())
+    }
+
     val webActionLog = mutableListOf<WebActionEntry>()
     private val webTyped = mutableListOf<WebActions.TypedValue>()
     private val webSignInUrls = mutableSetOf<String>()
@@ -517,7 +537,7 @@ class ToolRunner(
 
     private suspend fun vaultCanFillPage(snap: WebPageInfo): Boolean {
         if (incognito()) return false
-        val bot = memory.permissionBot() ?: return false
+        val bot = permissionNow() ?: return false
         if (!BotPermissions.toolAllowed(bot, "vault_use")) return false
         val use = try { vaultOps.find("", snap.url, bot.id) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
         val entry = use?.entry ?: return false
@@ -582,7 +602,7 @@ class ToolRunner(
 
     /** Tags every approval with the bot and chat it came from (piece 47). */
     private fun tagApproval(req: ApprovalRequest): ApprovalRequest {
-        val bot = memory.permissionBot()
+        val bot = permissionNow()
         return req.copy(
             botId = bot?.id ?: BotRules.ROOK_ID,
             botName = bot?.name?.ifBlank { "Rook" } ?: "Rook",
@@ -590,8 +610,26 @@ class ToolRunner(
         )
     }
 
-    private suspend fun requestApproval(req: ApprovalRequest): Boolean? = ApprovalBridge.request(tagApproval(req))
-    private suspend fun decideApproval(req: ApprovalRequest): ApprovalDecision? = ApprovalBridge.decide(tagApproval(req))
+    private suspend fun requestApproval(req: ApprovalRequest): Boolean? {
+        val tagged = tagApproval(req)
+        if (forceApproval?.invoke(tagged.tool) == true) {
+            if (preApproved.remove(tagged.tool)) return true
+            val gate = ApprovalBridge.gate
+            return if (gate != null) gate.requestCard(tagged) else ApprovalBridge.request(tagged)
+        }
+        return ApprovalBridge.request(tagged)
+    }
+
+    private suspend fun decideApproval(req: ApprovalRequest): ApprovalDecision? {
+        val tagged = tagApproval(req)
+        if (forceApproval?.invoke(tagged.tool) == true) {
+            if (preApproved.remove(tagged.tool)) return ApprovalDecision(true)
+            val gate = ApprovalBridge.gate
+            val ok = if (gate != null) gate.requestCard(tagged) else (ApprovalBridge.request(tagged) ?: false)
+            return ApprovalDecision(ok)
+        }
+        return ApprovalBridge.decide(tagged)
+    }
 
     private val lrwTools: LrwToolbox = LrwToolbox(
         store = lrwStore ?: LrwStore(java.io.File(files.docsDir.parentFile ?: files.docsDir, "lrw"), incognito),
@@ -600,7 +638,7 @@ class ToolRunner(
         locationQuery = locationQuery,
         approve = { req -> requestApproval(req) },
         decide = { req -> decideApproval(req) },
-        followUpAutoSend = { memory.permissionBot()?.followUpAutoSend == true }
+        followUpAutoSend = { permissionNow()?.followUpAutoSend == true }
     )
 
     /** Clear line for chat, plus one run log row. No silent retry. */
@@ -613,8 +651,15 @@ class ToolRunner(
     suspend fun run(call: ToolCall): ToolResult {
         val a = call.args
         return try {
-            val bot = memory.permissionBot()
+            val bot = permissionNow()
             BotPermissions.blockedLine(bot, call.name)?.let { return blockedResult(it) }
+            if (forceApproval?.invoke(call.name) == true) {
+                val req = teamApprovalRequest(call)
+                val tagged = tagApproval(req)
+                val ok = try { ApprovalBridge.gate?.requestCard(tagged) ?: false } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+                if (!ok) return ToolResult("Denied: cancelled — ${req.action}.", false)
+                preApproved.add(call.name)
+            }
             if (background && call.name in BACKGROUND_BLOCKED) {
                 val why = if (call.name == "make_file") {
                     "Error: make_file is not allowed in a scheduled job. A file made with the app closed cannot be handed to Corbin. Use make_file in chat instead."
@@ -1722,6 +1767,8 @@ class ToolRunner(
             throw e
         } catch (e: Exception) {
             ToolResult("Error: ${e.message ?: "tool failed"}", false)
+        } finally {
+            preApproved.remove(call.name)
         }
     }
 

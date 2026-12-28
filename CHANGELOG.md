@@ -2,6 +2,13 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.68.0 / desktop 0.52.0 (Piece 72) - real team admin
+- New Teams screen on phone and desktop. Each saved team shows its name, lead bot, every bot with its role and who does what, its run rules and its last runs. Create a team from 2 to 6 existing bots, rename it, add or remove a bot, change the lead and delete the team. The delete confirm card says plainly that the bots themselves are never deleted; only the team, its chat and its run history are removed.
+- Each team has its own lead bot. The lead takes the first step, breaks the goal into steps and hands them to the other bots. The lead is changeable and shown on the team screen.
+- Team run rules set on the team screen: model for each bot, apps each bot may touch, step limit per run, and send/pay/delete switches that always require an approval card even if Auto Review would allow it. Approval cards reuse the Piece 70 Approval Inbox; models and app limits apply to the real run.
+- Team run in chat: one goal starts one thread with short first-person progress lines from each bot, the lead plan, one final answer and a short who-did-what table. A failed bot gets one retry, then is skipped with a plain line and named in what the team could not do. History keeps the last runs per team with goal, result, table and cost/tokens only when known.
+- `.rookpack` team files now carry optional team settings: lead and rules keyed by bot name. Older packs still read; secrets in settings are refused with the same wording. Abliterated mode keeps Teams off and writes nothing. Proof in docs/proof-p72/REPORT.md.
+
 ## 1.67.0 / desktop 0.51.0 (Piece 71b) - stop the update prompt that keeps coming back
 - Desktop install-over now waits for the running copy to exit, installs silently into the same folder with `/D=`, records the installer exit code and target version, then starts Rook again. The next launch checks the installer result and the packaged app version; a finished installer that left the old build shows one plain failure card, not a fresh update prompt.
 - Phone records the release before opening Android's installer and adds ClipData URI permission so the installer really receives the APK. On return and on next launch it compares the running version with the pending target: installed clears it; still old shows one failure card with the reason. A partial release with only some other `.apk` can no longer look newer.

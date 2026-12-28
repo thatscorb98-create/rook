@@ -1342,3 +1342,42 @@ body.abliterated .browser-card { background: var(--card); border-color: var(--ca
   .gallery-grid { grid-template-columns: 1fr; }
   .marketplace-card input, #marketplaceTeamShare input[type="text"], #marketplaceTeamShare textarea { font-size: 16px; }
 }
+
+/* Piece 72: Teams admin, rules, history and team run table */
+.team-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.team-card-head h3 { margin: 0; }
+.team-lead-badge { white-space: nowrap; }
+.team-bot-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-top: 1px solid var(--card-stroke); }
+.team-bot-info { min-width: 0; flex: 1 1 160px; }
+.team-bot-name { font-size: 13.5px; font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
+.team-bot-meta { font-size: 12px; overflow-wrap: anywhere; }
+.team-bot-row .mini-btn { flex: 0 0 auto; padding: 6px 9px; font-size: 12px; }
+.team-lead-field { margin-top: 6px; }
+.team-lead-field select, .team-add-row select { width: 100%; box-sizing: border-box; margin-top: 4px; border: 1px solid var(--input-stroke); border-radius: 10px; background: var(--input-fill); color: var(--input-text); font: inherit; font-size: 13.5px; padding: 8px 10px; }
+.team-add-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 6px; }
+.team-add-row select { flex: 1 1 180px; margin-top: 0; }
+.team-rules-card { margin-top: 10px; border: 1px solid var(--accent-top); }
+.team-rule-bot { border-top: 1px solid var(--card-stroke); margin-top: 8px; padding-top: 8px; }
+.team-rule-name { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+.team-rules-card input[type="text"], .team-rules-card input[type="number"], .team-form-card input[type="text"] { width: 100%; box-sizing: border-box; margin: 4px 0 8px; border: 1px solid var(--input-stroke); border-radius: 10px; background: var(--input-fill); color: var(--input-text); font: inherit; font-size: 13.5px; padding: 8px 10px; }
+.team-app-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 10px; margin-bottom: 6px; }
+.team-app-grid .p43-check { font-size: 13px; }
+.team-bot-pick { margin: 6px 0; }
+.team-history { border-top: 1px solid var(--card-stroke); margin-top: 10px; padding-top: 8px; }
+.team-history h4 { margin: 0 0 4px; font-size: 13.5px; }
+.team-history-row { border-top: 1px dashed var(--card-stroke); padding: 6px 0; font-size: 12.5px; overflow-wrap: anywhere; }
+.team-history-goal { font-weight: 600; color: var(--text-primary); }
+.team-history-result { margin: 2px 0; color: var(--text-secondary); }
+.team-table-wrap { width: 100%; max-width: 100%; overflow-x: auto; margin: 10px 0; box-sizing: border-box; }
+.team-table-wrap h4 { margin: 0 0 4px; font-size: 13px; }
+.team-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+.team-table th, .team-table td { border: 1px solid var(--card-stroke); padding: 5px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; word-break: break-word; }
+.team-table th { font-weight: 700; color: var(--text-primary); }
+.team-table td { color: var(--text-secondary); }
+.team-table th:nth-child(1), .team-table td:nth-child(1) { width: 24%; }
+.team-table th:nth-child(2), .team-table td:nth-child(2) { width: 36%; }
+@media (max-width: 520px) {
+  .team-rules-card input[type="text"], .team-rules-card input[type="number"], .team-form-card input[type="text"] { font-size: 16px; }
+  .team-app-grid { grid-template-columns: 1fr 1fr; }
+  .team-bot-row { flex-wrap: wrap; }
+}

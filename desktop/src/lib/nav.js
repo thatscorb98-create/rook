@@ -17,6 +17,7 @@ const AREA_ROWS = {
   bots: [
     { key: 'marketplace', title: 'Marketplace', subtitle: 'Shared by me, Added by me and the built-in gallery.', target: 'marketplace' },
     { key: 'groups', title: 'Group chats', subtitle: '2 to 6 bots in one thread, with a lead check-in.', target: 'groups' },
+    { key: 'teams', title: 'Teams', subtitle: 'Saved teams with a lead, run rules, one-goal runs and history.', target: 'teams' },
   ],
   ai: [
     { key: 'models', title: 'Models', subtitle: 'Model chain, providers and status.', target: 'models' },
@@ -151,7 +152,7 @@ function applyBotUpdate(bot, patch, allBots) {
 /** The area tab a screen belongs to. Used to keep the right top tab lit. */
 function tabForView(view) {
   const map = {
-    chat: 'chat', botChat: 'chat', groupChat: 'hub-bots', groups: 'hub-bots',
+    chat: 'chat', botChat: 'chat', groupChat: 'hub-bots', groups: 'hub-bots', teams: 'hub-bots', teamChat: 'hub-bots',
     bots: 'hub-bots', botSettings: 'hub-bots', marketplace: 'hub-bots', memory: 'hub-bots',
     models: 'hub-ai', vault: 'hub-computer', library: 'hub-computer', workshop: 'hub-computer', dashboard: 'hub-computer', lrwWeek: 'hub-computer', lrwReport: 'hub-computer', timers: 'hub-automations', triggers: 'hub-automations', workflows: 'hub-automations', approvals: 'hub-approvals', rules: 'hub-approvals', settings: 'hub-settings',
   };
@@ -160,7 +161,7 @@ function tabForView(view) {
 
 function oldHome(view) {
   const map = {
-    chat: 'Chat', groups: 'Bots > Group chats', memory: 'Bots > Memory / Computer > Files', timers: 'Automations > Alarms',
+    chat: 'Chat', groups: 'Bots > Group chats', teams: 'Bots > Teams', teamChat: 'Bots > Teams', memory: 'Bots > Memory / Computer > Files', timers: 'Automations > Alarms',
     library: 'Computer > Library', workshop: 'Computer / Automations > Local Reach Workshop', dashboard: 'Computer > Dashboard',
     workflows: 'Automations > Workflows', triggers: 'Automations > Triggers', vault: 'Computer > Vault', models: 'AI > Models',
     approvals: 'Approvals > Approval Inbox', rules: 'Approvals > Auto Review rules and run log / Automations > Group lead check-in', settings: 'Settings',

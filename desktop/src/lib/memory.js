@@ -11,11 +11,12 @@ const { writeFileAtomic } = require('./atomic');
 const { normalizeRun } = require('./run-queue');
 const Bookings = require('./bookings');
 
+// Schema 9 (piece 72): adds saved teams, team runs (history) and team thread messages.
 // Schema 8 (piece 69): runQueue rows carry kind and video job metadata; no video provider key is stored here.
 // Schema 7 (piece 68): adds myDetails, bookings and payments (no card secrets ever stored here).
 // Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 8;
+const SCHEMA_VERSION = 9;
 const ROOK_ID = 1;
 const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false };
 
@@ -38,6 +39,9 @@ function emptyStore(now = Date.now()) {
     providers: [],
     groups: [],
     groupMessages: [],
+    teams: [],
+    teamRuns: [],
+    teamMessages: [],
     runQueue: [],
     vault: [],
     myDetails: { name: '', email: '', phone: '', date: '', time: '', partySize: '' },
@@ -81,6 +85,10 @@ function normalize(store, now = Date.now()) {
     providers: Array.isArray(out.providers) ? out.providers : [],
     groups: Array.isArray(out.groups) ? out.groups : [],
     groupMessages: Array.isArray(out.groupMessages) ? out.groupMessages : [],
+    // Piece 72 migration: older memory.json starts with no saved teams or team history.
+    teams: Array.isArray(out.teams) ? out.teams : [],
+    teamRuns: Array.isArray(out.teamRuns) ? out.teamRuns : [],
+    teamMessages: Array.isArray(out.teamMessages) ? out.teamMessages : [],
     // Piece 62 migration: old memory.json (schema 4 and older) starts with an empty durable run queue.
     runQueue: Array.isArray(out.runQueue) ? out.runQueue.map(normalizeRun) : [],
     // Piece 67 migration: older memory.json starts with an empty vault table. Secrets never live here.

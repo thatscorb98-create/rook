@@ -46,6 +46,10 @@ let rulesUi = { formOpen: false, editId: null, message: '', error: '', form: { n
 // Piece 43: group chats and lead check-in state.
 let groupsUi = { formOpen: false, editId: null, message: '', error: '', form: { name: '', botIds: [], everyoneReplies: false } };
 let groupChatUi = { threadId: null, state: null, messages: [], busy: false, thinking: null, loading: false };
+// Piece 72: saved teams, rules, run chat, history and .rookpack settings.
+let teamsUi = { formOpen: false, editId: null, message: '', error: '', form: { name: '', botIds: [], leadId: -1, handoff: '' }, rulesOpen: null, addOpen: null, deleteId: null, importPreview: null, importText: '', importError: '' };
+let teamChatUi = { teamId: null, state: null, messages: [], busy: false, thinking: null };
+let teamRulesDraft = null;
 // Piece 44: option hubs and one settings page per bot.
 let hubArea = '';
 let approvalInboxState = null;
@@ -1581,8 +1585,10 @@ async function renderBotsHub(body) {
   const marketplaceRow = botNavRows.find((r) => r.key === 'marketplace');
   if (marketplaceRow) body.appendChild(hubRow(marketplaceRow, () => showView(marketplaceRow.target)));
   const groupRow = botNavRows.find((r) => r.key === 'groups') || botNavRows[0];
+  const teamRow = botNavRows.find((r) => r.key === 'teams');
   body.appendChild(el('div', 'page-section-title', 'Conversations'));
   if (groupRow) body.appendChild(hubRow(groupRow, () => showView(groupRow.target)));
+  if (teamRow) body.appendChild(hubRow(teamRow, () => showView(teamRow.target)));
 }
 function parsePermList(raw) {
   return new Set(String(raw || '').split(',').map((x) => x.trim()).filter(Boolean));
@@ -2332,6 +2338,24 @@ function handleEvent(ev) {
     if (currentView === 'groups') renderGroups();
     else if (currentView === 'rules' && !rulesUi.formOpen) renderRules();
     else if (currentView === 'groupChat') refreshGroupChat();
+  } else if (ev.type === 'teamMessage') {
+    if (currentView === 'teamChat' && Number(teamChatUi.teamId) === Number(ev.teamId) && ev.message && !teamChatUi.messages.some((m) => Number(m.id) === Number(ev.message.id))) {
+      teamChatUi.messages.push(ev.message);
+      renderTeamMessages();
+    }
+  } else if (ev.type === 'teamThinking') {
+    if (currentView === 'teamChat' && Number(teamChatUi.teamId) === Number(ev.teamId)) {
+      teamChatUi.thinking = ev.botId ? { botId: Number(ev.botId), name: ev.name || 'Bot', color: ev.color || 'blue', label: ev.label || '' } : null;
+      renderTeamMessages();
+    }
+  } else if (ev.type === 'teamBusy') {
+    if (currentView === 'teamChat' && Number(teamChatUi.teamId) === Number(ev.teamId)) {
+      teamChatUi.busy = !!ev.busy;
+      updateTeamComposer();
+    }
+  } else if (ev.type === 'teamRunDone' || ev.type === 'teamsUpdated') {
+    if (currentView === 'teams') renderTeams();
+    if (ev.type === 'teamRunDone' && currentView === 'teamChat' && Number(teamChatUi.teamId) === Number(ev.teamId)) refreshTeamChat();
   } else if (ev.type === 'bookingsUpdated') {
     if (currentView === 'bookings') renderBookings();
     else if (currentView === 'payments') renderPayments();
@@ -2412,7 +2436,7 @@ function showView(view) {
   // Piece 44: an area tab opens its hub. Feature views still open directly from a hub card.
   if (String(view).startsWith('hub-')) {
     currentView = 'hub';
-    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals', 'bookings', 'payments']) {
+    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'bookings', 'payments']) {
       $(v + 'View').classList.toggle('hidden', v !== 'hub');
     }
     botChat = null;
@@ -2426,7 +2450,7 @@ function showView(view) {
     return;
   }
   currentView = view;
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'approvals', 'bookings', 'payments']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'bookings', 'payments']) {
     $(v + 'View').classList.toggle('hidden', v !== view);
   }
   if (view !== 'botChat') { botChat = null; }
@@ -2453,7 +2477,9 @@ function showView(view) {
   if (view === 'rules') { rulesUi.checkin = null; renderRules(); }
   if (view === 'approvals') renderApprovals();
   if (view === 'groups') renderGroups();
+  if (view === 'teams') renderTeams();
   if (view !== 'groupChat') { groupChatUi.thinking = null; }
+  if (view !== 'teamChat') { teamChatUi.thinking = null; }
   if (view !== 'workflows' && wfState.poll) { clearInterval(wfState.poll); wfState.poll = null; }
   if (view !== 'workflows' && wfState.raf) { cancelAnimationFrame(wfState.raf); wfState.raf = null; }
 }
@@ -6666,6 +6692,10 @@ async function init() {
   });
   $('input').addEventListener('input', autoGrow);
   $('groupSendBtn').onclick = () => sendGroupMessage();
+  if ($('teamSendBtn')) $('teamSendBtn').onclick = () => sendTeamGoal();
+  if ($('teamInput')) $('teamInput').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTeamGoal(); }
+  });
   $('groupInput').addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
@@ -7317,5 +7347,364 @@ async function sendGroupMessage() {
   if (!r || !r.ok) { toast((r && r.error) || 'Could not send to the group.'); }
   renderGroupMessages();
   updateGroupComposer();
+}
+
+// ---- Piece 72: Teams screen, rules, run chat, history and .rookpack settings ----
+function teamFormBots(state) {
+  const selected = (teamsUi.form.botIds || []).map(Number);
+  const wrap = el('div', 'team-bot-pick');
+  for (const b of state.bots || []) {
+    const row = el('label', 'p43-bot-row');
+    const cb = document.createElement('input');
+    cb.type = 'checkbox'; cb.id = 'teamFormBot-' + b.id; cb.checked = selected.includes(Number(b.id));
+    cb.onchange = () => {
+      const cur = new Set((teamsUi.form.botIds || []).map(Number));
+      if (cb.checked) {
+        if (cur.size >= (state.maxBots || 6)) { teamsUi.error = `A team allows at most ${state.maxBots || 6} bots.`; cb.checked = false; renderTeams(); return; }
+        cur.add(Number(b.id));
+      } else cur.delete(Number(b.id));
+      teamsUi.form.botIds = [...cur];
+      teamsUi.error = '';
+    };
+    row.appendChild(cb);
+    const dot = el('span', 'p43-dot'); dot.style.background = botColor(b.color); row.appendChild(dot);
+    row.appendChild(el('span', null, `${b.name} — ${b.job || 'No role set yet'}`));
+    wrap.appendChild(row);
+  }
+  return wrap;
+}
+
+function teamRulesCard(state, t) {
+  const draft = teamRulesDraft && Number(teamRulesDraft.teamId) === Number(t.id) ? teamRulesDraft : null;
+  if (!draft) return null;
+  const card = el('div', 'card p42-card team-rules-card'); card.id = 'teamRulesCard-' + t.id;
+  card.appendChild(el('h3', null, `Run rules for ${t.name}`));
+  card.appendChild(el('p', 'muted', 'These rules apply only to team runs. The bots themselves do not change.'));
+  for (const b of t.bots || []) {
+    const box = el('div', 'team-rule-bot');
+    box.appendChild(el('div', 'team-rule-name', `${b.name} — ${b.role || 'No role set yet'}`));
+    const mLab = el('label', 'p42-field'); mLab.appendChild(el('span', 'p42-label', `Model for ${b.name} (blank uses the bot's model)`));
+    const mIn = document.createElement('input'); mIn.type = 'text'; mIn.id = `ruleModel-${t.id}-${b.id}`; mIn.value = (draft.models || {})[String(b.id)] || ''; mIn.placeholder = b.model || 'Shared model chain'; mIn.maxLength = 60;
+    mIn.oninput = () => { draft.models = draft.models || {}; draft.models[String(b.id)] = mIn.value; };
+    mLab.appendChild(mIn); box.appendChild(mLab);
+    box.appendChild(el('div', 'p42-label', `Apps ${b.name} may touch`));
+    const appsWrap = el('div', 'team-app-grid');
+    for (const app of state.apps || []) {
+      const row = el('label', 'p43-check');
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = `ruleApp-${t.id}-${b.id}-${app.key}`;
+      cb.checked = ((draft.apps || {})[String(b.id)] || []).includes(app.key);
+      cb.onchange = () => {
+        const cur = new Set(((draft.apps || {})[String(b.id)] || []));
+        if (cb.checked) cur.add(app.key); else cur.delete(app.key);
+        draft.apps = draft.apps || {}; draft.apps[String(b.id)] = [...cur];
+      };
+      row.appendChild(cb); row.appendChild(el('span', null, app.label)); appsWrap.appendChild(row);
+    }
+    box.appendChild(appsWrap);
+    card.appendChild(box);
+  }
+  const limLab = el('label', 'p42-field'); limLab.appendChild(el('span', 'p42-label', `Step limit per run (1 to ${state.maxStepLimit || 8})`));
+  const limIn = document.createElement('input'); limIn.type = 'number'; limIn.id = 'ruleStepLimit-' + t.id; limIn.min = '1'; limIn.max = String(state.maxStepLimit || 8); limIn.value = String(draft.stepLimit || state.defaultStepLimit || 4);
+  limIn.oninput = () => { draft.stepLimit = Number(limIn.value) || 1; };
+  limLab.appendChild(limIn); card.appendChild(limLab);
+  card.appendChild(el('div', 'p42-label', 'Never without an approval card'));
+  for (const [key, label, id] of [['requireSend', 'Send (email, SMS, messages, posts)', 'Send'], ['requirePay', 'Pay (payments, booking confirm, refunds)', 'Pay'], ['requireDelete', 'Delete (tasks, events, timers)', 'Delete']]) {
+    const row = el('label', 'p43-check');
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.id = `rule${id}-${t.id}`; cb.checked = draft[key] !== false;
+    cb.onchange = () => { draft[key] = cb.checked; };
+    row.appendChild(cb); row.appendChild(el('span', null, label)); card.appendChild(row);
+  }
+  card.appendChild(el('p', 'muted', 'Ticked items always open an approval card in the piece 70 Approval Inbox, even if Auto Review would allow them.'));
+  const row = el('div', 'p42-actions');
+  const save = el('button', 'primary-btn', 'Save rules'); save.type = 'button'; save.id = 'ruleSave-' + t.id;
+  save.onclick = async () => {
+    const r = await window.rook.teamRulesSave(t.id, draft);
+    if (!r || !r.ok) { teamsUi.error = (r && r.error) || 'Could not save the rules.'; renderTeams(); return; }
+    teamsUi.message = r.message || 'Saved team rules.'; teamsUi.error = ''; teamsUi.rulesOpen = null; teamRulesDraft = null;
+    toast(teamsUi.message); renderTeams();
+  };
+  const cancel = el('button', 'mini-btn', 'Close rules'); cancel.type = 'button';
+  cancel.onclick = () => { teamsUi.rulesOpen = null; teamRulesDraft = null; renderTeams(); };
+  row.appendChild(save); row.appendChild(cancel); card.appendChild(row);
+  return card;
+}
+
+let teamsRenderSeq = 0;
+async function renderTeams() {
+  const body = $('teamsBody');
+  if (!body) return;
+  const seq = ++teamsRenderSeq;
+  const state = await window.rook.teamsGet();
+  if (seq !== teamsRenderSeq) return;
+  body.innerHTML = '';
+  body.appendChild(el('h2', 'hub-title', 'Teams'));
+  if (!state || state.off || mode === 'ABLITERATED') {
+    const c = el('div', 'card'); c.id = 'teamsOff';
+    c.appendChild(el('h3', null, (state && state.line) || 'Teams: off'));
+    c.appendChild(el('p', 'muted', (state && state.body) || 'Abliterated mode has no teams, no team runs, no team history and no team packs. Switch to Normal to use teams.'));
+    body.appendChild(c);
+    return;
+  }
+  body.appendChild(el('div', 'page-lead', 'A team is 2 to 6 saved bots with one lead. The lead picks who takes the task first, splits the goal into steps and hands them out. Each team keeps its own run rules and last runs.'));
+  if (teamsUi.message) { const p = el('p', 'status-ok', teamsUi.message); p.id = 'teamsMessage'; body.appendChild(p); teamsUi.message = ''; }
+  if (teamsUi.error) { const p = el('p', 'status-bad', teamsUi.error); p.id = 'teamsError'; body.appendChild(p); teamsUi.error = ''; }
+  if (teamsUi.importError) { const p = el('p', 'status-bad', teamsUi.importError); p.id = 'teamImportError'; body.appendChild(p); }
+
+  const top = el('div', 'p42-actions');
+  const newBtn = el('button', 'primary-btn', teamsUi.formOpen && teamsUi.editId == null ? 'Close team form' : 'New team'); newBtn.type = 'button'; newBtn.id = 'newTeamBtn';
+  newBtn.onclick = () => {
+    if (teamsUi.formOpen && teamsUi.editId == null) teamsUi.formOpen = false;
+    else { teamsUi.formOpen = true; teamsUi.editId = null; teamsUi.form = { name: '', botIds: [], leadId: -1, handoff: '' }; }
+    teamsUi.error = ''; renderTeams();
+  };
+  const imp = el('button', 'mini-btn', 'Import team pack'); imp.type = 'button'; imp.id = 'teamImportBtn';
+  imp.onclick = async () => {
+    teamsUi.importError = ''; teamsUi.importPreview = null; teamsUi.importText = '';
+    const r = await window.rook.teamPickPack();
+    if (!r || !r.ok) { if (!r || !r.canceled) teamsUi.importError = (r && r.error) || 'Could not read that team pack.'; renderTeams(); return; }
+    teamsUi.importPreview = r.preview; teamsUi.importText = r.packText; renderTeams();
+  };
+  top.appendChild(newBtn); top.appendChild(imp); body.appendChild(top);
+
+  if (teamsUi.importPreview) {
+    const p = teamsUi.importPreview;
+    const card = el('div', 'card team-import-card'); card.id = 'teamImportPreview';
+    card.appendChild(el('h3', null, `Import team pack: ${p.name}`));
+    if (p.settingsLine) card.appendChild(el('div', 'p42-detail', p.settingsLine));
+    card.appendChild(el('div', 'p42-detail', 'Bots: ' + ((p.botNames || []).join(', ') || 'none')));
+    card.appendChild(el('p', 'muted', 'Lead and run rules from the file are applied by bot name. Bots that are missing are added. Secrets are refused before anything is saved. ' + 'No share link service is built in Rook, so the pack file is the handoff.'));
+    const row = el('div', 'p42-actions');
+    const add = el('button', 'primary-btn', 'Import team'); add.type = 'button'; add.id = 'teamImportConfirm';
+    add.onclick = async () => {
+      const r = await window.rook.teamImportPack(teamsUi.importText);
+      if (!r || !r.ok) { teamsUi.importError = (r && r.error) || 'Could not import that team pack.'; renderTeams(); return; }
+      teamsUi.message = r.message || 'Imported team.'; teamsUi.importError = ''; teamsUi.importPreview = null; teamsUi.importText = '';
+      renderTeams();
+    };
+    const cancel = el('button', 'mini-btn', 'Cancel'); cancel.type = 'button'; cancel.id = 'teamImportCancel';
+    cancel.onclick = () => { teamsUi.importPreview = null; teamsUi.importText = ''; teamsUi.importError = ''; renderTeams(); };
+    row.appendChild(add); row.appendChild(cancel); card.appendChild(row); body.appendChild(card);
+  }
+
+  if (teamsUi.deleteId != null) {
+    const t = (state.teams || []).find((x) => Number(x.id) === Number(teamsUi.deleteId));
+    if (t) {
+      const card = el('div', 'card team-delete-card'); card.id = 'deleteTeamCard';
+      card.appendChild(el('h3', null, `Delete team ${t.name}?`));
+      card.appendChild(el('p', null, 'This removes the team, its run history and its thread. The bots themselves are not deleted — their chats, memory and settings stay.'));
+      const row = el('div', 'p42-actions');
+      const yes = el('button', 'primary-btn danger', 'Delete team'); yes.type = 'button'; yes.id = 'confirmDeleteTeam';
+      yes.onclick = async () => {
+        const r = await window.rook.teamsDelete(t.id);
+        teamsUi.deleteId = null;
+        if (!r || !r.ok) { teamsUi.error = (r && r.error) || 'Could not delete the team.'; renderTeams(); return; }
+        teamsUi.message = r.message || `Deleted team ${t.name}. The bots were kept.`; toast(teamsUi.message); renderTeams();
+      };
+      const no = el('button', 'mini-btn', 'Keep team'); no.type = 'button'; no.id = 'cancelDeleteTeam';
+      no.onclick = () => { teamsUi.deleteId = null; renderTeams(); };
+      row.appendChild(yes); row.appendChild(no); card.appendChild(row); body.appendChild(card);
+    }
+  }
+
+  if (teamsUi.formOpen) {
+    const form = el('div', 'card p42-card team-form-card'); form.id = 'teamForm';
+    form.appendChild(el('h3', null, teamsUi.editId != null ? 'Edit team' : 'New team'));
+    const nLab = el('label', 'p42-field'); nLab.appendChild(el('span', 'p42-label', 'Team name'));
+    const nIn = p42Input('teamNameInput', 'text', teamsUi.form.name, 'For example: Release desk'); nIn.maxLength = 60;
+    nIn.oninput = () => { teamsUi.form.name = nIn.value; };
+    nLab.appendChild(nIn); form.appendChild(nLab);
+    form.appendChild(el('div', 'p42-label', `Pick bots (${state.minBots || 2} to ${state.maxBots || 6})`));
+    form.appendChild(teamFormBots(state));
+    const lLab = el('label', 'p42-field'); lLab.appendChild(el('span', 'p42-label', 'Lead bot (takes the task first, breaks it into steps and hands steps out)'));
+    const lSel = document.createElement('select'); lSel.id = 'teamFormLead'; lSel.className = 'p42-input';
+    for (const b of state.bots || []) {
+      if (!(teamsUi.form.botIds || []).map(Number).includes(Number(b.id))) continue;
+      const opt = document.createElement('option'); opt.value = String(b.id); opt.textContent = `${b.name} — ${b.job || 'No role set yet'}`; opt.selected = Number(teamsUi.form.leadId) === Number(b.id); lSel.appendChild(opt);
+    }
+    lSel.onchange = () => { teamsUi.form.leadId = Number(lSel.value); };
+    lLab.appendChild(lSel); form.appendChild(lLab);
+    const row = el('div', 'p42-actions');
+    const save = el('button', 'primary-btn', teamsUi.editId != null ? 'Save team' : 'Create team'); save.type = 'button'; save.id = 'teamSaveBtn';
+    save.onclick = async () => {
+      const payload = { name: teamsUi.form.name, botIds: teamsUi.form.botIds || [], leadId: Number(teamsUi.form.leadId) || -1, handoff: teamsUi.form.handoff || '' };
+      const r = teamsUi.editId != null ? await window.rook.teamsUpdate({ ...payload, id: teamsUi.editId }) : await window.rook.teamsCreate(payload);
+      if (!r || !r.ok) { teamsUi.error = (r && r.error) || 'Could not save the team.'; renderTeams(); return; }
+      teamsUi.message = r.message || 'Saved team.'; teamsUi.error = ''; teamsUi.formOpen = false; teamsUi.editId = null;
+      toast(teamsUi.message); renderTeams();
+    };
+    const cancel = el('button', 'mini-btn', 'Cancel'); cancel.type = 'button'; cancel.id = 'teamFormCancel';
+    cancel.onclick = () => { teamsUi.formOpen = false; teamsUi.editId = null; teamsUi.error = ''; renderTeams(); };
+    row.appendChild(save); row.appendChild(cancel); form.appendChild(row); body.appendChild(form);
+  }
+
+  const teams = state.teams || [];
+  if (!teams.length) {
+    const c = el('div', 'card'); c.id = 'teamsEmpty'; c.appendChild(el('div', null, 'No teams yet. Create one from 2 to 6 bots.')); body.appendChild(c); return;
+  }
+  const activeNonMembers = (t) => (state.bots || []).filter((b) => !(t.botIds || []).map(Number).includes(Number(b.id)));
+  for (const t of teams) {
+    const c = el('div', 'card p42-card team-card'); c.id = 'teamCard-' + t.id;
+    const head = el('div', 'team-card-head');
+    head.appendChild(el('h3', null, t.name));
+    head.appendChild(el('span', 'hub-tag team-lead-badge', `Lead: ${t.leadName || 'Rook'}`));
+    c.appendChild(head);
+    c.appendChild(el('div', 'p42-detail', `Lead: ${t.leadName || 'Rook'} takes the task first, breaks it into steps and hands steps to the others.`));
+    for (const b of t.bots || []) {
+      const row = el('div', 'team-bot-row'); row.id = `teamBot-${t.id}-${b.id}`;
+      const dot = el('span', 'p43-dot'); dot.style.background = botColor(b.color); row.appendChild(dot);
+      const info = el('div', 'team-bot-info');
+      info.appendChild(el('div', 'team-bot-name', `${b.name}${b.isLead ? ' (lead)' : ''} — ${b.role || 'No role set yet'}`));
+      const modelLine = `Model: ${b.model || 'shared chain'} · Apps: ${b.allowedApps === null ? 'all' : (b.allowedApps && b.allowedApps.length ? b.allowedApps.join(', ') : 'none')}`;
+      info.appendChild(el('div', 'muted team-bot-meta', modelLine));
+      row.appendChild(info);
+      if ((t.bots || []).length > 2 && !b.isLead) {
+        const rm = el('button', 'mini-btn', 'Remove'); rm.type = 'button'; rm.id = `removeBot-${t.id}-${b.id}`;
+        rm.onclick = async () => {
+          const ids = (t.botIds || []).map(Number).filter((id) => Number(id) !== Number(b.id));
+          const r = await window.rook.teamsUpdate({ id: t.id, name: t.name, botIds: ids, leadId: t.leadId, handoff: t.handoff || '' });
+          if (!r || !r.ok) { teamsUi.error = (r && r.error) || 'Could not remove that bot.'; renderTeams(); return; }
+          teamsUi.message = `Removed ${b.name} from ${t.name}. The bot was kept.`; renderTeams();
+        };
+        row.appendChild(rm);
+      }
+      c.appendChild(row);
+    }
+    const leadLab = el('label', 'p42-field team-lead-field'); leadLab.appendChild(el('span', 'p42-label', 'Lead bot'));
+    const leadSel = document.createElement('select'); leadSel.id = 'teamLeadSelect-' + t.id; leadSel.className = 'p42-input';
+    for (const b of t.bots || []) {
+      const opt = document.createElement('option'); opt.value = String(b.id); opt.textContent = b.name; opt.selected = Number(b.id) === Number(t.leadId); leadSel.appendChild(opt);
+    }
+    leadSel.onchange = async () => {
+      const r = await window.rook.teamSetLead(t.id, Number(leadSel.value));
+      if (!r || !r.ok) { teamsUi.error = (r && r.error) || 'Could not change the lead.'; renderTeams(); return; }
+      teamsUi.message = r.message || `Lead changed to ${leadSel.options[leadSel.selectedIndex].textContent}.`; toast(teamsUi.message); renderTeams();
+    };
+    leadLab.appendChild(leadSel); c.appendChild(leadLab);
+    const rules = t.rules || {};
+    const approvalLine = [rules.requireSend !== false ? 'send' : '', rules.requirePay !== false ? 'pay' : '', rules.requireDelete !== false ? 'delete' : ''].filter(Boolean).join(', ');
+    const rulesLine = el('div', 'p42-detail team-rules-summary', `Rules: up to ${rules.stepLimit || 4} steps per run · Approval cards: ${approvalLine || 'none'}`); rulesLine.id = 'teamRulesSummary-' + t.id; c.appendChild(rulesLine);
+    const actions = el('div', 'p42-actions');
+    const run = el('button', 'primary-btn', 'Run chat'); run.type = 'button'; run.id = 'openTeam-' + t.id; run.onclick = () => openTeamChat(t.id);
+    const rulesBtn = el('button', 'mini-btn', 'Rules'); rulesBtn.type = 'button'; rulesBtn.id = 'rulesTeam-' + t.id;
+    rulesBtn.onclick = () => {
+      if (Number(teamsUi.rulesOpen) === Number(t.id)) { teamsUi.rulesOpen = null; teamRulesDraft = null; renderTeams(); return; }
+      const apps = state.apps || [];
+      const draft = { teamId: t.id, stepLimit: rules.stepLimit || state.defaultStepLimit || 4, requireSend: rules.requireSend !== false, requirePay: rules.requirePay !== false, requireDelete: rules.requireDelete !== false, models: { ...(rules.models || {}) }, apps: {} };
+      for (const b of t.bots || []) draft.apps[String(b.id)] = b.allowedApps === null ? apps.map((a) => a.key) : (b.allowedApps || []).slice();
+      teamsUi.rulesOpen = t.id; teamRulesDraft = draft; renderTeams();
+    };
+    const addBtn = el('button', 'mini-btn', `Add bot${activeNonMembers(t).length ? '' : ' (all in)'}`); addBtn.type = 'button'; addBtn.id = 'addBotTeam-' + t.id; addBtn.disabled = !activeNonMembers(t).length || (t.bots || []).length >= (state.maxBots || 6);
+    addBtn.onclick = () => { teamsUi.addOpen = Number(teamsUi.addOpen) === Number(t.id) ? null : t.id; renderTeams(); };
+    const edit = el('button', 'mini-btn', 'Edit'); edit.type = 'button'; edit.id = 'editTeam-' + t.id;
+    edit.onclick = () => { teamsUi.formOpen = true; teamsUi.editId = Number(t.id); teamsUi.form = { name: t.name || '', botIds: (t.botIds || []).map(Number), leadId: t.leadId, handoff: t.handoff || '' }; teamsUi.error = ''; renderTeams(); };
+    const exp = el('button', 'mini-btn', 'Export'); exp.type = 'button'; exp.id = 'exportTeam-' + t.id;
+    exp.onclick = async () => {
+      const r = await window.rook.teamExportPack(t.id);
+      if (!r || !r.ok) { if (!r || !r.canceled) { teamsUi.error = (r && r.error) || 'Could not export that team pack.'; renderTeams(); } return; }
+      teamsUi.message = r.message || 'Exported team pack.'; teamsUi.error = ''; renderTeams();
+    };
+    const del = el('button', 'mini-btn danger', 'Delete'); del.type = 'button'; del.id = 'deleteTeam-' + t.id;
+    del.onclick = () => { teamsUi.deleteId = t.id; renderTeams(); };
+    actions.appendChild(run); actions.appendChild(rulesBtn); actions.appendChild(addBtn); actions.appendChild(edit); actions.appendChild(exp); actions.appendChild(del); c.appendChild(actions);
+    if (Number(teamsUi.addOpen) === Number(t.id)) {
+      const row = el('div', 'team-add-row'); row.id = 'teamAddRow-' + t.id;
+      const sel = document.createElement('select'); sel.id = 'teamAddSelect-' + t.id; sel.className = 'p42-input';
+      for (const b of activeNonMembers(t)) { const opt = document.createElement('option'); opt.value = String(b.id); opt.textContent = `${b.name} — ${b.job || 'No role set yet'}`; sel.appendChild(opt); }
+      const add = el('button', 'primary-btn', 'Add to team'); add.type = 'button'; add.id = 'teamAddSave-' + t.id;
+      add.onclick = async () => {
+        const id = Number(sel.value); if (!id) return;
+        const r = await window.rook.teamsUpdate({ id: t.id, name: t.name, botIds: [...(t.botIds || []).map(Number), id], leadId: t.leadId, handoff: t.handoff || '' });
+        if (!r || !r.ok) { teamsUi.error = (r && r.error) || 'Could not add that bot.'; renderTeams(); return; }
+        teamsUi.message = `Added bot to ${t.name}.`; teamsUi.addOpen = null; renderTeams();
+      };
+      row.appendChild(sel); row.appendChild(add); c.appendChild(row);
+    }
+    const rc = teamRulesCard(state, t); if (rc) c.appendChild(rc);
+    const hist = el('div', 'team-history'); hist.id = 'teamHistory-' + t.id;
+    hist.appendChild(el('h4', null, 'Last runs'));
+    if (!(t.history || []).length) hist.appendChild(el('div', 'muted', 'No runs yet.'));
+    for (const h of t.history || []) {
+      const item = el('div', 'team-history-row');
+      item.appendChild(el('div', 'team-history-goal', `Goal: ${h.goal}`));
+      item.appendChild(el('div', 'team-history-result', `${h.statusLine} — ${h.result}`));
+      item.appendChild(el('div', 'muted', 'Who did what: ' + ((h.who || []).join('; ') || 'No steps')));
+      item.appendChild(el('div', 'muted', h.usage || 'Tokens: not known · Cost: not known'));
+      hist.appendChild(item);
+    }
+    c.appendChild(hist);
+    body.appendChild(c);
+  }
+}
+
+async function openTeamChat(teamId) {
+  if (mode === 'ABLITERATED') { toast('Teams: off'); return; }
+  teamChatUi = { teamId: Number(teamId), state: null, messages: [], busy: false, thinking: null };
+  showView('teamChat');
+  await refreshTeamChat();
+}
+
+async function refreshTeamChat() {
+  if (currentView !== 'teamChat' || !teamChatUi.teamId) return;
+  const r = await window.rook.teamChat(teamChatUi.teamId);
+  if (!r || !r.ok) { toast((r && r.error) || 'Could not open the team chat.'); showView('teams'); return; }
+  teamChatUi.state = r; teamChatUi.messages = Array.isArray(r.messages) ? r.messages.slice() : [];
+  renderTeamChat();
+}
+
+function renderTeamChat() {
+  const head = $('teamChatHead'); const box = $('teamChatMessages');
+  if (!head || !box) return;
+  const st = teamChatUi.state; head.innerHTML = '';
+  if (!st || st.off) { head.appendChild(el('div', 'page-lead', (st && st.body) || 'Teams: off')); box.innerHTML = ''; return; }
+  const top = el('div', 'group-chat-bar');
+  const back = el('button', 'mini-btn', 'Back to Teams'); back.type = 'button'; back.id = 'teamBackBtn'; back.onclick = () => showView('teams'); top.appendChild(back);
+  const titles = el('div', 'group-chat-titles');
+  titles.appendChild(el('div', 'group-chat-title', st.team.name));
+  const rules = st.team.rules || {};
+  titles.appendChild(el('div', 'group-chat-sub', `Lead: ${st.team.leadName || 'Rook'} · up to ${rules.stepLimit || 4} steps · approval cards for send, pay and delete`));
+  top.appendChild(titles); head.appendChild(top);
+  renderTeamMessages(); updateTeamComposer();
+}
+
+function renderTeamMessages() {
+  const box = $('teamChatMessages'); if (!box) return;
+  box.innerHTML = '';
+  const st = teamChatUi.state; if (!st || st.off) return;
+  if (!teamChatUi.messages.length) box.appendChild(el('div', 'group-system', `Give ${st.team.name} one goal. ${st.team.leadName || 'Rook'} leads: it splits the goal into steps, hands them to the team and ends with one answer and a short table.`));
+  for (const m of teamChatUi.messages) {
+    if (m.isUser) { const row = el('div', 'group-msg user'); row.appendChild(el('div', 'bubble user-bubble', m.text)); box.appendChild(row); }
+    else if (m.kind === 'table' && Array.isArray(m.table)) {
+      const wrap = el('div', 'team-table-wrap');
+      wrap.appendChild(el('h4', null, m.text || 'Who did what'));
+      const table = el('table', 'team-table');
+      const thead = el('thead'); const hr = el('tr'); for (const h of ['Bot', 'Step', 'Result']) hr.appendChild(el('th', null, h)); thead.appendChild(hr); table.appendChild(thead);
+      const tbody = el('tbody');
+      for (const r of m.table) { const tr = el('tr'); tr.appendChild(el('td', null, r.bot)); tr.appendChild(el('td', null, r.step)); tr.appendChild(el('td', null, r.status === 'done' ? (r.result || 'Done') : 'Could not do it')); tbody.appendChild(tr); }
+      table.appendChild(tbody); wrap.appendChild(table); box.appendChild(wrap);
+    } else if (Number(m.botId) === 0) box.appendChild(el('div', 'group-system', m.text));
+    else {
+      const row = el('div', 'group-msg bot'); const bub = el('div', 'bubble agent-bubble'); bub.style.borderColor = botColor(m.color);
+      const name = el('div', 'group-bot-name', m.senderName || 'Bot'); name.style.color = botColor(m.color); bub.appendChild(name);
+      const t = el('p', 'bubble-text', m.text); t.style.whiteSpace = 'pre-wrap'; bub.appendChild(t); row.appendChild(bub); box.appendChild(row);
+    }
+  }
+  if (teamChatUi.thinking) { const th = teamChatUi.thinking; const line = el('div', 'group-thinking', `${th.name} is working...${th.label ? ' ' + th.label : ''}`); line.style.color = botColor(th.color); box.appendChild(line); }
+  const sc = box.closest('.chat-scroll'); if (sc) sc.scrollTop = sc.scrollHeight;
+}
+
+function updateTeamComposer() {
+  const btn = $('teamSendBtn'); const inp = $('teamInput'); if (!btn || !inp) return;
+  btn.disabled = !!teamChatUi.busy; inp.disabled = !!teamChatUi.busy; btn.classList.toggle('disabled', !!teamChatUi.busy);
+}
+
+async function sendTeamGoal() {
+  if (teamChatUi.busy || !teamChatUi.teamId) return;
+  const inp = $('teamInput'); const text = String(inp.value || '').trim(); if (!text) return;
+  inp.value = ''; teamChatUi.busy = true; updateTeamComposer();
+  const r = await window.rook.teamRun(teamChatUi.teamId, text);
+  teamChatUi.busy = false;
+  if (r && r.messages) teamChatUi.messages = r.messages.slice();
+  if (!r || !r.ok) toast((r && r.error) || 'Could not run the team.');
+  renderTeamMessages(); updateTeamComposer();
 }
 

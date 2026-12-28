@@ -21,6 +21,7 @@ class MarketplaceActivity : RookScreen("Marketplace") {
     private var preview: PreviewBot? = null
     private var previewBots: List<PackBot> = emptyList()
     private var packText: String = ""
+    private var packSettings: JSONObject? = null
     private var pendingTeamText: String = ""
     private var pendingTeamName: String = ""
     private var pendingTeamCount: Int = 0
@@ -42,10 +43,10 @@ class MarketplaceActivity : RookScreen("Marketplace") {
         val text = readText(uri)
         val res = MarketplaceRules.readPack(text, db.bots())
         if (!res.ok) {
-            preview = null; previewBots = emptyList(); packText = ""
+            preview = null; previewBots = emptyList(); packText = ""; packSettings = null
             message = res.error
         } else {
-            preview = res.preview; previewBots = res.bots; packText = text
+            preview = res.preview; previewBots = res.bots; packText = text; packSettings = res.settings
             message = ""
         }
         renderNow()
@@ -101,6 +102,7 @@ class MarketplaceActivity : RookScreen("Marketplace") {
         val now = System.currentTimeMillis()
         val names = db.bots().map { it.name }.toMutableList()
         val addedNames = mutableListOf<String>()
+        val addedIds = mutableListOf<Long>()
         for (packBot in packs) {
             val target = MarketplaceRules.uniquePackName(packBot.name, names)
             names.add(target)
@@ -110,13 +112,22 @@ class MarketplaceActivity : RookScreen("Marketplace") {
             appendSkills(id, packBot.skills, now)
             appendRoutines(id, packBot.routines, now)
             addedNames.add(rec.name)
+            addedIds.add(id)
         }
         db.ensureLead()
+        if (p.kind == "team" && addedIds.size >= TeamAdminRules.MIN_BOTS) {
+            val members = addedIds.mapNotNull { id -> db.bot(id) }
+            val (leadId, rulesJson) = TeamAdminRules.applySettings(packSettings, members)
+            val lead = if (leadId in addedIds) leadId else (if (BotRules.ROOK_ID in addedIds) BotRules.ROOK_ID else addedIds.first())
+            val existingTeam = db.teams().firstOrNull { it.name.equals(p.name, ignoreCase = true) }
+            if (existingTeam != null) db.updateTeam(existingTeam.id, existingTeam.name, addedIds, lead, rulesJson, p.handoff.ifBlank { existingTeam.handoff }, now)
+            else db.addTeam(p.name, addedIds, lead, rulesJson, p.handoff, now)
+        }
         SyncHooks.saved()
         val recordName = if (p.kind == "team") p.name else addedNames.first()
         store.recordAdded(p.kind, recordName, "pack", addedNames, now)
         message = if (p.kind == "team") "Added team ${p.name}: ${addedNames.joinToString(", ")}." else "Added ${addedNames.joinToString(", ")}."
-        preview = null; previewBots = emptyList(); packText = ""
+        preview = null; previewBots = emptyList(); packText = ""; packSettings = null
         renderNow()
     }
 

@@ -132,6 +132,7 @@ class OptionsActivity : RookScreen("Settings") {
             OptionsMap.TARGET_MEMORY -> launch(MemoryActivity::class.java)
             OptionsMap.TARGET_CHAT -> openChat()
             OptionsMap.TARGET_GROUP_CHATS -> launch(BotsActivity::class.java)
+            OptionsMap.TARGET_TEAMS -> launch(TeamsActivity::class.java)
             OptionsMap.TARGET_MODELS -> launch(ModelsActivity::class.java)
             OptionsMap.TARGET_ADD_PROVIDER -> launch(ProviderFormActivity::class.java)
             OptionsMap.TARGET_SETTINGS_AI, OptionsMap.TARGET_SETTINGS_APP, OptionsMap.TARGET_SYNC -> launch(SettingsActivity::class.java)

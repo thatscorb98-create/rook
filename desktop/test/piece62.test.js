@@ -54,13 +54,13 @@ test('piece 62 memory.json migrates schema 4 to 5 with a durable run queue and k
     fs.writeFileSync(path.join(dir, 'memory.json'), JSON.stringify(old));
     const store = new M.MemoryFile(dir);
     const db = store.load();
-    assert.equal(M.SCHEMA_VERSION, 8);
-    assert.equal(db.schema, 8);
+    assert.equal(M.SCHEMA_VERSION, 9);
+    assert.equal(db.schema, 9);
     assert.deepEqual(db.runQueue, []);
     assert.equal(db.messages[0].content, 'keep my chats');
     assert.equal(db.facts[0].text, 'keeps tea');
     const onDisk = JSON.parse(fs.readFileSync(path.join(dir, 'memory.json'), 'utf8'));
-    assert.equal(onDisk.schema, 8);
+    assert.equal(onDisk.schema, 9);
     assert.deepEqual(onDisk.runQueue, []);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

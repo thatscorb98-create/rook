@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.68.0" to listOf(
+            "Teams are now real team admin. Open Bots > Teams or Settings > Bots > Teams to make a saved team from 2 to 6 bots, rename it, add or remove a bot, change the lead bot, and delete the team. Deleting a team removes only the team, its chat and its run history; the bots themselves are never deleted, and the confirm card says so in plain words.",
+            "Each team has run rules on its screen: the model each bot uses, the apps each bot may touch, the step limit per run, and switches that make send, pay and delete always wait for an approval card in the Approval Inbox. A team run starts with one goal in chat: the lead splits it into steps, hands them to the bots, each bot posts a short first-person line, and the run ends with one answer and a short who-did-what table. If a bot fails, the lead retries once, skips it with a plain line, and finishes with what it could not do.",
+            "Team history keeps the last runs per team with goal, result, who did what and cost or token use when known. Team sharing still uses the .rookpack file; the team settings lead and rules travel in the same file and secrets are refused the same way. Abliterated mode keeps Teams off and writes nothing. Desktop 0.52.0, phone 1.68.0 (versionCode 93)."
+        ),
         "1.67.0" to listOf(
             "The update prompt no longer keeps coming back. Rook now checks whether the update actually installed, remembers Skip, the 10 minute check throttle and the last checked time across restarts, and a failed install shows one plain reason and a Try again button instead of asking on every launch. Settings > About shows your version, latest version, last checked and a manual Check for updates button. What's new shows once for each version. Desktop 0.51.0, phone 1.67.0 (versionCode 92)."
         ),
