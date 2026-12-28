@@ -78,6 +78,7 @@ jobs:
         run: node --test test/real-image.smoke.test.js
 
       - name: Upload live image proof
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: rook-desktop-live-image
