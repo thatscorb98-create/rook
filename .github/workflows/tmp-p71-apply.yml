@@ -1,0 +1,32 @@
+name: tmp p71 apply
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Download and apply p71 zip
+        run: |
+          set -e
+          curl -fsSL -o /tmp/p71_changed.zip "https://tmpfiles.org/dl/1798473919.e7324edcd657fd89/wSAT8CPeGttc/p71_changed.zip"
+          rm -rf /tmp/p71_payload
+          mkdir -p /tmp/p71_payload
+          cd /tmp/p71_payload
+          unzip -q /tmp/p71_changed.zip
+          cp -a /tmp/p71_payload/. "$GITHUB_WORKSPACE/"
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Piece 71 marketplace and shared teams"
+          git push origin HEAD:main
