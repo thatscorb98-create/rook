@@ -97,8 +97,8 @@ All 18 screenshots were verified as exact 1280x800, 640x800 and 390x844 PNGs.
 
 ## Release artifacts
 
-CI builds from `main`: `android.yml` (phone tag `v1.67.0`, asset `pocket-agent.apk`) and `desktop.yml` (tag `desktop-v0.51.0`, assets `Rook-Setup-0.51.0.exe` and `Rook-0.51.0-win.zip`). Sizes and sha256 are filled in after both hosted builds finish.
+CI builds from `main`: `android.yml` (phone tag `v1.67.0`, asset `pocket-agent.apk`, run 52341116773, success) and `desktop.yml` (tag `desktop-v0.51.0`, assets `Rook-Setup-0.51.0.exe` and `Rook-0.51.0-win.zip`, run 52341119833, success), both on commit `da8579647519fed36262a282717d28a8721f971b` (Piece 71b applied on top of `8f7dac0`). Sizes and sha256 below were read from the completed GitHub release assets downloaded and hashed again here; `aapt2 dump badging` on the downloaded APK reports `package: name='com.corbin.pocketagent' versionCode='92' versionName='1.67.0'`.
 
-- Phone `pocket-agent.apk` (v1.67.0, versionCode 92): PENDING
-- Desktop `Rook-Setup-0.51.0.exe`: PENDING
-- Desktop `Rook-0.51.0-win.zip`: PENDING
+- Phone `pocket-agent.apk` (v1.67.0, versionCode 92): 5,931,545 bytes, sha256 `7b9f99370716682e204f635853da22d2db1d899ce520c848a282812aa05c5333`.
+- Desktop `Rook-Setup-0.51.0.exe`: 88,200,618 bytes, sha256 `ca4b77385920589d5ffb3159e7b058618e5813d1d4cf210fd4f0e866ecb3d6c3`.
+- Desktop `Rook-0.51.0-win.zip`: 122,124,746 bytes, sha256 `485d86b783ec4b06ec46ca8f9176e49d1d820adbbb9a404f2a0bbc251f026842`.
