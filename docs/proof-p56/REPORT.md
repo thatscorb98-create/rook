@@ -16,7 +16,7 @@ One weekly money review inside Rook for phone and desktop, with the same words a
 - **Header:** local date range and one sentence built from real totals, for example `3 new leads, 2 replies, 1 deal closed, $450.00 invoiced, $450.00 paid.` An event-free week says exactly `No activity recorded this week.`
 - **Money row (5 cards):** Invoiced this week, Paid this week, Still unpaid (all open invoices), Deals closed this week with total value, Average deal value. Average shows `Not enough data yet` with `No closed deals this week.` when there are no closed deals.
 - **Work row (5 cards):** Leads found, Emails or drafts sent, Replies, Interested replies, Calls and visits logged. Each shows `Change from last week: +N`, `-N` or `same`, computed from the two local weeks.
-- **Rates row (4 cards):** Reply rate (replies ÷ sent), Interested rate of replies (interested replies ÷ replies), Close rate (deals closed ÷ replies), Lead to closed deal (deals closed ÷ leads). Each shows a whole percentage and its counts (`2 of 3 sent`). A zero base shows `—` and `Not enough data yet — <missing>.` (`no leads yet`, `no emails or drafts sent yet`, or `no replies yet`). No division by zero and no NaN.
+- **Rates row (4 cards):** Reply rate (replies / sent), Interested rate of replies (interested replies / replies), Close rate (deals closed / replies), Lead to closed deal (deals closed / leads). Each shows a whole percentage and its counts (`2 of 3 sent`). A zero base shows `-` and `Not enough data yet - <missing>.` (`no leads yet`, `no emails or drafts sent yet`, or `no replies yet`). No division by zero and no NaN.
 - **Week by week table:** 8 rows, current week first and newest first, with week label, leads, sent, replies, deals closed, invoiced and paid. On phone the table sits in a `HorizontalScrollView` inside its card. On desktop the wrapper has `overflow-x: auto` and the table has a minimum width, so it scrolls inside the card at narrow widths.
 - **What needs you this week:** real rows only: unpaid invoices older than 14 days; open deals with no contact for 7 days or more; leads with a follow-up due and no `follow_up_sent` event at or after the due time; drafts with status `pending`, `approved`, `ready_to_contact` or `blocked` (not `sent`). Each line names the lead/client, the amount or age, and has one button that jumps to that lead, deal, invoice or draft. Empty list says exactly `Nothing needs you this week.`
 - **Export:** `Copy the week as text` uses the same `copyText` lines as the cards; `Save as a file` writes `lrw-week-YYYY-MM-DD.md` markdown into Rook documents (`docsDir()` on desktop; app documents folder through `FileStore.write` on phone). Shared logic lives in `desktop/src/lib/lrw-weekly.js` and `app/src/main/java/com/corbin/pocketagent/LrwWeekly.kt`.
@@ -30,7 +30,7 @@ Desktop full suite (`cd desktop && npm test`):
   1. Week boundaries land on Monday 00:00 local; Sunday 23:59:59.999 is in the old week and Monday 00:00 in the new week.
   2. A week with events gives exact totals, summary, money cards, work cards, rate counts and changes (`+2`, `-1`, `+1`, `+1`, `same`).
   3. An empty week gives `No activity recorded this week.` and `Not enough data yet` for average deal value.
-  4. Zero-base rates show `—` with the missing reason and null pct; no `NaN` or `Infinity` anywhere.
+  4. Zero-base rates show a dash with the missing reason and null pct; no `NaN` or `Infinity` anywhere.
   5. The 8-week table has 8 rows, newest first, current row first, with exact current and previous sums and older events excluded.
   6. `What needs you` lists only the real overdue rows (unpaid >14 days, no contact >=7 days, due follow-up, approved/pending drafts) and skips recent contact, recent unpaid, sent follow-up and sent draft; an empty workspace says `Nothing needs you this week.`
   7. Copy-as-text lines match every card, table row and needs line; markdown contains the same numbers.
@@ -69,4 +69,10 @@ Electron GUI proof (`docs/proof-p56/gui-results.json`):
 ## CI, commits and release artifacts
 
 - Backup branch `backup-before-p56-weekly-money` created at `3a0c0bb`.
-- Desktop CI and Android CI: **pending** at first report write; updated below after the temporary push workflow and both workflow runs complete.
+- Main source commit: `23fc0f1` (`Piece 56 weekly money review v1.49.0 desktop 0.33.0`), pushed through temporary workflow `tmp-p56.yml`; the temporary workflow was removed in `bac080a` (`[skip ci] remove tmp p56 workflow`).
+- Desktop CI: run `52197166811` on `bac080a` completed **success** (unit tests, live image smoke, installer/zip build, release guard). Release `desktop-v0.33.0`:
+  - `Rook-Setup-0.33.0.exe` - 88,063,131 bytes - sha256 `d4ea58da1fb4155773c08cb26f621e703d644c504c9ac12e7821d780c7ffc6af`
+  - `Rook-0.33.0-win.zip` - 121,952,194 bytes - sha256 `110f80a019a6e19f85a1cf1e0c38993c984eedebca3e9bcbb49a849f7c31e070`
+- Android CI: run `52197166006` on `bac080a` completed **success** (545 unit tests, release APK build, release attach). Release `v1.49.0`:
+  - `pocket-agent.apk` - 5,504,761 bytes - sha256 `fa0c91a6e2eb20e9f522d7927c56a547def265ab40913edb4abec8aee980d89d`
+- All three assets were downloaded and their sha256 values were recomputed locally; they match GitHub release digests.
