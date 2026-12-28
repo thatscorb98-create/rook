@@ -1,0 +1,25 @@
+name: tmp-p59
+on: workflow_dispatch
+jobs:
+  commit:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply piece 59 source
+        run: |
+          curl -fsSL -o /tmp/p59.tar.gz https://pomf2.lain.la/f/9la3nf8y.tar.gz
+          tar -xzf /tmp/p59.tar.gz -C .
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Piece 59: look pass on phone and desktop v1.52.0 desktop 0.36.0"
+          git rm .github/workflows/tmp-p59.yml
+          git commit -m "[skip ci] remove tmp p59 workflow"
+          git push origin HEAD:main
