@@ -368,12 +368,14 @@ def main():
     wait_text("Launch crew", timeout=25)
     time.sleep(0.8)
     screenshot("teams")
-    scroll_to_text("History (last")
+    if not scroll_to_text("Who did what:"):
+        raise RuntimeError("teams history has no who did what line")
     time.sleep(0.8)
     screenshot("teams-history")
 
     launch("TeamChatActivity", [["--es", "mode", "NORMAL"], ["--el", "team_id", "1"]])
-    wait_text("Run team goal", timeout=25)
+    if not scroll_to_text("Run team goal"):
+        raise RuntimeError("team chat has no Run team goal button")
     time.sleep(1.0)
     screenshot("team-run")
 
