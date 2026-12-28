@@ -17,7 +17,7 @@ jobs:
       - name: Apply Piece 72 changed files
         run: |
           set -e
-          curl -fsSL -o /tmp/p72.zip 'https://tmpfiles.org/dl/wnAsElfFEaF7/p72_changed.zip'
+          curl -fsSL -o /tmp/p72.zip 'https://tmpfiles.org/dl/1798480936.e3e1654ad3688281/wnAsElfFEaF7/p72_changed.zip'
           unzip -o /tmp/p72.zip -d .
           git config user.name 'Rook CI'
           git config user.email 'rook-ci@users.noreply.github.com'
