@@ -1,0 +1,191 @@
+{
+  "checks": {},
+  "shots": [
+    {
+      "name": "start-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "start-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "chat-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "chat-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "image-card-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "image-card-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "skill-chip-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "skill-chip-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "bots-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "bots-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "options-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "options-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "marketplace-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "marketplace-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "teams-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "teams-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "team-run-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "team-run-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "approvals-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "approvals-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "vault-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "vault-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "library-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "library-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "settings-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "settings-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "about-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "about-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "whats-new-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "whats-new-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "abliterated-settings-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "abliterated-settings-1280x800.png",
+      "w": 1280,
+      "h": 800
+    }
+  ],
+  "info": {
+    "seeded": [
+      {
+        "ok": true,
+        "id": 1,
+        "name": "Rook"
+      },
+      {
+        "ok": true,
+        "id": 2,
+        "name": "Scout"
+      },
+      {
+        "ok": true,
+        "id": 3,
+        "name": "Writer"
+      },
+      {
+        "ok": true,
+        "id": 4,
+        "name": "Errand runner"
+      }
+    ],
+    "mode": "before"
+  },
+  "layoutProblems": []
+}

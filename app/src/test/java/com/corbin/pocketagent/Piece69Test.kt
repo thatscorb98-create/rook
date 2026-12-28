@@ -149,7 +149,7 @@ class Piece69Test {
         assertTrue(notes.contains("1.62.0"))
         assertTrue(notes.contains("video provider"))
         val gradle = File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: File("app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 93"))
-        assertTrue(gradle.contains("versionName = \"1.68.0\""))
+        assertTrue(gradle.contains("versionCode = 94"))
+        assertTrue(gradle.contains("versionName = \"1.69.0\""))
     }
 }

@@ -91,8 +91,8 @@ class OptionsActivity : RookScreen("Settings") {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
-            Ui.elevate(this, d, 1f, null)
+            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
+            Ui.elevate(this, d, 2.5f, palette.glow)
             setPadding(dp(14), dp(12), dp(12), dp(12))
             isClickable = true
             setOnClickListener(onClick)
@@ -308,6 +308,18 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         column.addView(head)
         if (bot.job.isNotBlank()) column.addView(label(bot.job, 13.5f, palette.textSecondary).apply { layoutParams = gapTop(4) })
 
+        // Piece 73: one options screen per bot, split into clear sections.
+        val sectionChips = listOf("Model" to "Pick the model, name, colour and instructions.", "Apps" to "Choose which connected apps this bot may use.", "Skills" to "Saved step-by-step skills this bot can reuse.", "Routines" to "Schedules, triggers, workflows and check-ins.", "Memory" to "Facts and notes this bot remembers.", "Permissions" to "Apps, Vault logins and tools this bot may call.", "Vault" to "Saved logins this bot may read.", "Advanced" to "Auto Review, follow-ups, pause, export and share.")
+        val chipRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        for ((title, _) in sectionChips) {
+            val chip = BotUi.chip(this, palette, title, false)
+            chip.contentDescription = "Jump to $title options"
+            chipRow.addView(chip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
+        }
+        val chipScroll = android.widget.HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chipRow) }
+        column.addView(chipScroll, gapTop(10))
+        column.addView(label("Model — Pick the model, name, colour and instructions.", 14f, palette.textSecondary).apply { layoutParams = gapTop(14) })
+
         // One place for this bot's own fields: instructions, look, lead and notify.
         val edit = card()
         edit.addView(label("Instructions", 16f, palette.textPrimary, true))
@@ -475,6 +487,11 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         fu.addView(label("Saved when you tap Save bot above.", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
         addCard(fu)
 
+        column.addView(label("Routines — Schedules, triggers, workflows and check-ins live in Automations.", 14f, palette.textSecondary).apply { layoutParams = gapTop(16) })
+        val routineShortcut = simpleLink("Open Automations", "Alarms, triggers, workflows and the lead check-in in one tap.", "bot_routines") { startActivity(Intent(this@BotSettingsActivity, OptionsActivity::class.java).putExtra("mode", mode.name).putExtra("area", OptionsMap.AREA_AUTOMATIONS)) }
+        addCard(routineShortcut)
+
+        column.addView(label("Advanced — Auto Review, follow-ups, pause, export and share.", 14f, palette.textSecondary).apply { layoutParams = gapTop(16) })
         // Piece 48: pause, duplicate and .rookbot export/import on this bot's page.
         val actions = card()
         actions.tag = "bot_actions"
@@ -533,6 +550,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         actions.addView(label(BotTemplates.NO_SECRETS_LINE, 12f, palette.textSecondary).apply { layoutParams = gapTop(6) })
         addCard(actions)
 
+        column.addView(label("Permissions — Apps, Vault logins and tools this bot may use. Off means blocked.", 14f, palette.textSecondary).apply { layoutParams = gapTop(16) })
         // Piece 46: per-bot Apps, Vault entries and tool switches.
         val perms = card()
         perms.tag = "bot_permissions"
@@ -601,6 +619,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         }
         addCard(perms)
 
+        column.addView(label("Skills and Memory — Saved skills and facts this bot remembers.", 14f, palette.textSecondary).apply { layoutParams = gapTop(16) })
         // Every per-bot link in one list. Two taps from here at most.
         for (row in OptionsMap.botRows(bot.name, bot.lead)) {
             val c = simpleLink(row.title, row.subtitle, row.key)
@@ -622,12 +641,13 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         }
     }
 
-    private fun simpleLink(title: String, subtitle: String, key: String): LinearLayout =
+    private fun simpleLink(title: String, subtitle: String, key: String, onClick: (() -> Unit)? = null): LinearLayout =
         LinearLayout(this).apply {
+            if (onClick != null) setOnClickListener { onClick() }
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
-            Ui.elevate(this, d, 1f, null)
+            background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
+            Ui.elevate(this, d, 2.5f, palette.glow)
             setPadding(dp(14), dp(12), dp(12), dp(12))
             isClickable = true
             contentDescription = title

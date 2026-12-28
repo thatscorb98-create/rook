@@ -345,7 +345,24 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             is UiItem.User -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.card)
                 card.background = Ui.cardBackground(density, palette.userTop, palette.userBottom, palette.userStroke, 20f)
-                Ui.elevate(card, density, 2f, palette.glow)
+                Ui.elevate(card, density, 3f, palette.glow)
+                val uav = holder.itemView.findViewById<TextView?>(R.id.userAvatar)
+                if (uav != null) {
+                    uav.text = "You"
+                    uav.textSize = 9f
+                    uav.gravity = Gravity.CENTER
+                    uav.setTextColor(palette.textOnUser)
+                    uav.background = Ui.rounded(density, palette.userTop, palette.userStroke, 1f, 13f)
+                }
+                val utime = holder.itemView.findViewById<TextView?>(R.id.userTime)
+                if (utime != null) {
+                    if (item.at > 0L) {
+                        utime.visibility = View.VISIBLE
+                        utime.text = java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(java.util.Date(item.at))
+                        utime.setTextColor(palette.textOnUser)
+                        utime.alpha = 0.72f
+                    } else utime.visibility = View.GONE
+                }
                 val tv = holder.itemView.findViewById<TextView>(R.id.messageText)
                 tv.text = item.text
                 tv.visibility = if (item.text.isBlank()) View.GONE else View.VISIBLE
@@ -423,7 +440,23 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             is UiItem.Agent -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.card)
                 card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
-                Ui.elevate(card, density, 1f, null)
+                Ui.elevate(card, density, 2.5f, palette.glow)
+                val aav = holder.itemView.findViewById<TextView?>(R.id.agentAvatar)
+                if (aav != null) {
+                    aav.text = "RO"
+                    aav.textSize = 9.5f
+                    aav.gravity = Gravity.CENTER
+                    aav.setTextColor(palette.accentTop)
+                    aav.background = Ui.gradient(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 1f, 14f)
+                }
+                val atime = holder.itemView.findViewById<TextView?>(R.id.agentTime)
+                if (atime != null) {
+                    if (item.at > 0L) {
+                        atime.visibility = View.VISIBLE
+                        atime.text = java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(java.util.Date(item.at))
+                        atime.setTextColor(palette.textSecondary)
+                    } else atime.visibility = View.GONE
+                }
                 val tv = holder.itemView.findViewById<TextView>(R.id.messageText)
                 val md = holder.itemView.findViewById<LinearLayout>(R.id.agentMarkdown)
                 val hasMd = !item.isError && MarkdownViewer.hasMarkdown(item.text)

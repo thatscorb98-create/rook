@@ -163,16 +163,11 @@ object Ui {
     /** Terminal-style send button: flat accent square, sharp corners, plain glyph, 44dp touch target. */
     fun terminalSendButton(button: Button, p: Palette, density: Float, enabled: Boolean) {
         button.stateListAnimator = null
-        button.elevation = 0f
-        val shape = rounded(
-            density,
-            if (enabled) p.accentTop else p.buttonDisabled,
-            if (enabled) p.accentBottom else null,
-            1f,
-            2f
-        )
+        val shape = if (enabled) gradient(density, p.accentTop, p.accentBottom, null, 0f, 22f)
+        else rounded(density, p.buttonDisabled, null, 0f, 22f)
         button.background = pressable(shape, 0x44FFFFFF)
         button.setTextColor(if (enabled) p.buttonText else p.inputHint)
+        elevate(button, density, if (enabled) 3f else 0f, if (enabled) p.glow else null)
     }
 
     /** Plain block caret for the terminal-style prompt box on API 29+. */

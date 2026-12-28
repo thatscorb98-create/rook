@@ -6,6 +6,10 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.69.0" to listOf(
+            "A calmer messenger look on both platforms. Chat bubbles read like messages with sender avatars, quiet timestamps, layered soft shadows and a clear working state. Image and file cards have real corners and shadow, the composer is a rounded bar with a shadow, and a jump-to-latest button appears when you scroll up.",
+            "Bots open as a grouped contact list with search (Lead, Bots, Paused, Archived). Each bot has one options screen with section chips and plain one-line help for Model, Apps, Skills, Routines, Memory, Permissions, Vault and Advanced. Normal stays black-blue, Abliterated stays dark red, no pink. Desktop 0.53.0, phone 1.69.0 (versionCode 94)."
+        ),
         "1.68.0" to listOf(
             "Teams are now real team admin. Open Bots > Teams or Settings > Bots > Teams to make a saved team from 2 to 6 bots, rename it, add or remove a bot, change the lead bot, and delete the team. Deleting a team removes only the team, its chat and its run history; the bots themselves are never deleted, and the confirm card says so in plain words.",
             "Each team has run rules on its screen: the model each bot uses, the apps each bot may touch, the step limit per run, and switches that make send, pay and delete always wait for an approval card in the Approval Inbox. A team run starts with one goal in chat: the lead splits it into steps, hands them to the bots, each bot posts a short first-person line, and the run ends with one answer and a short who-did-what table. If a bot fails, the lead retries once, skips it with a plain line, and finishes with what it could not do.",

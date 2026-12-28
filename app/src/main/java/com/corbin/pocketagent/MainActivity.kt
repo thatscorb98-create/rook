@@ -88,6 +88,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var approvalsBadge: TextView
     private lateinit var speakerButton: ImageButton
     private lateinit var micButton: ImageButton
+    private var jumpLatestButton: Button? = null
     private lateinit var voiceStatus: TextView
     private lateinit var stopButton: Button
     private lateinit var normalButton: Button
@@ -362,6 +363,8 @@ class MainActivity : AppCompatActivity() {
         chatList = findViewById(R.id.chatList)
         input = findViewById(R.id.input)
         inputPrompt = findViewById(R.id.inputPrompt)
+        inputPrompt.visibility = View.GONE
+        jumpLatestButton = findViewById(R.id.jumpLatestButton)
         sendButton = findViewById(R.id.sendButton)
         attachButton = findViewById(R.id.attachButton)
         attachStatus = findViewById(R.id.attachStatus)
@@ -498,6 +501,15 @@ class MainActivity : AppCompatActivity() {
         adapter.onVisionSwitch = { key -> onVisionSwitchTapped(key) }
         chatList.layoutManager = LinearLayoutManager(this)
         chatList.adapter = adapter
+        chatList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
+                val away = recyclerView.canScrollVertically(1)
+                val btn = jumpLatestButton ?: return
+                if (!away) btn.visibility = View.GONE
+                else if (dy > 0 || btn.visibility != View.VISIBLE) btn.visibility = View.VISIBLE
+            }
+        })
+        jumpLatestButton?.setOnClickListener { scrollToBottom() }
         adapter.imageLoader = { name -> fileStore.find(name) }
         adapter.onSuggestion = { text ->
             input.setText(text)
@@ -1796,7 +1808,8 @@ class MainActivity : AppCompatActivity() {
         styleVoiceControls(p, d)
 
         inputBar.background = terminalInputBackground(p, d, input.hasFocus())
-        inputBar.elevation = 0f
+        Ui.elevate(inputBar, d, 3f, p.glow)
+        jumpLatestButton?.let { Ui.quietButton(it, p, d, 18f); it.setTextColor(p.textPrimary) }
         inputPrompt.setTextColor(p.successText)
         input.setBackgroundColor(Color.TRANSPARENT)
         input.setTextColor(p.inputText)
@@ -1825,7 +1838,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun terminalInputBackground(p: Palette, d: Float, focused: Boolean) =
-        Ui.rounded(d, p.inputFill, if (focused) p.accentTop else p.inputBarStroke, 1f, 2f)
+        Ui.gradient(d, p.inputBarFill, p.inputFill, if (focused) p.accentTop else p.inputBarStroke, 1f, 24f)
 
     private fun refreshSendState() {
         val p = Palettes.forMode(store.mode)
@@ -4975,6 +4988,7 @@ class MainActivity : AppCompatActivity() {
         if (count > 0) {
             chatList.post {
                 chatList.scrollToPosition(count - 1)
+                jumpLatestButton?.visibility = View.GONE
             }
         }
     }

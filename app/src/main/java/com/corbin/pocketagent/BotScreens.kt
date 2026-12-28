@@ -116,6 +116,7 @@ class BotsActivity : RookScreen("Bots") {
     private var groupNameIn: EditText? = null
     private var groupPick = mutableSetOf<Long>()
     private var leadChecked = false
+    private var botQuery: String = ""
     private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> handleImport(uri) }
 
     private fun applyTemplate(key: String) {
@@ -193,6 +194,23 @@ class BotsActivity : RookScreen("Bots") {
             14f, palette.textSecondary
         ))
         val activeId = BotRules.resolveActive(bots, BotPrefs.active(this)).id
+
+        // Piece 73: bot list by group with search.
+        if (!incognito) {
+            val search = EditText(this).apply {
+                hint = "Search bots by name or job"
+                setText(botQuery)
+                isSingleLine = true
+                textSize = 14f
+                setTextColor(palette.inputText)
+                setHintTextColor(palette.inputHint)
+                background = Ui.gradient(d, palette.inputFill, palette.inputFill, palette.inputStroke, 1f, 22f)
+                setPadding(dp(14), dp(9), dp(14), dp(9))
+                setOnEditorActionListener { _, _, _ -> botQuery = text.toString(); renderNow(); true }
+                setOnFocusChangeListener { _, has -> if (!has && text.toString() != botQuery) { botQuery = text.toString(); renderNow() } }
+            }
+            column.addView(search, gapTop(10))
+        }
 
         // Tabs on the bots screen: Bots list and the active bot's private Library.
         val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -394,7 +412,19 @@ class BotsActivity : RookScreen("Bots") {
         }
 
         val waitingNow = if (incognito) emptyList() else try { db.waitingApprovals() } catch (e: Exception) { emptyList() }
-        for (b in bots) {
+        val q = botQuery.trim().lowercase()
+        val matching = bots.filter { q.isBlank() || it.name.lowercase().contains(q) || it.job.lowercase().contains(q) }
+        val botGroups = listOf(
+            "Lead" to matching.filter { it.lead && !it.archived },
+            "Bots" to matching.filter { !it.lead && !it.paused && !it.archived },
+            "Paused" to matching.filter { !it.lead && it.paused && !it.archived },
+            "Archived" to matching.filter { it.archived }
+        )
+        if (matching.isEmpty()) column.addView(label("No bots match that search.", 13.5f, palette.textSecondary).apply { layoutParams = gapTop(10) })
+        for ((groupName, groupBots) in botGroups) {
+            if (groupBots.isEmpty()) continue
+            column.addView(label(groupName, 13f, palette.textSecondary, true).apply { layoutParams = gapTop(12) })
+            for (b in groupBots) {
             val c = card()
             val waitCount = if (incognito) 0 else BotPresenceRules.waitingFor(waitingNow, b.id, b.name)
             val working = !incognito && BotPresenceRules.workingFor(db.openTasksForBot(b.id))
@@ -500,6 +530,7 @@ class BotsActivity : RookScreen("Bots") {
                 c.addView(label("Rook is the primary bot and the default lead. It always exists and cannot be archived or deleted.", 12f, palette.textSecondary).apply { layoutParams = gapTop(8) })
             }
             addCard(c)
+            }
         }
 
         // Teams (piece 72)

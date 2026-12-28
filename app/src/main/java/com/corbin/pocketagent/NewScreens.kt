@@ -104,8 +104,8 @@ abstract class RookScreen(private val screenTitle: String) : AppCompatActivity()
 
     protected fun card(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
-        Ui.elevate(this, d, 1f, null)
+        background = Ui.cardBackground(d, palette.cardTop, palette.cardBottom, palette.cardStroke, 20f)
+        Ui.elevate(this, d, 2.5f, palette.glow)
         setPadding(dp(16), dp(14), dp(16), dp(14))
     }
 

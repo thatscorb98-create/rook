@@ -39,7 +39,7 @@ object ChatDayRules {
                     out.add(UiItem.Day(label(m.at, now), k))
                 }
             }
-            if (m.role == "user") out.add(UiItem.User(m.content)) else out.add(UiItem.Agent(m.content))
+            if (m.role == "user") out.add(UiItem.User(m.content, at = m.at)) else out.add(UiItem.Agent(m.content, at = m.at))
         }
         return out
     }

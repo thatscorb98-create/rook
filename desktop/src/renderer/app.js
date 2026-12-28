@@ -56,7 +56,7 @@ let approvalInboxState = null;
 let approvalsRenderSeq = 0;
 let botSettings = null;
 let runRows = [];
-let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null, template: 'blank', instructions: '', model: '', denyApps: new Set(), denyTools: new Set(), selectedId: null };
+let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null, template: 'blank', instructions: '', model: '', denyApps: new Set(), denyTools: new Set(), selectedId: null, query: '' };
 // Piece 71: Marketplace packs, shared teams and the built-in gallery.
 let marketplaceUi = { preview: null, packText: '', error: '', message: '', pendingPick: false };
 function applyBotTemplate(t) {
@@ -470,7 +470,15 @@ function acceptAttachResult(r) {
 
 function scrollToBottom() {
   const s = $('chatScroll');
+  if (!s) return;
   s.scrollTop = s.scrollHeight;
+  updateJumpBottom();
+}
+function updateJumpBottom() {
+  const s = $('chatScroll'), btn = $('jumpBottomBtn');
+  if (!s || !btn) return;
+  const away = s.scrollHeight - s.scrollTop - s.clientHeight;
+  btn.classList.toggle('hidden', away < 160);
 }
 
 function renderWelcome() {
@@ -492,7 +500,15 @@ function renderWelcome() {
   $('messages').appendChild(w);
 }
 
-function addUserBubble(text, attachments, noSep) {
+function quietTime(at) {
+  try { return new Date(at || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch (e) { return ''; }
+}
+function msgAvatar(who, isUser) {
+  const a = el('span', 'msg-avatar ' + (isUser ? 'user-avatar' : 'agent-avatar'), isUser ? 'You' : (who || 'RO'));
+  a.setAttribute('aria-hidden', 'true');
+  return a;
+}
+function addUserBubble(text, attachments, noSep, at) {
   if (!noSep && $('messages')) {
     const sep = daySepNode(Date.now());
     if (sep) $('messages').appendChild(sep);
@@ -506,7 +522,9 @@ function addUserBubble(text, attachments, noSep) {
     for (const a of attachments) cards.appendChild(attachCardEl(a, false));
     b.appendChild(cards);
   }
+  b.dataset.time = quietTime(at);
   row.appendChild(b);
+  row.appendChild(msgAvatar('', true));
   $('messages').appendChild(row);
   scrollToBottom();
 }
@@ -548,10 +566,12 @@ function addActions(bubble, text, isLastAgent) {
 function addAgentBubble(text, isError, isLastAgent, meta) {
   const row = el('div', 'bubble-row agent');
   const b = el('div', 'bubble agent-bubble' + (isError ? ' error' : ''));
+  b.dataset.time = quietTime(meta && meta.at);
   const t = el('div', 'bubble-text');
   renderAgentText(t, text);
   b.appendChild(t);
   if (!isError) addActions(b, text, isLastAgent);
+  row.appendChild(msgAvatar(meta && meta.avatar ? meta.avatar : 'RO', false));
   row.appendChild(b);
   $('messages').appendChild(row);
   const info = {
@@ -1513,6 +1533,14 @@ async function renderBotsHub(body) {
   sideHead.appendChild(el('span', 'bot-sidebar-title', 'Contacts'));
   sideHead.appendChild(el('span', 'bot-sidebar-count', String(sorted.length)));
   sidebar.appendChild(sideHead);
+  const searchWrap = el('div', 'bot-search-wrap');
+  const searchIn = el('input', 'bot-search');
+  searchIn.type = 'search';
+  searchIn.placeholder = 'Search bots';
+  searchIn.setAttribute('aria-label', 'Search bots');
+  searchIn.value = botsUi.query || '';
+  searchWrap.appendChild(searchIn);
+  sidebar.appendChild(searchWrap);
 
   const presenceFor = (b) => {
     const waiting = typeof BotPresence !== 'undefined' ? BotPresence.waitingFor(waitingAll, b) : 0;
@@ -1523,7 +1551,14 @@ async function renderBotsHub(body) {
     return st;
   };
 
-  for (const b of sorted) {
+  const q = String(botsUi.query || '').trim().toLowerCase();
+  const visible = sorted.filter((b) => !q || `${b.name || ''} ${b.job || ''}`.toLowerCase().includes(q));
+  const groups = [
+    ['Lead', visible.filter((b) => b.lead)],
+    ['Bots', visible.filter((b) => !b.lead && !b.paused)],
+    ['Paused', visible.filter((b) => !b.lead && b.paused)],
+  ];
+  const addContact = (b) => {
     const st = presenceFor(b);
     const contact = el('button', 'bot-contact' + (Number(b.id) === Number(selected.id) ? ' active' : ''));
     contact.type = 'button';
@@ -1540,10 +1575,25 @@ async function renderBotsHub(body) {
     txt.appendChild(meta);
     contact.appendChild(txt);
     if (st.waiting > 0) contact.appendChild(el('span', 'bot-wait-badge', String(st.waiting)));
+    else if (st.key === 'working') contact.appendChild(el('span', 'bot-unread-dot', ''));
     contact.title = `${b.name || 'Bot'} — ${st.label}${st.waiting > 0 ? ' · ' + st.waiting + ' waiting' : ''}`;
     contact.onclick = () => { botsUi.selectedId = b.id; renderHub('bots'); };
     sidebar.appendChild(contact);
+  };
+  for (const [label, list] of groups) {
+    if (!list.length) continue;
+    sidebar.appendChild(el('div', 'bot-group-label', label));
+    list.forEach(addContact);
   }
+  if (!visible.length) sidebar.appendChild(el('div', 'bot-search-empty', 'No bots match that search.'));
+  searchIn.oninput = () => {
+    botsUi.query = searchIn.value;
+    const pos = searchIn.selectionStart;
+    renderHub('bots').then(() => {
+      const next = document.querySelector('.bot-search');
+      if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch (e) {} }
+    });
+  };
   layout.appendChild(sidebar);
 
   const detail = el('div', 'bot-detail');
@@ -1621,6 +1671,16 @@ async function reloadBotSettings(botId) {
   await openBotSettings(botId);
 }
 
+function botSectionHead(title, desc, id) {
+  const wrap = el('div', 'bot-section-head');
+  wrap.dataset.sectionHead = title.toLowerCase();
+  const h = el('h3', 'bot-section-title', title);
+  if (id) h.id = id;
+  wrap.appendChild(h);
+  wrap.appendChild(el('p', 'bot-section-desc', desc));
+  return wrap;
+}
+
 function renderBotSettings() {
   const body = $('botSettingsBody');
   if (!body) return;
@@ -1641,7 +1701,38 @@ function renderBotSettings() {
   if (st.message) body.appendChild(el('p', 'status-ok', st.message));
   if (st.error) body.appendChild(el('p', 'status-bad', st.error));
 
+  const sections = [
+    ['Model', 'Pick the model, name, colour and instructions.', 'botSecModel'],
+    ['Apps', 'Choose which connected apps this bot may use.', 'botSecApps'],
+    ['Skills', 'Saved step-by-step skills this bot can reuse.', 'botSetSkills'],
+    ['Routines', 'Schedules, triggers, workflows and check-ins.', 'botSetRoutines'],
+    ['Memory', 'Facts and notes this bot remembers.', 'botSecMemory'],
+    ['Permissions', 'Apps, Vault logins and tools this bot may call.', 'botSetPermissions'],
+    ['Vault', 'Saved logins this bot may read.', 'botSecVault'],
+    ['Advanced', 'Auto Review, follow-ups, pause, export and share.', 'botSetAdvanced'],
+  ];
+  const secNav = el('div', 'bot-section-nav');
+  secNav.setAttribute('role', 'navigation');
+  secNav.setAttribute('aria-label', 'Bot options sections');
+  for (const [title, desc, target] of sections) {
+    const chip = el('button', 'bot-section-chip');
+    chip.type = 'button';
+    chip.dataset.secTarget = target;
+    chip.title = desc;
+    chip.appendChild(el('span', 'bot-section-chip-title', title));
+    chip.onclick = () => {
+      const node = document.getElementById(target);
+      if (!node) return;
+      const card = node.closest('.card') || node;
+      card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    };
+    secNav.appendChild(chip);
+  }
+  body.appendChild(secNav);
+
+  body.appendChild(botSectionHead('Model', 'Pick the model, name, colour and instructions for this bot.', 'botSecModel'));
   const edit = el('div', 'card p43-form');
+  edit.id = 'botSetModelTemplate';
   edit.appendChild(el('h3', null, 'Instructions'));
   const nameLabel = el('label', null, 'Name'); nameLabel.htmlFor = 'botSetName'; edit.appendChild(nameLabel);
   const nameIn = document.createElement('input'); nameIn.type = 'text'; nameIn.id = 'botSetName'; nameIn.value = bot.name; nameIn.maxLength = 24; edit.appendChild(nameIn);
@@ -1709,6 +1800,19 @@ function renderBotSettings() {
   edit.appendChild(save);
   body.appendChild(edit);
 
+  body.appendChild(botSectionHead('Routines', 'What this bot runs on a schedule, a trigger or a group check-in.', ''));
+  const routineCard = el('div', 'card bot-routine-card');
+  routineCard.id = 'botSetRoutines';
+  routineCard.appendChild(el('p', 'muted', 'One tap opens Automations, where alarms, triggers, workflows and the lead check-in live.'));
+  const routineActions = el('div', 'card-actions');
+  const autoBtn = el('button', 'primary-btn', 'Open Automations'); autoBtn.type = 'button';
+  autoBtn.onclick = () => showView('hub-automations');
+  const checkinBtn = el('button', 'mini-btn', 'Group lead check-in'); checkinBtn.type = 'button';
+  checkinBtn.onclick = () => showView('rules');
+  routineActions.appendChild(autoBtn); routineActions.appendChild(checkinBtn);
+  routineCard.appendChild(routineActions);
+  body.appendChild(routineCard);
+
   // Piece 49: per-bot Auto Review. Off by default; reviewer fails closed.
   const reviewCard = el('div', 'card'); reviewCard.id = 'botSetAutoReview';
   reviewCard.appendChild(el('h3', null, 'Auto Review'));
@@ -1749,6 +1853,7 @@ function renderBotSettings() {
   body.appendChild(followCard);
 
   // Piece 48: pause, duplicate and .rookbot export/import on this bot's page.
+  body.appendChild(botSectionHead('Advanced', 'Auto Review, follow-ups, pause, duplicate, export and share.', 'botSetAdvanced'));
   const actionsCard = el('div', 'card'); actionsCard.id = 'botSetActions';
   actionsCard.appendChild(el('h3', null, 'Bot actions'));
   if (bot.paused) actionsCard.appendChild(el('div', 'p48-paused-line', 'This bot is paused.'));
@@ -1786,13 +1891,18 @@ function renderBotSettings() {
   actRow.appendChild(pauseBtn); actRow.appendChild(dup); actRow.appendChild(share); actRow.appendChild(exp); actRow.appendChild(imp);
   actionsCard.appendChild(actRow);
   actionsCard.appendChild(el('p', 'muted', 'No keys, no chats, no memory and no Vault values are in the file.'));
+  actionsCard.id = 'botSetActions';
   body.appendChild(actionsCard);
 
   // Piece 46: per-bot Apps, Vault entries and tool switches, same words as the phone.
   const perms = st.permissions || {};
   const ptext = perms.text || {};
+  body.appendChild(botSectionHead('Permissions', 'Apps, Vault logins and tools this bot may use. Off means blocked.', 'botSecPermissionsHead'));
   const permCard = el('div', 'card');
   permCard.id = 'botSetPermissions';
+  const appsAnchor = el('div', 'bot-anchor'); appsAnchor.id = 'botSecApps';
+  appsAnchor.appendChild(botSectionHead('Apps', 'Connected apps this bot may use. Turn one off to block all of its tools.', ''));
+  permCard.appendChild(appsAnchor);
   permCard.appendChild(el('h3', null, ptext.title || 'Permissions'));
   if (perms.off) {
     const lines = perms.offLines || {};
@@ -1823,6 +1933,9 @@ function renderBotSettings() {
         if (on) st.draftDenyApps.delete(a.key); else st.draftDenyApps.add(a.key);
       });
     }
+    const vaultAnchor = el('div', 'bot-anchor'); vaultAnchor.id = 'botSecVault';
+    vaultAnchor.appendChild(botSectionHead('Vault', 'Saved logins this bot may read. Passwords stay hidden.', ''));
+    permCard.appendChild(vaultAnchor);
     permCard.appendChild(el('h3', null, ptext.vaultTitle || 'Vault'));
     permCard.appendChild(el('p', 'muted', ptext.vaultHelp || 'Saved logins this bot may read. Passwords stay hidden; the bot sees the site, username, URL and note.'));
     const vaultItems = perms.vault || [];
@@ -1844,6 +1957,7 @@ function renderBotSettings() {
   }
   body.appendChild(permCard);
 
+  body.appendChild(botSectionHead('Memory', 'Facts and notes this bot remembers, with a link to its own memory page.', 'botSecMemory'));
   const rows = window.rook.botRows(bot);
   for (const row of rows) {
     body.appendChild(hubRow(row, () => {
@@ -1940,8 +2054,10 @@ function renderBotChat(r) {
       if (sep) box.appendChild(sep);
       const row = el('div', 'bubble-row ' + (m.role === 'user' ? 'user' : 'agent'));
       const b = el('div', 'bubble ' + (m.role === 'user' ? 'user-bubble' : 'agent-bubble'));
+      b.dataset.time = quietTime(m.createdAt);
       b.appendChild(el('p', 'bubble-text', m.content));
-      row.appendChild(b);
+      if (m.role === 'user') { row.appendChild(b); row.appendChild(msgAvatar('', true)); }
+      else { row.appendChild(msgAvatar(String(r.bot.name || 'RO').slice(0, 2).toUpperCase(), false)); row.appendChild(b); }
       box.appendChild(row);
     }
   }
@@ -1988,14 +2104,14 @@ function renderChat(items) {
   } else {
     items.forEach((m, i) => {
       if (m.at) { const sep = daySepNode(m.at); if (sep) $('messages').appendChild(sep); }
-      if (m.role === 'user') addUserBubble(m.content, null, true);
+      if (m.role === 'user') addUserBubble(m.content, null, true, m.at);
       else {
         let job = '';
         for (let j = i - 1; j >= 0; j--) {
           if (items[j].role === 'user') { job = items[j].content || ''; break; }
           if (items[j].role === 'assistant') break;
         }
-        const built = addAgentBubble(m.content, false, i === items.length - 1, { job, steps: [] });
+        const built = addAgentBubble(m.content, false, i === items.length - 1, { job, steps: [], at: m.at });
         built.info.finished = true;
       }
     });
@@ -2053,6 +2169,9 @@ function setBusy(v) {
   busy = v;
   $('sendBtn').disabled = v;
   $('input').disabled = false;
+  if ($('chatView')) $('chatView').classList.toggle('is-busy', !!v);
+  const st = $('chatHeaderStatus');
+  if (st && currentView === 'chat') st.textContent = v ? 'Working on it...' : 'Online · ready to help';
 }
 
 function autoGrow() {
@@ -6691,6 +6810,8 @@ async function init() {
     }
   });
   $('input').addEventListener('input', autoGrow);
+  if ($('chatScroll')) $('chatScroll').addEventListener('scroll', updateJumpBottom, { passive: true });
+  if ($('jumpBottomBtn')) $('jumpBottomBtn').onclick = () => scrollToBottom();
   $('groupSendBtn').onclick = () => sendGroupMessage();
   if ($('teamSendBtn')) $('teamSendBtn').onclick = () => sendTeamGoal();
   if ($('teamInput')) $('teamInput').addEventListener('keydown', (e) => {

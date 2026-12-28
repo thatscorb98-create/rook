@@ -291,6 +291,24 @@
             android:paddingEnd="16dp"
             android:paddingBottom="8dp" />
 
+        <Button
+            android:id="@+id/jumpLatestButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="4dp"
+            android:minHeight="34dp"
+            android:minWidth="0dp"
+            android:paddingStart="14dp"
+            android:paddingEnd="14dp"
+            android:paddingTop="6dp"
+            android:paddingBottom="6dp"
+            android:stateListAnimator="@null"
+            android:text="↓ Jump to latest"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/attachStatus"
             android:layout_width="match_parent"
@@ -313,7 +331,7 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
-        <!-- Terminal-style input bar: flat dark fill, thin border, sharp corners -->
+        <!-- Messenger-style input bar: rounded pill, soft shadow, safe area above the keyboard -->
         <LinearLayout
             android:id="@+id/inputBar"
             android:layout_width="match_parent"
@@ -323,7 +341,10 @@
             android:layout_marginBottom="12dp"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:padding="6dp">
+            android:paddingStart="8dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="6dp">
 
             <ImageButton
                 android:id="@+id/attachButton"

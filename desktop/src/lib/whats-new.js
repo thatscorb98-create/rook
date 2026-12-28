@@ -6,6 +6,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.53.0': [
+    "A calmer messenger look. Chat bubbles read like messages with sender avatars, quiet timestamps, layered soft shadows and a clear working state. Image and file cards have real corners and shadow, the composer is a rounded bar with a shadow, and a jump-to-latest button appears when you scroll up.",
+    "Bots open as a grouped contact list with search (Lead, Bots, Paused and Archived). Each bot has one options screen with section chips and plain one-line help for Model, Apps, Skills, Routines, Memory, Permissions, Vault and Advanced. Normal stays black-blue, Abliterated stays dark red, no pink. Desktop 0.53.0, phone 1.69.0 (versionCode 94)."
+  ],
   '0.52.0': [
     "Teams are real now. Bots > Teams keeps saved teams of 2 to 6 bots with one lead, each bot's role, run rules and last runs. Create, rename, add or remove a bot, change the lead and delete a team; deleting a team never deletes the bots and the confirm card says so plainly. The lead takes the task first, breaks the goal into steps and hands them to the others.",
     "Team run rules: model per bot, apps each bot may touch, step limit per run, and send, pay and delete switches that always need an approval card in the Approval Inbox. A run shows short first-person progress lines, a failed bot is retried once then skipped with a plain line, and the run ends with one answer and a short who-did-what table. History keeps goal, result, table and cost or tokens when known. Team .rookpack files now carry lead and rules, secrets are refused the same way, and Abliterated keeps Teams off and writes nothing. Desktop 0.52.0, phone 1.68.0 (versionCode 93)."

@@ -2,6 +2,11 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.69.0 / desktop 0.53.0 (Piece 73) - messenger look pass
+- Phone and desktop now share a calmer messenger surface in the same colours: Normal black-blue, Abliterated dark red, no pink. Chat bubbles have sender avatars, quiet timestamps, layered shadows and a clearer busy state; image and file cards have rounded corners and shadow; the composer is a rounded bar with a shadow; a jump-to-latest button appears when scrolled up. Desktop keeps its safe pale surfaces on light mode tokens.
+- Bots are a contact list grouped by Lead, Bots, Paused and Archived with search. Each bot has one options screen with section chips and one-line help for Model, Apps, Skills, Routines, Memory, Permissions, Vault and Advanced. Desktop UI also fixes white form boxes, compacts the phone-width top tabs to one scroll row, and keeps the options section chips inside 390px.
+- Real Electron proof: before/after PNGs for every requested screen at 390x844 and 1280x800 in docs/proof-p73/before and docs/proof-p73/after, 0 layout problems at 390x844, plus dark-red Abliterated surface. Full desktop and phone suites stay green. Phone emulator screenshots were not captured because this VM cannot run the Android emulator. See docs/proof-p73/REPORT.md.
+
 ## 1.68.0 / desktop 0.52.0 (Piece 72) - real team admin
 - New Teams screen on phone and desktop. Each saved team shows its name, lead bot, every bot with its role and who does what, its run rules and its last runs. Create a team from 2 to 6 existing bots, rename it, add or remove a bot, change the lead and delete the team. The delete confirm card says plainly that the bots themselves are never deleted; only the team, its chat and its run history are removed.
 - Each team has its own lead bot. The lead takes the first step, breaks the goal into steps and hands them to the other bots. The lead is changeable and shown on the team screen.
