@@ -173,6 +173,9 @@ contextBridge.exposeInMainWorld('rook', {
   workflowLayout: (nodes, width, opts) => require('../lib/lrw').layoutNodes(nodes, width, opts || {}),
   skillActions: (info) => Skills.actionsFor(info || {}),
   skillDraft: (job, turnSteps, reply) => Skills.draftFromTurn({ job, steps: turnSteps || [], reply: reply || '' }),
+  browserGuest: (id) => ipcRenderer.send('rook:browserGuest', Number(id) || 0),
+  browserSignInDone: () => ipcRenderer.send('rook:browserSignInDone'),
+  browserTakeover: (on) => ipcRenderer.send('rook:browserTakeover', !!on),
   onEvent: (fn) => {
     const handler = (_e, ev) => fn(ev);
     ipcRenderer.on('rook:event', handler);

@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta charset="utf-8"><title>DMV appointment form</title>
+<style>body{font-family:Arial,sans-serif;margin:22px;max-width:640px;color:#102030;background:#fff}h1{font-size:22px;margin:0 0 4px}p{color:#445;margin:4px 0 14px}label{display:block;font-weight:700;margin:12px 0 4px}input,select{font:inherit;padding:9px;width:100%;box-sizing:border-box;border:1px solid #99a;border-radius:6px}button{font:inherit;padding:10px 16px;margin-top:14px;margin-right:8px;border-radius:7px;border:1px solid #345;background:#e8eef5;cursor:pointer}.primary{background:#174ea6;color:#fff;border-color:#174ea6}.note{margin-top:14px;padding:10px;background:#eef6ee;border:1px solid #9c9;border-radius:6px}</style></head><body>
+<h1>DMV appointment form</h1><p>Schedule a visit at the Cleveland office.</p>
+<div id="form-fields">
+<label for="fullname">Name</label><input id="fullname" name="fullname" placeholder="First and last name">
+<label for="email">Email</label><input id="email" name="email" type="email" placeholder="you@example.com">
+<label for="state">State</label><select id="state" name="state"><option value="">Choose a state</option><option>Ohio</option><option>Michigan</option><option>Indiana</option></select>
+<label style="font-weight:400"><input id="agree" name="agree" type="checkbox" style="width:auto;margin-right:6px">I agree to the rules</label>
+</div>
+<button type="button" id="slots" onclick="document.getElementById('slotout').textContent='Today\'s slots: 2:30 pm and 3:15 pm'; document.getElementById('slotout').style.display='block';">Show today's slots</button>
+<button type="button" class="primary" id="submit" onclick="document.getElementById('slotout').textContent='Submitted. Confirmation A-104'; document.getElementById('slotout').style.display='block';">Submit application</button>
+<div id="slotout" class="note" style="display:none"></div>
+</body></html>

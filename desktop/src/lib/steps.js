@@ -1,4 +1,5 @@
 'use strict';
+const WebActions = require('./web-actions');
 // Plain human step rows for the chat (piece 26). Tool names and raw JSON stay out of the
 // default view; they are kept only in the raw detail behind the Details toggle.
 
@@ -370,7 +371,8 @@ function fallbackNote(call) {
   if (name === 'plan_run') return 'making a quick plan first';
   if (name === 'final_answer') return 'writing the answer now';
   if (name === 'send_message') return 'passing a note to the team';
-  if (['web_search', 'open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'scroll', 'wait_for', 'go_back', 'search_contacts'].includes(name)) return 'looking that up';
+  if (WebActions.WEB_TOOLS.includes(name)) return cleanNote(WebActions.narration(name, a), 100) || 'looking that up';
+  if (name === 'web_search' || name === 'search_contacts') return 'looking that up';
   if (['make_file', 'write_file', 'lrw_save_draft', 'lrw_make_demo', 'lrw_make_demo', 'mail_draft'].includes(name)) return 'writing this up for you';
   if (name === 'remember' || name === 'lrw_note' || name === 'lrw_save_lead') return 'saving that';
   if (name === 'make_image') return 'making that picture for you';
@@ -383,7 +385,8 @@ function fallbackNote(call) {
 function noteGroup(call) {
   const name = String((call && call.name) || '');
   const a = (call && call.args) || {};
-  if (['web_search', 'open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'scroll', 'wait_for', 'go_back', 'search_contacts'].includes(name)) return 'web';
+  if (WebActions.WEB_TOOLS.includes(name)) return 'web';
+  if (name === 'web_search' || name === 'search_contacts') return 'web';
   if (name === 'spawn_agent') return 'helper:' + (helperWho(a.name || a.helper || a.agent || '') || 'helper');
   if (name === 'delegate_to_bot') return 'helper:' + (helperWho(a.bot || a.name || a.agent || '') || 'other');
   if (name === 'read_inbox' || name === 'join_delegations') return 'helper:inbox';
@@ -456,6 +459,15 @@ function resultNote(call, ok, text, info) {
     if (name === 'read_inbox' || name === 'join_delegations') return 'the helpers are back and i have their answers';
     return '';
   }
+  if (WebActions.WEB_TOOLS.includes(name)) {
+    if (ok && info && info.narration) return cleanNote(info.narration, 100);
+    if (!ok) {
+      if (/denied:|cancelled/i.test(raw)) return 'you said no, so i stopped';
+      if (/couldn't find|more than one match|not on the page/i.test(raw)) return "i couldn't find that on the page";
+      if (/captcha|bot check/i.test(raw)) return 'the page wants a captcha, so i stopped there';
+      if (/refused|would not open/i.test(raw)) return 'the page refused, so i stopped there';
+    }
+  }
   if (!ok && /consent wall|cookie accept|cookie wall/i.test(raw)) return "that shop's site wanted a cookie accept, i skipped it";
   if (name === 'open_url' && ok && /read the print view instead|cookie accept/i.test(raw)) return "that shop's site wanted a cookie accept, so i read its print view instead";
   if (!ok) return "that hit a wall, so i'm trying another way";
@@ -472,7 +484,7 @@ function createNoteGate() {
   function accept(call, text, force) {
     if (!text) return '';
     const group = noteGroup(call);
-    const helper = group.startsWith('helper');
+    const helper = group.startsWith('helper') || group.startsWith('web:');
     if (!force && index > 0) {
       if (group === lastGroup) return '';
       if (!helper && !lastWasHelper && lastEmitted >= 0 && index - lastEmitted < 2) return '';

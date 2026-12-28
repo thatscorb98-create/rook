@@ -1184,6 +1184,14 @@ async function renderBotsHub(body) {
       const line = el('div', 'run-row');
       line.appendChild(el('div', 'run-prompt', window.rook.runOneLine(r.prompt, 80)));
       line.appendChild(el('div', 'muted run-line', window.rook.runRowLine(r)));
+      if (Array.isArray(r.actionLog) && r.actionLog.length) {
+        const det = el('details', 'run-actions');
+        det.appendChild(el('summary', null, 'Web steps (' + r.actionLog.length + ')'));
+        const list = el('ul', 'run-actions-list');
+        for (const a of r.actionLog) list.appendChild(el('li', null, String(a.line || a.action || '')));
+        det.appendChild(list);
+        line.appendChild(det);
+      }
       runCard.appendChild(line);
     }
     body.appendChild(runCard);
@@ -1775,6 +1783,65 @@ async function retryLast(agentText) {
   await send(lastUser, [], true);
 }
 
+
+// Piece 66: browser card. The <webview> is created on first use and the guest id goes to main.
+let browserCardState = { visible: false, url: '', title: '', status: '', action: '', signIn: '', interactive: false, busy: false };
+function browserHost(url) {
+  try { return new URL(String(url || '')).host.replace(/^www\./i, ''); } catch (e) { return ''; }
+}
+function ensureBrowserView() {
+  let v = $('browserView');
+  if (v) return v;
+  v = document.createElement('webview');
+  v.id = 'browserView';
+  v.className = 'browser-view';
+  v.setAttribute('partition', 'persist:rook-browser');
+  v.addEventListener('dom-ready', () => {
+    try { window.rook.browserGuest(v.getWebContentsId()); } catch (e) { /* main asks again on next turn */ }
+  });
+  v.addEventListener('did-start-loading', () => {
+    const card = $('browserCard');
+    if (card) card.classList.add('loading');
+  });
+  v.addEventListener('did-stop-loading', () => {
+    const card = $('browserCard');
+    if (card) card.classList.remove('loading');
+  });
+  $('browserFrame').appendChild(v);
+  v.src = 'about:blank';
+  return v;
+}
+function renderBrowserCard() {
+  const card = $('browserCard');
+  if (!card) return;
+  const s = browserCardState;
+  card.classList.toggle('hidden', !s.visible);
+  if (!s.visible) return;
+  ensureBrowserView();
+  const host = browserHost(s.url);
+  $('browserTitle').textContent = s.title || host || 'web page';
+  $('browserUrl').textContent = host || s.url || '';
+  $('browserUrl').title = s.url || '';
+  const status = s.signIn ? 'waiting for you' : (s.action || s.status || 'page open');
+  $('browserStatus').textContent = status;
+  const line = $('browserSignIn');
+  line.classList.toggle('hidden', !s.signIn);
+  line.textContent = s.signIn || '';
+  const done = $('browserDone');
+  done.classList.toggle('hidden', !(s.signIn || s.interactive));
+  done.textContent = s.signIn ? "I'm done" : 'Go on';
+  const take = $('browserTakeover');
+  take.classList.toggle('hidden', !!(s.signIn || s.interactive) || s.busy);
+  card.classList.toggle('interactive', !!(s.signIn || s.interactive));
+  $('browserLoading').classList.toggle('hidden', !(s.busy || /opening/i.test(s.status || '')));
+}
+function initBrowserCard() {
+  const done = $('browserDone');
+  if (done) done.onclick = () => { window.rook.browserSignInDone(); };
+  const take = $('browserTakeover');
+  if (take) take.onclick = () => { window.rook.browserTakeover(true); browserCardState.interactive = true; renderBrowserCard(); };
+}
+
 function handleEvent(ev) {
   if (ev.type === 'user') {
     hideBubbleMenu(); hideSkillSheet();
@@ -1815,6 +1882,18 @@ function handleEvent(ev) {
       }
       if (live && live.step) live = null;
     }
+  } else if (ev.type === 'browserShow') {
+    browserCardState = Object.assign({}, browserCardState, ev.state || {}, { visible: true });
+    renderBrowserCard();
+  } else if (ev.type === 'browserState') {
+    browserCardState = Object.assign({}, browserCardState, ev.state || {});
+    renderBrowserCard();
+  } else if (ev.type === 'browserHide') {
+    browserCardState = { visible: false, url: '', title: '', status: '', action: '', signIn: '', interactive: false, busy: false };
+    const card = $('browserCard');
+    if (card) card.classList.add('hidden');
+    const v = $('browserView');
+    if (v && v.parentNode) v.parentNode.removeChild(v);
   } else if (ev.type === 'file') {
     if (live && !live.step) { live.row.remove(); live = null; }
     addFileCard(ev.name, ev.path, ev.bytes);
@@ -5504,6 +5583,7 @@ async function init() {
   if ($('viewerZoomOut')) $('viewerZoomOut').onclick = () => viewerZoom(-0.5);
   if ($('viewerFit')) $('viewerFit').onclick = viewerFit;
 
+  initBrowserCard();
   window.rook.onEvent(handleEvent);
   bindAlarmOverlay();
   const s = await window.rook.init();

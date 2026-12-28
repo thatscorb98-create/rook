@@ -38,6 +38,8 @@ const Pipeline = require('../lib/lrw-pipeline');
 const Performance = require('../lib/lrw-performance');
 const Lrw = require('../lib/lrw');
 const LrwTools = require('../lib/lrw-tools');
+const WebActions = require('../lib/web-actions');
+const BrowserScripts = require('../lib/browser-scripts');
 const Dashboard = require('../lib/dashboard');
 const LrwMetrics = require('../lib/lrw-metrics');
 const LrwWeekly = require('../lib/lrw-weekly');
@@ -491,6 +493,378 @@ const controlService = new Control.ControlService({
 function sendEvent(ev) {
   if (win && !win.isDestroyed()) win.webContents.send('rook:event', ev);
 }
+
+
+// Piece 66: the browser card controller. The renderer owns the <webview>; main drives the guest page.
+const webBrowser = {
+  guestId: 0,
+  cardShown: false,
+  state: { visible: false, url: '', title: '', status: '', action: '', signIn: '', interactive: false, busy: false },
+  guestWaiters: [],
+  signInResolve: null,
+  signInPromise: null,
+
+  publicState() {
+    const s = this.state;
+    return { visible: this.cardShown, url: s.url || '', title: s.title || '', status: s.status || '', action: s.action || '', signIn: s.signIn || '', interactive: !!s.interactive, busy: !!s.busy };
+  },
+
+  emit() {
+    sendEvent({ type: 'browserState', state: this.publicState() });
+  },
+
+  attachGuest(id) {
+    const n = Number(id) || 0;
+    if (!n) return;
+    if (this.guestId === n) return;
+    this.guestId = n;
+    this.state.visible = true;
+    const wc = this.contents();
+    if (wc) {
+      try {
+        wc.on('did-navigate', (e, url) => { this.state.url = url || this.state.url; this.emit(); });
+        wc.on('did-navigate-in-page', (e, url) => { this.state.url = url || this.state.url; this.emit(); });
+        wc.on('page-title-updated', (e, title) => { this.state.title = title || ''; this.emit(); });
+      } catch (e) { /* guest events are best effort */ }
+    }
+    const waiters = this.guestWaiters.splice(0);
+    for (const w of waiters) w(n);
+    this.emit();
+  },
+
+  contents() {
+    if (!this.guestId) return null;
+    try {
+      if (typeof webContents !== 'undefined') {
+        const wc = webContents.fromId(this.guestId);
+        if (wc && !wc.isDestroyed()) return wc;
+      }
+    } catch (e) { /* fall through */ }
+    try {
+      const all = require('electron').webContents.getAllWebContents();
+      const wc = all.find((x) => !x.isDestroyed() && x.id === this.guestId);
+      return wc || null;
+    } catch (e) { return null; }
+  },
+
+  async guest() {
+    if (this.contents()) return this.contents();
+    if (!this.cardShown) {
+      this.cardShown = true;
+      this.state.visible = true;
+      this.state.status = 'opening the browser card';
+      sendEvent({ type: 'browserShow', state: this.publicState() });
+    }
+    const wait = new Promise((resolve) => {
+      const timer = setTimeout(() => { const i = this.guestWaiters.indexOf(done); if (i >= 0) this.guestWaiters.splice(i, 1); resolve(false); }, 12000);
+      const done = (id) => { clearTimeout(timer); resolve(!!id); };
+      this.guestWaiters.push(done);
+      if (this.contents()) done(this.guestId || true);
+    });
+    await wait;
+    return this.contents();
+  },
+
+  async exec(js) {
+    const wc = this.contents();
+    if (!wc) return { error: 'the browser card is not open' };
+    try {
+      const raw = await wc.executeJavaScript(js, true);
+      if (typeof raw === 'string') { try { return JSON.parse(raw); } catch (e) { return { error: 'bad page reply' }; } }
+      return raw || {};
+    } catch (e) {
+      return { error: String((e && e.message) || e || 'page script failed') };
+    }
+  },
+
+  async loadAndWait(wc, url) {
+    return new Promise((resolve) => {
+      let done = false;
+      const finish = (ok, err) => {
+        if (done) return;
+        done = true;
+        try { wc.removeListener('did-finish-load', onLoad); wc.removeListener('did-fail-load', onFail); } catch (e) { /* ignore */ }
+        clearTimeout(timer);
+        resolve({ ok, error: err || '' });
+      };
+      const onLoad = () => finish(true);
+      const onFail = (e, code, desc, validatedURL, isMainFrame) => {
+        if (code === -3) return;
+        if (isMainFrame === false) return;
+        finish(false, desc || 'the page refused to load');
+      };
+      const timer = setTimeout(() => finish(false, 'the page took too long'), 20000);
+      wc.once('did-finish-load', onLoad);
+      wc.once('did-fail-load', onFail);
+      try {
+        Promise.resolve(wc.loadURL(url)).catch((err) => {
+          const msg = String((err && err.message) || err || '');
+          if (/ERR_ABORTED/i.test(msg)) return;
+          finish(false, msg || 'could not load the page');
+        });
+      } catch (e) { finish(false, String((e && e.message) || 'could not load the page')); }
+    });
+  },
+
+  async rawPage() {
+    const r = await this.exec(BrowserScripts.readPage());
+    if (r && r.error) return { url: '', title: '', text: '', fields: [], buttons: [], links: [], hasPassword: false, hasCaptcha: false, error: r.error };
+    return {
+      url: String(r.url || ''), title: String(r.title || ''), text: String(r.text || ''),
+      fields: Array.isArray(r.fields) ? r.fields : [], buttons: Array.isArray(r.buttons) ? r.buttons : [],
+      links: Array.isArray(r.links) ? r.links : [], hasPassword: !!r.hasPassword, hasCaptcha: !!r.hasCaptcha,
+    };
+  },
+
+  async snapshot() {
+    return await this.rawPage();
+  },
+
+  setStatus(status, action) {
+    this.state.status = String(status || '');
+    if (action != null) this.state.action = String(action || '');
+    this.state.busy = /^opening/i.test(this.state.status);
+    this.emit();
+  },
+
+  async open(url) {
+    this.setStatus('opening the page', 'opening the page');
+    const wc = await this.guest();
+    if (!wc) return { ok: false, text: 'Error: the browser card could not open. I cannot use a web page right now.' };
+    const loaded = await this.loadAndWait(wc, url);
+    if (!loaded.ok) {
+      const why = String(loaded.error || 'the page refused to load').replace(/\s+/g, ' ').slice(0, 120);
+      this.setStatus('page did not open', 'the page did not open');
+      return { ok: false, text: `Error: that page would not open: ${why}. I stopped there.` };
+    }
+    const page = await this.rawPage();
+    this.state.url = page.url || url;
+    this.state.title = page.title || '';
+    if (page.error) return { ok: false, text: 'Error: could not read the page after it opened.', page };
+    if (WebActions.isCaptchaPage(page)) {
+      this.setStatus('the page wants a CAPTCHA', 'stopped at a bot check');
+      return { ok: false, text: 'Error: ' + WebActions.CAPTCHA_LINE, captcha: true, page };
+    }
+    if (/access denied|403 forbidden|too many requests|request blocked|checking your browser|just a moment/i.test(page.text || '')) {
+      this.setStatus('the page refused', 'the page refused to load');
+      return { ok: false, text: 'Error: the page refused to load for this browser (it looks like a bot check or an access block). I will stop here and not try to get around it.', page };
+    }
+    this.setStatus('page open', 'reading the page');
+    return { ok: true, text: WebActions.formatReadPage(page), page };
+  },
+
+  async readPage() {
+    const page = await this.rawPage();
+    if (page.error) return { ok: false, text: 'Error: could not read the page.', page };
+    this.state.url = page.url || this.state.url;
+    this.state.title = page.title || this.state.title;
+    if (WebActions.isCaptchaPage(page)) return { ok: false, text: 'Error: ' + WebActions.CAPTCHA_LINE, captcha: true, page };
+    this.setStatus('page open', 'reading the page');
+    return { ok: true, text: WebActions.formatReadPage(page), page };
+  },
+
+  async inspect(action, target) {
+    const wc = this.contents();
+    if (!wc) return { found: false };
+    const res = await this.exec(BrowserScripts.collectCandidates(action, target));
+    if (!res || res.error || !Array.isArray(res)) return { found: false };
+    const pick = WebActions.pickLocator(res, target);
+    if (!pick.found) return { found: false };
+    const page = await this.rawPage();
+    if (pick.many) return { found: true, many: true, page, tier: pick.tier, count: (pick.matches || []).length };
+    const c = pick.candidate || {};
+    const label = String(c.label || c.aria || c.placeholder || c.name || c.id || c.text || target || '').replace(/\s+/g, ' ').trim();
+    return {
+      found: true, many: false, rid: c.rid, label, tier: pick.tier,
+      elementType: c.type || c.tag || '', tag: c.tag || '', inForm: !!c.inForm, href: c.href || '', isPassword: !!c.isPassword, page,
+    };
+  },
+
+  async act(kind, rid, payload) {
+    const res = await this.exec(BrowserScripts.actOnCandidate(kind, rid, payload));
+    try { await this.exec(BrowserScripts.clearMarks()); } catch (e) { /* ignore */ }
+    return res || { ok: false, text: 'Error: the page did not answer.' };
+  },
+
+  async settle() {
+    const wc = this.contents();
+    if (!wc) return;
+    await new Promise((r) => setTimeout(r, 180));
+    if (wc.isLoading()) {
+      await new Promise((resolve) => {
+        let done = false;
+        const fin = () => { if (done) return; done = true; try { wc.removeListener('did-finish-load', fin); } catch (e) {} clearTimeout(t); resolve(); };
+        const t = setTimeout(fin, 6000);
+        wc.once('did-finish-load', fin);
+      });
+    }
+    await new Promise((r) => setTimeout(r, 280));
+  },
+
+  async actionWithPage(prefix, label) {
+    const page = await this.rawPage();
+    this.state.url = page.url || this.state.url;
+    this.state.title = page.title || this.state.title;
+    this.setStatus('page open', prefix);
+    return { ok: true, label, text: prefix + (page.title || page.url ? `\n\nUpdated page:\n${WebActions.formatReadPage(page)}` : ''), page };
+  },
+
+  async click(target) {
+    const ins = await this.inspect('click', target);
+    if (!ins.found) return { ok: false, text: 'Error: that button is not on the page.', missing: true };
+    if (ins.many) return { ok: false, text: 'Error: more than one button matches that label.', many: true };
+    const r = await this.act('click', ins.rid, {});
+    if (!r || !r.ok) return { ok: false, text: (r && r.text) || 'Error: could not click that.' };
+    await this.settle();
+    return await this.actionWithPage(`Clicked "${ins.label}".`, ins.label);
+  },
+
+  async typeInto(field, text) {
+    const ins = await this.inspect('type_into', field);
+    if (!ins.found) return { ok: false, text: 'Error: that field is not on the page.', missing: true };
+    if (ins.many) return { ok: false, text: 'Error: more than one field matches that label.', many: true };
+    const r = await this.act('type_into', ins.rid, { text: String(text == null ? '' : text) });
+    if (!r || !r.ok) return { ok: false, text: (r && r.text) || 'Error: could not type into that field.' };
+    if (!ins.isPassword) {
+      const page = await this.rawPage();
+      this.setStatus('page open', `typed in the ${ins.label} box`);
+      return { ok: true, label: ins.label, text: `Typed into "${ins.label}".\n\nUpdated page:\n${WebActions.formatReadPage(page)}`, page };
+    }
+    return { ok: true, label: ins.label, text: `Typed into "${ins.label}".` };
+  },
+
+  async selectOption(field, option) {
+    const ins = await this.inspect('select_option', field);
+    if (!ins.found) return { ok: false, text: 'Error: that select box is not on the page.', missing: true };
+    if (ins.many) return { ok: false, text: 'Error: more than one select box matches that label.', many: true };
+    const r = await this.act('select_option', ins.rid, { option: String(option == null ? '' : option) });
+    if (!r || !r.ok) return { ok: false, text: (r && r.text) || 'Error: could not pick that option.' };
+    const page = await this.rawPage();
+    this.setStatus('page open', `picked ${r.value || option} in the ${ins.label} box`);
+    return { ok: true, label: ins.label, value: r.value || option, text: `Picked "${r.value || option}" in "${ins.label}".\n\nUpdated page:\n${WebActions.formatReadPage(page)}`, page };
+  },
+
+  async toggleCheckbox(field, checked) {
+    const ins = await this.inspect('toggle_checkbox', field);
+    if (!ins.found) return { ok: false, text: 'Error: that checkbox is not on the page.', missing: true };
+    if (ins.many) return { ok: false, text: 'Error: more than one checkbox matches that label.', many: true };
+    const r = await this.act('toggle_checkbox', ins.rid, { checked: !!checked });
+    if (!r || !r.ok) return { ok: false, text: (r && r.text) || 'Error: could not tick that checkbox.' };
+    const page = await this.rawPage();
+    this.setStatus('page open', `${r.checked ? 'ticked' : 'unticked'} the ${ins.label} box`);
+    return { ok: true, label: ins.label, checked: !!r.checked, text: `${r.checked ? 'Ticked' : 'Unticked'} "${ins.label}".\n\nUpdated page:\n${WebActions.formatReadPage(page)}`, page };
+  },
+
+  async scroll(direction) {
+    const res = await this.exec(BrowserScripts.scrollPage(direction));
+    if (!res || !res.ok) return { ok: false, text: (res && res.text) || 'Error: could not scroll the page.' };
+    await new Promise((r) => setTimeout(r, 220));
+    const page = await this.rawPage();
+    this.setStatus('page open', `scrolled ${String(direction || 'down')}`);
+    return { ok: true, text: `Scrolled ${String(direction || 'down')}.\n\nUpdated page:\n${WebActions.formatReadPage(page)}`, page };
+  },
+
+  async waitFor(ms, text) {
+    const capMs = Math.max(250, Math.min(ms != null ? Number(ms) : (text ? 6000 : 800), 15000));
+    const start = Date.now();
+    if (text) {
+      const want = String(text).toLowerCase();
+      while (Date.now() - start < capMs) {
+        const page = await this.rawPage();
+        if (String(page.text || '').toLowerCase().includes(want)) {
+          this.setStatus('page open', `saw "${WebActions.clean(text, 50)}" on the page`);
+          return { ok: true, text: `"${WebActions.clean(text, 80)}" is on the page now.\n\nUpdated page:\n${WebActions.formatReadPage(page)}`, page };
+        }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      return { ok: false, text: `Error: waited for "${WebActions.clean(text, 80)}" but it did not appear on the page.` };
+    }
+    await new Promise((r) => setTimeout(r, capMs));
+    const page = await this.rawPage();
+    this.setStatus('page open', `waited ${capMs} ms`);
+    return { ok: true, text: `Waited ${capMs} ms.\n\nUpdated page:\n${WebActions.formatReadPage(page)}`, page };
+  },
+
+  async goBack() {
+    const wc = this.contents();
+    if (!wc) return { ok: false, text: 'Error: there is no page to go back to.' };
+    let can = false;
+    try { can = wc.navigationHistory && wc.navigationHistory.canGoBack ? wc.navigationHistory.canGoBack() : wc.canGoBack(); } catch (e) { can = false; }
+    if (!can) return { ok: false, text: 'Error: there is no earlier page to go back to.' };
+    const loaded = new Promise((resolve) => {
+      let done = false;
+      const fin = () => { if (done) return; done = true; clearTimeout(t); resolve(true); };
+      const t = setTimeout(fin, 8000);
+      wc.once('did-finish-load', fin);
+    });
+    try { if (wc.navigationHistory && wc.navigationHistory.goBack) wc.navigationHistory.goBack(); else wc.goBack(); } catch (e) { return { ok: false, text: 'Error: could not go back.' }; }
+    await loaded;
+    await this.settle();
+    return await this.actionWithPage('Went back a page.', '');
+  },
+
+  async screenshot() {
+    const wc = this.contents();
+    if (!wc) return { ok: false, text: 'Error: there is no page to take a screenshot of.' };
+    try {
+      const img = await wc.capturePage();
+      const png = img.toPNG();
+      if (!png || !png.length) return { ok: false, text: 'Error: the screenshot came back empty.' };
+      const page = await this.rawPage();
+      return { ok: true, base64: png.toString('base64'), mime: 'image/png', page };
+    } catch (e) { return { ok: false, text: 'Error: could not take a screenshot of the page.' }; }
+  },
+
+  async waitForSignIn() {
+    this.state.signIn = WebActions.SIGN_IN_PROMPT;
+    this.state.interactive = true;
+    this.state.busy = false;
+    this.state.status = 'waiting for you to sign in';
+    this.state.action = 'waiting for you to sign in';
+    this.emit();
+    if (this.signInPromise) return this.signInPromise;
+    this.signInPromise = new Promise((resolve) => { this.signInResolve = resolve; });
+    return this.signInPromise;
+  },
+
+  signInDone() {
+    const resolve = this.signInResolve;
+    this.signInResolve = null;
+    this.signInPromise = null;
+    this.state.signIn = '';
+    this.state.interactive = false;
+    this.state.busy = true;
+    this.state.status = 'back to work';
+    this.state.action = 'going on from here';
+    this.emit();
+    if (resolve) resolve(true);
+  },
+
+  setInteractive(on) {
+    this.state.interactive = !!on;
+    if (!on) this.state.signIn = '';
+    this.emit();
+  },
+
+  setBrowserNote(kind, text) {
+    if (kind === 'signIn') {
+      this.state.signIn = String(text || '');
+      const wc = this.contents();
+      if (!text && wc) { try { wc.focus(); } catch (e) { /* ignore */ } }
+      this.emit();
+    }
+  },
+
+  hide() {
+    if (this.signInResolve) { try { this.signInResolve(true); } catch (e) {} }
+    this.signInResolve = null;
+    this.signInPromise = null;
+    this.guestId = 0;
+    this.cardShown = false;
+    this.state = { visible: false, url: '', title: '', status: '', action: '', signIn: '', interactive: false, busy: false };
+    sendEvent({ type: 'browserHide' });
+  },
+};
 
 function publicUpdate() {
   return {
@@ -1058,6 +1432,8 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
     readers: Readers,
     ownEmail,
     delegation: makeDelegationOps(session, { id: Number(bot.id), name: bot.name }, depth, lineage, parentId),
+    web: webBrowser,
+    hasVision: () => eps.some((e) => e.supportsImages),
     libraryAdd: (item) => syncService.recordLibraryItem(item),
     vault: vaultTool,
     onBlocked: (line) => {
@@ -1165,7 +1541,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
   }
   const noModelLines = atts.filter((a) => a.noModel || (!a.base64 && !a.text && !(a.docInfo && a.docInfo.text))).map((a) => a.directLine).filter(Boolean);
   const scannedPdfs = atts.filter((a) => a.docInfo && a.docInfo.scanned);
-  if (!modelAtts.length) {
+  if (atts.length && !modelAtts.length) {
     const line = [...new Set(noModelLines)].join('\n') || 'i could not read that file. i saved it in this bot\'s Library so you can open it later.';
     return finishPlainReply(line, false);
   }
@@ -1287,6 +1663,8 @@ async function runTurn(text, attachments, retry, opts = {}) {
     keys,
     ownEmail,
     approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Chat' }),
+    web: webBrowser,
+    hasVision: () => eps.some((e) => e.supportsImages),
     libraryAdd: (item) => {
       let madeBytes = 0; let madeMime = '';
       try {
@@ -1383,7 +1761,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
     // If Rook finished while hidden in the tray, the chat says so in plain words.
     const away = !win || win.isDestroyed() || !win.isVisible();
     const chatText = (isNormal && away) ? RunQueue.RULES.DESKTOP_KEPT_GOING + '\n\n' + finalText : finalText;
-    if (queueRow) runQueue.finish(queueRow.id, RunQueue.statusForResult(finalText), finalText, { away });
+    if (queueRow) runQueue.finish(queueRow.id, RunQueue.statusForResult(finalText), finalText, { away, actionLog: runner.webActionLog });
     const meta = { job: shownText || modelText, steps: turnSteps.map((s) => s.label), away };
     if (mode === activeMode) {
       sessions[activeMode].push({ role: 'assistant', content: chatText, at: Date.now(), offerSkill: offer });
@@ -1401,7 +1779,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
   } catch (e) {
     if (e && e.name === 'AbortError') {
       if (queueRow) {
-        if (isQuitting) runQueue.finish(queueRow.id, RunQueue.STATUS.INTERRUPTED, RunQueue.RULES.DESKTOP_STOPPED, { away: true });
+        if (isQuitting) runQueue.finish(queueRow.id, RunQueue.STATUS.INTERRUPTED, RunQueue.RULES.DESKTOP_STOPPED, { away: true, actionLog: runner.webActionLog });
         else runQueue.finish(queueRow.id, RunQueue.STATUS.FAILED, 'Stopped.', { away: false });
       }
       if (isNormal) memory.finishTask(taskId, Memory.TASK_STATUS.FAILED, isQuitting ? 'Stopped when Rook closed.' : 'Cancelled.');
@@ -1642,6 +2020,7 @@ async function runGroupTurn(threadId, text) {
         const runner = new Tools.ToolRunner({
           memory: botMemory, files, readers: Readers, keys, ownEmail, timers: timerService, alarms: alarmService, team, agentName: bot.name, depth: 1,
           approve: (details) => askApproval(details && details.action, details, { botId: Number(bot.id), botName: bot.name, chat: 'Group chat' }),
+          web: webBrowser,
           onFileMade: (file) => {
       let bytes = 0;
       try { bytes = fs.statSync(file).size; } catch (e) { /* file card still shows */ }
@@ -1737,6 +2116,9 @@ function startGroupCheckTimer() {
 
 function registerIpc() {
   ipcMain.handle('rook:init', () => state());
+  ipcMain.on('rook:browserGuest', (e, id) => { webBrowser.attachGuest(id); });
+  ipcMain.on('rook:browserSignInDone', () => { webBrowser.signInDone(); });
+  ipcMain.on('rook:browserTakeover', (e, on) => { webBrowser.setInteractive(!!on); });
 
   ipcMain.handle('rook:setMode', (e, { mode: wanted }) => {
     const next = wanted === ABLITERATED ? ABLITERATED : NORMAL;
@@ -3054,6 +3436,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: false,
+      webviewTag: true,
     },
   });
   win.setMenuBarVisibility(false);

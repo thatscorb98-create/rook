@@ -3,7 +3,10 @@ package com.corbin.pocketagent
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.util.Base64
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -21,6 +24,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.widget.TextView
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -28,6 +32,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import org.json.JSONTokener
 import kotlin.coroutines.resume
@@ -858,6 +864,147 @@ class InChatBrowser(
         } else base
     }
 
+
+    // ---------- Piece 66: exact locator, select, checkbox, snapshot, screenshot, sign-in ----------
+
+    override suspend fun snapshot(): WebPageInfo? {
+        val raw = eval(CardWebJs.SNAPSHOT_JS, 7000) ?: return null
+        return try {
+            val o = JSONObject(raw)
+            WebPageInfo(
+                url = o.optString("url"),
+                title = o.optString("title"),
+                text = o.optString("text"),
+                hasPassword = o.optBoolean("hasPassword", false),
+                hasCaptcha = o.optBoolean("hasCaptcha", false)
+            )
+        } catch (e: Exception) { null }
+    }
+
+    override suspend fun inspect(action: String, target: String): WebActions.LocatorResult? {
+        val raw = eval(collectScript(action, target), 8000) ?: return null
+        return try {
+            val arr = org.json.JSONArray(raw)
+            val list = ArrayList<WebActions.LocatorCandidate>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                list.add(WebActions.LocatorCandidate(
+                    rid = o.optInt("rid", i),
+                    label = o.optString("label"),
+                    aria = o.optString("aria"),
+                    placeholder = o.optString("placeholder"),
+                    name = o.optString("name"),
+                    id = o.optString("id"),
+                    cssMatch = o.optBoolean("cssMatch", false),
+                    visible = o.optBoolean("visible", true),
+                    elementType = o.optString("elementType"),
+                    inForm = o.optBoolean("inForm", false),
+                    href = o.optString("href"),
+                    isPassword = o.optBoolean("isPassword", false)
+                ))
+            }
+            WebActions.pickLocator(list, target)
+        } catch (e: Exception) { null }
+    }
+
+    private suspend fun act(kind: String, rid: Int, payload: String): Boolean {
+        val raw = eval(actScript(kind, rid, payload), 8000) ?: return false
+        return try { JSONObject(raw).optBoolean("ok", false) } catch (e: Exception) { false }
+    }
+
+    override suspend fun exactClick(target: String): String {
+        val pick = inspect("click", target)
+        val what = "the ${WebActions.friendly(target, "button")} button"
+        if (pick == null) return "Error: the page did not answer in time."
+        if (!pick.found) return "Error: ${WebActions.notFound(what)}. Read the page again and use a real label from it."
+        if (pick.many) return "Error: ${WebActions.manyMatch(what)}. Read the page again and use a more exact label."
+        val c = pick.candidate ?: return "Error: ${WebActions.notFound(what)}. Read the page again and use a real label from it."
+        val label = c.label.ifBlank { c.aria }.ifBlank { c.placeholder }.ifBlank { c.name }.ifBlank { c.id }.ifBlank { target }
+        val ok = act("click", c.rid, "{}")
+        eval(CardWebJs.CLEAR_MARKS_JS, 3000)
+        if (!ok) return "Error: could not click \"${WebActions.clean(label, 60)}\"."
+        delay(450)
+        val info = collectBrief()
+        publish(url = info.url, action = BrowserRules.tapped(label))
+        state = state.copy(title = info.title)
+        return "Clicked \"${WebActions.clean(label, 60)}\"."
+    }
+
+    override suspend fun exactTypeInto(field: String, text: String): String {
+        val pick = inspect("type_into", field)
+        val what = "the ${WebActions.friendly(field, "field")} box"
+        if (pick == null) return "Error: the page did not answer in time."
+        if (!pick.found) return "Error: ${WebActions.notFound(what)}. Read the page again and use a real label from it."
+        if (pick.many) return "Error: ${WebActions.manyMatch(what)}. Read the page again and use a more exact label."
+        val c = pick.candidate ?: return "Error: ${WebActions.notFound(what)}."
+        val label = c.label.ifBlank { c.aria }.ifBlank { c.placeholder }.ifBlank { c.name }.ifBlank { c.id }.ifBlank { field }
+        val ok = act("type_into", c.rid, JSONObject.quote(text))
+        eval(CardWebJs.CLEAR_MARKS_JS, 3000)
+        if (!ok) return "Error: could not type into \"${WebActions.clean(label, 60)}\"."
+        val info = collectBrief()
+        publish(url = info.url, action = BrowserRules.typed(label))
+        state = state.copy(title = info.title)
+        return "Typed into \"${WebActions.clean(label, 60)}\"."
+    }
+
+    override suspend fun selectOption(field: String, option: String): String {
+        val pick = inspect("select_option", field)
+        val what = "the ${WebActions.friendly(field, "field")} box"
+        if (pick == null) return "Error: the page did not answer in time."
+        if (!pick.found) return "Error: ${WebActions.notFound(what)}. Read the page again and use a real label from it."
+        if (pick.many) return "Error: ${WebActions.manyMatch(what)}. Read the page again and use a more exact label."
+        val c = pick.candidate ?: return "Error: ${WebActions.notFound(what)}."
+        val label = c.label.ifBlank { c.aria }.ifBlank { c.name }.ifBlank { c.id }.ifBlank { field }
+        val ok = act("select_option", c.rid, JSONObject.quote(option))
+        eval(CardWebJs.CLEAR_MARKS_JS, 3000)
+        if (!ok) return "Error: could not pick \"${WebActions.clean(option, 60)}\" in \"${WebActions.clean(label, 60)}\"."
+        publish(url = currentUrl, action = "Picked ${WebActions.clean(option, 40)} in the ${WebActions.clean(label, 40)} box")
+        return "Picked \"${WebActions.clean(option, 60)}\" in \"${WebActions.clean(label, 60)}\"."
+    }
+
+    override suspend fun toggleCheckbox(field: String, checked: Boolean): String {
+        val pick = inspect("toggle_checkbox", field)
+        val what = "the ${WebActions.friendly(field, "field")} box"
+        if (pick == null) return "Error: the page did not answer in time."
+        if (!pick.found) return "Error: ${WebActions.notFound(what)}. Read the page again and use a real label from it."
+        if (pick.many) return "Error: ${WebActions.manyMatch(what)}. Read the page again and use a more exact label."
+        val c = pick.candidate ?: return "Error: ${WebActions.notFound(what)}."
+        val label = c.label.ifBlank { c.aria }.ifBlank { c.name }.ifBlank { c.id }.ifBlank { field }
+        val ok = act("toggle_checkbox", c.rid, if (checked) "true" else "false")
+        eval(CardWebJs.CLEAR_MARKS_JS, 3000)
+        if (!ok) return "Error: could not tick \"${WebActions.clean(label, 60)}\"."
+        publish(url = currentUrl, action = "${if (checked) "Ticked" else "Unticked"} ${WebActions.clean(label, 50)}")
+        return "${if (checked) "Ticked" else "Unticked"} \"${WebActions.clean(label, 60)}\"."
+    }
+
+    override suspend fun screenshotPng(): String? {
+        val w = webView ?: return null
+        return try {
+            withContext(Dispatchers.Main) {
+                val width = w.width.coerceAtLeast(1)
+                val height = w.height.coerceAtLeast(1)
+                val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                val canvas = Canvas(bmp)
+                w.draw(canvas)
+                val out = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                bmp.recycle()
+                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+            }
+        } catch (e: Exception) { null }
+    }
+
+    override suspend fun askUserSignIn(): Boolean {
+        if (destroyed) return false
+        if (!takenOver) takeOver()
+        publish(action = WebActions.SIGN_IN_PROMPT)
+        val d = turn
+        if (d != null) {
+            try { d.await() } catch (e: CancellationException) { throw e } catch (e: Exception) { }
+        }
+        return true
+    }
+
     // ---------- JS bridge ----------
 
     private suspend fun eval(script: String, timeoutMs: Long = 8000): String? {
@@ -902,7 +1049,73 @@ private fun scrollScript(direction: String): String {
 }
 
 /** JavaScript for the in-chat browser. Plain ES5, self-contained. */
+private fun collectScript(action: String, target: String): String = "(function(){" + CardWebJs.COLLECT_FN + "\nreturn rookCollect(" + JSONObject.quote(action) + "," + JSONObject.quote(target) + ");})()"
+private fun actScript(kind: String, rid: Int, payloadJson: String): String = "(function(){" + CardWebJs.ACT_FN + "\nreturn rookAct(" + JSONObject.quote(kind) + "," + rid + "," + payloadJson + ");})()"
+
 private object CardWebJs {
+
+    val SNAPSHOT_JS = "(function(){try{var t=document.body?document.body.innerText:'';var cap=!!document.querySelector('iframe[src*=\"recaptcha\"],iframe[src*=\"hcaptcha\"],.g-recaptcha,.h-captcha,[data-sitekey],#captcha,.captcha,input[name*=\"captcha\" i]');return JSON.stringify({url:location.href||'',title:document.title||'',text:t,hasPassword:!!document.querySelector('input[type=password]'),hasCaptcha:cap});}catch(e){return JSON.stringify({url:'',title:'',text:'',hasPassword:false,hasCaptcha:false});}})()"
+
+    val CLEAR_MARKS_JS = "(function(){try{var els=document.querySelectorAll('[data-rook-candidate]');for(var i=0;i<els.length;i++)els[i].removeAttribute('data-rook-candidate');return 'ok';}catch(e){return 'ok';}})()"
+
+    val COLLECT_FN = """
+function rookCollect(action,target){
+  var clean=function(s){return String(s==null?'':s).replace(/\s+/g,' ').trim();};
+  var vis=function(el){try{var r=el.getBoundingClientRect();var st=getComputedStyle(el);return r.width>0&&r.height>0&&st.visibility!=='hidden'&&st.display!=='none'&&st.opacity!=='0';}catch(e){return false;}};
+  var txt=function(el){return clean(el.innerText||el.textContent||'');};
+  var labelFor=function(el){
+    var t=''; if(el.id){try{var l=document.querySelector('label[for="'+el.id.replace(/"/g,'\\"')+'"]'); if(l)t=txt(l);}catch(e){}}
+    if(!t && el.closest){var anc=el.closest('label'); if(anc)t=txt(anc);}
+    if(!t){var lb=el.getAttribute&&el.getAttribute('aria-labelledby'); if(lb){var parts=lb.split(/\s+/).map(function(id){var n=document.getElementById(id);return n?txt(n):'';}).filter(Boolean); if(parts.length)t=parts.join(' ');}}
+    return t;
+  };
+  var sel=action==='click'?'button,a[href],[role="button"],[role="link"],input[type="submit"],input[type="button"],input[type="image"],input[type="reset"],input[type="radio"],input[type="checkbox"],select,[role="checkbox"],summary':action==='select_option'?'select':action==='toggle_checkbox'?'input[type="checkbox"],[role="checkbox"]':'input:not([type="hidden"]):not([type="submit"]):not([type="button"]):not([type="image"]):not([type="radio"]):not([type="checkbox"]):not([type="reset"]),textarea,[contenteditable="true"]';
+  var els=document.querySelectorAll(sel); var out=[];
+  for(var i=0;i<els.length && out.length<120;i++){
+    var el=els[i]; var tag=el.tagName.toLowerCase(); var type=(el.getAttribute('type')||'').toLowerCase();
+    var lab=action==='click'?(txt(el)||((type==='submit'||type==='button'||type==='reset')?clean(el.value):'')||clean(el.getAttribute('title'))):labelFor(el);
+    if(type==='checkbox'||type==='radio'){var lf=labelFor(el); if(lf)lab=lf;}
+    var visible=vis(el); if(!visible && (type==='checkbox'||type==='radio') && lab){try{visible=!!(el.labels&&el.labels.length);}catch(e){}}
+    if(!visible) continue;
+    var css=false; try{if(target)css=!!el.matches(target);}catch(e){css=false;}
+    var card=el.closest?el.closest('a'):null;
+    el.setAttribute('data-rook-candidate',String(i));
+    out.push({rid:i,tag:tag,elementType:type||tag,label:clean(lab),aria:clean(el.getAttribute('aria-label')),placeholder:clean(el.getAttribute('placeholder')),name:clean(el.getAttribute('name')),id:clean(el.id),cssMatch:css,visible:true,inForm:!!el.form,href:el.href||(card?card.href:'')||'',isPassword:type==='password'});
+  }
+  return JSON.stringify(out);
+}
+""".trimIndent()
+
+    val ACT_FN = """
+function rookAct(kind,rid,payload){
+  var el=document.querySelector('[data-rook-candidate="'+rid+'"]');
+  if(!el) return JSON.stringify({ok:false});
+  var clean=function(s){return String(s==null?'':s).replace(/\s+/g,' ').trim();};
+  try{ el.scrollIntoView({block:'center'}); }catch(e){}
+  try{
+    if(kind==='click'){ el.click(); return JSON.stringify({ok:true}); }
+    if(kind==='type_into'){
+      if(el.isContentEditable){ el.focus(); el.textContent=String(payload||''); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); }
+      else { el.focus(); el.value=String(payload||''); el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); }
+      return JSON.stringify({ok:true});
+    }
+    if(kind==='select_option'){
+      var want=String(payload||'').replace(/\s+/g,' ').trim().toLowerCase(); var opts=Array.prototype.slice.call(el.options||[]);
+      var pick=opts.filter(function(o){return clean(o.textContent).toLowerCase()===want;})[0]||opts.filter(function(o){return String(o.value).toLowerCase()===want;})[0];
+      if(!pick) return JSON.stringify({ok:false});
+      el.value=pick.value; pick.selected=true; el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true}));
+      return JSON.stringify({ok:true});
+    }
+    if(kind==='toggle_checkbox'){
+      var wantOn=payload===true||payload==='true'; var isOn=el.tagName==='INPUT'?!!el.checked:el.getAttribute('aria-checked')==='true';
+      if(isOn!==wantOn) el.click();
+      return JSON.stringify({ok:true});
+    }
+    return JSON.stringify({ok:false});
+  }catch(e){ return JSON.stringify({ok:false}); }
+}
+""".trimIndent()
+
     val FIND_HELPERS = """
 function vis(e){ if(!e) return false; var r=e.getBoundingClientRect(); var s=window.getComputedStyle(e); return r.width>0 && r.height>0 && s.visibility!=='hidden' && s.display!=='none'; }
 function clean(s){ return (s||'').replace(/\s+/g,' ').trim(); }

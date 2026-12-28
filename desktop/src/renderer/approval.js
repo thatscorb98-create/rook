@@ -27,6 +27,7 @@ async function initApproval() {
     stripe_payment_link: 'Exact amount and what it is for',
     stripe_refund: 'Exact refund amount and payment',
     mail_send: 'Recipient, subject and full message',
+    web_action: 'Page, button and values typed by the bot',
   };
   document.getElementById('detailLabel').textContent = detailLabels[data.action] || 'Full file path';
   document.getElementById('detail').textContent = data.detail || '';

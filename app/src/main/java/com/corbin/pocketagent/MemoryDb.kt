@@ -98,6 +98,10 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
             db.execSQL("ALTER TABLE library_items ADD COLUMN chat_title TEXT NOT NULL DEFAULT ''")
             db.execSQL("ALTER TABLE library_items ADD COLUMN turn_text TEXT NOT NULL DEFAULT ''")
         }
+        // Piece 66: web action log per run.
+        if (oldVersion < 23) {
+            try { db.execSQL("ALTER TABLE run_queue ADD COLUMN action_log TEXT NOT NULL DEFAULT ''") } catch (e: Exception) { }
+        }
         // Piece 51: per-bot auto-send for LRW follow-ups. Off by default.
         if (oldVersion in 4 until 20) {
             db.execSQL("ALTER TABLE bots ADD COLUMN follow_up_auto_send INTEGER NOT NULL DEFAULT 0")
@@ -1568,16 +1572,17 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     private fun createRunQueueTable(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS run_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', prompt TEXT NOT NULL, started_at INTEGER NOT NULL, step INTEGER NOT NULL DEFAULT 0, last_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued', result TEXT NOT NULL DEFAULT '', finished_at INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'chat')")
+        db.execSQL("CREATE TABLE IF NOT EXISTS run_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', prompt TEXT NOT NULL, started_at INTEGER NOT NULL, step INTEGER NOT NULL DEFAULT 0, last_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued', result TEXT NOT NULL DEFAULT '', finished_at INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'chat', action_log TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE INDEX IF NOT EXISTS run_queue_status ON run_queue(status)")
     }
 
     private fun readRun(c: Cursor): RunRecord = RunRecord(
         c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getLong(4), c.getInt(5), c.getString(6),
-        c.getString(7), c.getString(8), c.getLong(9), c.getInt(10) != 0, c.getInt(11) != 0, c.getInt(12) != 0, c.getString(13)
+        c.getString(7), c.getString(8), c.getLong(9), c.getInt(10) != 0, c.getInt(11) != 0, c.getInt(12) != 0, c.getString(13),
+        try { c.getString(14) ?: "" } catch (e: Exception) { "" }
     )
 
-    private val runCols = arrayOf("id", "bot_id", "bot_name", "prompt", "started_at", "step", "last_note", "status", "result", "finished_at", "notified", "delivered", "away", "source")
+    private val runCols = arrayOf("id", "bot_id", "bot_name", "prompt", "started_at", "step", "last_note", "status", "result", "finished_at", "notified", "delivered", "away", "source", "action_log")
 
     override fun addRun(botId: Long, botName: String, prompt: String, source: String, startedAt: Long): Long {
         val v = ContentValues().apply {
@@ -1630,6 +1635,10 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         writableDatabase.update("run_queue", v, "id = ?", arrayOf(id.toString()))
     }
 
+    override fun setRunActionLog(id: Long, log: String) {
+        try { writableDatabase.update("run_queue", ContentValues().apply { put("action_log", log.take(20000)) }, "id = ?", arrayOf(id.toString())) } catch (e: Exception) { }
+    }
+
     override fun markRunNotified(id: Long) {
         writableDatabase.update("run_queue", ContentValues().apply { put("notified", 1) }, "id = ?", arrayOf(id.toString()))
     }
@@ -1648,6 +1657,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 22
+        private const val VERSION = 23
     }
 }

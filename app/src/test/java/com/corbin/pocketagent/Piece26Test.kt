@@ -161,7 +161,7 @@ class Piece26Test {
         assertEquals("Found 3 items", StepRules.resultLine("open_url", true, "TITLE: Menu\n- Blue Dream $42\n- Gelato $48\n- Runtz $50"))
         assertEquals("That page failed: HTTP 404", StepRules.resultLine("open_url", false, "HTTP 404"))
         assertEquals("Saved", StepRules.resultLine("remember", true, "Saved note"))
-        assertEquals("Done", StepRules.resultLine("click", true, "Clicked"))
+        assertEquals("Tapped the element", StepRules.resultLine("click", true, "Clicked"))
     }
 
     @Test

@@ -90,6 +90,7 @@ function normalizeRun(r) {
     away: !!x.away,
     retried: !!x.retried,
     source: String(x.source || 'chat'),
+    actionLog: Array.isArray(x.actionLog) ? x.actionLog.slice(-200).map((a) => ({ at: Number(a && a.at) || 0, action: String((a && a.action) || ''), ok: !!(a && a.ok), line: String((a && a.line) || '').slice(0, 300), label: String((a && a.label) || '').slice(0, 80) })) : [],
   };
 }
 
@@ -155,8 +156,10 @@ class RunQueue {
     return this.update(id, { status: STATUS.RUNNING, step: Math.max(1, Number(step) || 1), lastNote: oneLine(lastNote || RULES.RUNNING_LINE, 160) });
   }
 
-  finish(id, status, result, { away = false, finishedAt = this.clock() } = {}) {
-    return this.update(id, { status, result: String(result || ''), finishedAt, away: !!away });
+  finish(id, status, result, { away = false, finishedAt = this.clock(), actionLog = null } = {}) {
+    const patch = { status, result: String(result || ''), finishedAt, away: !!away };
+    if (Array.isArray(actionLog)) patch.actionLog = actionLog;
+    return this.update(id, patch);
   }
 
   interruptStale(now = this.clock()) {

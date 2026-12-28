@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: file:;" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: file:; frame-src http: https:; child-src http: https:;" />
   <title>Rook</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -86,6 +86,24 @@
         <div id="chatTimerBanner" class="timer-banner hidden" aria-live="polite"></div>
         <div class="chat-scroll" id="chatScroll">
           <div class="chat-column" id="messages"></div>
+        </div>
+        <div id="browserCard" class="browser-card hidden" aria-label="Browser card">
+          <div class="browser-head">
+            <div class="browser-head-text">
+              <span class="browser-kicker">Browser</span>
+              <b id="browserTitle">web page</b>
+              <span id="browserUrl" class="browser-url"></span>
+            </div>
+            <div class="browser-buttons">
+              <button id="browserTakeover" class="browser-btn hidden" type="button">Take over</button>
+              <button id="browserDone" class="browser-btn primary hidden" type="button">I'm done</button>
+            </div>
+          </div>
+          <div id="browserSignIn" class="browser-signin hidden" role="status"></div>
+          <div id="browserStatus" class="browser-status" role="status">opening the page</div>
+          <div id="browserFrame" class="browser-frame">
+            <div id="browserLoading" class="browser-loading">opening the page</div>
+          </div>
         </div>
         <div class="composer-wrap">
           <div class="composer-inner">

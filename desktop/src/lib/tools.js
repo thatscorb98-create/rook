@@ -13,8 +13,9 @@ const LrwTools = require('./lrw-tools');
 const Library = require('./library');
 const Permissions = require('./bot-permissions');
 const Consent = require('./consent');
+const WebActions = require('./web-actions');
 
-const TOOL_NAMES = ['open_url', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'delegate_to_bot', 'join_delegations', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
+const TOOL_NAMES = ['open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'delegate_to_bot', 'join_delegations', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
 const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL])];
 
 const IMAGE_EDIT_SYSTEM =
@@ -133,7 +134,7 @@ async function rewriteEditPrompt(instruction, sourceBytes, mime, { keys = null, 
 }
 
 class ToolRunner {
-  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, vault = null, onBlocked = null, autoFollowUp = null }) {
+  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, vault = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null }) {
     this.memory = memory;
     this.files = files;
     this.readers = readers;
@@ -161,6 +162,11 @@ class ToolRunner {
     this.vault = vault;
     this.onBlocked = onBlocked;
     this.autoFollowUp = autoFollowUp;
+    this.web = web;
+    this.hasVision = hasVision;
+    this.webActionLog = [];
+    this.webTyped = [];
+    this.webSignInUrls = new Set();
     this.plan = null;
     this.planSpawns = 0;
     this.planSteps = 0;
@@ -180,6 +186,234 @@ class ToolRunner {
       ok: false,
       helperFallback: true,
     };
+  }
+
+
+  /** Tracks one plain step in the per-turn web action log. No raw selectors or JSON. */
+  logWeb(action, ok, text, info = {}) {
+    const line = WebActions.clean(String(text || '').replace(/^Error:\s*/i, ''), 220);
+    this.webActionLog.push({ at: this.clockWeb ? this.clockWeb() : Date.now(), action, ok: !!ok, line, label: WebActions.clean((info && info.label) || '', 80) });
+  }
+
+  async webPage() {
+    if (!this.web) return null;
+    if (typeof this.web.snapshot === 'function') {
+      try { return await this.web.snapshot(); } catch (e) { return null; }
+    }
+    return null;
+  }
+
+  async ensureSignIn() {
+    if (!this.web) return { waited: false };
+    const page = await this.webPage();
+    if (!page || !WebActions.signInNeeded(page)) return { waited: false, page };
+    const key = String(page.url || '') + '|' + String(page.title || '');
+    if (this.webSignInUrls.has(key)) return { waited: false, page };
+    this.webSignInUrls.add(key);
+    const line = WebActions.SIGN_IN_PROMPT;
+    this.logWeb('sign_in', true, 'waited for Corbin to sign in on ' + (page.url || 'the page'));
+    if (typeof this.web.setBrowserNote === 'function') { try { await this.web.setBrowserNote('signIn', line); } catch (e) { /* UI only */ } }
+    try { await this.web.waitForSignIn(); } catch (e) { /* keep going after the user says done */ }
+    if (typeof this.web.setBrowserNote === 'function') { try { await this.web.setBrowserNote('signIn', ''); } catch (e) { /* UI only */ } }
+    this.logWeb('sign_in_done', true, 'Corbin says he is done signing in');
+    return { waited: true, page: await this.webPage() };
+  }
+
+  /** Checks one page for a CAPTCHA or bot check. Never tries to get around it. */
+  async captchaStop() {
+    const page = await this.webPage();
+    if (page && WebActions.isCaptchaPage(page)) {
+      this.logWeb('stop', false, WebActions.CAPTCHA_LINE);
+      return { text: 'Error: ' + WebActions.CAPTCHA_LINE, ok: false };
+    }
+    return null;
+  }
+
+  webWhat(name, target, loc) {
+    const fallback = ['click'].includes(name) ? 'the button' : 'the field';
+    const label = loc && loc.label ? WebActions.friendly(loc.label, fallback) : WebActions.friendly(target, fallback);
+    if (/^the (button|field|option|box)$/i.test(label)) return label;
+    if (name === 'click') return `the ${label} button`;
+    return `the ${label} box`;
+  }
+
+  async runWebAction(name, a) {
+    if (!this.web) return { text: `Error: the browser is not open. Call open_url first.`, ok: false };
+    if (name === 'open_url') {
+      const raw = String(a.url || '').trim();
+      if (!raw) return { text: 'Error: open_url needs a url argument.', ok: false };
+      const full = /^https?:\/\//i.test(raw) ? raw : 'https://' + raw;
+      const reason = WebActions.stopReason('open_url', full, { page: { url: full, title: '', text: '' } });
+      if (reason) {
+        const copy = WebActions.approvalDetails({ action: 'open_url', target: 'Open the payment page', page: { url: full, title: 'payment page', text: '' }, typed: this.webTyped, reason });
+        if (typeof this.approve === 'function') {
+          const yes = await this.approve({ action: 'web_action', tool: 'web_action', title: copy.title, asked: copy.what, detail: copy.detail, extra: '', reason, page: { title: copy.title, url: copy.address }, target: copy.button });
+          if (!yes) {
+            this.logWeb('open_url', false, 'denied — ' + copy.what);
+            return { text: `Denied: cancelled — ${copy.what}.`, ok: false, denied: true };
+          }
+          this.logWeb('approval', true, 'approved — ' + copy.what);
+        }
+      }
+      let r;
+      try { r = await this.web.open(full); } catch (e) { r = { ok: false, text: 'Error: could not open the page: ' + (e && e.message ? e.message : 'network error') }; }
+      if (!r || !r.ok) {
+        const text = String((r && r.text) || 'Error: could not open the page.');
+        this.logWeb('open_url', false, text);
+        return { text, ok: false };
+      }
+      if (r.captcha) {
+        this.logWeb('stop', false, WebActions.CAPTCHA_LINE);
+        return { text: 'Error: ' + WebActions.CAPTCHA_LINE, ok: false };
+      }
+      this.logWeb('open_url', true, `opened ${r.page && r.page.title ? r.page.title : full} (${(r.page && r.page.url) || full})`);
+      const cap = await this.captchaStop();
+      if (cap) return cap;
+      const sign = await this.ensureSignIn();
+      let text = String(r.text || '');
+      if (sign.waited) {
+        const after = await this.readPageInternal('read_page');
+        text = `You signed in. I'll carry on from here.\n` + (after.text || text);
+        return { text, ok: true, narration: WebActions.SIGN_IN_PROMPT, label: r.label || '', actionLog: this.webActionLog };
+      }
+      return { text, ok: true, narration: WebActions.narration('open_url', a, (r.page && r.page.title) || ''), label: r.label || '', actionLog: this.webActionLog };
+    }
+    if (name === 'read_page' || name === 'describe_screen') {
+      const sign = await this.ensureSignIn();
+      if (sign.waited) { /* page refreshed below */ }
+      const cap = await this.captchaStop();
+      if (cap) return cap;
+      return this.readPageInternal(name);
+    }
+    if (name === 'screenshot') {
+      if (!this.web || typeof this.web.screenshot !== 'function') return { text: 'Error: screenshots are not available in this browser.', ok: false };
+      const r = await this.web.screenshot();
+      if (!r || !r.ok) { this.logWeb('screenshot', false, (r && r.text) || 'could not take a screenshot'); return { text: (r && r.text) || 'Error: could not take a screenshot.', ok: false }; }
+      const vision = typeof this.hasVision === 'function' ? await this.hasVision() : true;
+      if (!vision) {
+        const line = "this bot's model can't look at pictures. switch to a vision model to look at screenshots.";
+        this.logWeb('screenshot', false, line);
+        return { text: line, ok: false };
+      }
+      this.logWeb('screenshot', true, 'took a fresh screenshot of ' + ((r.page && r.page.url) || 'the page'));
+      return { text: 'Took a fresh screenshot of the page. Look at it now and answer from what is visible.', ok: true, attachments: [{ name: 'page-screenshot.png', mime: 'image/png', base64: r.base64, kind: 'image' }], narration: WebActions.narration('screenshot', a), actionLog: this.webActionLog };
+    }
+    const targetMap = { click: ['target', 'text', 'label'], type_into: ['field', 'name', 'label'], select_option: ['field', 'name', 'label'], toggle_checkbox: ['field', 'name', 'label'] };
+    let target = '';
+    if (targetMap[name]) {
+      for (const k of targetMap[name]) { if (a[k] != null && String(a[k]).trim()) { target = String(a[k]).trim(); break; } }
+    }
+    if (name === 'click' && !target) return { text: 'Error: click needs a target (button or link label).', ok: false };
+    if (name === 'type_into' && !target) return { text: 'Error: type_into needs a field (visible label) and text.', ok: false };
+    if (name === 'type_into' && a.text == null && a.value == null) return { text: 'Error: type_into needs the text to type.', ok: false };
+    if ((name === 'select_option' || name === 'toggle_checkbox') && !target) return { text: `Error: ${name} needs a field (visible label).`, ok: false };
+    if (name === 'select_option' && a.option == null && a.value == null && a.text == null) return { text: 'Error: select_option needs the option to pick.', ok: false };
+    if (name === 'scroll') {
+      const r = await this.web.scroll(String(a.direction || 'down'));
+      const text = String((r && r.text) || '');
+      this.logWeb('scroll', !!(r && r.ok), text || 'Scrolled the page');
+      if (!r || !r.ok) return { text: text || 'Error: could not scroll the page.', ok: false };
+      return { text, ok: true, narration: WebActions.narration('scroll', a), actionLog: this.webActionLog };
+    }
+    if (name === 'wait_for') {
+      const ms = a.ms != null ? Number(a.ms) : null;
+      const waitText = a.text != null ? String(a.text) : (a.for != null ? String(a.for) : null);
+      if (!waitText && (ms == null || !Number.isFinite(ms))) return { text: 'Error: wait_for needs text or ms.', ok: false };
+      const r = await this.web.waitFor(ms, waitText);
+      const text = String((r && r.text) || '');
+      this.logWeb('wait_for', !!(r && r.ok), text || 'The page was ready');
+      if (!r || !r.ok) return { text: text || 'Error: the page did not show what I waited for.', ok: false };
+      return { text, ok: true, narration: WebActions.narration('wait_for', a), actionLog: this.webActionLog };
+    }
+    if (name === 'go_back') {
+      const r = await this.web.goBack();
+      const text = String((r && r.text) || '');
+      this.logWeb('go_back', !!(r && r.ok), text || 'Went back a page');
+      if (!r || !r.ok) return { text: text || 'Error: could not go back a page.', ok: false };
+      return { text, ok: true, narration: WebActions.narration('go_back', a), actionLog: this.webActionLog };
+    }
+    // click / type_into / select_option / toggle_checkbox
+    await this.ensureSignIn();
+    const cap = await this.captchaStop();
+    if (cap) return cap;
+    let loc;
+    try { loc = await this.web.inspect(name, target); } catch (e) { loc = { found: false }; }
+    const what = this.webWhat(name, target, loc);
+    if (!loc || !loc.found) {
+      const text = `Error: ${WebActions.NOT_FOUND(what)}. Read the page again and use a real label from it.`;
+      this.logWeb(name, false, WebActions.NOT_FOUND(what));
+      return { text, ok: false, missing: true, actionLog: this.webActionLog };
+    }
+    if (loc.many) {
+      const text = `Error: ${WebActions.MANY_MATCH(what)}. Read the page again and use a more exact label.`;
+      this.logWeb(name, false, WebActions.MANY_MATCH(what));
+      return { text, ok: false, many: true, actionLog: this.webActionLog };
+    }
+    const page = loc.page || (await this.webPage()) || {};
+    const actual = String(loc.label || target || '');
+    const fieldLabel = String(loc.label || WebActions.friendly(target, 'field'));
+    const detail = { elementType: loc.elementType || '', inForm: !!loc.inForm, href: loc.href || '', fieldLabel, page };
+    const reason = WebActions.stopReason(name, name === 'click' ? actual : fieldLabel, detail);
+    let approval = null;
+    if (reason) {
+      const typedFor = this.webTyped.slice();
+      if (name === 'type_into' && !loc.isPassword) typedFor.push({ label: fieldLabel, value: String(a.text != null ? a.text : a.value) });
+      if (name === 'select_option') typedFor.push({ label: fieldLabel, value: String(a.option != null ? a.option : (a.value != null ? a.value : a.text)) });
+      if (name === 'toggle_checkbox') typedFor.push({ label: fieldLabel, value: a.checked === false || a.tick === false ? 'unticked' : 'ticked' });
+      approval = WebActions.approvalDetails({ action: name, target: actual, page, typed: typedFor, reason });
+      if (typeof this.approve !== 'function') {
+        this.logWeb(name, false, 'stopped — ' + reason);
+        return { text: `Error: this action needs approval, but approvals are not available here.`, ok: false };
+      }
+      const yes = await this.approve({
+        action: 'web_action', tool: 'web_action', title: approval.title,
+        asked: approval.what, detail: approval.detail, extra: '',
+        reason, page: { title: approval.title, url: approval.address },
+        button: approval.button, typed: typedFor,
+      });
+      this.logWeb(name, !!yes, `${approval.what} — approval ${yes ? 'given' : 'denied'}`);
+      if (!yes) return { text: `Denied: cancelled — ${approval.what}.`, ok: false, denied: true, actionLog: this.webActionLog };
+    }
+    let r;
+    try {
+      if (name === 'click') r = await this.web.click(target);
+      else if (name === 'type_into') r = await this.web.typeInto(target, String(a.text != null ? a.text : a.value));
+      else if (name === 'select_option') r = await this.web.selectOption(target, String(a.option != null ? a.option : (a.value != null ? a.value : a.text)));
+      else if (name === 'toggle_checkbox') r = await this.web.toggleCheckbox(target, a.checked === false || a.tick === false ? false : true);
+    } catch (e) { r = { ok: false, text: `Error: the page action failed: ${e && e.message ? e.message : 'unknown error'}` }; }
+    const text = String((r && r.text) || '');
+    if (!r || !r.ok) {
+      this.logWeb(name, false, text || 'the action failed');
+      return { text: text || 'Error: the action failed on the page.', ok: false, actionLog: this.webActionLog };
+    }
+    if (name === 'type_into' && !loc.isPassword) {
+      const val = String(a.text != null ? a.text : a.value);
+      this.webTyped.push({ label: fieldLabel, value: val });
+    }
+    if (name === 'select_option') {
+      this.webTyped.push({ label: fieldLabel, value: String(a.option != null ? a.option : (a.value != null ? a.value : a.text)) });
+    }
+    const actualLabel = String((r && r.label) || loc.label || target || '');
+    this.logWeb(name, true, `${WebActions.narration(name, { ...a, target, field: target }, actualLabel)}${approval ? ' — after approval' : ''}`);
+    return {
+      text, ok: true,
+      narration: WebActions.narration(name, { ...a, target, field: target }, actualLabel),
+      label: actualLabel, approval: approval ? { what: approval.what, detail: approval.detail } : null,
+      actionLog: this.webActionLog,
+    };
+  }
+
+  async readPageInternal(name) {
+    let r;
+    try { r = await this.web.readPage(); } catch (e) { r = { ok: false, text: 'Error: could not read the page.' }; }
+    const text = String((r && r.text) || '');
+    if (!r || !r.ok) { this.logWeb(name, false, text || 'could not read the page'); return { text: text || 'Error: could not read the page.', ok: false, actionLog: this.webActionLog }; }
+    if (r.captcha || WebActions.isCaptchaPage(r.page)) {
+      this.logWeb('stop', false, WebActions.CAPTCHA_LINE);
+      return { text: 'Error: ' + WebActions.CAPTCHA_LINE, ok: false, actionLog: this.webActionLog };
+    }
+    this.logWeb(name, true, `read the page ${r.page && r.page.url ? r.page.url : ''}`.trim());
+    return { text, ok: true, narration: WebActions.narration(name, {}), actionLog: this.webActionLog };
   }
 
   async run(call) {
@@ -202,6 +436,9 @@ class ToolRunner {
       }
       const lrwOut = await LrwTools.run(this, name, a);
       if (lrwOut) return lrwOut;
+      if (['read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot'].includes(name) || (name === 'open_url' && this.web)) {
+        return await this.runWebAction(name, a);
+      }
       switch (name) {
         case 'remember': {
           const r = this.memory.remember(String(a.text || ''));

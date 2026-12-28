@@ -10,6 +10,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.util.Locale
+import org.json.JSONObject
+import org.json.JSONArray
 
 /** What the browser reports back to the agent after a page loads. */
 data class PageInfo(
@@ -31,6 +34,14 @@ interface WebHost {
     suspend fun describe(): String
     suspend fun uploadFile(field: String, file: File): String
     fun closeBrowser()
+    suspend fun snapshot(): WebPageInfo? = null
+    suspend fun inspect(action: String, target: String): WebActions.LocatorResult? = null
+    suspend fun exactClick(target: String): String = click(target)
+    suspend fun exactTypeInto(field: String, text: String): String = typeInto(field, text)
+    suspend fun selectOption(field: String, option: String): String = "Error: choosing a select option is not available in this browser."
+    suspend fun toggleCheckbox(field: String, checked: Boolean): String = "Error: ticking a checkbox is not available in this browser."
+    suspend fun screenshotPng(): String? = null
+    suspend fun askUserSignIn(): Boolean = false
 }
 
 /** Tool-facing web operations, so the tool runner can be tested with a fake browser. */
@@ -44,6 +55,14 @@ interface WebOps {
     suspend fun goBack(): String
     suspend fun describe(): String
     suspend fun uploadFile(field: String, file: File): String
+    suspend fun snapshot(): WebPageInfo? = null
+    suspend fun inspect(action: String, target: String): WebActions.LocatorResult? = null
+    suspend fun exactClick(target: String): String = click(target)
+    suspend fun exactTypeInto(field: String, text: String): String = typeInto(field, text)
+    suspend fun selectOption(field: String, option: String): String = "Error: choosing a select option is not available in this browser."
+    suspend fun toggleCheckbox(field: String, checked: Boolean): String = "Error: ticking a checkbox is not available in this browser."
+    suspend fun screenshotPng(): String? = null
+    suspend fun askUserSignIn(): Boolean = false
 }
 
 /**
@@ -157,6 +176,37 @@ object BrowserBridge {
     suspend fun goBack(): String = command(50_000) { it.goBack() }
     suspend fun describe(): String = command(25_000) { it.describe() }
     suspend fun uploadFile(field: String, file: File): String = command(35_000) { it.uploadFile(field, file) }
+    suspend fun snapshot(): WebPageInfo? = lock.withLock {
+        val h = host ?: return@withLock null
+        if (h is TakeoverHost) h.awaitTurn()
+        try {
+            withContext(Dispatchers.Main) { withTimeoutOrNull(20_000) { h.snapshot() } }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+    }
+    suspend fun inspect(action: String, target: String): WebActions.LocatorResult? = lock.withLock {
+        val h = host ?: return@withLock null
+        if (h is TakeoverHost) h.awaitTurn()
+        try {
+            withContext(Dispatchers.Main) { withTimeoutOrNull(20_000) { h.inspect(action, target) } }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+    }
+    suspend fun exactClick(target: String): String = command(55_000) { it.exactClick(target) }
+    suspend fun exactTypeInto(field: String, text: String): String = command(30_000) { it.exactTypeInto(field, text) }
+    suspend fun selectOption(field: String, option: String): String = command(30_000) { it.selectOption(field, option) }
+    suspend fun toggleCheckbox(field: String, checked: Boolean): String = command(30_000) { it.toggleCheckbox(field, checked) }
+    suspend fun screenshotPng(): String? = lock.withLock {
+        val h = host ?: return@withLock null
+        if (h is TakeoverHost) h.awaitTurn()
+        try {
+            withContext(Dispatchers.Main) { withTimeoutOrNull(25_000) { h.screenshotPng() } }
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+    }
+    suspend fun askUserSignIn(): Boolean = lock.withLock {
+        val h = host ?: return@withLock false
+        try {
+            withContext(Dispatchers.Main) { withTimeoutOrNull(600_000) { h.askUserSignIn() } } ?: false
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+    }
 }
 
 /** The real browser behind the WebOps tools. */
@@ -170,6 +220,14 @@ object BrowserWeb : WebOps {
     override suspend fun goBack(): String = BrowserBridge.goBack()
     override suspend fun describe(): String = BrowserBridge.describe()
     override suspend fun uploadFile(field: String, file: File): String = BrowserBridge.uploadFile(field, file)
+    override suspend fun snapshot(): WebPageInfo? = BrowserBridge.snapshot()
+    override suspend fun inspect(action: String, target: String): WebActions.LocatorResult? = BrowserBridge.inspect(action, target)
+    override suspend fun exactClick(target: String): String = BrowserBridge.exactClick(target)
+    override suspend fun exactTypeInto(field: String, text: String): String = BrowserBridge.exactTypeInto(field, text)
+    override suspend fun selectOption(field: String, option: String): String = BrowserBridge.selectOption(field, option)
+    override suspend fun toggleCheckbox(field: String, checked: Boolean): String = BrowserBridge.toggleCheckbox(field, checked)
+    override suspend fun screenshotPng(): String? = BrowserBridge.screenshotPng()
+    override suspend fun askUserSignIn(): Boolean = BrowserBridge.askUserSignIn()
 }
 
 /** Opens the Android share sheet with a file. Implemented in MainActivity. */
@@ -280,6 +338,27 @@ object AttachBridge {
 
 data class ToolResult(val text: String, val ok: Boolean, val attachments: List<Attachment> = emptyList())
 
+data class WebActionEntry(val at: Long, val action: String, val ok: Boolean, val line: String, val button: String = "", val page: String = "")
+
+/** Per-turn web action journal so a finished run keeps the exact steps. */
+object WebActionJournal {
+    private val lock = Any()
+    private val entries = mutableListOf<WebActionEntry>()
+    fun add(e: WebActionEntry) { synchronized(lock) { entries.add(e); if (entries.size > 80) entries.removeAt(0) } }
+    fun clear() { synchronized(lock) { entries.clear() } }
+    fun snapshot(): List<WebActionEntry> = synchronized(lock) { entries.toList() }
+    fun snapshotJson(): String {
+        val arr = org.json.JSONArray()
+        for (e in snapshot()) {
+            arr.put(JSONObject().apply {
+                put("at", e.at); put("action", e.action); put("ok", e.ok); put("line", e.line)
+                put("button", e.button); put("page", e.page)
+            })
+        }
+        return arr.toString()
+    }
+}
+
 data class VaultToolEntry(val id: Long, val site: String, val url: String, val username: String, val note: String)
 data class VaultToolLookup(val entries: List<VaultToolEntry> = emptyList(), val message: String? = null, val ok: Boolean = true)
 
@@ -334,8 +413,73 @@ class ToolRunner(
     private val incognito: () -> Boolean = { false },
     private val locationQuery: (String) -> String = { it },
     private val vaultOps: VaultToolOps = RealVaultToolOps,
-    private val onBlocked: ((String) -> Unit)? = null
+    private val onBlocked: ((String) -> Unit)? = null,
+    private val hasVision: () -> Boolean = { true }
 ) {
+    val webActionLog = mutableListOf<WebActionEntry>()
+    private val webTyped = mutableListOf<WebActions.TypedValue>()
+    private val webSignInUrls = mutableSetOf<String>()
+
+    private fun logWeb(action: String, ok: Boolean, line: String, button: String = "", page: String = "") {
+        val e = WebActionEntry(System.currentTimeMillis(), action, ok, line, button, page)
+        webActionLog.add(e)
+        WebActionJournal.add(e)
+    }
+
+    private suspend fun webSnapshot(): WebPageInfo? = try { web.snapshot() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+
+    private fun captchaLine(): String = WebActions.CAPTCHA_LINE
+
+    private suspend fun ensureWebSignIn(): Pair<Boolean, String?> {
+        val snap = webSnapshot() ?: return Pair(false, null)
+        if (WebActions.isCaptchaPage(snap)) return Pair(false, WebActions.CAPTCHA_LINE)
+        if (!WebActions.signInNeeded(snap)) return Pair(false, null)
+        val key = snap.url.ifBlank { "page" }
+        if (key in webSignInUrls) return Pair(false, null)
+        webSignInUrls.add(key)
+        logWeb("wait_for_sign_in", true, "waiting for Corbin to sign in", "", WebActions.pageNameFromUrl(key))
+        val waited = try { web.askUserSignIn() } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+        if (!waited) return Pair(false, "Error: this page needs a sign-in, and the browser card is not open for Corbin to take over. I stopped there.")
+        logWeb("sign_in_done", true, "Corbin signed in", "", WebActions.pageNameFromUrl(key))
+        return Pair(true, null)
+    }
+
+    private suspend fun webApprovalOrDeny(action: String, target: String, detail: WebActions.ActionDetail, what: String, a: JSONObject): ToolResult? {
+        val page = detail.page ?: webSnapshot()
+        val reason = WebActions.stopReason(action, target, detail.copy(page = page))
+        if (reason.isEmpty()) return null
+        val copy = WebActions.approvalDetails(action, target, page, webTyped.toList(), reason)
+        val req = ApprovalRequest(
+            tool = "web_action",
+            action = copy.actionLine,
+            target = copy.title,
+            detail = copy.detail,
+            argsJson = a.toString()
+        )
+        val allowed = try { requestApproval(req) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        if (allowed == true) {
+            logWeb(action, true, "approved: ${copy.what}", target, copy.title)
+            return null
+        }
+        val line = if (allowed == false) "You said no, so I didn't $what." else "Error: approval is not available right now, so I didn't $what."
+        logWeb(action, false, line, target, copy.title)
+        return ToolResult(line, false)
+    }
+
+    private fun failing(tool: String, a: JSONObject, action: String, line: String, button: String = "", page: String = ""): ToolResult {
+        val failText = "Error: $line"
+        logWeb(action, false, failText, button, page)
+        return ToolResult(failText, false)
+    }
+
+    private fun argMap(a: JSONObject): Map<String, String> {
+        val out = HashMap<String, String>()
+        for (k in a.keys()) {
+            val v = a.opt(k) ?: continue
+            if (v is String || v is Number || v is Boolean) out[k] = v.toString()
+        }
+        return out
+    }
     /** Piece 61: budget chosen by the bot's planning step. */
     @Volatile var planSteps: Int = 0
     @Volatile var planHelpers: Int = -1
@@ -387,6 +531,9 @@ class ToolRunner(
             if (lrwTools.handles(call.name)) {
                 val r = lrwTools.run(call)
                 if (r != null) return r
+            }
+            if (call.name in setOf("read_page", "describe_screen", "click", "type_into", "select_option", "toggle_checkbox", "scroll", "wait_for", "go_back", "screenshot")) {
+                return runWebAction(call.name, a)
             }
             when (call.name) {
                 "open_url" -> openUrl(a.optString("url", ""))
@@ -1392,8 +1539,22 @@ class ToolRunner(
         val url = raw.trim()
         if (url.isEmpty()) return ToolResult("Error: open_url needs a url argument.", false)
         val full = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://$url"
+        val pre = WebPageInfo(url = full, title = "")
+        webApprovalOrDeny("open_url", full, WebActions.ActionDetail(page = pre), "open the payment page", JSONObject().put("url", full))?.let { return it }
         val info = web.open(full)
-        if (info.error != null) return ToolResult(BrowserRules.loadFailed(full, info.error), false)
+        if (info.error != null) {
+            logWeb("open_url", false, BrowserRules.loadFailed(full, info.error), "", WebActions.pageNameFromUrl(full))
+            return ToolResult(BrowserRules.loadFailed(full, info.error), false)
+        }
+        val after = webSnapshot()
+        if (after?.hasCaptcha == true) return ToolResult(WebActions.CAPTCHA_LINE, false)
+        val sign = ensureWebSignIn()
+        if (sign.second != null && sign.second != WebActions.CAPTCHA_LINE) return ToolResult(sign.second!!, false)
+        if (sign.first) {
+            val read = try { web.readPage() } catch (e: CancellationException) { throw e } catch (e: Exception) { "" }
+            logWeb("open_url", true, "Corbin signed in, page ready", "", WebActions.pageNameFromUrl(full))
+            return ToolResult("You signed in. I'll carry on from here.\n$read", true)
+        }
         var title = info.title
         var pageUrl = info.url
         var text = Consent.cleanText(info.text)
@@ -1419,7 +1580,162 @@ class ToolRunner(
             }
         }
         val noteLine = if (viaPrint) "Note: the live page wanted a cookie accept, so I read the print view instead.\n" else ""
-        return ToolResult("${noteLine}URL: ${pageUrl.ifBlank { full }}\nTitle: $title\nVisible text:\n${text.take(1200)}", true)
+        val loaded = "${noteLine}URL: ${pageUrl.ifBlank { full }}\nTitle: $title\nVisible text:\n${text.take(1200)}"
+        logWeb("open_url", true, loaded, "", WebActions.pageNameFromUrl(pageUrl.ifBlank { full }))
+        return ToolResult(loaded, true)
+    }
+
+
+    private suspend fun runWebAction(name: String, a: JSONObject): ToolResult {
+        val page = webSnapshot()
+        if (page != null && WebActions.isCaptchaPage(page) && name != "screenshot") {
+            logWeb(name, false, WebActions.CAPTCHA_LINE, "", WebActions.pageNameFromUrl(page.url))
+            return ToolResult(WebActions.CAPTCHA_LINE, false)
+        }
+        return when (name) {
+            "read_page", "describe_screen" -> {
+                val sign = ensureWebSignIn()
+                if (sign.second == WebActions.CAPTCHA_LINE) return ToolResult(WebActions.CAPTCHA_LINE, false)
+                val raw = if (name == "describe_screen") web.describe() else web.readPage()
+                val low = raw.lowercase()
+                if (!raw.startsWith("Error") && (Consent.looksLikeConsentWall(raw) || low.contains("we value your privacy"))) {
+                    failing(name, a, name, "could not read the page, consent wall. I skipped it and did not use it as a source.")
+                } else {
+                    val ok = !raw.startsWith("Error")
+                    logWeb(name, ok, raw, "", page?.let { WebActions.pageNameFromUrl(it.url) } ?: "")
+                    val prefix = if (sign.first) WebActions.SIGN_IN_DONE + "\n" else ""
+                    val text = raw
+                    ToolResult(prefix + text, ok)
+                }
+            }
+            "click" -> {
+                val sign = ensureWebSignIn()
+                if (sign.second == WebActions.CAPTCHA_LINE) return ToolResult(WebActions.CAPTCHA_LINE, false)
+                val target = a.optString("target", a.optString("text", a.optString("selector", ""))).trim()
+                if (target.isEmpty()) return failing(name, a, name, "click needs a target, like the visible label on the button.")
+                val pick = web.inspect("click", target)
+                val what = "the ${WebActions.friendly(target, "button").lowercase(Locale.US)} button"
+                if (pick == null) return failing(name, a, name, "the page did not answer in time.", target)
+                if (!pick.found) return failing(name, a, name, WebActions.notFound(what) + ". Read the page again and use a real label from it.", target)
+                if (pick.many) return failing(name, a, name, WebActions.manyMatch(what) + ". Read the page again and use a more exact label.", target)
+                val c = pick.candidate!!
+                val detail = WebActions.ActionDetail(elementType = c.elementType, inForm = c.inForm, href = c.href, page = page)
+                val actual = c.label.ifBlank { c.aria }.ifBlank { c.placeholder }.ifBlank { c.name }.ifBlank { c.id }.ifBlank { target }
+                val stop = WebActions.stopReason("click", actual, detail)
+                if (stop.isNotEmpty()) {
+                    val denial = webApprovalOrDeny("click", actual, detail, "click \"${WebActions.clean(actual, 50)}\"", a)
+                    if (denial != null) return denial
+                }
+                val r = web.exactClick(actual)
+                val ok = !r.startsWith("Error")
+                logWeb("click", ok, r, actual, page?.let { WebActions.pageNameFromUrl(it.url) } ?: "")
+                if (ok && c.isPassword) { }
+                ToolResult(r, ok)
+            }
+            "type_into" -> {
+                val sign = ensureWebSignIn()
+                if (sign.second == WebActions.CAPTCHA_LINE) return ToolResult(WebActions.CAPTCHA_LINE, false)
+                val field = a.optString("field", a.optString("target", a.optString("label", ""))).trim()
+                val text = a.optString("text", a.optString("value", ""))
+                if (field.isEmpty()) return failing(name, a, name, "type_into needs a field, like the visible label on the box.")
+                val pick = web.inspect("type_into", field)
+                val what = "the ${WebActions.friendly(field, "field").lowercase(Locale.US)} box"
+                if (pick == null) return failing(name, a, name, "the page did not answer in time.", field)
+                if (!pick.found) return failing(name, a, name, WebActions.notFound(what) + ". Read the page again and use a real label from it.", field)
+                if (pick.many) return failing(name, a, name, WebActions.manyMatch(what) + ". Read the page again and use a more exact label.", field)
+                val c = pick.candidate!!
+                val detail = WebActions.ActionDetail(elementType = c.elementType, inForm = c.inForm, page = page)
+                val actual = c.label.ifBlank { c.aria }.ifBlank { c.placeholder }.ifBlank { c.name }.ifBlank { c.id }.ifBlank { field }
+                val stop = WebActions.stopReason("type_into", actual, detail)
+                if (stop.isNotEmpty()) {
+                    val denial = webApprovalOrDeny("type_into", actual, detail, "type into \"${WebActions.clean(actual, 50)}\"", a)
+                    if (denial != null) return denial
+                }
+                val r = web.exactTypeInto(actual, text)
+                val ok = !r.startsWith("Error")
+                if (ok && text.isNotEmpty()) webTyped.add(WebActions.TypedValue(WebActions.clean(actual, 60), text))
+                logWeb("type_into", ok, r, actual, page?.let { WebActions.pageNameFromUrl(it.url) } ?: "")
+                ToolResult(r, ok)
+            }
+            "select_option" -> {
+                val sign = ensureWebSignIn()
+                if (sign.second == WebActions.CAPTCHA_LINE) return ToolResult(WebActions.CAPTCHA_LINE, false)
+                val field = a.optString("field", a.optString("target", a.optString("label", ""))).trim()
+                val option = a.optString("option", a.optString("value", a.optString("text", ""))).trim()
+                if (field.isEmpty() || option.isEmpty()) return failing(name, a, name, "select_option needs a field and an option.")
+                val pick = web.inspect("select_option", field)
+                val what = "the ${WebActions.friendly(field, "field").lowercase(Locale.US)} box"
+                if (pick == null) return failing(name, a, name, "the page did not answer in time.", field)
+                if (!pick.found) return failing(name, a, name, WebActions.notFound(what) + ". Read the page again and use a real label from it.", field)
+                if (pick.many) return failing(name, a, name, WebActions.manyMatch(what) + ". Read the page again and use a more exact label.", field)
+                val c = pick.candidate!!
+                val detail = WebActions.ActionDetail(elementType = c.elementType, inForm = c.inForm, page = page)
+                val actual = c.label.ifBlank { c.aria }.ifBlank { c.name }.ifBlank { c.id }.ifBlank { field }
+                val stop = WebActions.stopReason("select_option", actual, detail)
+                if (stop.isNotEmpty()) {
+                    val denial = webApprovalOrDeny("select_option", actual, detail, "choose \"${WebActions.clean(option, 50)}\" in \"${WebActions.clean(actual, 50)}\"", a)
+                    if (denial != null) return denial
+                }
+                val r = web.selectOption(actual, option)
+                val ok = !r.startsWith("Error")
+                if (ok) webTyped.add(WebActions.TypedValue(WebActions.clean(actual, 60), option))
+                logWeb("select_option", ok, r, actual, page?.let { WebActions.pageNameFromUrl(it.url) } ?: "")
+                ToolResult(r, ok)
+            }
+            "toggle_checkbox" -> {
+                val sign = ensureWebSignIn()
+                if (sign.second == WebActions.CAPTCHA_LINE) return ToolResult(WebActions.CAPTCHA_LINE, false)
+                val field = a.optString("field", a.optString("target", a.optString("label", ""))).trim()
+                val checked = a.optBoolean("checked", a.optBoolean("tick", true))
+                if (field.isEmpty()) return failing(name, a, name, "toggle_checkbox needs a field, like the visible label on the box.")
+                val pick = web.inspect("toggle_checkbox", field)
+                val what = "the ${WebActions.friendly(field, "field").lowercase(Locale.US)} box"
+                if (pick == null) return failing(name, a, name, "the page did not answer in time.", field)
+                if (!pick.found) return failing(name, a, name, WebActions.notFound(what) + ". Read the page again and use a real label from it.", field)
+                if (pick.many) return failing(name, a, name, WebActions.manyMatch(what) + ". Read the page again and use a more exact label.", field)
+                val c = pick.candidate!!
+                val detail = WebActions.ActionDetail(elementType = c.elementType, inForm = c.inForm, page = page)
+                val actual = c.label.ifBlank { c.aria }.ifBlank { c.name }.ifBlank { c.id }.ifBlank { field }
+                val stop = WebActions.stopReason("toggle_checkbox", actual, detail)
+                if (stop.isNotEmpty()) {
+                    val denial = webApprovalOrDeny("toggle_checkbox", actual, detail, "tick \"${WebActions.clean(actual, 50)}\"", a)
+                    if (denial != null) return denial
+                }
+                val r = web.toggleCheckbox(actual, checked)
+                val ok = !r.startsWith("Error")
+                logWeb("toggle_checkbox", ok, r, actual, page?.let { WebActions.pageNameFromUrl(it.url) } ?: "")
+                ToolResult(r, ok)
+            }
+            "scroll", "wait_for", "go_back" -> {
+                if (name == "wait_for" && !a.has("ms") && a.optString("text", "").isBlank()) {
+                    return failing(name, a, name, "wait_for needs text to wait for or a number of milliseconds.")
+                }
+                val r = when (name) {
+                    "scroll" -> web.scroll(a.optString("direction", "down"))
+                    "wait_for" -> web.waitFor(if (a.has("ms")) a.optLong("ms", 0L).coerceIn(0L, 10_000L) else null, a.optString("text", "").takeIf { it.isNotBlank() })
+                    else -> web.goBack()
+                }
+                val ok = !r.startsWith("Error")
+                logWeb(name, ok, r, "", page?.let { WebActions.pageNameFromUrl(it.url) } ?: "")
+                ToolResult(r, ok)
+            }
+            "screenshot" -> {
+                if (!hasVision()) {
+                    val line = "this bot's model can't look at pictures."
+                    logWeb("screenshot", false, line, "", page?.let { WebActions.pageNameFromUrl(it.url) } ?: "")
+                    return ToolResult(line, false)
+                }
+                val b64 = try { web.screenshotPng() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                if (b64.isNullOrBlank()) {
+                    val line = "Error: this phone's browser can't take a fresh screenshot right now, so I can't see the page."
+                    logWeb("screenshot", false, line, "", page?.let { WebActions.pageNameFromUrl(it.url) } ?: "")
+                    return ToolResult(line, false)
+                }
+                logWeb("screenshot", true, "Screenshot of the current page.", "", page?.let { WebActions.pageNameFromUrl(it.url) } ?: "")
+                ToolResult("Screenshot of the current page. Look at it before the next step.", true, listOf(Attachment(name = "screenshot.png", mime = "image/png", base64 = b64, kind = AttachmentKind.IMAGE)))
+            }
+            else -> ToolResult("Error: unknown web action.", false)
+        }
     }
 
     private suspend fun shareFile(raw: String): ToolResult {

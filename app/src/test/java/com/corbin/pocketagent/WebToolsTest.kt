@@ -58,6 +58,12 @@ class WebToolsTest {
             calls.add("upload_file:$field:${file.name}")
             return "Uploaded ${file.name} into file input (type=file)."
         }
+
+        override suspend fun snapshot(): WebPageInfo? = WebPageInfo(openResult.url, openResult.title, openResult.text)
+        override suspend fun inspect(action: String, target: String): WebActions.LocatorResult? =
+            WebActions.pickLocator(listOf(WebActions.LocatorCandidate(1, label = target, elementType = if (action == "click") "button" else "text")), target)
+        override suspend fun exactClick(target: String): String = click(target)
+        override suspend fun exactTypeInto(field: String, text: String): String = typeInto(field, text)
     }
 
     private fun call(name: String, args: String = "{}"): ToolCall = ToolCall(name, JSONObject(args))
@@ -95,9 +101,9 @@ class WebToolsTest {
         assertTrue(typed.ok)
         assertEquals("Typed into Customer name.", typed.text)
 
-        val clicked = tools.run(call("click", """{"target":"Submit order"}"""))
+        val clicked = tools.run(call("click", """{"target":"Continue"}"""))
         assertTrue(clicked.ok)
-        assertTrue(clicked.text.contains("Clicked \"Submit order\""))
+        assertTrue(clicked.text.contains("Clicked \"Continue\""))
 
         val scrolled = tools.run(call("scroll", """{"direction":"down"}"""))
         assertTrue(scrolled.ok)
@@ -120,7 +126,7 @@ class WebToolsTest {
         assertTrue(desc.text.contains("Title: httpbin form"))
 
         assertEquals(
-            listOf("type_into:Customer name=Corbin", "click:Submit order", "scroll:down", "wait_for:-1:custname", "wait_for:1500:", "go_back", "describe_screen"),
+            listOf("type_into:Customer name=Corbin", "click:Continue", "scroll:down", "wait_for:-1:custname", "wait_for:1500:", "go_back", "describe_screen"),
             web.calls
         )
     }

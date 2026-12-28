@@ -1233,3 +1233,33 @@ body.mode-abliterated {
   .vision-offer { max-width: 100%; }
   .vision-switch-btn { width: 100%; }
 }
+
+/* Piece 66: live browser card above the composer. Readable at 390, 640 and 1280 wide. */
+.browser-card { margin: 0 auto 8px; width: min(860px, calc(100% - 36px)); background: var(--card); border: 1px solid var(--card-stroke); border-radius: 14px; padding: 10px 12px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.28); }
+.browser-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.browser-head-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.browser-kicker { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+#browserTitle { font-size: 14px; line-height: 1.3; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.browser-url { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browser-buttons { display: flex; gap: 6px; flex: 0 0 auto; }
+.browser-btn { font: inherit; font-size: 12px; font-weight: 600; padding: 7px 10px; min-height: 34px; border-radius: 9px; border: 1px solid var(--card-stroke); background: var(--badge-fill); color: var(--text); cursor: pointer; }
+.browser-btn.primary { background: var(--accent-top); color: #071018; border-color: transparent; }
+.browser-signin { margin-top: 8px; padding: 9px 11px; border-radius: 10px; background: var(--badge-fill); border: 1px solid var(--accent-top); color: var(--text); font-size: 13px; font-weight: 600; line-height: 1.35; }
+.browser-status { margin: 7px 0 8px; font-size: 12px; color: var(--muted); line-height: 1.35; }
+.browser-frame { position: relative; width: 100%; height: clamp(180px, 32vh, 320px); border-radius: 10px; overflow: hidden; background: #fff; border: 1px solid var(--card-stroke); }
+.browser-view { width: 100%; height: 100%; display: flex; border: 0; background: #fff; pointer-events: none; }
+.browser-card.interactive .browser-view { pointer-events: auto; }
+.browser-card.interactive .browser-frame { outline: 2px solid var(--accent-top); outline-offset: -2px; }
+.browser-loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(5,7,12,.72); color: #fff; font-size: 13px; font-weight: 600; z-index: 2; padding: 12px; text-align: center; }
+.browser-loading.hidden { display: none !important; }
+body.abliterated .browser-card { background: var(--card); border-color: var(--card-stroke); }
+.run-actions { margin-top: 6px; font-size: 11px; color: var(--muted); }
+.run-actions summary { cursor: pointer; }
+.run-actions-list { margin: 4px 0 0 16px; padding: 0; }
+@media (max-width: 520px) {
+  .browser-card { width: calc(100% - 24px); padding: 8px 9px 9px; border-radius: 12px; }
+  .browser-buttons { flex-direction: column; }
+  .browser-btn { padding: 6px 8px; font-size: 11px; min-height: 32px; }
+  .browser-status { font-size: 11px; }
+  .browser-frame { height: clamp(160px, 27vh, 250px); }
+}

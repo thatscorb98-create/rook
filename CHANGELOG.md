@@ -2,6 +2,18 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.59.0 - 2026-12-28
+
+Piece 66: Rook can use a real web page for him, and stops before anything goes out. Phone 1.59.0 (versionCode 84), desktop 0.43.0. Backup branch `backup-before-p66-web-actions` at `18185547`.
+
+- **Real web actions on the live page:** click, type into a field, choose a select option, tick a checkbox, scroll, go back, read what is on screen now (including after a click), wait for text or time, and take a fresh screenshot the model can look at when it has vision. Tool schema describes each action and why, so the model can chain them. Phone uses the existing in-chat WebView browser card where the platform allows it.
+- **Honest locating:** visible label text, aria label, placeholder, name, id, CSS selector, in that order. A label that matches nothing or many returns a plain failure (for example `i couldn't find the email box on that page`) and the bot reads the page again. It never clicks a guessed position.
+- **Stop line:** submitting a form, sending a message or email, buying anything, entering a payment page, deleting data, saved-login sign-in, and any button text suggesting one of those (pay, buy, submit, send, order, book, confirm, delete, unsubscribe, post) wait for approval in the existing Approval inbox. The card lists page title, address, button and every typed value as a clean list, not JSON. Deny cancels and the bot says so.
+- **Logins stay his:** a sign-in page with no saved login shows `i need you to sign in, i'll wait` on the browser card, keeps the card open, and continues after Done. No vault.
+- **Safety and honesty:** Piece 46 browser permission gate respected; CAPTCHA and bot checks are never solved or bypassed and a refusal is stated plainly; the run record keeps a per-turn action log.
+- **Same words on both platforms:** narration lines in person voice, no raw selectors, JSON or paths in chat, one small step button still shows the raw call. Desktop renders the approval card in Normal mode; in Abliterated mode dangerous actions auto-deny and no approval window opens, recorded honestly in the proof report.
+- **Tests and proof:** desktop `npm test` including `piece66.test.js`; Android `gradle testDebugUnitTest` including `Piece66Test`; real Electron proof against local pages (labeled form, pay button, sign-in page, missing locator, page changing after click) with screenshots viewed at 390x844, 640x800 and 1280x800 in Normal and Abliterated. Details and release artifact hashes in `docs/proof-p66/REPORT.md`.
+
 ## 1.58.0 - 2026-12-28
 
 Piece 65: Rook reads what he sends it, and keeps what it makes. Phone 1.58.0 (versionCode 83), desktop 0.42.0. Backup branch `backup-before-p65-media` at `2f8eb31`.

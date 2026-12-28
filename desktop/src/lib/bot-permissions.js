@@ -34,7 +34,7 @@ const APPS = [
 // Every tool the agent can call. Same names and order as phone BotPermissions.TOOL_NAMES,
 // so a bot synced from the laptop has the same switches on both devices.
 const TOOL_NAMES = [
-  'open_url', 'read_page', 'click', 'type_into', 'upload_file', 'scroll', 'wait_for', 'go_back', 'describe_screen',
+  'open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot', 'upload_file',
   'spawn_agent', 'send_message', 'read_inbox', 'delegate_to_bot', 'join_delegations', 'remember', 'recall',
   'make_file', 'make_image', 'write_file', 'list_files', 'share_file', 'attach_files', 'notify', 'ask',
   'set_clock_alarm', 'set_timer', 'list_timers', 'cancel_timer', 'schedule_job', 'read_screen', 'tap_text', 'tap_xy',

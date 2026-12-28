@@ -245,6 +245,11 @@ object StepRules {
             for (n in names) { val x = a.optString(n, "").trim(); if (x.isNotEmpty()) return x }
             return ""
         }
+        if (call.name in WebActions.WEB_TOOLS) {
+            val map = HashMap<String, String>()
+            for (k in a.keys()) { val x = a.opt(k); if (x is String || x is Number || x is Boolean) map[k] = x.toString() }
+            return WebActions.narration(call.name, map)
+        }
         return when (call.name) {
             "spawn_agent" -> {
                 val who = helperWho(v("name", "helper", "agent"))
@@ -471,6 +476,16 @@ object StepRules {
     /** One short result line after a step. Always readable, even when the step fails. */
     fun resultLine(tool: String, ok: Boolean, text: String): String {
         val t = text.trim()
+        if (tool in WebActions.WEB_TOOLS) {
+            val low = t.lowercase()
+            if (!ok && (low.contains("i couldn't find") || low.contains("more than one") || low.contains("you said no") || low.contains("captcha") || low.contains("approval"))) {
+                return t.removePrefix("Error: ").take(120)
+            }
+            if (ok) {
+                if (t.startsWith("You signed in.")) return WebActions.SIGN_IN_DONE
+                return WebActions.resultLine(tool, true, t)
+            }
+        }
         if (!ok) {
             val low = t.lowercase()
             if (tool == "set_clock_alarm") return when {

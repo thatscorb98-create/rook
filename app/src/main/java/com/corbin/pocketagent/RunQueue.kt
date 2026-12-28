@@ -40,7 +40,8 @@ data class RunRecord(
     val notified: Boolean,
     val delivered: Boolean,
     val away: Boolean,
-    val source: String
+    val source: String,
+    val actionLog: String = ""
 )
 
 interface RunQueueStore {
@@ -51,6 +52,7 @@ interface RunQueueStore {
     fun findActiveRun(botId: Long, prompt: String): RunRecord?
     fun updateRunProgress(id: Long, step: Int, lastNote: String)
     fun finishRun(id: Long, status: String, result: String, finishedAt: Long, away: Boolean)
+    fun setRunActionLog(id: Long, log: String) {}
     fun markRunNotified(id: Long)
     fun markRunDelivered(id: Long)
     fun clearRuns()
@@ -162,6 +164,7 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
         val id = inputData.getLong("run_id", -1L)
         val db = MemoryDb(applicationContext)
         val run = db.run(id) ?: return@withContext Result.success()
+        WebActionJournal.clear()
         if (ModePrefs.isAbliterated(applicationContext)) return@withContext Result.success()
         if (run.status == RunQueueStatus.DONE || run.status == RunQueueStatus.NEEDS_YOU ||
             run.status == RunQueueStatus.FAILED || run.status == RunQueueStatus.INTERRUPTED) {
@@ -346,6 +349,7 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
         cardOverride: String? = null
     ) {
         val now = System.currentTimeMillis()
+        try { db.setRunActionLog(run.id, WebActionJournal.snapshotJson()); WebActionJournal.clear() } catch (e: Exception) { }
         db.finishRun(run.id, status, result, now, away)
         val updated = db.run(run.id) ?: return
         // Piece 63: a finished trigger job updates that trigger's last result.
