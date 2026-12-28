@@ -55,6 +55,12 @@ class BootReceiver : BroadcastReceiver() {
                     Log.i("FixerTimer", "BOOT timer rearm failed: ${e.message}")
                 }
                 try {
+                    AlarmBridge.rearmAll(app)
+                    Log.i(AlarmBridge.TAG, "BOOT rescheduled Piece 64 alarms")
+                } catch (e: Exception) {
+                    Log.i(AlarmBridge.TAG, "BOOT alarm rearm failed: ${e.message}")
+                }
+                try {
                     LeadCheckinScheduler.apply(app)
                     Log.i("RookLead", "BOOT rescheduled lead check-in")
                 } catch (e: Exception) {

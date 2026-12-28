@@ -1782,6 +1782,20 @@ function handleEvent(ev) {
     if (currentView === 'lrwWeek') renderLrwWeek();
     if (currentView === 'lrwReport') renderLrwReport();
     if (currentView === 'workflows') refreshWorkflowLive();
+  } else if (ev.type === 'alarmRing') {
+    alarmUiState = ev.alarms || { ...(alarmUiState || {}), ringing: ev.ringing || [ev.ring] };
+    updateAlarmOverlay();
+    renderChatTimerBanner();
+    if (currentView === 'timers') renderTimers();
+  } else if (ev.type === 'alarmsUpdated') {
+    if (ev.alarms) alarmUiState = ev.alarms;
+    updateAlarmOverlay();
+    renderChatTimerBanner(ev.alarms);
+    if (currentView === 'timers' && !busy) renderTimers();
+  } else if (ev.type === 'alarmWakeDone') {
+    const note = el('div', 'lrw-notice', ev.line || 'the wake-up finished.');
+    $('messages').appendChild(note);
+    scrollToBottom();
   } else if (ev.type === 'triggerFired') {
     const note = el('div', 'lrw-notice', ev.text || "a trigger fired, i'm looking at it now");
     $('messages').appendChild(note);
@@ -4221,49 +4235,226 @@ async function renderTriggers() {
   body.appendChild(evCard);
 }
 
+let alarmUiState = null;
+let alarmSoundTimer = null;
+let alarmAudioCtx = null;
+
+function startAlarmSound() {
+  if (alarmSoundTimer) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { document.body.dataset.alarmSound = 'unavailable'; return; }
+    const ctx = new AC();
+    alarmAudioCtx = ctx;
+    const beep = () => {
+      if (!alarmAudioCtx || alarmAudioCtx.state === 'closed') return;
+      try {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = 880;
+        const t = ctx.currentTime;
+        gain.gain.setValueAtTime(0.18, t);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(t); osc.stop(t + 0.4);
+      } catch (e) { /* keep trying next beat */ }
+    };
+    try { ctx.resume(); } catch (e) { /* ignore */ }
+    beep();
+    alarmSoundTimer = setInterval(beep, 900);
+    document.body.dataset.alarmSound = 'on';
+  } catch (e) { document.body.dataset.alarmSound = 'unavailable'; }
+}
+
+function stopAlarmSound() {
+  if (alarmSoundTimer) { clearInterval(alarmSoundTimer); alarmSoundTimer = null; }
+  try { if (alarmAudioCtx) alarmAudioCtx.close(); } catch (e) { /* ignore */ }
+  alarmAudioCtx = null;
+  delete document.body.dataset.alarmSound;
+}
+
+function bindAlarmOverlay() {
+  const snooze = async (mins) => {
+    const ring = alarmUiState && alarmUiState.ringing && alarmUiState.ringing[0];
+    if (!ring) return;
+    const r = await window.rook.alarmsSnooze(ring.alarmId, mins);
+    if (!r || !r.ok) { toast((r && r.error) || 'Could not snooze the alarm.'); return; }
+    if (r.state) { alarmUiState = r.state; updateAlarmOverlay(); renderChatTimerBanner(); }
+    toast(r.message || `Snoozed for ${mins} minutes.`);
+  };
+  if ($('alarmSnooze5')) $('alarmSnooze5').onclick = () => snooze(5);
+  if ($('alarmSnooze10')) $('alarmSnooze10').onclick = () => snooze(10);
+  if ($('alarmDismiss')) $('alarmDismiss').onclick = async () => {
+    const ring = alarmUiState && alarmUiState.ringing && alarmUiState.ringing[0];
+    if (!ring) return;
+    const r = await window.rook.alarmsDismiss(ring.alarmId);
+    if (!r || !r.ok) { toast((r && r.error) || 'Could not dismiss the alarm.'); return; }
+    if (r.state) { alarmUiState = r.state; updateAlarmOverlay(); renderChatTimerBanner(); }
+  };
+}
+
+function updateAlarmOverlay() {
+  const ov = $('alarmOverlay');
+  if (!ov) return;
+  const list = (alarmUiState && alarmUiState.ringing) || [];
+  const ring = list[0];
+  if (!ring) {
+    ov.classList.add('hidden');
+    stopAlarmSound();
+    return;
+  }
+  ov.classList.remove('hidden');
+  $('alarmKicker').textContent = ring.type === 'timer' ? 'Timer' : ring.type === 'reminder' ? 'Reminder' : 'Alarm';
+  $('alarmLabel').textContent = ring.label || 'Alarm';
+  const due = $('alarmDue');
+  due.textContent = ring.dueLine || '';
+  due.classList.toggle('hidden', !ring.dueLine);
+  const wake = $('alarmWake');
+  let wakeLine = '';
+  if (ring.wakeError) wakeLine = ring.wakeError;
+  else if (ring.wakeStatus === 'running') wakeLine = ring.wakeBotName ? `waking ${ring.wakeBotName} and getting the answer ready...` : '';
+  else if (ring.wakeResult) wakeLine = ring.wakeResult;
+  wake.textContent = wakeLine;
+  wake.classList.toggle('hidden', !wakeLine);
+  const snd = $('alarmSound');
+  if (!alarmSoundTimer) startAlarmSound();
+  snd.textContent = document.body.dataset.alarmSound === 'unavailable' ? 'Sound is unavailable on this computer.' : 'Alarm sound is playing.';
+  snd.dataset.state = document.body.dataset.alarmSound || '';
+}
+
+function renderChatTimerBanner(state) {
+  const box = $('chatTimerBanner');
+  if (!box) return;
+  const st = state || alarmUiState;
+  const timers = ((st && st.alarms) || []).filter((a) => a.timerActive && a.enabled && a.remainingText);
+  if (!timers.length) { box.classList.add('hidden'); box.textContent = ''; return; }
+  box.classList.remove('hidden');
+  box.textContent = timers.map((a) => `${a.label}: ${a.remainingText} left`).join(' · ');
+}
+
+function alarmTimeValue(hour, minute) {
+  return `${String(Number(hour) || 0).padStart(2, '0')}:${String(Number(minute) || 0).padStart(2, '0')}`;
+}
+
 async function renderTimers() {
   const body = $('timersBody');
+  if (!body) return;
   body.innerHTML = '';
-  body.appendChild(el('div', 'page-lead', 'Timers and reminders set by Rook in chat. They show a Windows notification when they fire.'));
-  const r = await window.rook.timers();
+  body.appendChild(el('div', 'page-lead', 'Alarms, reminders, timers and bot wake-ups. They ring with sound and a full-window card. Set one in chat or below.'));
+  const r = await window.rook.alarmsList();
+  alarmUiState = r;
+  updateAlarmOverlay();
+  renderChatTimerBanner(r);
   if (r.incognito) {
-    body.appendChild(el('div', 'card', 'Abliterated mode is on. Timers are off: nothing is read or written. Switch to Normal to see saved timers.'));
+    body.appendChild(el('div', 'card', 'Abliterated mode is on. Alarms are off: nothing is read or written. Switch to Normal to see alarms.'));
     return;
   }
-  const list = r.timers || [];
-  if (list.length === 0) {
-    body.appendChild(el('div', 'empty', 'No timers yet. Ask Rook in chat: "remind me at 3pm to call the lawyer".'));
+  body.appendChild(el('div', 'card alarm-sub', r.closedLine || 'Alarms ring while Rook is open or in the tray. If Rook is fully closed, they cannot ring until it starts again.'));
+  body.appendChild(el('div', 'alarm-sub', `Times are in your time zone (${r.zoneName || 'your time zone'}).`));
+
+  // Add form
+  const form = el('div', 'card alarm-form');
+  form.appendChild(el('h3', null, 'Set an alarm'));
+  form.appendChild(el('div', 'muted', 'Or ask Rook in chat: "wake me at 7:00 am", "remind me to call Mike at 3", "every Monday at 9 tell me the week\'s leads", "set a 20 minute timer".'));
+  const mkLabel = (text, control) => { const w = el('div'); w.appendChild(el('label', null, text)); w.appendChild(control); form.appendChild(w); return control; };
+  const typeIn = document.createElement('select');
+  for (const [v, t] of [['alarm', 'Alarm'], ['reminder', 'Reminder']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; typeIn.appendChild(o); }
+  mkLabel('What kind', typeIn);
+  const labelIn = document.createElement('input'); labelIn.type = 'text'; labelIn.placeholder = 'wake up, or call Mike';
+  mkLabel('Label', labelIn);
+  const timeIn = document.createElement('input'); timeIn.type = 'time'; timeIn.value = '07:00';
+  mkLabel('Time', timeIn);
+  const repeatIn = document.createElement('select');
+  for (const [v, t] of [['once', 'One time'], ['daily', 'Every day'], ['weekdays', 'Every weekday'], ['weekly', 'Every week on a day']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; repeatIn.appendChild(o); }
+  mkLabel('Repeat', repeatIn);
+  const dayIn = document.createElement('select');
+  for (let i = 1; i <= 7; i++) { const o = document.createElement('option'); o.value = String(i); o.textContent = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][i - 1]; if (i === 1) o.selected = true; dayIn.appendChild(o); }
+  const dayWrap = mkLabel('Day of the week', dayIn);
+  const dayField = dayWrap.parentElement;
+  const wakeIn = document.createElement('textarea'); wakeIn.placeholder = 'Optional: ask a bot to get the answer ready, for example "tell me the week\'s leads"';
+  mkLabel('Wake a bot (optional)', wakeIn);
+  const botIn = document.createElement('select');
+  const bots = (r.bots && r.bots.length) ? r.bots : [{ id: 1, name: 'Rook' }];
+  for (const b of bots) { const o = document.createElement('option'); o.value = String(b.id); o.textContent = b.name; botIn.appendChild(o); }
+  mkLabel('Bot to wake', botIn);
+  const syncDay = () => { dayField.classList.toggle('hidden', repeatIn.value !== 'weekly'); };
+  repeatIn.onchange = syncDay; syncDay();
+  const saveBtn = el('button', 'primary-btn', 'Set alarm'); saveBtn.type = 'button'; saveBtn.style.marginTop = '14px';
+  saveBtn.onclick = async () => {
+    const [hh, mm] = String(timeIn.value || '07:00').split(':');
+    const botId = Number(botIn.value) || 1;
+    const bot = bots.find((b) => Number(b.id) === botId);
+    const payload = {
+      type: typeIn.value, label: labelIn.value.trim(), hour: Number(hh), minute: Number(mm),
+      kind: repeatIn.value, dayOfWeek: Number(dayIn.value) || 1,
+      wakePrompt: wakeIn.value.trim(), botId, botName: bot ? bot.name : 'Rook',
+    };
+    const res = await window.rook.alarmsSave(payload);
+    if (!res || !res.ok) { toast((res && res.error) || 'Could not set the alarm.'); return; }
+    if (res.message) toast(res.message);
+    if (res.state) { alarmUiState = res.state; updateAlarmOverlay(); renderChatTimerBanner(); }
+    await renderTimers();
+  };
+  form.appendChild(saveBtn);
+
+  const alarms = r.alarms || [];
+  if (alarms.length === 0) {
+    const empty = el('div', 'card empty');
+    empty.appendChild(el('h3', null, 'No alarms yet.'));
+    empty.appendChild(el('div', 'muted', 'There are no alarms, reminders, timers or wake-ups saved. Set one below, or ask Rook in chat: "wake me at 7:00 am".'));
+    const setBtn = el('button', 'primary-btn', 'Set an alarm'); setBtn.type = 'button'; setBtn.style.marginTop = '12px';
+    setBtn.onclick = () => { try { labelIn.focus(); form.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { labelIn.focus(); } };
+    empty.appendChild(setBtn);
+    body.appendChild(empty);
+    body.appendChild(form);
     return;
   }
-  for (const t of list) {
+  for (const a of alarms) {
     const c = el('div', 'card');
-    c.appendChild(el('h3', null, `#${t.id} ${t.text}`));
-    c.appendChild(el('div', 'muted', t.enabled ? `Next: ${t.nextText} · ${t.whenText}` : `Paused · ${t.whenText}`));
+    c.appendChild(el('h3', null, a.label || 'Alarm'));
+    const line = el('div', 'alarm-meta');
+    line.appendChild(el('span', 'alarm-pill', a.enabled ? 'On' : 'Off'));
+    line.appendChild(el('span', 'alarm-pill', a.type === 'timer' ? 'Timer' : a.type === 'reminder' ? 'Reminder' : 'Alarm'));
+    const whenBase = String(a.whenText || a.timeText || '');
+    const repeatTxt = String(a.repeatText || '');
+    const whenFull = (repeatTxt && !whenBase.toLowerCase().includes('every ')) ? `${whenBase} · ${repeatTxt}` : whenBase;
+    line.appendChild(document.createTextNode(whenFull));
+    c.appendChild(line);
+    const nextLine = a.enabled ? (a.nextText ? `Next: ${a.nextText}` : 'Next: soon') : 'Off';
+    c.appendChild(el('div', 'alarm-sub', nextLine));
+    c.appendChild(el('div', 'alarm-sub', a.lastRangText ? `Last rang: ${a.lastRangText}` : 'Never rang'));
+    if (a.hasWake) c.appendChild(el('div', 'alarm-sub', `Wakes ${a.wakeBotName || 'the bot'}: ${a.wakePrompt}`));
+    if (a.lastWakeResult) c.appendChild(el('div', 'alarm-sub', `Last wake-up answer: ${a.lastWakeResult}`));
+    if (a.lastWakeError) c.appendChild(el('div', 'status-bad', `Wake-up failed: ${a.lastWakeError}`));
     const row = el('div', 'card-actions');
-    const toggle = el('button', 'mini-btn', t.enabled ? 'Pause' : 'Resume');
+    const toggle = el('button', 'mini-btn', a.enabled ? 'Turn off' : 'Turn on'); toggle.type = 'button';
     toggle.onclick = async () => {
-      const res = await window.rook.timerToggle(t.id);
-      if (!res.ok) { toast(res.error || 'Could not change the timer.'); return; }
+      const res = await window.rook.alarmsToggle(a.id, !a.enabled);
+      if (!res || !res.ok) { toast((res && res.error) || 'Could not change the alarm.'); return; }
+      if (res.state) { alarmUiState = res.state; updateAlarmOverlay(); renderChatTimerBanner(); }
       await renderTimers();
     };
-    const test = el('button', 'mini-btn', 'Test now');
-    test.onclick = async () => {
-      const res = await window.rook.timerTest(t.id);
-      if (!res.ok) { toast(res.error || 'Could not show the test notification.'); return; }
-      toast(res.message || 'Test notification sent.');
+    const snz = el('button', 'mini-btn', 'Snooze 5 min'); snz.type = 'button';
+    snz.onclick = async () => {
+      const res = await window.rook.alarmsSnooze(a.id, 5);
+      if (!res || !res.ok) { toast((res && res.error) || 'Could not snooze the alarm.'); return; }
+      if (res.state) { alarmUiState = res.state; updateAlarmOverlay(); renderChatTimerBanner(); }
+      toast(res.message || 'Snoozed for 5 minutes.');
+      await renderTimers();
     };
-    const del = el('button', 'mini-btn', 'Delete');
+    const del = el('button', 'mini-btn', 'Delete'); del.type = 'button';
     del.onclick = async () => {
-      const res = await window.rook.timerDelete(t.id);
-      if (!res.ok) { toast(res.error || 'Could not delete the timer.'); return; }
+      const res = await window.rook.alarmsDelete(a.id);
+      if (!res || !res.ok) { toast((res && res.error) || 'Could not delete the alarm.'); return; }
+      if (res.state) { alarmUiState = res.state; updateAlarmOverlay(); renderChatTimerBanner(); }
       await renderTimers();
     };
-    row.appendChild(toggle);
-    row.appendChild(test);
-    row.appendChild(del);
+    row.appendChild(toggle); row.appendChild(snz); row.appendChild(del);
     c.appendChild(row);
     body.appendChild(c);
   }
+  body.appendChild(form);
 }
 
 function fmtDate(at) {
@@ -5230,7 +5421,12 @@ async function init() {
   if ($('viewerFit')) $('viewerFit').onclick = viewerFit;
 
   window.rook.onEvent(handleEvent);
+  bindAlarmOverlay();
   const s = await window.rook.init();
+  try {
+    const a = await window.rook.alarmsList();
+    if (a) { alarmUiState = a; updateAlarmOverlay(); renderChatTimerBanner(a); }
+  } catch (e) { /* alarms load is best effort */ }
   runRows = Array.isArray(s.runs) ? s.runs : [];
   syncState = s.sync || null;
   currentHandoffs = s.handoffs || [];

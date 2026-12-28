@@ -83,6 +83,7 @@
             </div>
           </div>
         </div>
+        <div id="chatTimerBanner" class="timer-banner hidden" aria-live="polite"></div>
         <div class="chat-scroll" id="chatScroll">
           <div class="chat-column" id="messages"></div>
         </div>
@@ -226,6 +227,20 @@
         </div>
       </section>
     </main>
+  </div>
+  <div id="alarmOverlay" class="alarm-overlay hidden" role="alertdialog" aria-modal="true" aria-labelledby="alarmLabel">
+    <div class="alarm-card">
+      <div class="alarm-kicker" id="alarmKicker">Alarm</div>
+      <div class="alarm-label" id="alarmLabel">Alarm</div>
+      <div class="alarm-due hidden" id="alarmDue"></div>
+      <div class="alarm-wake hidden" id="alarmWake"></div>
+      <div class="alarm-actions">
+        <button id="alarmSnooze5" class="primary-btn alarm-btn" type="button">Snooze 5 minutes</button>
+        <button id="alarmSnooze10" class="primary-btn alarm-btn" type="button">Snooze 10 minutes</button>
+        <button id="alarmDismiss" class="mini-btn alarm-btn alarm-dismiss" type="button">Dismiss</button>
+      </div>
+      <div id="alarmSound" class="alarm-sound"></div>
+    </div>
   </div>
   <div id="bubbleMenu" class="bubble-menu hidden"></div>
   <div id="imageLightbox" class="image-lightbox hidden" role="dialog" aria-modal="true" aria-label="File viewer">

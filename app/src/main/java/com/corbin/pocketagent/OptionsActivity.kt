@@ -150,6 +150,7 @@ class OptionsActivity : RookScreen("Settings") {
             OptionsMap.TARGET_ROUTINES -> launch(RoutineActivity::class.java)
             OptionsMap.TARGET_SCHEDULED -> launch(ScheduledActivity::class.java)
             OptionsMap.TARGET_TRIGGERS -> launch(TriggersActivity::class.java)
+            OptionsMap.TARGET_ALARMS -> launch(AlarmsActivity::class.java)
             OptionsMap.TARGET_WORKFLOWS -> launch(WorkflowsActivity::class.java)
             OptionsMap.TARGET_CHECKIN, OptionsMap.TARGET_RULES -> launch(RulesActivity::class.java)
             OptionsMap.TARGET_APPROVAL_INBOX -> launch(ApprovalInboxActivity::class.java)

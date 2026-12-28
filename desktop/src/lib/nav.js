@@ -39,7 +39,7 @@ const AREA_ROWS = {
     { key: 'mcp', title: 'MCP server URL', subtitle: 'MCP servers are on the phone build. Nothing to set on this desktop build.', target: '' },
   ],
   automations: [
-    { key: 'timers', title: 'Schedules and timers', subtitle: 'One-time and repeated timers.', target: 'timers' },
+    { key: 'timers', title: 'Alarms', subtitle: 'Alarms, reminders, timers and bot wake-ups that ring. Replaces old schedules and timers.', target: 'timers' },
     { key: 'triggers', title: 'Triggers', subtitle: 'Start work when something happens.', target: 'triggers' },
     { key: 'workflows', title: 'Workflows', subtitle: 'Multi-step work with a mesh view.', target: 'workflows' },
     { key: 'checkin', title: 'Group lead check-in', subtitle: 'The lead bot asks the group for status on a schedule.', target: 'rules' },
@@ -154,7 +154,7 @@ function tabForView(view) {
 
 function oldHome(view) {
   const map = {
-    chat: 'Chat', groups: 'Bots > Group chats', memory: 'Bots > Memory / Computer > Files', timers: 'Automations > Schedules and timers',
+    chat: 'Chat', groups: 'Bots > Group chats', memory: 'Bots > Memory / Computer > Files', timers: 'Automations > Alarms',
     library: 'Computer > Library', workshop: 'Computer / Automations > Local Reach Workshop', dashboard: 'Computer > Dashboard',
     workflows: 'Automations > Workflows', triggers: 'Automations > Triggers', vault: 'Computer > Vault', models: 'AI > Models',
     approvals: 'Approvals > Approval Inbox', rules: 'Approvals > Auto Review rules and run log / Automations > Group lead check-in', settings: 'Settings',

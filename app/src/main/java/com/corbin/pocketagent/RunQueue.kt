@@ -353,6 +353,11 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
             val ok = status == RunQueueStatus.DONE || status == RunQueueStatus.NEEDS_YOU
             try { EventTriggerEngine.onRunFinished(applicationContext, run.source, ok, result, if (ok) "" else result) } catch (e: Exception) { }
         }
+        // Piece 64: a finished bot wake-up leaves its answer or a plain failure line on the alarm.
+        if (run.source.startsWith("alarm:")) {
+            val ok = status == RunQueueStatus.DONE || status == RunQueueStatus.NEEDS_YOU
+            try { AlarmBridge.onRunFinished(applicationContext, run.source, ok, result) } catch (e: Exception) { }
+        }
         // One notification per finished run, with the real result line. Respect settings and Abliterated mode.
         if (status != RunQueueStatus.INTERRUPTED) {
             val allowed = Notifier.canNotify(applicationContext) && BotNotifyRules.allows(applicationContext, run.botId)

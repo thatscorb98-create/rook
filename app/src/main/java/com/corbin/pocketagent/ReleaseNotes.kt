@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.57.0" to listOf(
+            "Alarms, reminders, timers and bot wake-ups really ring now. Tell Rook in plain words: wake me at 7, wake me at 6:30 tomorrow, remind me to call Mike at 3, in 20 minutes remind me the oven is on, every weekday at 8, every Monday at 9 tell me the week's leads, or set a 20 minute timer. When a bare hour is ambiguous, Rook asks one short question: did you mean 7:00 am or 7:00 pm?",
+            "A real ring: a full-screen alarm card shows over the lock screen with sound, the label in big plain text, Snooze 5, Snooze 10 and Dismiss. Rook asks for notification and exact-alarm permission in a plain card when first needed, and says honestly when the phone blocks exact alarms. Alarms re-arm after a reboot and after an app update.",
+            "One Alarms screen in Automations shows every alarm with label, time, repeat, on/off, next fire, last rang, Delete and Snooze. Repeats are every day, weekdays or a chosen weekday, next fire is in your own time zone and recomputes after a time zone change. Timers count down on the Alarms screen and in chat. At the chosen time the chosen bot runs your prompt and leaves its answer in the chat; if the run fails the alarm still rings with one plain line. Version 1.57.0 (versionCode 82) on phone, 0.41.0 on desktop."
+        ),
         "1.56.0" to listOf(
             "Automations now start on their own from real events: a new GitHub issue, pull request, comment or push, a Slack message in a channel with an optional keyword, a page whose visible text changed, or on desktop a local webhook call or a file changed in a folder you picked.",
             "Each trigger has on/off, which bot runs, its prompt, event settings, Run once now, last fired time, last result and a plain failure line when it could not check. Every firing starts a real background job in the durable queue, so it keeps going if you close the app, and events are deduped so one event never starts two runs.",

@@ -22,6 +22,8 @@ class RookApp : Application(), Application.ActivityLifecycleCallbacks {
         RunQueueRecovery.recoverOnStart(this)
         // Piece 63: re-arm one durable WorkManager poll job per enabled trigger.
         Thread { try { EventTriggerEngine.rearmAll(applicationContext) } catch (e: Exception) { } }.start()
+        // Piece 64: reload saved alarms on launch and catch up any that came due while Rook was closed.
+        Thread { try { AlarmBridge.rearmAll(applicationContext) } catch (e: Exception) { } }.start()
         Thread {
             try {
                 val db = MemoryDb(applicationContext)

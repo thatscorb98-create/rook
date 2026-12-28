@@ -39,6 +39,7 @@ object OptionsMap {
     const val TARGET_ROUTINES = "routines"
     const val TARGET_SCHEDULED = "scheduled"
     const val TARGET_TRIGGERS = "triggers"
+    const val TARGET_ALARMS = "alarms"
     const val TARGET_WORKFLOWS = "workflows"
     const val TARGET_CHECKIN = "checkin"
     const val TARGET_TASKS = "tasks"
@@ -103,6 +104,7 @@ object OptionsMap {
             OptionRow("tools", "All phone tools", "Mail, Calendar, Contacts, Media, Search and more.", TARGET_TOOLS),
         ),
         AREA_AUTOMATIONS to listOf(
+            OptionRow("alarms", "Alarms", "Alarms, reminders, timers and bot wake-ups that ring. Replaces old schedules and timers.", TARGET_ALARMS),
             OptionRow("routines", "Schedules and routines", "Clock and event routines: pause, resume, run now.", TARGET_ROUTINES),
             OptionRow("scheduled", "Scheduled jobs", "One-time and repeated jobs Rook runs for you.", TARGET_SCHEDULED),
             OptionRow("triggers", "Triggers", "Start work when something happens.", TARGET_TRIGGERS),

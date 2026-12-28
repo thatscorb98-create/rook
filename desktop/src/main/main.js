@@ -29,6 +29,7 @@ const Updates = require('../lib/updates');
 const WhatsNew = require('../lib/whats-new');
 const Fallback = require('../lib/fallback');
 const Timers = require('../lib/timers');
+const Alarms = require('../lib/alarms');
 const Triggers = require('../lib/triggers');
 const Outreach = require('../lib/lrw-outreach');
 const Deals = require('../lib/lrw-deals');
@@ -247,7 +248,7 @@ function triggerBotInfo(trigger) {
   return { id, name: (b && b.name) || (trigger && trigger.botName) || 'Rook' };
 }
 function pendingTriggerRuns() {
-  return runQueue.rows().filter((r) => String(r.source || '').startsWith('trigger:') && r.status === RunQueue.STATUS.QUEUED)
+  return runQueue.rows().filter((r) => (String(r.source || '').startsWith('trigger:') || String(r.source || '').startsWith('alarm:')) && r.status === RunQueue.STATUS.QUEUED)
     .sort((a, b) => a.startedAt - b.startedAt || a.id - b.id);
 }
 let triggerDraining = false;
@@ -278,6 +279,14 @@ function drainTriggerRuns() {
       triggerService.completeRun(pending.source.slice('trigger:'.length), {
         ok: !(res && res.ok === false), text: res && (res.text || res.error), error: res && res.error,
       });
+    } else if (String(pending.source || '').startsWith('alarm:')) {
+      const alarmId = Number(String(pending.source).slice('alarm:'.length));
+      const ok = res && res.ok !== false;
+      const done = alarmService.completeWake(alarmId, { ok, text: res && (res.text || res.error), error: res && res.error });
+      if (mode === NORMAL) {
+        const a = alarmService.alarm(alarmId);
+        sendEvent({ type: 'alarmWakeDone', alarmId, ok, line: done.line, botName: a ? a.botName : 'Rook' });
+      }
     }
     triggerDraining = false;
     setTimeout(() => { try { drainTriggerRuns(); } catch (e) { /* ignore */ } }, 0);
@@ -293,6 +302,66 @@ const triggerService = new Triggers.TriggerService({
   runJob: async (trigger, job) => enqueueTriggerRun(trigger, job),
   onChange: (st) => {
     if (mode === NORMAL) sendEvent({ type: 'triggersUpdated', triggers: st });
+  },
+});
+
+// Piece 64: one alarm system for phone and desktop. Alarms ring in a full-window card with sound.
+function alarmShowWindow() {
+  try {
+    if (!win || win.isDestroyed()) createWindow();
+    if (!win || win.isDestroyed()) return;
+    if (win.isMinimized()) win.restore();
+    if (!win.isVisible()) win.show();
+    win.setAlwaysOnTop(true, 'screen-saver');
+    win.show();
+    win.focus();
+    if (typeof app.focus === 'function') { try { app.focus({ steal: true }); } catch (e) { /* focus is best effort */ } }
+  } catch (e) { /* a window failure never stops the alarm sound path */ }
+}
+function alarmRelaxWindow() {
+  try { if (win && !win.isDestroyed() && alarmService.ringing().length === 0) win.setAlwaysOnTop(false); } catch (e) { /* ignore */ }
+}
+function alarmBotInfo(alarm) {
+  const id = Number(alarm && alarm.botId) || 1;
+  const list = (typeof activeBots === 'function' ? activeBots() : []) || [];
+  const b = list.find((x) => Number(x.id) === id);
+  return { id, name: (b && b.name) || (alarm && alarm.botName) || 'Rook' };
+}
+function enqueueAlarmWake(alarm, ring) {
+  if (mode !== NORMAL) return;
+  const bot = alarmBotInfo(alarm);
+  if (botPaused(bot.id)) {
+    const line = 'i could not wake ' + bot.name + ': that bot is paused.';
+    setTimeout(() => { try { alarmService.completeWake(alarm.id, { ok: false, error: line }); } catch (e) { /* ignore */ } }, 0);
+    return;
+  }
+  if (updating) {
+    const line = 'i could not wake ' + bot.name + ': Rook is updating.';
+    setTimeout(() => { try { alarmService.completeWake(alarm.id, { ok: false, error: line }); } catch (e) { /* ignore */ } }, 0);
+    return;
+  }
+  try {
+    runQueue.add({ botId: bot.id, botName: bot.name, prompt: alarm.wakePrompt, source: 'alarm:' + alarm.id });
+    setTimeout(() => { try { drainTriggerRuns(); } catch (e) { /* queue drain never crashes */ } }, 0);
+  } catch (e) {
+    const line = 'i could not wake ' + bot.name + ': ' + ((e && e.message) || 'the run did not start.');
+    setTimeout(() => { try { alarmService.completeWake(alarm.id, { ok: false, error: line }); } catch (e2) { /* ignore */ } }, 0);
+  }
+}
+const alarmService = new Alarms.AlarmService({
+  filePath: path.join(appDataDir(), 'alarms.json'),
+  clock: () => Date.now(),
+  isAbliterated: () => mode === ABLITERATED,
+  bots: () => activeBots(),
+  onWake: (alarm, ring) => enqueueAlarmWake(alarm, ring),
+  onRing: (ring, list) => {
+    if (mode !== NORMAL) return;
+    alarmShowWindow();
+    sendEvent({ type: 'alarmRing', ring, ringing: list });
+    sendEvent({ type: 'alarmsUpdated', alarms: alarmService.state() });
+  },
+  onChange: (st) => {
+    if (mode === NORMAL) sendEvent({ type: 'alarmsUpdated', alarms: st });
   },
 });
 
@@ -909,6 +978,25 @@ async function runTurn(text, attachments, retry, opts = {}) {
   if (!modelText && (!attachments || attachments.length === 0)) return { ok: true };
   const activeMode = mode;
   const isNormal = activeMode === NORMAL;
+  // Piece 64: plain alarm requests never need a model call. The bot answers in one plain line.
+  if (!lrwMode && !opts.triggerRun && !retry && (!attachments || attachments.length === 0) &&
+      (alarmService.pendingByChat.has('main') || Alarms.AlarmRules.looksLikeAlarmRequest(modelText))) {
+    const handledAlarm = alarmService.handleChat('main', modelText, { bots: activeBots(), now: Date.now() });
+    if (handledAlarm && handledAlarm.handled) {
+      const reply = handledAlarm.reply;
+      sendEvent({ type: 'user', text: modelText, attachments: [] });
+      sessions[activeMode].push({ role: 'user', content: modelText, at: Date.now(), attachments: [] });
+      sessions[activeMode].push({ role: 'assistant', content: reply, at: Date.now(), attachments: [] });
+      if (isNormal) {
+        memory.saveMessage('user', modelText);
+        memory.saveMessage('assistant', reply);
+      }
+      sendEvent({ type: 'final', text: reply, meta: { job: 'Alarms', steps: [] } });
+      sendEvent({ type: 'alarmsUpdated', alarms: alarmService.state() });
+      sendEvent({ type: 'done' });
+      return { ok: true, text: reply };
+    }
+  }
   if (!retry && !lrwMode && !opts.triggerRun) sendEvent({ type: 'user', text: String(text || ''), attachments: (attachments || []).map((a) => a.name) });
   if (lrwMode && opts.notice) sendEvent({ type: 'lrwNotice', text: opts.notice });
   const rookBot = activeBots().find((b) => Number(b.id) === runBotId) || activeBots().find((b) => Number(b.id) === 1) || { name: runBotName, model: '' };
@@ -1022,6 +1110,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
     files,
     readers: Readers,
     timers: timerService,
+    alarms: alarmService,
     locationQuery: (q) => (locNeeded && locCity ? LocationRules.applyToQuery(q, locCity) : q),
     team,
     agentName: 'main',
@@ -1368,7 +1457,7 @@ async function runGroupTurn(threadId, text) {
         const system = Prompt.groupSystem(bot, botMemory.promptBlock(incoming), skills, bots.filter((b) => Number(b.id) !== Number(bot.id)),
           Math.max(0, Groups.GroupRules.MAX_HANDOFFS - team.handoffs.length), historyBlock);
         const runner = new Tools.ToolRunner({
-          memory: botMemory, files, readers: Readers, keys, ownEmail, timers: timerService, team, agentName: bot.name, depth: 1,
+          memory: botMemory, files, readers: Readers, keys, ownEmail, timers: timerService, alarms: alarmService, team, agentName: bot.name, depth: 1,
           approve: (details) => askApproval(details && details.action, details, { botId: Number(bot.id), botName: bot.name, chat: 'Group chat' }),
           onFileMade: (file) => {
       let bytes = 0;
@@ -1493,6 +1582,7 @@ function registerIpc() {
     }
     // Abliterated never fires or arms timers; leaving it re-arms and fires anything due.
     timerService.onModeChange(next === NORMAL);
+    alarmService.onModeChange(next === NORMAL);
     if (next === NORMAL) { triggerService.syncListener().catch(() => {}); setTimeout(() => { try { drainTriggerRuns(); } catch (e) { /* ignore */ } }, 0); }
     else { triggerService.stopListener().catch(() => {}); }
     if (next === NORMAL) {
@@ -1964,6 +2054,61 @@ function registerIpc() {
   ipcMain.handle('rook:timerTest', (e, { id }) => {
     const r = timerService.testNow(Number(id));
     return { ok: !!r.ok, message: r.message, error: r.ok ? '' : r.message };
+  });
+
+  ipcMain.handle('rook:alarmsList', () => ({ ...alarmService.state(), bots: activeBots().map((b) => ({ id: b.id, name: b.name })) }));
+  ipcMain.handle('rook:alarmsSave', (e, payload) => {
+    if (mode === ABLITERATED) return { ok: false, error: Alarms.ABL_REFUSAL, state: alarmService.state() };
+    const d = payload && typeof payload === 'object' ? payload : {};
+    const type = d.type === 'reminder' ? 'reminder' : 'alarm';
+    let label = String(d.label || '').trim();
+    if (!label) label = type === 'alarm' ? 'wake up' : 'reminder';
+    const hour = Number(d.hour);
+    const minute = Number(d.minute);
+    if (!Number.isFinite(hour) || hour < 0 || hour > 23 || !Number.isFinite(minute) || minute < 0 || minute > 59) {
+      return { ok: false, error: 'Pick a time for the alarm.', state: alarmService.state() };
+    }
+    const kind = ['daily', 'weekdays', 'weekly'].includes(String(d.kind)) ? String(d.kind) : 'once';
+    const dayOfWeek = Number(d.dayOfWeek) || 1;
+    let fireAt = 0;
+    if (kind === 'once') {
+      const now = Date.now();
+      const t = new Date(now); t.setHours(hour, minute, 0, 0);
+      if (t.getTime() <= now) t.setDate(t.getDate() + 1);
+      fireAt = t.getTime();
+    }
+    const wakePrompt = String(d.wakePrompt || '').trim();
+    let botId = Number(d.botId) || 1;
+    const bots = activeBots();
+    const bot = bots.find((b) => Number(b.id) === botId) || bots.find((b) => Number(b.id) === 1) || { id: 1, name: 'Rook' };
+    botId = Number(bot.id) || 1;
+    const res = alarmService.create({ type, label, kind, hour, minute, dayOfWeek, fireAt, whenText: '', wakePrompt, botId, botName: bot.name || 'Rook' });
+    if (!res.ok) return { ok: false, error: res.error, state: alarmService.state() };
+    if (mode === NORMAL) sendEvent({ type: 'alarmsUpdated', alarms: alarmService.state() });
+    return { ok: true, alarm: res.alarm, message: res.message, state: alarmService.state() };
+  });
+  ipcMain.handle('rook:alarmsToggle', (e, { id, enabled }) => {
+    const r = alarmService.toggle(Number(id), !!enabled);
+    if (mode === NORMAL) sendEvent({ type: 'alarmsUpdated', alarms: alarmService.state() });
+    return { ...r, state: alarmService.state() };
+  });
+  ipcMain.handle('rook:alarmsDelete', (e, { id }) => {
+    const r = alarmService.remove(Number(id));
+    alarmRelaxWindow();
+    if (mode === NORMAL) sendEvent({ type: 'alarmsUpdated', alarms: alarmService.state() });
+    return { ...r, state: alarmService.state() };
+  });
+  ipcMain.handle('rook:alarmsSnooze', (e, { id, minutes }) => {
+    const r = alarmService.snooze(Number(id), Number(minutes) || 5);
+    alarmRelaxWindow();
+    if (mode === NORMAL) sendEvent({ type: 'alarmsUpdated', alarms: alarmService.state() });
+    return { ...r, state: alarmService.state() };
+  });
+  ipcMain.handle('rook:alarmsDismiss', (e, { id }) => {
+    const r = alarmService.dismiss(Number(id));
+    alarmRelaxWindow();
+    if (mode === NORMAL) sendEvent({ type: 'alarmsUpdated', alarms: alarmService.state() });
+    return { ...r, state: alarmService.state() };
   });
 
   ipcMain.handle('rook:lrwGet', () => {
@@ -2539,6 +2684,22 @@ let controlTimer = null;
 let lrwTimer = null;
 let triggersTimer = null;
 let triggersStarting = false;
+let alarmsTimer = null;
+let alarmZoneTick = 0;
+function startAlarmsTimer() {
+  if (alarmsTimer) return;
+  alarmsTimer = setInterval(() => {
+    if (mode !== NORMAL) return;
+    alarmZoneTick++;
+    if (alarmZoneTick % 30 === 0) { try { alarmService.checkTimeZone(); } catch (e) { /* ignore */ } }
+    const st = alarmService.state();
+    if (st.alarms.some((a) => a.timerActive)) sendEvent({ type: 'alarmsUpdated', alarms: st });
+  }, 1000);
+  if (alarmsTimer.unref) alarmsTimer.unref();
+}
+function stopAlarmsTimer() {
+  if (alarmsTimer) { clearInterval(alarmsTimer); alarmsTimer = null; }
+}
 function startTriggersTimer() {
   if (triggersTimer) return;
   const tick = () => {
@@ -2728,6 +2889,8 @@ app.on('before-quit', (e) => {
   stopSyncTimer();
   stopControlTimer();
   timerService.stop();
+  stopAlarmsTimer();
+  alarmService.stop();
   try { controlService.shutdown(); } catch (e) { /* ignore */ }
   if (mode === ABLITERATED) {
     try { files.wipeTemp(); } catch (e) { /* ignore */ }
@@ -2750,6 +2913,9 @@ app.whenReady().then(() => {
   if (mode === NORMAL) { triggerService.syncListener().catch(() => {}); setTimeout(() => { try { drainTriggerRuns(); } catch (e) { /* ignore */ } }, 0); }
   // Re-arm saved timers on every app start so they survive restarts.
   timerService.start();
+  // Piece 64: load alarms, recompute repeats in the current time zone and ring anything due while closed.
+  try { alarmService.start(); } catch (e) { /* alarm start never blocks launch */ }
+  startAlarmsTimer();
   startGroupCheckTimer();
   // Check for updates on app ready (throttled, never during a turn or a download).
   maybeCheckForUpdate('ready');

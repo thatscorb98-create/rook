@@ -14,7 +14,7 @@ const Library = require('./library');
 const Permissions = require('./bot-permissions');
 const Consent = require('./consent');
 
-const TOOL_NAMES = ['open_url', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'delegate_to_bot', 'join_delegations', 'set_timer', 'list_timers', 'cancel_timer', ...LrwTools.LRW_TOOL_NAMES];
+const TOOL_NAMES = ['open_url', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'delegate_to_bot', 'join_delegations', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
 const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL])];
 
 const IMAGE_EDIT_SYSTEM =
@@ -133,7 +133,7 @@ async function rewriteEditPrompt(instruction, sourceBytes, mime, { keys = null, 
 }
 
 class ToolRunner {
-  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, lrw = null, approve = null, ownEmail = null, vault = null, onBlocked = null, autoFollowUp = null }) {
+  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, vault = null, onBlocked = null, autoFollowUp = null }) {
     this.memory = memory;
     this.files = files;
     this.readers = readers;
@@ -153,6 +153,7 @@ class ToolRunner {
     this.tempDir = tempDir;
     this.delegation = delegation;
     this.timers = timers;
+    this.alarms = alarms;
     this.lrw = lrw;
     this.ownEmail = ownEmail;
     this.approve = approve;
@@ -422,28 +423,64 @@ class ToolRunner {
           const noteLine = viaPrint ? 'Note: the live page wanted a cookie accept, so I read the print view instead.\n' : '';
           return { text: `${noteLine}URL: ${usedUrl}\nTitle: ${page.title}\nVisible text:\n${page.text.slice(0, 3000)}`, ok: true };
         }
+        case 'set_alarm':
         case 'set_timer': {
+          const isAlarmSvc = !!this.alarms;
           if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) {
-            return { text: 'Not saved: Abliterated mode never sets timers.', ok: false };
+            return { text: isAlarmSvc ? 'Not saved: Abliterated mode never sets alarms.' : 'Not saved: Abliterated mode never sets timers.', ok: false };
+          }
+          const when = String(a.when || a.time || a.at || '').trim();
+          const what = String(a.what || a.text || a.task || a.label || '').trim();
+          if (isAlarmSvc) {
+            if (!when) return { text: 'Error: set_alarm needs a when (for example "7:00 am" or "in 20 minutes").', ok: false };
+            const typeRaw = String(a.type || '').toLowerCase();
+            const botName = String(a.bot || a.bot_name || '').trim();
+            let phrase = '';
+            const whenPhrase = /^(?:at|in|today|tomorrow|every|daily|weekdays)\b/i.test(when) ? when : `at ${when}`;
+            if (typeRaw === 'timer' || /^\d+\s*(?:second|minute|hour)/i.test(when) && name === 'set_timer') {
+              phrase = `set a ${when.replace(/^in\s+/i, '')} timer${what ? ' for ' + what : ''}`;
+            } else if (typeRaw === 'reminder') {
+              if (/^in\s+/i.test(whenPhrase)) phrase = `${whenPhrase} remind me ${what}`;
+              else phrase = `remind me to ${what} ${whenPhrase}`;
+            } else {
+              const wakeBot = botName && !/^rook$/i.test(botName) && !/^me$/i.test(botName);
+              phrase = wakeBot ? `wake ${botName} ${whenPhrase}${what ? ' and ' + what : ''}` : (what && !/^wake up$/i.test(what) & name === 'set_alarm' ? `set an alarm ${whenPhrase} ${what}` : `wake me ${whenPhrase}`);
+            }
+            const out = this.alarms.handleChat('tool', phrase, { now: Date.now(), bots: (this.alarms.bots ? this.alarms.bots() : []) });
+            if (!out || !out.handled) return { text: 'Error: could not read that alarm time. Try 7:00 am, 6:30 tomorrow or in 20 minutes.', ok: false };
+            return { text: out.reply, ok: !out.error };
           }
           if (!this.timers) return { text: 'Error: timers are not available here.', ok: false };
-          const when = String(a.when || a.time || a.at || '').trim();
-          const what = String(a.what || a.text || a.task || '').trim();
           if (!when) return { text: 'Error: set_timer needs a when (for example "at 3pm" or "in 20 minutes").', ok: false };
           if (!what) return { text: 'Error: set_timer needs a what (what the reminder says).', ok: false };
           const out = this.timers.add(when, what);
           return { text: out.message, ok: !!out.ok };
         }
+        case 'list_alarms':
         case 'list_timers': {
+          const isAlarmSvc = !!this.alarms;
           if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) {
-            return { text: 'Abliterated mode: timers are off. Nothing is read or written.', ok: false };
+            return { text: isAlarmSvc ? 'Abliterated mode: alarms are off. Nothing is read or written.' : 'Abliterated mode: timers are off. Nothing is read or written.', ok: false };
+          }
+          if (isAlarmSvc) {
+            const st = this.alarms.state();
+            if (!st.alarms.length) return { text: 'No alarms saved.', ok: true };
+            return { text: st.alarms.map((x) => `#${x.id}: ${x.label} — ${x.timeText} ${x.repeatText} — ${x.enabled ? 'next ' + x.nextText : 'off'}`).join('\n'), ok: true };
           }
           if (!this.timers) return { text: 'Error: timers are not available here.', ok: false };
           return { text: this.timers.listText(), ok: true };
         }
+        case 'cancel_alarm':
         case 'cancel_timer': {
+          const isAlarmSvc = !!this.alarms;
           if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) {
-            return { text: 'Abliterated mode: timers are off. Nothing is changed.', ok: false };
+            return { text: isAlarmSvc ? 'Abliterated mode: alarms are off. Nothing is changed.' : 'Abliterated mode: timers are off. Nothing is changed.', ok: false };
+          }
+          if (isAlarmSvc) {
+            const id = Number(a.id);
+            if (!Number.isFinite(id) || id <= 0) return { text: 'Error: cancel_alarm needs an alarm id (a number from list_alarms).', ok: false };
+            const out = this.alarms.remove(id);
+            return { text: out.ok ? 'alarm deleted.' : (out.error || 'That alarm no longer exists.'), ok: !!out.ok };
           }
           if (!this.timers) return { text: 'Error: timers are not available here.', ok: false };
           const id = Number(a.id);

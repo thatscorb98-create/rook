@@ -2,6 +2,21 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.57.0 - 2026-12-28
+
+Piece 64: alarms, timers and wake-ups that really ring. Phone 1.57.0 (versionCode 82), desktop 0.41.0.
+
+- **Set from chat in plain words, same words on phone and desktop:** `wake me at 7`, `wake me at 6:30 tomorrow`, `remind me to call Mike at 3`, `in 20 minutes remind me the oven is on`, `every weekday at 8`, `every Monday at 9 tell me the week's leads` and `set a 20 minute timer`. Each gives a plain confirmation in person voice: `alarm set for 7:00 am, i'll wake you`, `reminder set for 3:00 pm, i'll remind you: call Mike`, `timer set for 20 minutes, i'll ring when it's done`. A bare ambiguous hour asks one short question: `did you mean 7:00 am or 7:00 pm?`
+- **Desktop real ring:** a full-window alarm card on top of everything, with sound, the label in big plain text, Snooze 5, Snooze 10 and Dismiss. It shows and focuses the window even when it is hidden or in the tray. When fully quit Rook cannot ring, and the Alarms screen says so in one plain line.
+- **Phone real ring:** AlarmManager schedules an exact alarm (with an honest inexact fallback and plain line when the system blocks exact alarms). A ringing notification with a full-screen intent opens a full-screen alarm card over the lock screen with sound, Snooze 5, Snooze 10 and Dismiss. The Alarms screen asks for notification and exact-alarm permission in a plain card when first needed.
+- **Timers:** `set a 20 minute timer` counts down on the Alarms screen and in a small chat banner, then rings the same way as an alarm.
+- **Repeats and time zones:** every day, weekdays or a chosen weekday. Next fire is shown in the device's own time zone and recomputed after a time zone change (phone system receiver, desktop periodic check).
+- **Bot wake-up:** at the chosen time the chosen bot runs the prompt you set and leaves its answer or note waiting in the chat. If the run fails the alarm still rings and the failure is one plain line.
+- **Survive a restart:** phone alarms re-arm after reboot and after an app update, and reload on app start. Desktop alarms reload from storage on launch and catch up any that came due while Rook was closed with `this was due at 7:00 am while rook was closed`.
+- **One Alarms screen:** in Automations on phone and desktop, same style as the rest, with label, time, repeat, on/off, next fire, last rang, Delete, Snooze 5/10 and a plain empty state that offers to set one.
+- **Proof and tests:** desktop suite plus `gradle testDebugUnitTest`, with new tests for plain-words parsing, ambiguous hour, repeats, time zone change, due-while-closed catch-up, exact-alarm-denied path, snooze/dismiss, timers and wake success/failure. Real Electron proof of the ringing card and due-while-closed catch-up, and phone emulator proof of the ring receiver, notification, full-screen card and re-arm. Proof report in `docs/proof-p64/`.
+- **Version:** phone 1.57.0 (versionCode 82), desktop 0.41.0. Backup branch `backup-before-p64-alarms` at `06f908e`.
+
 ## 1.56.0 - 2026-12-28
 
 Piece 63: automations start on their own from real events. Phone 1.56.0 (versionCode 81), desktop 0.40.0.

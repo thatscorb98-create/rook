@@ -1,0 +1,44 @@
+'use strict';
+const fs = require('fs');
+const { connect, sleep, closeWhatsNew, showView } = require('./cdp-helper');
+async function send(cdp, text) {
+  await cdp.evalJs(`(()=>{ const i=document.getElementById('input'); i.value=${JSON.stringify(text)}; i.dispatchEvent(new Event('input',{bubbles:true})); const b=document.getElementById('sendBtn'); b.click(); return true; })()`);
+  await sleep(900);
+}
+(async () => {
+  const cdp = await connect();
+  await cdp.viewport(1280, 800);
+  await sleep(1400); await closeWhatsNew(cdp); await sleep(300);
+  await showView(cdp, 'timers');
+  const emptyText = await cdp.evalJs(`document.getElementById('timersBody').innerText`);
+  console.log('EMPTY TEXT >>', emptyText.slice(0, 600).replace(/\n+/g, ' | '));
+  fs.writeFileSync('/tmp/p64_empty.txt', emptyText);
+  await cdp.shot('desktop-empty-1280x800.png');
+  await cdp.viewport(640, 800); await cdp.shot('desktop-empty-640x800.png');
+  await cdp.viewport(390, 844); await cdp.shot('desktop-empty-390x844.png');
+  await cdp.viewport(1280, 800);
+  await showView(cdp, 'chat');
+  for (const line of ['wake me at 6:30 tomorrow', 'remind me to call Mike at 3', 'set a 20 minute timer']) await send(cdp, line);
+  await sleep(1200);
+  const chatText = await cdp.evalJs(`document.getElementById('messages').innerText`);
+  const banner = await cdp.evalJs(`(()=>{const b=document.getElementById('chatTimerBanner'); return b?{text:b.innerText, hidden:b.className.includes('hidden'), display:getComputedStyle(b).display}:null;})()`);
+  console.log('CHAT TEXT >>', chatText.slice(-1200).replace(/\n+/g, ' | '));
+  console.log('CHAT BANNER >>', JSON.stringify(banner));
+  fs.writeFileSync('/tmp/p64_chat.txt', chatText + '\nBANNER=' + JSON.stringify(banner));
+  await cdp.shot('desktop-chat-1280x800.png');
+  await cdp.viewport(640, 800); await cdp.shot('desktop-chat-640x800.png');
+  await cdp.viewport(390, 844); await cdp.shot('desktop-chat-390x844.png');
+  await cdp.viewport(1280, 800);
+  await showView(cdp, 'timers');
+  const alarmsText = await cdp.evalJs(`document.getElementById('timersBody').innerText`);
+  console.log('ALARMS TEXT >>', alarmsText.slice(0, 1400).replace(/\n+/g, ' | '));
+  fs.writeFileSync('/tmp/p64_alarms_a.txt', alarmsText);
+  await cdp.shot('desktop-alarms-1280x800.png');
+  await cdp.viewport(640, 800); await cdp.shot('desktop-alarms-640x800.png');
+  await cdp.viewport(390, 844); await cdp.shot('desktop-alarms-390x844.png');
+  await sleep(300);
+  fs.writeFileSync('/tmp/p64_quit_a', String(Date.now()));
+  await sleep(900);
+  console.log('DRIVE A DONE');
+  process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

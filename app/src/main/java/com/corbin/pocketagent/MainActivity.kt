@@ -157,6 +157,14 @@ class MainActivity : AppCompatActivity() {
     private var phoneSetupAdded = false
     private var menuOverlay: View? = null
     private val mainHandler = Handler(Looper.getMainLooper())
+    private lateinit var alarmEngine: AlarmEngine
+    private var alarmBanner: TextView? = null
+    private val alarmTick = object : Runnable {
+        override fun run() {
+            updateAlarmBanner()
+            mainHandler.postDelayed(this, 1000)
+        }
+    }
     private val syncPoll = object : Runnable {
         override fun run() {
             SyncManager.pull()
@@ -347,10 +355,30 @@ class MainActivity : AppCompatActivity() {
         pausedResume = findViewById(R.id.pausedResume)
         noticeText = findViewById(R.id.noticeText)
         divider = findViewById(R.id.divider)
+        alarmBanner = TextView(this).apply {
+            textSize = 13f
+            setTextColor(android.graphics.Color.parseColor("#eaf4ff"))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(android.graphics.Color.parseColor("#1a3354"))
+                setStroke(dp(1), android.graphics.Color.parseColor("#3f6896"))
+            }
+            visibility = View.GONE
+        }
+        alarmEngine = AlarmBridge.engine(this)
         openTaskBar = findViewById(R.id.openTaskBar)
         openTaskText = findViewById(R.id.openTaskText)
         openTaskContinue = findViewById(R.id.openTaskContinue)
         inputBar = findViewById(R.id.inputBar)
+        try {
+            val idx = contentView.indexOfChild(inputBar)
+            if (idx >= 0 && alarmBanner != null) {
+                contentView.addView(alarmBanner, idx, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    leftMargin = dp(16); rightMargin = dp(16); bottomMargin = dp(6)
+                })
+            }
+        } catch (e: Exception) { }
         updateCard = findViewById(R.id.updateCard)
         updateTitle = findViewById(R.id.updateTitle)
         updateStatus = findViewById(R.id.updateStatus)
@@ -813,6 +841,9 @@ class MainActivity : AppCompatActivity() {
         maybeAutoStartLrw()
         mainHandler.removeCallbacks(lrwPoll)
         mainHandler.postDelayed(lrwPoll, 30_000)
+        updateAlarmBanner()
+        mainHandler.removeCallbacks(alarmTick)
+        mainHandler.postDelayed(alarmTick, 1000)
     }
 
     override fun onPause() {
@@ -821,6 +852,7 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(runPoll)
         mainHandler.removeCallbacks(syncPoll)
         mainHandler.removeCallbacks(lrwPoll)
+        mainHandler.removeCallbacks(alarmTick)
         browser?.flushCookies()
         super.onPause()
     }
@@ -2046,6 +2078,24 @@ class MainActivity : AppCompatActivity() {
                 shownOverride = sharedText
             )
         }
+    }
+
+    /** Piece 64: a small plain banner in chat shows any active timer counting down. */
+    private fun updateAlarmBanner() {
+        val b = alarmBanner ?: return
+        try {
+            if (store.mode == Mode.ABLITERATED || store.isIncognito() || !::alarmEngine.isInitialized) { b.visibility = View.GONE; return }
+            val now = System.currentTimeMillis()
+            val timers = alarmEngine.alarms().filter { it.type == "timer" && it.enabled }
+            if (timers.isEmpty()) { b.visibility = View.GONE; return }
+            val lines = timers.sortedBy { if (it.snoozeUntil > 0) it.snoozeUntil else it.nextFireAt }.map { a ->
+                val due = if (a.snoozeUntil > 0) a.snoozeUntil else a.nextFireAt
+                val left = if (due > now) "${AlarmRules.remainingText(due - now)} left" else "ringing now"
+                "timer · ${a.label}: $left"
+            }
+            b.text = lines.joinToString("\n")
+            b.visibility = View.VISIBLE
+        } catch (e: Exception) { b.visibility = View.GONE }
     }
 
     private fun deliverPendingRoutineRuns() {
@@ -3636,6 +3686,20 @@ class MainActivity : AppCompatActivity() {
         notifyAndScroll()
         val userMessage = ChatMessage("user", modelText, attachments)
         store.history().add(userMessage)
+
+        // Piece 64: plain-words alarms, reminders, timers and bot wake-ups are handled here, before any model call.
+        if (attachments.isEmpty()) {
+            val alarmRes = try { alarmEngine.handleChat(modelText) } catch (e: Exception) { null }
+            if (alarmRes != null) {
+                val line = if (alarmRes.ok) alarmRes.message else alarmRes.error.ifBlank { alarmRes.message }
+                store.history().add(ChatMessage("assistant", line))
+                store.items().add(UiItem.Agent(line))
+                if (isNormal) memory.saveMessage("assistant", line)
+                notifyAndScroll()
+                updateAlarmBanner()
+                return
+            }
+        }
 
         // Android exposes no public alarm or timer list. Never send this to phone screen control or invent one.
         if (attachments.isEmpty() && ClockAlarmRules.isListRequest(modelText)) {
