@@ -38,14 +38,17 @@ class Piece30Test {
     @Test
     fun reportBlockShowsEveryFindingLinksAndSourceCount() = runBlocking {
         var team: AgentTeam? = null
-        val calls = mutableListOf<String>()
+        val calls = java.util.Collections.synchronizedList(mutableListOf<String>())
         team = AgentTeam(
             scope = this,
             memory = MemoryService(InMemoryBackend()),
             isNormal = true,
             runHelper = { name, brief, _ ->
-                calls.add("$name:$brief")
-                if (name == "helper2" && calls.count { it.startsWith("helper2:") } == 1) {
+                val seen = synchronized(calls) {
+                    calls.add("$name:$brief")
+                    calls.count { it.startsWith("helper2:") }
+                }
+                if (name == "helper2" && seen == 1) {
                     "The page is a cookie wall and has no readable text."
                 } else if (name == "helper1") {
                     "Oil changes at this shop cost \$59.99 for up to 5 quarts. Link: https://shop1.example.com/oil"
