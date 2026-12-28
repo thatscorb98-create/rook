@@ -15,6 +15,8 @@ fi
 echo "Emulator boot complete"
 adb root || true
 adb wait-for-device
+adb shell settings put global hide_error_dialogs 1
+adb shell settings put global anr_show_background 0
 adb shell wm size 1080x2340
 adb shell wm density 440
 adb install -r app/build/outputs/apk/release/app-release.apk
