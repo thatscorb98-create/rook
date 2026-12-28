@@ -53,7 +53,7 @@ After PNGs: `docs/proof-p73/after/` (32 files), `docs/proof-p73/desktop-result-a
 ## Automated checks
 
 - Desktop full suite: `cd desktop && npm test` -> 468 tests, 465 pass, 0 fail, 3 skipped (same three platform skips as before).
-- Phone full suite: `gradle -p app testDebugUnitTest --offline --no-daemon` -> 82 test classes, 692 tests, 0 failures, 0 errors, 0 skipped (after the final version bump rerun result is in `/tmp/p73_phone_test2.log`).
+- Phone full suite: `gradle -p app testDebugUnitTest --offline --no-daemon` -> 82 test classes, 692 tests, 0 failures, 0 errors, 0 skipped (final run result: BUILD SUCCESSFUL, 82 classes, 692 tests, 0 failures, 0 errors, 0 skipped).
 - Real Electron proof: `P73_PHASE=before node docs/proof-p73/run_proof.js` and `P73_PHASE=after node docs/proof-p73/run_proof.js` in Xvfb `:99`. Proof-only patches in copied app: plaintext safeStorage, resize IPC, deterministic save dir, docs dir override for sample image, local scripted model on 127.0.0.1:9628. After run: 32 exact PNGs at 390x844 and 1280x800, **0 layout problems** at 390x844 (checks page overflow and overlap of cards/buttons/inputs/composer). Screens: start, chat, image-card, skill-chip, bots, options, marketplace, teams, team-run, approvals, vault, library, settings, about, whats-new, abliterated-settings.
 - Phone build APK / gradle assemble: not run in this VM after Piece 73 (tests compiled debug Kotlin + resources, which validates layouts and code compile). Phone emulator screenshots: not captured, VM has no working AVD/KVM setup.
 
@@ -70,4 +70,13 @@ After PNGs: `docs/proof-p73/after/` (32 files), `docs/proof-p73/desktop-result-a
 
 ## Release
 
-See final release section added after both CI workflows finish.
+Both releases were built by GitHub Actions on `thatscorb98-create/rook` from the Piece 73 commit.
+
+- Phone release `v1.69.0`: `pocket-agent.apk`, **5,988,921 bytes**, sha256 `c1084795f795b1f5d29019cda6606a8692282e5172d1924a1e32f3d09215918a`. Android build run `52359491631` success (unit tests step success, release APK built, attached to release).
+- Desktop release `desktop-v0.53.0`: `Rook-Setup-0.53.0.exe`, **88,217,576 bytes**, sha256 `061c9ea3ec29a80259563f2741ab3dfd1f39380aa6a182eb7756bde4778c8fa0`; `Rook-0.53.0-win.zip`, **122,146,620 bytes**, sha256 `268769e745d088ee371688685ba6500c2584a2d77934ed20d1da22fdc7b1b92f`. Desktop build run `52359496527` success.
+- Temp apply workflow removed from main. Extra Android runs triggered by workflow-only commits were cancelled.
+
+## Still unverified
+
+- Phone UI was not viewed on a real device or emulator. Phone tests compile and pass, including the changed layouts/resources, and the release APK was built and downloaded, but visual rules at 390x844 on Android are not screenshot-proven here.
+- Native Windows installer/zip and Android release APK were built in CI; they were downloaded, size-checked, unzip-checked (APK) and hashed in this VM, but not installed or launched on real Windows/Android hardware.
