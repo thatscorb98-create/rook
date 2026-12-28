@@ -305,10 +305,12 @@ def main():
     wait_text("Today", timeout=20)
     time.sleep(0.8)
     screenshot("chats-list")
-    back()  # close chats dialog; side menu stays open
+    back()  # close chats dialog; the side menu closed when it opened
     time.sleep(0.5)
 
     # 5. Find in chat with a real match count.
+    tap_desc("Menu.")
+    wait_desc("Side menu")
     if not scroll_to_desc("Find in chat"):
         raise RuntimeError("side menu has no Find in chat row")
     time.sleep(0.4)
