@@ -69,25 +69,7 @@ jobs:
           force-avd-creation: true
           emulator-options: -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel on
           disable-animations: true
-          script: |
-            set -e
-            adb wait-for-device
-            BOOT=0
-            for i in $(seq 1 90); do
-              if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then BOOT=1; break; fi
-              sleep 5
-            done
-            if [ "$BOOT" != "1" ]; then
-              echo "Emulator did not boot"
-              adb logcat -d | tail -100 || true
-              exit 1
-            fi
-            adb root || true
-            adb wait-for-device
-            adb shell wm size 1080x2340
-            adb shell wm density 440
-            adb install -r app/build/outputs/apk/release/app-release.apk
-            python3 docs/proof-p75/run_phone_proof.py
+          script: bash docs/proof-p75/emulator_script.sh
 
       - name: Kill mock server
         if: always()
