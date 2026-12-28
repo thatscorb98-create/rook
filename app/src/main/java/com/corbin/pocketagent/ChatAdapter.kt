@@ -72,6 +72,8 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     /** Called when Corbin picks Save result on a finished answer. */
     var onSaveResult: ((String) -> Unit)? = null
     var onDeleteItem: ((Int) -> Unit)? = null
+    /** Piece 65: one-tap switch to a vision model from the cannot-look line. */
+    var onVisionSwitch: ((String) -> Unit)? = null
 
     /** Finds a file so picture cards can show their picture. */
     var imageLoader: ((String) -> File?)? = null
@@ -338,9 +340,77 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 card.background = Ui.cardBackground(density, palette.userTop, palette.userBottom, palette.userStroke, 20f)
                 Ui.elevate(card, density, 2f, palette.glow)
                 val tv = holder.itemView.findViewById<TextView>(R.id.messageText)
-                tv.text = if (item.attachName != null) "${item.text}\n[Attached: ${item.attachName}]".trim() else item.text
+                tv.text = item.text
+                tv.visibility = if (item.text.isBlank()) View.GONE else View.VISIBLE
                 tv.setTextColor(palette.textOnUser)
                 tv.setTextIsSelectable(false)
+                val row = holder.itemView.findViewById<LinearLayout>(R.id.userAttachRow)
+                row.removeAllViews()
+                val shownAtts = item.attachments.filter { !it.hidden }
+                if (shownAtts.isNotEmpty()) {
+                    row.visibility = View.VISIBLE
+                    for (a in shownAtts) {
+                        val ar = LinearLayout(holder.itemView.context).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding((8 * density).toInt(), (6 * density).toInt(), (8 * density).toInt(), (6 * density).toInt())
+                            background = Ui.rounded(density, palette.stepFill, palette.userStroke, 1f, 10f)
+                        }
+                        val thumb = ImageView(holder.itemView.context)
+                        val picFile = if (a.kind == AttachmentKind.IMAGE && a.savedName.isNotBlank()) imageLoader?.invoke(a.savedName) else null
+                        val bmp = if (picFile != null && picFile.isFile) runCatching {
+                            val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                            BitmapFactory.decodeFile(picFile.absolutePath, opts)
+                        }.getOrNull() else null
+                        if (bmp != null) {
+                            thumb.setImageBitmap(bmp)
+                            thumb.scaleType = ImageView.ScaleType.CENTER_CROP
+                            thumb.clipToOutline = true
+                            thumb.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
+                            thumb.background = Ui.rounded(density, palette.stepFill, palette.cardStroke, 1f, 8f)
+                        } else {
+                            thumb.setImageResource(if (a.kind == AttachmentKind.IMAGE) R.drawable.ic_library else R.drawable.ic_file)
+                            thumb.imageTintList = ColorStateList.valueOf(palette.accentTop)
+                            thumb.setPadding((8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt(), (8 * density).toInt())
+                            thumb.background = Ui.rounded(density, palette.badgeFill, palette.cardStroke, 1f, 8f)
+                        }
+                        ar.addView(thumb, LinearLayout.LayoutParams((44 * density).toInt(), (44 * density).toInt()).apply { marginEnd = (9 * density).toInt() })
+                        val meta = LinearLayout(holder.itemView.context).apply { orientation = LinearLayout.VERTICAL }
+                        val nm = TextView(holder.itemView.context).apply {
+                            text = a.name
+                            textSize = 12.5f
+                            setTypeface(typeface, Typeface.BOLD)
+                            setTextColor(palette.textOnUser)
+                            maxLines = 2
+                            ellipsize = android.text.TextUtils.TruncateAt.END
+                        }
+                        val subBits = listOfNotNull(
+                            when (a.kind) {
+                                AttachmentKind.IMAGE -> "Image"
+                                AttachmentKind.PDF -> "PDF document"
+                                AttachmentKind.AUDIO -> "Voice note"
+                                AttachmentKind.VIDEO -> "Video"
+                                AttachmentKind.DOC -> "Document"
+                                AttachmentKind.TEXT -> "Text file"
+                                else -> "File"
+                            },
+                            MediaRules.sizeLabel(if (a.bytes > 0L) a.bytes else 0L)
+                        ).joinToString(" \u00B7 ")
+                        val sub = TextView(holder.itemView.context).apply {
+                            text = subBits
+                            textSize = 11f
+                            setTextColor(palette.textSecondary)
+                        }
+                        meta.addView(nm)
+                        meta.addView(sub)
+                        ar.addView(meta, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                        val widthPx = holder.itemView.resources.displayMetrics.widthPixels
+                        val cardW = (widthPx * 0.62f).toInt().coerceAtMost((260 * density).toInt())
+                        row.addView(ar, LinearLayout.LayoutParams(cardW, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = if (row.childCount == 0) 0 else (6 * density).toInt() })
+                    }
+                } else {
+                    row.visibility = View.GONE
+                }
                 attachLongPress(card, item, holder)
             }
             is UiItem.Agent -> {
@@ -366,6 +436,16 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                     tv.setTextIsSelectable(false)
                 }
                 attachLongPress(card, item, holder)
+                val visionSwitch = holder.itemView.findViewById<Button>(R.id.agentVisionSwitch)
+                if (item.visionOfferKey.isNotBlank()) {
+                    visionSwitch.visibility = View.VISIBLE
+                    visionSwitch.text = "Switch to ${item.visionOfferLabel.ifBlank { "a vision model" }}"
+                    Ui.primaryButton(visionSwitch, palette, density, 12f)
+                    visionSwitch.setOnClickListener { onVisionSwitch?.invoke(item.visionOfferKey) }
+                } else {
+                    visionSwitch.visibility = View.GONE
+                    visionSwitch.setOnClickListener(null)
+                }
                 val tryAgain = holder.itemView.findViewById<Button>(R.id.agentTryAgain)
                 tryAgain.visibility = if (item.tryAgain) View.VISIBLE else View.GONE
                 if (item.tryAgain) {

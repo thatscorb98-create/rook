@@ -90,6 +90,14 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         if (oldVersion < 19) createLrwEventsTable(db)
         // Piece 62: durable background run queue with per-run state.
         if (oldVersion < 21) createRunQueueTable(db)
+        // Piece 65: attachment metadata on Library items: source, bytes, mime, chat and turn.
+        if (oldVersion in 1 until 22) {
+            db.execSQL("ALTER TABLE library_items ADD COLUMN source TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE library_items ADD COLUMN bytes INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE library_items ADD COLUMN mime TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE library_items ADD COLUMN chat_title TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE library_items ADD COLUMN turn_text TEXT NOT NULL DEFAULT ''")
+        }
         // Piece 51: per-bot auto-send for LRW follow-ups. Off by default.
         if (oldVersion in 4 until 20) {
             db.execSQL("ALTER TABLE bots ADD COLUMN follow_up_auto_send INTEGER NOT NULL DEFAULT 0")
@@ -118,7 +126,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     /** Per-bot Library items share the existing SQLite database. No new dependency. */
     private fun createLibraryTable(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS library_items (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, kind TEXT NOT NULL, title TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', preview TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS library_items (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, kind TEXT NOT NULL, title TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', preview TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '', bytes INTEGER NOT NULL DEFAULT 0, mime TEXT NOT NULL DEFAULT '', chat_title TEXT NOT NULL DEFAULT '', turn_text TEXT NOT NULL DEFAULT '')")
     }
 
     private fun createVaultTable(db: SQLiteDatabase) {
@@ -1250,10 +1258,11 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     private fun readLibrary(c: Cursor) = LibraryEntry(
         c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5),
-        c.getLong(6), c.getInt(7) != 0, c.getLong(8)
+        c.getLong(6), c.getInt(7) != 0, c.getLong(8), c.getString(9), c.getLong(10), c.getString(11),
+        c.getString(12), c.getString(13)
     )
 
-    private val libraryCols = arrayOf("id", "bot_id", "kind", "title", "ref", "preview", "created_at", "pinned", "updated_at")
+    private val libraryCols = arrayOf("id", "bot_id", "kind", "title", "ref", "preview", "created_at", "pinned", "updated_at", "source", "bytes", "mime", "chat_title", "turn_text")
 
     /** All Library items for one bot, or all bots when botId <= 0. Newest first. */
     fun libraryItems(botId: Long = 0L): List<LibraryEntry> {
@@ -1267,13 +1276,23 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     /** Adds one item. Files, images, pages and links with the same ref in the same bot are updated, not duplicated. */
-    fun addLibrary(botId: Long, kind: String, title: String, ref: String, preview: String, at: Long): Long {
+    fun addLibrary(
+        botId: Long, kind: String, title: String, ref: String, preview: String, at: Long,
+        source: String = "", bytes: Long = 0L, mime: String = "", chatTitle: String = "", turnText: String = ""
+    ): Long {
         val cleanTitle = title.trim().ifBlank { LibraryRules.kindLabel(kind) }
         if (kind != LibraryRules.RESULT && ref.isNotBlank()) {
             readableDatabase.query("library_items", arrayOf("id"), "bot_id = ? AND kind = ? AND ref = ?", arrayOf(botId.toString(), kind, ref), null, null, "id ASC", "1").use { c ->
                 if (c.moveToFirst()) {
                     val id = c.getLong(0)
-                    val v = ContentValues().apply { put("title", cleanTitle); put("preview", preview); put("updated_at", at.coerceAtLeast(1L)) }
+                    val v = ContentValues().apply {
+                        put("title", cleanTitle); put("preview", preview); put("updated_at", at.coerceAtLeast(1L))
+                        if (source.isNotBlank()) put("source", source)
+                        if (bytes > 0L) put("bytes", bytes)
+                        if (mime.isNotBlank()) put("mime", mime)
+                        if (chatTitle.isNotBlank()) put("chat_title", chatTitle)
+                        if (turnText.isNotBlank()) put("turn_text", turnText)
+                    }
                     writableDatabase.update("library_items", v, "id = ?", arrayOf(id.toString()))
                     return id
                 }
@@ -1282,8 +1301,24 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         val v = ContentValues().apply {
             put("bot_id", botId); put("kind", kind); put("title", cleanTitle); put("ref", ref); put("preview", preview)
             put("created_at", at); put("pinned", 0); put("updated_at", at.coerceAtLeast(1L))
+            put("source", source); put("bytes", bytes); put("mime", mime); put("chat_title", chatTitle); put("turn_text", turnText)
         }
         return writableDatabase.insert("library_items", null, v)
+    }
+
+    /** Records a sent attachment in the bot's Library with chat, turn and size metadata. */
+    fun recordAttachmentLibrary(
+        botId: Long, kind: String, title: String, savedName: String, preview: String, at: Long,
+        bytes: Long, mime: String, chatTitle: String, turnText: String
+    ): Long {
+        if (savedName.isNotBlank()) {
+            val v = ContentValues().apply { put("name", savedName); put("bot_id", botId); put("created_at", at) }
+            writableDatabase.insertWithOnConflict("file_meta", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+        }
+        return addLibrary(
+            botId, kind, title, savedName.ifBlank { title }, preview, at,
+            source = "sent", bytes = bytes, mime = mime, chatTitle = chatTitle, turnText = turnText
+        )
     }
 
     /** Adds a link found in a bot message once per bot and URL. */
@@ -1613,6 +1648,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 21
+        private const val VERSION = 22
     }
 }

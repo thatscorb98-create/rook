@@ -1,0 +1,66 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R] /Count 4 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Length 203 >>
+stream
+BT /F1 18 Tf 72 720 Td (Page 1: Quarterly Report) Tj /F1 12 Tf 0 -28 Td (Rook Labs quarterly report.) Tj 0 -18 Td (Revenue was 42 thousand dollars.) Tj 0 -18 Td (Growth was steady in every region.) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 4 0 R >>
+endobj
+6 0 obj
+<< /Length 198 >>
+stream
+BT /F1 18 Tf 72 720 Td (Page 2: Expenses) Tj /F1 12 Tf 0 -28 Td (Office rent was 9 thousand dollars.) Tj 0 -18 Td (Travel was 3 thousand dollars.) Tj 0 -18 Td (No unusual expenses were found.) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 196 >>
+stream
+BT /F1 18 Tf 72 720 Td (Page 3: Customers) Tj /F1 12 Tf 0 -28 Td (We gained 120 new customers.) Tj 0 -18 Td (Churn stayed under two percent.) Tj 0 -18 Td (Support replies averaged one hour.) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 8 0 R >>
+endobj
+10 0 obj
+<< /Length 180 >>
+stream
+BT /F1 18 Tf 72 720 Td (Page 4: Outlook) Tj /F1 12 Tf 0 -28 Td (Next quarter looks calm and steady.) Tj 0 -18 Td (We plan to hire two engineers.) Tj 0 -18 Td (End of report.) Tj ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 10 0 R >>
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000140 00000 n 
+0000000210 00000 n 
+0000000464 00000 n 
+0000000590 00000 n 
+0000000839 00000 n 
+0000000965 00000 n 
+0000001212 00000 n 
+0000001338 00000 n 
+0000001570 00000 n 
+trailer
+<< /Size 12 /Root 1 0 R >>
+startxref
+1698
+%%EOF

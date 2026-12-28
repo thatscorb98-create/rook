@@ -1,6 +1,7 @@
 package com.corbin.pocketagent
 
 import android.app.AlertDialog
+import android.content.ClipData
 import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
@@ -893,8 +894,8 @@ class LibraryActivity : RookScreen("Library") {
         val scoped = if (!perBot && botFilter > 0L) base.filter { it.botId == botFilter } else base
         val scopeName = if (perBot) (names[botFilter] ?: "This bot") else if (botFilter > 0L) (names[botFilter] ?: "Bot") else "All bots"
         column.addView(label(
-            if (perBot) "$scopeName's Library. Private to this bot: files, pages, images, links and results it made or was given. Long-press an item to pin, rename or delete."
-            else "Every bot's Library in one place. Pick a bot below to see only its private items. Long-press an item to pin, rename or delete.",
+            if (perBot) "$scopeName's Library. Private to this bot: files and pictures you sent, plus files, pages, links and results it made. Tap to open or preview. Long-press or use the buttons to share, pin, rename or delete."
+            else "Every bot's Library in one place. Each item shows its name, size, date, chat and turn. Pick a bot below to see only its private items.",
             13.5f, palette.textSecondary
         ))
 
@@ -951,7 +952,7 @@ class LibraryActivity : RookScreen("Library") {
         val filtered = LibraryRules.filterEntries(scoped, kindFilter, query, names)
         if (filtered.isEmpty()) {
             val empty = when {
-                scoped.isEmpty() -> if (perBot) "$scopeName's Library is empty. Files, images, pages and results this bot makes appear here." else "No Library items yet. Files, images, pages and results each bot makes appear here."
+                scoped.isEmpty() -> if (perBot) "$scopeName's Library is empty. Send a picture or PDF in chat, or ask $scopeName to make a file." else "No Library items yet. Send a picture or PDF in chat, or ask a bot to make a file."
                 query.isNotBlank() -> "No items match \"$query\" in $scopeName's Library."
                 else -> "No ${LibraryRules.typeChips.firstOrNull { it.first == kindFilter }?.second?.lowercase(Locale.US) ?: "items"} in $scopeName's Library."
             }
@@ -979,7 +980,8 @@ class LibraryActivity : RookScreen("Library") {
                 t.ellipsize = android.text.TextUtils.TruncateAt.END
                 head.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                 pc.addView(head)
-                pc.addView(label("${LibraryRules.kindLabel(item.kind)} · ${names[item.botId] ?: "Rook"} · pinned", 11.5f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+                pc.addView(label("${LibraryRules.kindLabel(item.kind)} · ${names[item.botId] ?: "Rook"} · pinned${if (item.bytes > 0L) " · ${LibraryRules.sizeText(item.bytes)}" else ""}", 11.5f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+                if (item.chatTitle.isNotBlank()) pc.addView(label("Sent in ${item.chatTitle}", 11f, palette.textSecondary).apply { layoutParams = gapTop(2) })
                 pc.setOnClickListener { openItem(item) }
                 pc.setOnLongClickListener { showItemMenu(item); true }
                 row.addView(pc)
@@ -1070,6 +1072,18 @@ class LibraryActivity : RookScreen("Library") {
         title.ellipsize = android.text.TextUtils.TruncateAt.END
         titles.addView(title)
         titles.addView(label("${LibraryRules.kindLabel(item.kind)} · $botName · ${BotUi.date(item.at)}", 12f, palette.textSecondary).apply { layoutParams = gapTop(2) })
+        if (item.bytes > 0L || item.mime.isNotBlank()) {
+            val bits = listOfNotNull(if (item.bytes > 0L) LibraryRules.sizeText(item.bytes) else null, item.mime.takeIf { it.isNotBlank() }).joinToString(" · ")
+            titles.addView(label(bits, 11.5f, palette.textSecondary).apply { layoutParams = gapTop(2) })
+        }
+        if (item.chatTitle.isNotBlank() || item.turnText.isNotBlank()) {
+            val from = (if (item.source == "made") "Made in " else "Sent in ") + (item.chatTitle.ifBlank { "Chat" })
+            val origin = if (item.turnText.isNotBlank()) "$from: ${item.turnText.take(80)}" else from
+            val ot = label(origin, 11.5f, palette.textSecondary)
+            ot.maxLines = 2
+            ot.ellipsize = android.text.TextUtils.TruncateAt.END
+            titles.addView(ot.apply { layoutParams = gapTop(2) })
+        }
         head.addView(titles, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         c.addView(head)
         val fact = factFor(item)
@@ -1079,6 +1093,17 @@ class LibraryActivity : RookScreen("Library") {
             ft.ellipsize = android.text.TextUtils.TruncateAt.END
             c.addView(ft, gapTop(6))
         }
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val openBtn = button("Open")
+        openBtn.setOnClickListener { openItem(item) }
+        val shareBtn = button("Share", false)
+        shareBtn.setOnClickListener { shareItem(item) }
+        val delBtn = button("Delete", false)
+        delBtn.setOnClickListener { deleteDialog(item) }
+        actions.addView(openBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        actions.addView(shareBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(6) })
+        actions.addView(delBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        c.addView(actions, gapTop(8))
         c.isClickable = true
         c.setOnClickListener { openItem(item) }
         c.setOnLongClickListener { showItemMenu(item); true }
@@ -1101,8 +1126,31 @@ class LibraryActivity : RookScreen("Library") {
         }
     }
 
+    private fun shareItem(item: LibraryEntry) {
+        when (item.kind) {
+            LibraryRules.FILE, LibraryRules.IMAGE -> {
+                val f = fileStore.find(item.ref)
+                if (f == null) { message = "That file is no longer in Rook's folder."; renderNow(); return }
+                message = FileIntents.share(this, f)
+                renderNow()
+            }
+            LibraryRules.PAGE, LibraryRules.LINK -> {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(ClipData.newPlainText(item.title, item.ref))
+                message = "Link copied: ${item.ref}"
+                renderNow()
+            }
+            else -> {
+                val cm = getSystemService(android.content.ClipboardManager::class.java)
+                cm?.setPrimaryClip(ClipData.newPlainText(item.title, item.ref.ifBlank { item.preview }))
+                message = "Copied \"${item.title}\"."
+                renderNow()
+            }
+        }
+    }
+
     private fun showItemMenu(item: LibraryEntry) {
-        val options = arrayOf(if (item.pinned) "Unpin" else "Pin", "Rename", "Delete")
+        val options = arrayOf(if (item.pinned) "Unpin" else "Pin", "Rename", "Share", "Delete")
         AlertDialog.Builder(this)
             .setTitle(item.title)
             .setItems(options) { _, which ->
@@ -1116,7 +1164,8 @@ class LibraryActivity : RookScreen("Library") {
                         renderNow()
                     }
                     1 -> renameDialog(item)
-                    2 -> deleteDialog(item)
+                    2 -> shareItem(item)
+                    3 -> deleteDialog(item)
                 }
             }
             .show()

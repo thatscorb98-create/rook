@@ -1,11 +1,12 @@
 'use strict';
 // Safe bridge between the window and the main process. The window never touches Node or files directly.
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 const Skills = require('../lib/skills');
 const Library = require('../lib/library');
 const Nav = require('../lib/nav');
 const RunQueue = require('../lib/run-queue');
+const Media = require('../lib/media');
 
 contextBridge.exposeInMainWorld('rook', {
   init: () => ipcRenderer.invoke('rook:init'),
@@ -36,6 +37,19 @@ contextBridge.exposeInMainWorld('rook', {
   libraryPin: (id, pinned) => ipcRenderer.invoke('rook:libraryPin', { id, pinned: !!pinned }),
   libraryRename: (id, title) => ipcRenderer.invoke('rook:libraryRename', { id, title }),
   libraryDelete: (id) => ipcRenderer.invoke('rook:libraryDelete', { id }),
+  libraryView: (id) => ipcRenderer.invoke('rook:libraryView', { id }),
+  libraryThumb: (id) => ipcRenderer.invoke('rook:libraryThumb', { id }),
+  libraryOpen: (id) => ipcRenderer.invoke('rook:libraryOpen', { id }),
+  librarySaveAs: (id) => ipcRenderer.invoke('rook:librarySaveAs', { id }),
+  libraryShare: (id) => ipcRenderer.invoke('rook:libraryShare', { id }),
+  visionSwitch: (botId, providerKey) => ipcRenderer.invoke('rook:visionSwitch', { botId, providerKey }),
+  attachLimits: Media.limitsLine(),
+  attachDropped: (files) => {
+    const paths = Array.from(files || []).map((f) => {
+      try { return webUtils.getPathForFile(f); } catch (e) { try { return f && f.path ? f.path : ''; } catch (e2) { return ''; } }
+    }).filter(Boolean);
+    return ipcRenderer.invoke('rook:attachDropped', { paths });
+  },
   saveResult: (text, title) => ipcRenderer.invoke('rook:saveResult', { text, title }),
   groupsGet: () => ipcRenderer.invoke('rook:groupsGet'),
   groupsCreate: (payload) => ipcRenderer.invoke('rook:groupsCreate', payload),
@@ -50,7 +64,7 @@ contextBridge.exposeInMainWorld('rook', {
   libraryGrouped: (items, now) => Library.grouped(items, now),
   libraryPinned: (items) => Library.pinned(items),
   libraryUnpinned: (items) => Library.unpinned(items),
-  libraryFact: (item) => Library.factFor(item),
+  libraryFact: (item) => Library.factFor(item, { bytes: Number(item && item.bytes) || undefined }),
   libraryHost: (url) => Library.host(url),
   deleteFact: (id) => ipcRenderer.invoke('rook:deleteFact', { id }),
   syncNow: () => ipcRenderer.invoke('rook:syncNow'),

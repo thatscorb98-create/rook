@@ -16,6 +16,7 @@ const Prompt = require('../lib/prompt');
 const Memory = require('../lib/memory');
 const Files = require('../lib/files');
 const Readers = require('../lib/readers');
+const Media = require('../lib/media');
 const Viewer = require('../lib/viewer');
 const Tools = require('../lib/tools');
 const GitHub = require('../lib/github');
@@ -714,6 +715,127 @@ function endpointsFor(hasImages, botChoice = '') {
   return BotModel.resolve(Endpoints.forAttachments(all, false), botChoice, false);
 }
 
+// ---- Piece 65: media helpers ----
+function allEndpointsForMode() {
+  return mode === ABLITERATED ? keysLib.endpointsForMode(mode, keys, localModel.endpoint()) : providerStore.withBuiltins(keysLib.normalEndpoints(keys));
+}
+
+/** Decides vision capability for the chosen bot model and offers a vision model when it has none. */
+function visionPlanFor(botChoice = '') {
+  const all = allEndpointsForMode();
+  if (mode === ABLITERATED) {
+    const vision = Endpoints.forAttachments(all, true);
+    return { ok: vision.length > 0, chosen: null, offer: null, endpoints: vision, all };
+  }
+  const want = BotModel.keyOfChoice(botChoice);
+  const chosen = want ? all.find((e) => BotModel.key(e) === want) : null;
+  const visionAll = Endpoints.forAttachments(all, true);
+  if (chosen && !chosen.supportsImages) {
+    const offer = visionAll.find((e) => BotModel.key(e) !== BotModel.key(chosen)) || visionAll[0] || null;
+    return { ok: false, chosen, offer, endpoints: [], all: all, reason: 'chosen' };
+  }
+  if (chosen && chosen.supportsImages) {
+    return { ok: true, chosen, endpoints: [chosen, ...visionAll.filter((e) => BotModel.key(e) !== BotModel.key(chosen))], all: all };
+  }
+  if (visionAll.length) return { ok: true, chosen: visionAll[0], endpoints: visionAll, all: all };
+  return { ok: false, chosen: null, offer: null, endpoints: [], all: all, reason: 'none' };
+}
+
+function attachmentNeedsVision(a) {
+  if (!a) return false;
+  if (a.kind === 'image') return true;
+  if (String(a.mime || '').startsWith('image/') && a.base64) return true;
+  if (a.docInfo && a.docInfo.scanned && Array.isArray(a.docInfo.pageImages) && a.docInfo.pageImages.length) return true;
+  return false;
+}
+
+/** Builds model-facing attachments from prepared picker objects. No model call happens here. */
+function modelAttachmentsFor(atts) {
+  const out = [];
+  for (const a of Array.isArray(atts) ? atts : []) {
+    if (!a || a.noModel) continue;
+    if (a.kind === 'image' && a.base64) {
+      out.push({ name: a.name, mime: a.mime || 'image/jpeg', base64: a.base64, kind: 'image' });
+      continue;
+    }
+    if (a.kind === 'pdf') {
+      if (a.text) out.push({ name: a.name, mime: 'text/plain', text: a.text, kind: 'pdf' });
+      const info = a.docInfo;
+      if (info && info.scanned && Array.isArray(info.pageImages)) {
+        info.pageImages.slice(0, 3).forEach((img, i) => {
+          if (img && img.base64) out.push({ name: `${a.name} page ${i + 1}`, mime: img.mime || 'image/jpeg', base64: img.base64, kind: 'image' });
+        });
+      }
+      continue;
+    }
+    if (a.text) out.push({ name: a.name, mime: 'text/plain', text: a.text, kind: a.kind || 'text' });
+  }
+  return out;
+}
+
+function displayAttachmentsFor(atts) {
+  return (Array.isArray(atts) ? atts : []).map((a) => ({
+    name: String(a.name || 'file'), bytes: Number(a.bytes) || 0, kind: String(a.kind || 'other'),
+    size: (a.card && a.card.size) || Media.sizeLabel(a.bytes), label: (a.card && a.card.label) || 'File',
+    thumb: mediaThumb(a),
+  }));
+}
+
+function mediaThumb(a) {
+  if (a && a.card && a.card.thumb) return String(a.card.thumb);
+  if (a && a.kind === 'image' && a.base64) return `data:${a.mime || 'image/jpeg'};base64,${a.base64}`;
+  return '';
+}
+
+/** Saves picked/dropped originals into Rook's folder and returns prepared attachment cards. */
+async function preparePickedPaths(paths) {
+  const attachments = [];
+  const errors = [];
+  for (const p of (Array.isArray(paths) ? paths : []).slice(0, 6)) {
+    let r = null;
+    try { r = await Readers.prepareFile(p); } catch (e) { r = { error: 'I could not read that file.' }; }
+    if (!r || r.error) { errors.push((r && r.error) || 'I could not read that file.'); continue; }
+    let savedName = '';
+    try {
+      const buf = fs.readFileSync(p);
+      const saved = files.saveSharedBytes(r.name, buf);
+      if (saved && saved.ok) savedName = path.basename(saved.file);
+    } catch (e) { /* card still shows and the model can still read the copy in memory */ }
+    attachments.push({
+      name: r.name, mime: r.mime, kind: r.kind, bytes: r.bytes,
+      base64: r.attachment && r.attachment.base64 ? r.attachment.base64 : '',
+      text: r.attachment && r.attachment.text ? r.attachment.text : '',
+      noModel: !!(r.attachment && r.attachment.noModel),
+      directLine: r.directLine || '', docInfo: r.docInfo || null,
+      card: r.card, savedName,
+    });
+  }
+  return { attachments, errors };
+}
+
+function registerAttachmentLibrary(atts, botId, bot, opts, promptText) {
+  if (mode !== NORMAL || !Array.isArray(atts) || !atts.length) return;
+  const chatTitle = opts.chatTitle || (Number(botId) === 1 ? 'Chat' : (bot && bot.name) || 'Chat');
+  const turnText = String(promptText || '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Read the attached file';
+  for (const a of atts) {
+    try {
+      const kind = (a.kind === 'image' || String(a.mime || '').startsWith('image/')) ? Library.IMAGE : Library.FILE;
+      syncService.recordLibraryItem({
+        botId: Number(botId) || 1, kind, title: String(a.name || 'file'), ref: String(a.savedName || ''),
+        preview: a.kind === 'image' ? '' : (a.card && a.card.label) || a.kind || 'File',
+        createdAt: Date.now(), source: 'sent', bytes: Number(a.bytes) || 0, mime: String(a.mime || ''),
+        chatTitle, turnText,
+      }).catch(() => {});
+    } catch (e) { /* library record is best effort; the file card still shows */ }
+  }
+}
+
+function pdfSummaryLine(a, lookedAtPictures) {
+  if (!a || !a.docInfo) return '';
+  const d = a.docInfo;
+  return Media.docSummary({ name: a.name, kind: 'pdf', pages: d.pages, readPages: d.readCount, unreadablePages: d.unreadablePages, scanned: d.scanned, lookedAtPictures });
+}
+
 /** One model call with the same 45 second budget and health/recent recording as the phone. */
 async function modelChatHealth(ep, system, messages, opts = {}) {
   const { purpose = 'Chat', ...rest } = opts || {};
@@ -997,29 +1119,74 @@ async function runTurn(text, attachments, retry, opts = {}) {
       return { ok: true, text: reply };
     }
   }
-  if (!retry && !lrwMode && !opts.triggerRun) sendEvent({ type: 'user', text: String(text || ''), attachments: (attachments || []).map((a) => a.name) });
-  if (lrwMode && opts.notice) sendEvent({ type: 'lrwNotice', text: opts.notice });
+  const atts = Array.isArray(attachments) ? attachments : [];
   const rookBot = activeBots().find((b) => Number(b.id) === runBotId) || activeBots().find((b) => Number(b.id) === 1) || { name: runBotName, model: '' };
+  if (!retry && !lrwMode && !opts.triggerRun) sendEvent({ type: 'user', text: String(text || ''), attachments: displayAttachmentsFor(atts) });
+  if (lrwMode && opts.notice) sendEvent({ type: 'lrwNotice', text: opts.notice });
+  if (!retry) registerAttachmentLibrary(atts, runBotId, rookBot, opts, shownText);
+
+  const finishPlainReply = (reply, isError, extra = {}) => {
+    if (!retry) sessions[activeMode].push({ role: 'user', content: String(text || ''), at: Date.now(), attachments: atts });
+    sessions[activeMode].push({ role: 'assistant', content: reply, at: Date.now(), error: !!isError });
+    if (isNormal) {
+      if (!retry) memory.saveMessage('user', shownText || 'Read the attached file');
+      if (!isError) memory.saveMessage('assistant', reply);
+    }
+    if (isError) sendEvent({ type: 'error', text: reply });
+    else {
+      sendEvent({ type: 'final', text: reply, meta: { job: shownText || 'Read the attached file', steps: [] }, ...extra });
+      sendEvent({ type: 'done' });
+    }
+    return { ok: true, text: reply, ...extra };
+  };
+
+  // Piece 65: size, permission gate, no-model cards and vision capability are checked before any model call.
+  if (atts.length) {
+    for (const a of atts) {
+      const tooBig = Media.checkSize(a.name, a.kind, a.bytes);
+      if (tooBig) return finishPlainReply(tooBig, true);
+    }
+    for (const a of atts) {
+      const blockedLine = Media.blockedForAttachment(rookBot, a.name, a.mime, attachmentNeedsVision(a));
+      if (blockedLine) return finishPlainReply(blockedLine, true);
+    }
+  }
+  const modelAtts = modelAttachmentsFor(atts);
+  const needsVision = atts.some(attachmentNeedsVision) || modelAtts.some((a) => a.base64);
+  let visionPlan = null;
+  if (needsVision) {
+    visionPlan = visionPlanFor(String(rookBot.model || ''));
+    if (!visionPlan.ok) {
+      const offer = visionPlan.offer;
+      const line = Media.visionUnsupportedLine() + (offer ? ' ' + Media.visionOfferLine(offer.displayName) : '') + ' i saved the file in this bot\'s Library.';
+      const visionOffer = offer ? { key: BotModel.key(offer), label: offer.displayName, model: offer.model } : null;
+      return finishPlainReply(line, false, visionOffer ? { visionOffer } : {});
+    }
+  }
+  const noModelLines = atts.filter((a) => a.noModel || (!a.base64 && !a.text && !(a.docInfo && a.docInfo.text))).map((a) => a.directLine).filter(Boolean);
+  const scannedPdfs = atts.filter((a) => a.docInfo && a.docInfo.scanned);
+  if (!modelAtts.length) {
+    const line = [...new Set(noModelLines)].join('\n') || 'i could not read that file. i saved it in this bot\'s Library so you can open it later.';
+    return finishPlainReply(line, false);
+  }
   const botChoice = String(rookBot.model || '');
   const turnPurpose = BotModel.purpose(lrwMode ? 'Workshop' : 'Chat', rookBot.name || 'Rook', botChoice);
-  const eps = endpointsFor((attachments || []).some((a) => a.base64), botChoice);
+  const eps = visionPlan ? visionPlan.endpoints : endpointsFor(false, botChoice);
   if (eps.length === 0) {
-    const msg = (attachments || []).some((a) => a.base64)
-      ? 'I could not read that image: no model on this computer can take images. Check the Gemini key in this build.'
+    const msg = needsVision
+      ? Media.visionUnsupportedLine() + ' i saved the file in this bot\'s Library.'
       : activeMode === ABLITERATED
         ? 'Abliterated mode needs its built-in Kitani key. This build has no Kitani key.'
         : 'This build has no built-in model key, so Normal mode cannot answer. Rebuild with the repo secrets set.';
-    sessions[activeMode].push({ role: 'assistant', content: msg, error: true });
-    sendEvent({ type: 'error', text: msg });
-    return { ok: true };
+    return finishPlainReply(msg, true);
   }
 
   const historySnapshot = sessions[activeMode]
     .filter((m) => !m.error && m.role)
     .map((m) => ({ role: m.role, content: m.content, attachments: m.attachments || [] }));
-  historySnapshot.push({ role: 'user', content: modelText, attachments: attachments || [] });
+  historySnapshot.push({ role: 'user', content: modelText, attachments: modelAtts });
   if (!retry && !opts.triggerRun) {
-    sessions[activeMode].push({ role: 'user', content: String(text || ''), at: Date.now(), attachments: attachments || [] });
+    sessions[activeMode].push({ role: 'user', content: String(text || ''), at: Date.now(), attachments: modelAtts });
   }
 
   if (isNormal && !lrwMode && !opts.queueRowId && runQueue.findActive(runBotId, shownText || 'Read the attached file')) {
@@ -1120,7 +1287,17 @@ async function runTurn(text, attachments, retry, opts = {}) {
     keys,
     ownEmail,
     approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Chat' }),
-    libraryAdd: (item) => syncService.recordLibraryItem(item),
+    libraryAdd: (item) => {
+      let madeBytes = 0; let madeMime = '';
+      try {
+        if (item && item.ref) { const f = files.find(item.ref); if (f) { madeBytes = fs.statSync(f).size; madeMime = Files.mimeFor(item.ref); } }
+      } catch (e) { /* size stays unknown */ }
+      return syncService.recordLibraryItem({
+        ...(item || {}), source: 'made', bytes: madeBytes, mime: madeMime,
+        chatTitle: opts.chatTitle || (runBotId === 1 ? 'Chat' : rookBot.name || 'Chat'),
+        turnText: String(shownText || 'Made a file').replace(/\s+/g, ' ').trim().slice(0, 120),
+      });
+    },
     onFileMade: (file) => {
       let bytes = 0;
       try { bytes = fs.statSync(file).size; } catch (e) { /* file card still shows */ }
@@ -1146,7 +1323,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
   try {
     let finalText = await Agent.run({
       endpoints: eps,
-      system: systemFor(modelText, (attachments || []).some((a) => a.base64), lrwMode, locBlock),
+      system: systemFor(modelText, needsVision, lrwMode, locBlock),
       history: historySnapshot,
       tools: runner,
       maxSteps: lrwMode ? 24 : 12,
@@ -1185,6 +1362,12 @@ async function runTurn(text, attachments, retry, opts = {}) {
       },
     });
     finalText = Agent.visibleAnswer(finalText);
+    const extraLines = [];
+    for (const a of scannedPdfs) if (a.docInfo && a.docInfo.scanned) extraLines.push(pdfSummaryLine(a, true));
+    for (const a of atts) if (a.kind === 'pdf' && a.docInfo && !a.docInfo.scanned) extraLines.push(pdfSummaryLine(a, false));
+    for (const line of noModelLines) if (!extraLines.includes(line)) extraLines.push(line);
+    const cleanExtras = extraLines.map((x) => String(x || '').trim()).filter(Boolean);
+    if (cleanExtras.length && !cleanExtras.some((x) => finalText.includes(x))) finalText = finalText.trimEnd() + '\n\n' + cleanExtras.join('\n');
     if (team && team.helperCount() > 0) {
       const block = team.reportBlock();
       if (block && !finalText.includes('helpers came back with a real source')) finalText = finalText.trimEnd() + '\n\n' + block;
@@ -1667,7 +1850,111 @@ function registerIpc() {
   ipcMain.handle('rook:libraryRename', async (e, { id, title } = {}) => syncService.libraryRename(id, title));
   ipcMain.handle('rook:libraryDelete', async (e, { id } = {}) => {
     if (mode === ABLITERATED) return { ok: false, error: 'Library is off in Abliterated mode.' };
-    return syncService.libraryDelete(id);
+    if (!id) return { ok: false, error: 'That Library item was not found.' };
+    const item = syncService.libraryItems().find((x) => String(x.id) === String(id));
+    const res = await syncService.libraryDelete(id);
+    if (res && res.ok && item && (item.kind === Library.FILE || item.kind === Library.IMAGE) && item.ref) {
+      const stillUsed = syncService.libraryItems().some((x) => x.ref === item.ref && (x.kind === Library.FILE || x.kind === Library.IMAGE));
+      const target = files.find(item.ref);
+      if (!stillUsed && target) { try { fs.unlinkSync(target); } catch (err) { /* file may already be gone */ } }
+      try {
+        const db = store.load();
+        if (Array.isArray(db.files)) {
+          const next = db.files.filter((f) => f.name !== item.ref);
+          if (next.length !== db.files.length) { db.files = next; store.save(); }
+        }
+      } catch (err) { /* best effort */ }
+    }
+    return res;
+  });
+  ipcMain.handle('rook:libraryView', async (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Library is off in Abliterated mode.' };
+    const item = syncService.libraryItems().find((x) => String(x.id) === String(id));
+    if (!item) return { ok: false, error: 'That Library item was not found.' };
+    if (item.kind === Library.PAGE || item.kind === Library.LINK) {
+      return { ok: false, error: 'This is a link item. Use Copy link or Open link.' };
+    }
+    if (item.kind === Library.RESULT) {
+      const text = String(item.ref || item.preview || '');
+      return { ok: true, kind: 'text', name: item.title, type: 'Result', bytes: Buffer.byteLength(text, 'utf8'), text };
+    }
+    const target = item.ref ? files.find(item.ref) : null;
+    if (!target) return { ok: false, error: 'That file is no longer in Rook\'s folder.' };
+    const r = await Viewer.viewFile(target);
+    return r && r.ok === false ? r : { ...r, ok: true, title: item.title };
+  });
+  ipcMain.handle('rook:libraryThumb', async (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false };
+    const item = syncService.libraryItems().find((x) => String(x.id) === String(id));
+    if (!item || !item.ref || item.kind !== Library.IMAGE) return { ok: false };
+    const target = files.find(item.ref);
+    if (!target) return { ok: false };
+    const ext = path.extname(target).slice(1).toLowerCase();
+    if (!['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'].includes(ext)) return { ok: false };
+    if (fs.statSync(target).size > 8 * 1024 * 1024) return { ok: false };
+    try {
+      const mime = ext === 'jpg' ? 'image/jpeg' : ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : ext === 'gif' ? 'image/gif' : ext === 'bmp' ? 'image/bmp' : 'image/jpeg';
+      return { ok: true, dataUrl: `data:${mime};base64,${fs.readFileSync(target).toString('base64')}` };
+    } catch (err) { return { ok: false }; }
+  });
+  ipcMain.handle('rook:libraryOpen', async (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Library is off in Abliterated mode.' };
+    const item = syncService.libraryItems().find((x) => String(x.id) === String(id));
+    if (!item) return { ok: false, error: 'That Library item was not found.' };
+    if (item.kind === Library.PAGE || item.kind === Library.LINK) {
+      if (!/^https?:\/\//i.test(String(item.ref || ''))) return { ok: false, error: 'That link cannot open.' };
+      try { await shell.openExternal(item.ref); return { ok: true }; } catch (err) { return { ok: false, error: 'Could not open the link.' }; }
+    }
+    const target = item.ref ? files.find(item.ref) : null;
+    if (!target) return { ok: false, error: 'That file is no longer in Rook\'s folder.' };
+    const err = await shell.openPath(target);
+    return err ? { ok: false, error: 'Could not open that file.' } : { ok: true };
+  });
+  ipcMain.handle('rook:librarySaveAs', async (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Library is off in Abliterated mode.' };
+    const item = syncService.libraryItems().find((x) => String(x.id) === String(id));
+    if (!item) return { ok: false, error: 'That Library item was not found.' };
+    const target = (item.kind === Library.FILE || item.kind === Library.IMAGE) && item.ref ? files.find(item.ref) : null;
+    if (!target && item.kind !== Library.RESULT && item.kind !== Library.PAGE && item.kind !== Library.LINK) return { ok: false, error: 'That file is no longer in Rook\'s folder.' };
+    try {
+      const out = await dialog.showSaveDialog(win, { title: 'Save a copy', defaultPath: item.ref || item.title || 'file' });
+      if (out.canceled || !out.filePath) return { ok: false, canceled: true, error: 'Save canceled.' };
+      if (target) fs.copyFileSync(target, out.filePath);
+      else fs.writeFileSync(out.filePath, String(item.ref || item.preview || ''), 'utf8');
+      return { ok: true, filePath: out.filePath, message: `Saved a copy as ${path.basename(out.filePath)}.` };
+    } catch (err) { return { ok: false, error: 'Could not save that copy.' }; }
+  });
+  ipcMain.handle('rook:libraryShare', async (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Library is off in Abliterated mode.' };
+    const item = syncService.libraryItems().find((x) => String(x.id) === String(id));
+    if (!item) return { ok: false, error: 'That Library item was not found.' };
+    if (item.kind === Library.PAGE || item.kind === Library.LINK) {
+      clipboard.writeText(String(item.ref || ''));
+      return { ok: true, message: 'Link copied.' };
+    }
+    const target = item.ref ? files.find(item.ref) : null;
+    if (!target) {
+      clipboard.writeText(String(item.ref || item.preview || ''));
+      return { ok: true, message: 'Copied the text.' };
+    }
+    shell.showItemInFolder(target);
+    return { ok: true, message: 'Shown in its folder so you can share it.' };
+  });
+  ipcMain.handle('rook:visionSwitch', async (e, { botId, providerKey } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Models: off' };
+    const db = store.load();
+    const list = Array.isArray(db.bots) ? db.bots : [];
+    const cur = list.find((b) => Number(b.id) === Number(botId || 1));
+    if (!cur) return { ok: false, error: 'That bot no longer exists.' };
+    const key = String(providerKey || '').trim().toLowerCase();
+    const all = allEndpointsForMode();
+    const ep = all.find((x) => BotModel.key(x) === key);
+    if (!ep || !ep.supportsImages) return { ok: false, error: 'That model cannot look at pictures.' };
+    cur.model = key;
+    store.save();
+    syncService.requestSync();
+    sendEvent({ type: 'botsUpdated' });
+    return { ok: true, bot: cur, message: `Switched to ${ep.displayName} — ${ep.model}.` };
   });
 
   ipcMain.handle('rook:saveResult', async (e, { text, title, botId } = {}) => {
@@ -1983,42 +2270,26 @@ function registerIpc() {
   });
 
   ipcMain.handle('rook:pickAttachments', async () => {
+    if (busy) return { ok: true, attachments: [], errors: ['Wait for the current task to finish first.'] };
     const res = await dialog.showOpenDialog(win, {
       title: 'Attach files for Rook',
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: 'Readable files', extensions: ['txt', 'md', 'csv', 'tsv', 'json', 'log', 'xlsx', 'pdf', 'docx', 'png', 'jpg', 'jpeg', 'webp', 'gif'] },
+        { name: 'Readable files', extensions: ['txt', 'md', 'csv', 'tsv', 'json', 'log', 'html', 'htm', 'xlsx', 'pdf', 'docx', 'png', 'jpg', 'jpeg', 'webp', 'gif'] },
+        { name: 'Pictures, PDFs, audio and video', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp', 'pdf', 'mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'mp4', 'mkv', 'mov', 'avi', 'webm', 'm4v'] },
         { name: 'All files', extensions: ['*'] },
       ],
     });
-    if (res.canceled || !res.filePaths.length) return { ok: true, attachments: [], errors: [] };
-    const attachments = [];
-    const errors = [];
-    for (const p of res.filePaths.slice(0, 6)) {
-      const r = await Readers.attachmentForChat(p);
-      if (r.error) errors.push(r.error);
-      else if (r.attachment) {
-        attachments.push(r.attachment);
-        if (r.kind === 'IMAGE') {
-          try {
-            const saved = files.saveSharedBytes(path.basename(p), fs.readFileSync(p));
-            if (saved.ok) {
-              sendEvent({ type: 'file', name: path.basename(saved.file), path: saved.file });
-              if (mode === NORMAL) {
-                const db = store.load();
-                if (!Array.isArray(db.files)) db.files = [];
-                if (!db.files.some((f) => f.name === path.basename(saved.file))) {
-                  db.files.push({ name: path.basename(saved.file), botId: 1, createdAt: Date.now() });
-                  store.save();
-                  syncService.requestSync();
-                }
-              }
-            }
-          } catch (e) { /* still send the picture */ }
-        }
-      }
-    }
-    return { ok: true, attachments, errors };
+    if (res.canceled || !res.filePaths.length) return { ok: true, attachments: [], errors: [], limits: Media.limitsLine() };
+    const prepared = await preparePickedPaths(res.filePaths);
+    return { ok: true, attachments: prepared.attachments, errors: prepared.errors, limits: Media.limitsLine() };
+  });
+  ipcMain.handle('rook:attachDropped', async (e, { paths } = {}) => {
+    if (busy) return { ok: true, attachments: [], errors: ['Wait for the current task to finish first.'] };
+    if (mode === ABLITERATED) return { ok: true, attachments: [], errors: ['Attach from the button in Abliterated mode. Nothing is kept.'] };
+    const list = (Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string' && p && fs.existsSync(p) && fs.statSync(p).isFile());
+    const prepared = await preparePickedPaths(list);
+    return { ok: true, attachments: prepared.attachments, errors: prepared.errors.length ? prepared.errors : (list.length === 0 ? ['Drop a file from your computer onto the chat.'] : []), limits: Media.limitsLine() };
   });
 
   ipcMain.handle('rook:openUrl', async (e, { url }) => {

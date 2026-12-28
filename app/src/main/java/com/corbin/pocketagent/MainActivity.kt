@@ -66,8 +66,11 @@ import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.BufferedInputStream
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.ZipInputStream
 import kotlin.coroutines.resume
 
 class MainActivity : AppCompatActivity() {
@@ -140,6 +143,8 @@ class MainActivity : AppCompatActivity() {
     private var pendingAttachments: List<Attachment> = emptyList()
     private var pendingPrompt: String = ""
     private var pickResult: CompletableDeferred<AttachmentPack?>? = null
+    private var cameraFile: File? = null
+    private var lastAttachmentSend: Triple<String, List<Attachment>, String>? = null
     private var openResultId: Long = -1L
     private var deliveringResults = false
     private var notifPermContinuation: kotlinx.coroutines.CancellableContinuation<Boolean>? = null
@@ -307,17 +312,42 @@ class MainActivity : AppCompatActivity() {
         override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
-    private val attachLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    private fun completePick(pack: AttachmentPack?) {
         val deferred = pickResult
         pickResult = null
-        if (deferred == null) return@registerForActivityResult
-        if (uri == null) {
-            deferred.complete(null)
-            return@registerForActivityResult
-        }
+        if (deferred != null && !deferred.isCompleted) deferred.complete(pack)
+    }
+
+    private fun readPickedUri(uri: Uri?, mimeHint: String? = null) {
+        if (uri == null) { completePick(null); return }
         lifecycleScope.launch {
-            val att = withContext(Dispatchers.IO) { readAttachmentPack(uri) }
-            deferred.complete(att)
+            val att = withContext(Dispatchers.IO) { readAttachmentPack(uri, mimeHint) }
+            completePick(att)
+        }
+    }
+
+    private val attachLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        readPickedUri(uri)
+    }
+
+    private val galleryLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        readPickedUri(uri, "image/*")
+    }
+
+    private val cameraLauncher = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val file = cameraFile
+        cameraFile = null
+        if (!ok || file == null || !file.isFile) { completePick(null); return@registerForActivityResult }
+        lifecycleScope.launch {
+            val name = "photo_${System.currentTimeMillis()}.jpg"
+            val att = withContext(Dispatchers.IO) {
+                val raw = file.readBytes()
+                val saved = fileStore.saveSharedBytes(name, raw)
+                val savedName = saved.file?.name ?: name
+                readAttachmentBytes(raw, name, "image/jpeg", savedName)
+            }
+            runCatching { file.delete() }
+            completePick(att)
         }
     }
 
@@ -461,6 +491,7 @@ class MainActivity : AppCompatActivity() {
         adapter.onSharePage = { text -> sharePageFromAnswer(text) }
         adapter.onSaveResult = { text -> saveResultToLibrary(text) }
         adapter.onDeleteItem = { index -> deleteBubble(index) }
+        adapter.onVisionSwitch = { key -> onVisionSwitchTapped(key) }
         chatList.layoutManager = LinearLayoutManager(this)
         chatList.adapter = adapter
         adapter.imageLoader = { name -> fileStore.find(name) }
@@ -705,7 +736,7 @@ class MainActivity : AppCompatActivity() {
         sendButton.setOnClickListener { send() }
         attachButton.setOnClickListener {
             lifecycleScope.launch {
-                val pack = pickAttachments()
+                val pack = pickWithChooser()
                 if (pack != null) {
                     if (pack.error != null) {
                         store.items().add(UiItem.Agent(pack.error, true))
@@ -906,6 +937,7 @@ class MainActivity : AppCompatActivity() {
         adapter.onSharePage = null
         adapter.onSaveResult = null
         adapter.onDeleteItem = null
+        adapter.onVisionSwitch = null
         adapter.imageLoader = null
         AskBridge.show = null
         adapter.onApprovalDecide = null
@@ -1693,12 +1725,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateAttachStatus() {
-        val list = pendingAttachments
+        val list = pendingAttachments.filter { !it.hidden }
         if (list.isEmpty()) {
             attachStatus.visibility = View.GONE
             attachStatus.text = ""
         } else {
-            attachStatus.text = "Attached: ${list.joinToString(", ") { it.name }} (tap to remove)"
+            attachStatus.text = "Attached: ${list.joinToString(", ") { "${it.name} (${MediaRules.sizeLabel(it.bytes)})" }} (tap to remove)\n" + AttachmentRules.limitsLine()
             attachStatus.visibility = View.VISIBLE
         }
     }
@@ -1718,17 +1750,19 @@ class MainActivity : AppCompatActivity() {
         openTaskBar.visibility = View.VISIBLE
     }
 
+    private val openMimeTypes = arrayOf(
+        "image/*", "application/pdf", "text/*", "application/json", "application/x-yaml", "application/octet-stream",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/msword", "audio/*", "video/*"
+    )
+
     private suspend fun pickAttachments(): AttachmentPack? {
         if (pickResult != null) return null
         val deferred = CompletableDeferred<AttachmentPack?>()
         pickResult = deferred
-        attachLauncher.launch(arrayOf(
-            "image/*", "application/pdf", "text/*", "application/json", "application/x-yaml",
-            "application/octet-stream",
-            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-            "application/vnd.ms-excel"
-        ))
+        attachLauncher.launch(openMimeTypes)
         val result = withTimeoutOrNull(120_000) { deferred.await() }
         if (pickResult === deferred) pickResult = null
         if (result?.note != null && !store.isIncognito()) {
@@ -1738,24 +1772,98 @@ class MainActivity : AppCompatActivity() {
         return result
     }
 
-    /** Reads a shared or picked file: image, PDF pages, or plain text. Plain errors for the rest. */
-    private fun readAttachmentPack(uri: Uri, mimeHint: String? = null): AttachmentPack {
+    /** Attach button: camera, gallery or files, with the phone limits shown plainly. */
+    private suspend fun pickWithChooser(): AttachmentPack? {
+        if (pickResult != null) return null
+        val deferred = CompletableDeferred<AttachmentPack?>()
+        pickResult = deferred
+        var picked = false
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Attach a file")
+            .setMessage(AttachmentRules.limitsLine())
+            .setItems(arrayOf("Take a photo", "Choose from gallery", "Choose a file")) { _, which ->
+                when (which) {
+                    0 -> launchCamera()
+                    1 -> galleryLauncher.launch("image/*")
+                    else -> attachLauncher.launch(openMimeTypes)
+                }
+            }
+            .setNegativeButton("Cancel") { _, _ -> completePick(null) }
+            .setOnCancelListener { completePick(null) }
+            .create()
+        styleAlert(dialog)
+        picked = true
+        dialog.show()
+        if (!picked) { completePick(null); return null }
+        val result = withTimeoutOrNull(120_000) { deferred.await() }
+        if (pickResult === deferred) pickResult = null
+        runCatching { if (dialog.isShowing) dialog.dismiss() }
+        if (result?.note != null && !store.isIncognito()) {
+            store.items().add(UiItem.Agent(result.note))
+            notifyAndScroll()
+        }
+        return result
+    }
+
+    private fun launchCamera() {
+        try {
+            val dir = File(cacheDir, "camera").apply { mkdirs() }
+            val file = File(dir, "photo_${System.currentTimeMillis()}.jpg")
+            cameraFile = file
+            val uri = FileProvider.getUriForFile(this, "${packageName}.files", file)
+            cameraLauncher.launch(uri)
+        } catch (e: Exception) {
+            cameraFile = null
+            completePick(AttachmentPack(error = "No camera app is available on this phone."))
+        }
+    }
+
+    private fun readCapFor(name: String, mime: String): Pair<Long, AttachmentKind> {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        val k = when {
+            ext in setOf("xlsx", "pptx", "csv", "tsv", "json", "yaml", "yml") -> AttachmentKind.TEXT
+            ext == "docx" -> AttachmentKind.DOC
+            ext == "html" || ext == "htm" -> AttachmentKind.TEXT
+            else -> AttachmentRules.kind(mime, name)
+        }
+        val cap = when (k) {
+            AttachmentKind.IMAGE -> AttachmentRules.MAX_IMAGE_BYTES
+            AttachmentKind.PDF, AttachmentKind.DOC, AttachmentKind.TEXT -> AttachmentRules.MAX_DOC_BYTES
+            else -> AttachmentRules.MAX_OTHER_BYTES
+        }
+        return cap to k
+    }
+
+    /** Reads a shared or picked file: image, PDF, document, text, audio or video card. Plain errors for the rest. */
+    private fun readAttachmentPack(uri: Uri, mimeHint: String? = null, presetSavedName: String? = null): AttachmentPack {
         return try {
             var name = "shared file"
             contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                 if (c.moveToFirst()) name = c.getString(0)?.takeIf { it.isNotBlank() } ?: name
             }
             val mime = contentResolver.getType(uri) ?: mimeHint ?: FileStore.mimeFor(name)
-            val ext = name.substringAfterLast('.', "").lowercase()
-            if (MediaRules.isAudio(name, mime)) return AttachmentPack(error = MediaRules.AUDIO_LINE)
-            if (MediaRules.isVideo(name, mime)) return AttachmentPack(error = MediaRules.VIDEO_LINE)
-            if (ext in setOf("xlsx", "pptx", "csv", "tsv", "json", "yaml", "yml")) return readDataFile(uri, name, ext)
-            when (AttachmentRules.kind(mime, name)) {
-                AttachmentKind.IMAGE -> readImage(uri, name)
-                AttachmentKind.PDF -> readPdf(uri, name)
-                AttachmentKind.TEXT -> readTextFile(uri, name)
-                AttachmentKind.OTHER -> AttachmentPack(error = "I cannot read $name yet. I can read photos, screenshots, PDFs, text, Markdown, CSV, XLSX, PPTX, JSON and YAML files. Audio is not supported yet and video is not supported.")
+            val (cap, k) = readCapFor(name, mime)
+            val input = contentResolver.openInputStream(uri) ?: return AttachmentPack(error = "I could not open $name.")
+            val bytes = input.use { stream ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val n = stream.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > cap) return AttachmentPack(error = AttachmentRules.tooLargeFor(k, total) ?: AttachmentRules.tooLargeMessage())
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
             }
+            if (bytes.isEmpty()) return AttachmentPack(error = "That file is empty.")
+            val savedName = presetSavedName ?: run {
+                val saved = fileStore.saveSharedBytes(name, bytes)
+                if (!saved.ok || saved.file == null) return AttachmentPack(error = saved.message.removePrefix("Error: "))
+                saved.file.name
+            }
+            readAttachmentBytes(bytes, name, mime, savedName)
         } catch (e: SecurityException) {
             AttachmentPack(error = "I could not open that file: Android did not give access to it.")
         } catch (e: OutOfMemoryError) {
@@ -1765,12 +1873,97 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** Builds the card and model attachment from real bytes already saved in Rook's folder. */
+    private fun readAttachmentBytes(bytes: ByteArray, name: String, mime: String, savedName: String): AttachmentPack {
+        val ext = name.substringAfterLast('.', "").lowercase()
+        val baseKind = readCapFor(name, mime).second
+        AttachmentRules.tooLargeFor(baseKind, bytes.size.toLong())?.let { return AttachmentPack(error = it) }
+        if (baseKind == AttachmentKind.AUDIO || MediaRules.isAudio(name, mime)) {
+            val line = AttachmentRules.audioLine()
+            return AttachmentPack(
+                listOf(Attachment(name, mime, bytes = bytes.size.toLong(), kind = AttachmentKind.AUDIO, savedName = savedName, noModel = true, directLine = line)),
+                AttachmentKind.AUDIO, ""
+            )
+        }
+        if (baseKind == AttachmentKind.VIDEO || MediaRules.isVideo(name, mime)) {
+            val line = AttachmentRules.videoLine()
+            return AttachmentPack(
+                listOf(Attachment(name, mime, bytes = bytes.size.toLong(), kind = AttachmentKind.VIDEO, savedName = savedName, noModel = true, directLine = line)),
+                AttachmentKind.VIDEO, ""
+            )
+        }
+        if (ext in setOf("xlsx", "pptx", "csv", "tsv", "json", "yaml", "yml")) return readDataBytes(bytes, name, ext, savedName)
+        if (ext == "docx") return readDocxBytes(bytes, name, savedName)
+        if (ext == "html" || ext == "htm") {
+            val raw = String(bytes, 0, minOf(bytes.size, AttachmentRules.MAX_TEXT_BYTES), Charsets.UTF_8)
+            val text = stripHtml(raw).take(AttachmentRules.MAX_TEXT_CHARS)
+            if (text.isBlank()) return AttachmentPack(error = "That file is empty.")
+            return AttachmentPack(
+                listOf(Attachment(name, "text/plain", text = text, bytes = bytes.size.toLong(), kind = AttachmentKind.TEXT, savedName = savedName)),
+                AttachmentKind.TEXT, AttachmentRules.defaultPrompt(AttachmentKind.TEXT)
+            )
+        }
+        return when (AttachmentRules.kind(mime, name)) {
+            AttachmentKind.IMAGE -> readImageBytes(bytes, name, mime, savedName)
+            AttachmentKind.PDF -> readPdfBytes(bytes, name, savedName)
+            AttachmentKind.TEXT -> {
+                val text = String(bytes, 0, minOf(bytes.size, AttachmentRules.MAX_TEXT_BYTES), Charsets.UTF_8).take(AttachmentRules.MAX_TEXT_CHARS)
+                if (text.isBlank()) return AttachmentPack(error = "That file is empty.")
+                AttachmentPack(
+                    listOf(Attachment(name, "text/plain", text = text, bytes = bytes.size.toLong(), kind = AttachmentKind.TEXT, savedName = savedName)),
+                    AttachmentKind.TEXT, AttachmentRules.defaultPrompt(AttachmentKind.TEXT)
+                )
+            }
+            AttachmentKind.DOC -> readDocxBytes(bytes, name, savedName)
+            else -> {
+                val line = AttachmentRules.otherLine()
+                AttachmentPack(
+                    listOf(Attachment(name, mime, bytes = bytes.size.toLong(), kind = AttachmentKind.OTHER, savedName = savedName, noModel = true, directLine = line)),
+                    AttachmentKind.OTHER, ""
+                )
+            }
+        }
+    }
+
+    private fun stripHtml(raw: String): String = raw
+        .replace(Regex("(?is)<script[\\s\\S]*?</script>"), " ")
+        .replace(Regex("(?is)<style[\\s\\S]*?</style>"), " ")
+        .replace(Regex("(?i)</(p|div|li|h[1-6]|tr|br)>"), "\n")
+        .replace(Regex("(?s)<[^>]+>"), " ")
+        .replace("&nbsp;", " ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&#39;", "'")
+        .replace(Regex("[ \\t]+"), " ").replace(Regex("\\n\\s*\\n+"), "\n\n").trim()
+
+    private fun readDocxBytes(bytes: ByteArray, name: String, savedName: String): AttachmentPack {
+        return try {
+            var xml = ""
+            ZipInputStream(BufferedInputStream(ByteArrayInputStream(bytes))).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (entry.name == "word/document.xml") {
+                        xml = zip.readBytes().toString(Charsets.UTF_8)
+                        break
+                    }
+                }
+            }
+            if (xml.isBlank()) return AttachmentPack(error = "I could not read that Word file.")
+            val text = xml
+                .replace(Regex("(?i)</w:p>"), "\n")
+                .replace(Regex("(?i)<w:tab[^>]*/>"), "\t")
+                .replace(Regex("(?s)<[^>]+>"), "")
+                .replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'")
+                .replace(Regex("\\n{3,}"), "\n\n").trim().take(AttachmentRules.MAX_TEXT_CHARS)
+            if (text.isBlank()) return AttachmentPack(error = "That Word file has no readable text.")
+            AttachmentPack(
+                listOf(Attachment(name, "text/plain", text = text, bytes = bytes.size.toLong(), kind = AttachmentKind.DOC, savedName = savedName)),
+                AttachmentKind.DOC, AttachmentRules.defaultPrompt(AttachmentKind.DOC)
+            )
+        } catch (e: Exception) {
+            AttachmentPack(error = "I could not read that Word file.")
+        }
+    }
+
     /** Reads XLSX, PPTX, CSV, JSON and YAML into plain text for the model, with a short summary line. */
-    private fun readDataFile(uri: Uri, name: String, ext: String): AttachmentPack {
-        val input = contentResolver.openInputStream(uri) ?: return AttachmentPack(error = "I could not open $name.")
-        val bytes = try { input.use { it.readBytes() } } catch (e: Exception) { return AttachmentPack(error = "I could not read $name.") }
-        if (bytes.isEmpty()) return AttachmentPack(error = "That file is empty.")
-        if (bytes.size > 12 * 1024 * 1024) return AttachmentPack(error = "$name is too large to read (over 12 MB).")
+    private fun readDataBytes(bytes: ByteArray, name: String, ext: String, savedName: String): AttachmentPack {
         return try {
             val raw = String(bytes, Charsets.UTF_8)
             val parsed: ParsedMedia = when (ext) {
@@ -1787,30 +1980,23 @@ class MainActivity : AppCompatActivity() {
                 "json" -> "Read this JSON data and tell me what it contains."
                 else -> "Read this YAML data and tell me what it contains."
             }
-            AttachmentPack(listOf(Attachment(name, "text/plain", text = text)), AttachmentKind.TEXT, prompt, note = parsed.summary)
+            AttachmentPack(
+                listOf(Attachment(name, "text/plain", text = text, bytes = bytes.size.toLong(), kind = AttachmentKind.TEXT, savedName = savedName)),
+                AttachmentKind.TEXT, prompt, note = parsed.summary
+            )
         } catch (e: Exception) {
             AttachmentPack(error = "I could not read $name: ${e.message ?: "unknown error"}")
         }
     }
 
-    private fun readImage(uri: Uri, name: String): AttachmentPack {
-        val raw = contentResolver.openInputStream(uri)?.use { input ->
-            val out = ByteArrayOutputStream()
-            val buf = ByteArray(8192)
-            var total = 0L
-            while (true) {
-                val n = input.read(buf)
-                if (n < 0) break
-                total += n
-                if (total > AttachmentRules.MAX_IMAGE_BYTES) return AttachmentPack(error = AttachmentRules.tooLargeMessage())
-                out.write(buf, 0, n)
-            }
-            out.toByteArray()
-        } ?: return AttachmentPack(error = "I could not read $name.")
+    private fun readImageBytes(raw: ByteArray, name: String, mime: String, savedName: String): AttachmentPack {
+        if (AttachmentRules.tooLargeFor(AttachmentKind.IMAGE, raw.size.toLong()) != null) return AttachmentPack(error = AttachmentRules.tooLargeMessage())
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(raw, 0, raw.size, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return AttachmentPack(error = "I could not read that image.")
-        val opts = BitmapFactory.Options().apply { inSampleSize = AttachmentRules.sampleSize(bounds.outWidth, bounds.outHeight) }
+        val origW = bounds.outWidth
+        val origH = bounds.outHeight
+        val opts = BitmapFactory.Options().apply { inSampleSize = AttachmentRules.sampleSize(origW, origH) }
         val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size, opts) ?: return AttachmentPack(error = "I could not read that image.")
         val (w, h) = AttachmentRules.fit(bmp.width, bmp.height)
         val scaled = if (bmp.width != w || bmp.height != h) Bitmap.createScaledBitmap(bmp, w, h, true) else bmp
@@ -1818,67 +2004,92 @@ class MainActivity : AppCompatActivity() {
         scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
         if (scaled !== bmp) scaled.recycle()
         bmp.recycle()
-        return AttachmentPack(
-            listOf(Attachment(name, "image/jpeg", base64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))),
-            AttachmentKind.IMAGE,
-            AttachmentRules.defaultPrompt(AttachmentKind.IMAGE)
+        val note = if (origW > AttachmentRules.MAX_IMAGE_SIDE || origH > AttachmentRules.MAX_IMAGE_SIDE) AttachmentRules.resizeNote(origW, origH, w, h) else ""
+        val att = Attachment(
+            name, "image/jpeg", base64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP),
+            bytes = raw.size.toLong(), kind = AttachmentKind.IMAGE, savedName = savedName, resizeNote = note
         )
+        return AttachmentPack(listOf(att), AttachmentKind.IMAGE, AttachmentRules.defaultPrompt(AttachmentKind.IMAGE), resizeNote = note.ifBlank { null })
     }
 
-    private fun readPdf(uri: Uri, name: String): AttachmentPack {
-        val pfd = contentResolver.openFileDescriptor(uri, "r")
-            ?: return AttachmentPack(error = "I could not open that PDF.")
-        try {
-            PdfRenderer(pfd).use { renderer ->
-                val total = renderer.pageCount
-                if (total <= 0) return AttachmentPack(error = "That PDF has no pages.")
-                val count = minOf(total, AttachmentRules.MAX_PDF_PAGES)
-                val pages = ArrayList<Attachment>()
-                for (i in 0 until count) {
-                    renderer.openPage(i).use { page ->
-                        val scale = minOf(
-                            AttachmentRules.MAX_IMAGE_SIDE.toFloat() / page.width,
-                            AttachmentRules.MAX_IMAGE_SIDE.toFloat() / page.height
-                        ).coerceAtLeast(0.5f)
-                        val w = (page.width * scale).toInt().coerceAtLeast(1)
-                        val h = (page.height * scale).toInt().coerceAtLeast(1)
-                        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                        bmp.eraseColor(Color.WHITE)
-                        page.render(bmp, null, Matrix().apply { setScale(scale, scale) }, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                        val out = ByteArrayOutputStream()
-                        bmp.compress(Bitmap.CompressFormat.JPEG, 78, out)
-                        bmp.recycle()
-                        val pageName = if (count > 1) "$name page ${i + 1}" else name
-                        pages.add(Attachment(pageName, "image/jpeg", base64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)))
+    private fun readPdfBytes(bytes: ByteArray, name: String, savedName: String): AttachmentPack {
+        val parsed = try { PdfText.extract(bytes) } catch (e: Exception) { PdfText.Result(0, emptyList()) }
+        val readNums = parsed.pages.mapIndexedNotNull { i, t -> if (t.isNotBlank()) i + 1 else null }
+        val total = maxOf(parsed.pageCount, readNums.maxOrNull() ?: 0)
+        if (total <= 0) return AttachmentPack(error = "I could not read that PDF. It may be damaged or password protected.")
+        val unread = (1..total).filter { it !in readNums }
+        if (readNums.isNotEmpty()) {
+            val text = readNums.joinToString("\n\n") { n -> "Page $n:\n" + parsed.pages.getOrNull(n - 1).orEmpty().trim() }.take(AttachmentRules.MAX_TEXT_CHARS)
+            val att = Attachment(
+                name, "text/plain", text = text, bytes = bytes.size.toLong(), kind = AttachmentKind.PDF, savedName = savedName,
+                pageCount = total, readPages = readNums.size, unreadablePages = unread, scanned = false
+            )
+            return AttachmentPack(listOf(att), AttachmentKind.PDF, AttachmentRules.defaultPrompt(AttachmentKind.PDF))
+        }
+        // Scanned PDF: render the first pages to pictures for a vision model; never invent text.
+        val pages = ArrayList<Attachment>()
+        val file = fileStore.find(savedName)
+        if (file != null) {
+            try {
+                val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+                try {
+                    PdfRenderer(pfd).use { renderer ->
+                        val count = minOf(renderer.pageCount, AttachmentRules.MAX_PDF_PAGES)
+                        for (i in 0 until count) {
+                            renderer.openPage(i).use { page ->
+                                val scale = minOf(
+                                    AttachmentRules.MAX_IMAGE_SIDE.toFloat() / page.width,
+                                    AttachmentRules.MAX_IMAGE_SIDE.toFloat() / page.height
+                                ).coerceAtLeast(0.5f)
+                                val w = (page.width * scale).toInt().coerceAtLeast(1)
+                                val h = (page.height * scale).toInt().coerceAtLeast(1)
+                                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                                bmp.eraseColor(Color.WHITE)
+                                page.render(bmp, null, Matrix().apply { setScale(scale, scale) }, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val out = ByteArrayOutputStream()
+                                bmp.compress(Bitmap.CompressFormat.JPEG, 78, out)
+                                bmp.recycle()
+                                val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                                pages.add(
+                                    Attachment(
+                                        if (i == 0) name else "$name page ${i + 1}", "image/jpeg", base64 = b64,
+                                        bytes = bytes.size.toLong(), kind = AttachmentKind.PDF, savedName = if (i == 0) savedName else "",
+                                        hidden = i > 0, pageCount = total, readPages = 0, unreadablePages = (1..total).toList(), scanned = true
+                                    )
+                                )
+                            }
+                        }
                     }
-                }
-                return AttachmentPack(pages, AttachmentKind.PDF, AttachmentRules.defaultPrompt(AttachmentKind.PDF))
-            }
-        } catch (e: Exception) {
-            return AttachmentPack(error = "I could not read that PDF. It may be damaged or password protected.")
-        } finally {
-            runCatching { pfd.close() }
+                } finally { runCatching { pfd.close() } }
+            } catch (e: Exception) { /* fall through with no page pictures */ }
         }
+        if (pages.isEmpty()) {
+            val line = AttachmentRules.pdfSummary(total, emptyList(), (1..total).toList(), true, false) + " i saved the file in this bot's Library so you can open it later."
+            return AttachmentPack(
+                listOf(Attachment(name, "application/pdf", bytes = bytes.size.toLong(), kind = AttachmentKind.PDF, savedName = savedName, noModel = true, directLine = line, pageCount = total, scanned = true, unreadablePages = (1..total).toList())),
+                AttachmentKind.PDF, ""
+            )
+        }
+        return AttachmentPack(pages, AttachmentKind.PDF, AttachmentRules.defaultPrompt(AttachmentKind.PDF))
     }
 
-    private fun readTextFile(uri: Uri, name: String): AttachmentPack {
-        val input = contentResolver.openInputStream(uri) ?: return AttachmentPack(error = "I could not open $name.")
-        val buf = ByteArray(AttachmentRules.MAX_TEXT_BYTES)
-        var n = 0
-        input.use { stream ->
-            while (n < buf.size) {
-                val r = stream.read(buf, n, buf.size - n)
-                if (r < 0) break
-                n += r
-            }
+    /** Switches this bot to a vision model and retries the last attachment turn once. */
+    private fun onVisionSwitchTapped(key: String) {
+        val bot = activeBot
+        try {
+            db.updateBot(bot.id, bot.name, bot.job, bot.color, bot.notify, model = key)
+            SyncHooks.saved()
+        } catch (e: Exception) { }
+        activeBot = db.bot(bot.id) ?: bot.copy(model = key)
+        syncActiveBot()
+        val pending = lastAttachmentSend
+        if (pending != null && !busy) {
+            store.items().removeAll { it is UiItem.Agent && it.visionOfferKey.isNotBlank() }
+            adapter.notifyDataSetChanged()
+            sendInternal(pending.first, pending.second, pending.third)
+        } else {
+            notifyAndScroll()
         }
-        val text = String(buf, 0, n, Charsets.UTF_8).take(AttachmentRules.MAX_TEXT_CHARS)
-        if (text.isBlank()) return AttachmentPack(error = "That file is empty.")
-        return AttachmentPack(
-            listOf(Attachment(name, "text/plain", text = text)),
-            AttachmentKind.TEXT,
-            AttachmentRules.defaultPrompt(AttachmentKind.TEXT)
-        )
     }
 
     private fun handleIntent(intent: Intent?) {
@@ -2033,10 +2244,7 @@ class MainActivity : AppCompatActivity() {
                         continue
                     }
                     names.add(saved.file.name)
-                    if (!incognito) {
-                        try { db.recordFile(saved.file.name, activeBot.id, System.currentTimeMillis()) } catch (e: Exception) { }
-                    }
-                    val pack = withContext(Dispatchers.IO) { readAttachmentPack(uri, intent.type) }
+                    val pack = withContext(Dispatchers.IO) { readAttachmentPack(uri, intent.type, saved.file.name) }
                     if (pack.attachments.isNotEmpty()) {
                         atts.addAll(pack.attachments)
                         if (prompt.isBlank()) prompt = pack.prompt
@@ -3674,9 +3882,27 @@ class MainActivity : AppCompatActivity() {
 
         val activeMode = store.mode
         val isNormal = activeMode == Mode.NORMAL
-        val attachLabel = if (attachments.isEmpty()) null else attachments.joinToString(", ") { it.name }
+        val displayAtts = attachments.filter { !it.hidden }
+        val modelAtts = attachments.filter { !it.noModel && (it.base64 != null || it.text != null) }
+        if (displayAtts.isNotEmpty()) lastAttachmentSend = Triple(inputText, attachments, defaultPrompt)
+        val chatTitle = if (activeBot.id == BotRules.ROOK_ID) "Chat" else activeBot.name
+        val turnText = shownText.replace(Regex("\\s+"), " ").trim().take(120).ifBlank { "Read the attached file" }
+        if (isNormal && displayAtts.isNotEmpty()) {
+            val now = System.currentTimeMillis()
+            for (a in displayAtts) {
+                try {
+                    val libKind = LibraryRules.libraryKindOf(a.name)
+                    db.recordAttachmentLibrary(
+                        activeBot.id, libKind, a.name, a.savedName,
+                        if (a.kind == AttachmentKind.IMAGE) "" else MediaRules.kindLabel(a.name),
+                        now, a.bytes, a.mime, chatTitle, turnText
+                    )
+                    SyncHooks.saved()
+                } catch (e: Exception) { }
+            }
+        }
         ChatDayRules.todayHeaderIfNeeded(store.items())?.let { store.items().add(it) }
-        store.items().add(UiItem.User(shownText, attachLabel))
+        store.items().add(UiItem.User(shownText, null, displayAtts))
         if (isNormal && attachments.isEmpty() && db.findActiveRun(activeBot.id, modelText) != null) {
             store.items().add(UiItem.Agent("that run is already running in the background.", true))
             notifyAndScroll()
@@ -3684,8 +3910,21 @@ class MainActivity : AppCompatActivity() {
         }
         if (autoLine != null) store.items().add(UiItem.Agent(autoLine))
         notifyAndScroll()
-        val userMessage = ChatMessage("user", modelText, attachments)
+        val userMessage = ChatMessage("user", modelText, modelAtts)
         store.history().add(userMessage)
+
+        // Piece 65: Piece 46 permission gate covers attachments before any model sees them.
+        for (a in displayAtts) {
+            val needsVision = a.kind == AttachmentKind.IMAGE || (a.scanned && a.base64 != null)
+            val blockLine = AttachmentRules.blockedForAttachment(activeBot, a.kind, needsVision)
+            if (blockLine != null) {
+                store.history().add(ChatMessage("assistant", blockLine))
+                store.items().add(UiItem.Agent(blockLine, true))
+                if (isNormal) memory.saveMessage("assistant", blockLine)
+                notifyAndScroll()
+                return
+            }
+        }
 
         // Piece 64: plain-words alarms, reminders, timers and bot wake-ups are handled here, before any model call.
         if (attachments.isEmpty()) {
@@ -3718,34 +3957,61 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val hasImages = attachments.any { it.base64 != null }
-        val isPdf = attachments.any { AttachmentRules.kind(it.mime, it.name) == AttachmentKind.PDF }
+        val hasImages = modelAtts.any { it.base64 != null }
+        val isPdf = attachments.any { AttachmentRules.kind(it.mime, it.name) == AttachmentKind.PDF || it.kind == AttachmentKind.PDF }
+        val directNoModelLines = attachments.filter { it.noModel }.map { it.directLine }.filter { it.isNotBlank() }.distinct()
+        if (modelAtts.isEmpty() && displayAtts.isNotEmpty()) {
+            val reply = directNoModelLines.joinToString("\n").ifBlank { AttachmentRules.otherLine() }
+            store.history().add(ChatMessage("assistant", reply))
+            store.items().add(UiItem.Agent(reply))
+            if (isNormal) memory.saveMessage("assistant", reply)
+            notifyAndScroll()
+            return
+        }
         val baseEndpoints: List<Endpoint> =
             if (activeMode == Mode.ABLITERATED) listOfNotNull(abliteratedEndpoint()) else BuiltInKeys.normalEndpoints()
-        if (baseEndpoints.isEmpty() && !hasImages) {
-            val msg = if (activeMode == Mode.ABLITERATED) {
+        var directVisionOffer: Endpoint? = null
+        var endpoints: List<Endpoint> = emptyList()
+        if (hasImages) {
+            val allEndpoints = if (activeMode == Mode.ABLITERATED) (listOfNotNull(abliteratedEndpoint()) + BuiltInKeys.normalEndpoints()) else BuiltInKeys.normalEndpoints()
+            val chosen = allEndpoints.firstOrNull { it.provider.equals(activeBot.model, true) }
+            val visionAll = Endpoints.forAttachments(if (activeMode == Mode.ABLITERATED) (listOfNotNull(abliteratedEndpoint()) + BuiltInKeys.normalEndpoints()) else BuiltInKeys.normalEndpoints(), true)
+            when {
+                chosen != null && !chosen.supportsImages -> { directVisionOffer = visionAll.firstOrNull() }
+                chosen != null && chosen.supportsImages -> endpoints = listOf(chosen) + visionAll.filter { !it.provider.equals(chosen.provider, true) }
+                visionAll.isNotEmpty() -> endpoints = visionAll
+                else -> { directVisionOffer = null }
+            }
+            if (endpoints.isEmpty()) {
+                val offer = directVisionOffer
+                val msg = AttachmentRules.VISION_LINE + (if (offer != null) " " + AttachmentRules.visionOfferLine(offer.displayName) else "") + " i saved the file in this bot's Library."
+                store.history().add(ChatMessage("assistant", msg))
+                store.items().add(UiItem.Agent(msg, visionOfferKey = offer?.provider?.lowercase() ?: "", visionOfferLabel = offer?.displayName ?: "", visionOfferPrompt = modelText))
+                if (isNormal) memory.saveMessage("assistant", msg)
+                notifyAndScroll()
+                return
+            }
+        } else {
+            if (baseEndpoints.isEmpty()) {
+                val msg = if (activeMode == Mode.ABLITERATED) {
+                    "Abliterated mode needs its built-in model key or a custom endpoint in Settings."
+                } else {
+                    "This build has no built-in model key, so I cannot call the model."
+                }
+                store.items().add(UiItem.Agent(msg, true))
+                notifyAndScroll()
+                return
+            }
+            val sharedEndpoints = Endpoints.forAttachments(baseEndpoints, false)
+            endpoints = if (activeMode == Mode.ABLITERATED) sharedEndpoints else BotModelRules.resolve(sharedEndpoints, activeBot.model, false)
+        }
+        val activeOverride = endpoints.firstOrNull()?.botOverride == true || (hasImages && directVisionOffer == null && activeBot.model.isNotBlank() && endpoints.firstOrNull()?.provider.equals(activeBot.model, true))
+        if (endpoints.isEmpty()) {
+            val msg = if (hasImages) AttachmentRules.VISION_LINE + " i saved the file in this bot's Library." else if (activeMode == Mode.ABLITERATED) {
                 "Abliterated mode needs its built-in model key or a custom endpoint in Settings."
             } else {
                 "This build has no built-in model key, so I cannot call the model."
             }
-            store.items().add(UiItem.Agent(msg, true))
-            notifyAndScroll()
-            return
-        }
-        // A picture always goes to the baked vision model, in Normal and Abliterated. Abliterated keeps it temporary and unsynced.
-        val sharedEndpoints = if (hasImages) {
-            val vision = Endpoints.forAttachments(BuiltInKeys.normalEndpoints(), true)
-            if (vision.isNotEmpty()) vision else Endpoints.forAttachments(baseEndpoints, true)
-        } else {
-            Endpoints.forAttachments(baseEndpoints, false)
-        }
-        // Piece 45: this bot's own model first for text turns, with the shared chain as fallback.
-        val endpoints = if (hasImages || activeMode == Mode.ABLITERATED) sharedEndpoints
-            else BotModelRules.resolve(sharedEndpoints, activeBot.model, false)
-        val activeOverride = endpoints.firstOrNull()?.botOverride == true
-        if (endpoints.isEmpty()) {
-            val what = if (isPdf) "PDF" else "image"
-            val msg = "I could not read that $what: no model on this phone can take images."
             store.items().add(UiItem.Agent(msg, true))
             notifyAndScroll()
             return
@@ -4094,6 +4360,18 @@ class MainActivity : AppCompatActivity() {
                     }
                 )
                 finalText = Agent.visibleAnswer(finalText)
+                val extraLines = ArrayList<String>()
+                for (a in displayAtts) {
+                    if (a.kind == AttachmentKind.PDF && a.pageCount > 0) {
+                        val readList = if (a.readPages > 0) (1..a.pageCount).filter { it !in a.unreadablePages } else emptyList()
+                        extraLines.add(AttachmentRules.pdfSummary(a.pageCount, readList, a.unreadablePages, a.scanned, a.scanned && a.base64 != null))
+                    }
+                }
+                for (line in directNoModelLines) if (!extraLines.contains(line)) extraLines.add(line)
+                val cleanExtras = extraLines.map { it.trim() }.filter { it.isNotEmpty() }
+                if (cleanExtras.isNotEmpty() && cleanExtras.none { finalText.contains(it) }) {
+                    finalText = finalText.trimEnd() + "\n\n" + cleanExtras.joinToString("\n")
+                }
                 // The team result block always shows each helper finding with its real links and
                 // one plain line that says how many helpers came back with a real source.
                 if (team != null && team!!.helperCount() > 0) {

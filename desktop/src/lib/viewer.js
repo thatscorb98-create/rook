@@ -94,10 +94,29 @@ async function viewFile(filePath) {
     if (stat.size > 12 * 1024 * 1024) return { ...base, error: 'That PDF is too large to preview (over 12 MB).' };
     try {
       const buf = fs.readFileSync(filePath);
-      const pdfParse = require('pdf-parse');
-      const data = await pdfParse(buf);
-      const text = String((data && data.text) || '').trim();
-      const pages = Number(data && data.numpages) || 0;
+      let text = '';
+      let pages = 0;
+      let parsed = false;
+      try {
+        const pdfParse = require('pdf-parse');
+        const data = await pdfParse(buf);
+        text = String((data && data.text) || '').trim();
+        pages = Number(data && data.numpages) || 0;
+        parsed = true;
+      } catch (e) {
+        parsed = false;
+      }
+      if (!parsed || !text) {
+        // Same local text layer reader that chat attachments use; works without pdf-parse's runtime.
+        const PdfMedia = require('./pdfmedia');
+        const info = await PdfMedia.pageTexts(buf);
+        if (info && (info.text || info.pages)) {
+          text = String(info.text || '').trim();
+          pages = Number(info.pages) || pages;
+          parsed = true;
+        }
+      }
+      if (!parsed) return { ...base, error: 'Rook could not read this PDF. It may be encrypted, damaged, or password protected.' };
       if (!text) return { ...base, pages, text: '', info: 'This PDF has no readable text to show here. It may be scanned images, encrypted, or damaged.' };
       return { ...base, pages, text: text.slice(0, 200000) };
     } catch (e) {

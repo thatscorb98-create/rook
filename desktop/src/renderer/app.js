@@ -22,6 +22,7 @@ let mode = 'NORMAL';
 let busy = false;
 let live = null; // { row, textEl }
 let pendingAttachments = [];
+let lastTurn = null;
 let currentView = 'chat';
 let syncState = null;
 let lastGithubCode = null;
@@ -392,6 +393,34 @@ function renderUpdate() {
   skip.disabled = active;
 }
 
+function attachCardEl(a, removable, onRemove) {
+  const x = typeof a === 'string' ? { name: a } : (a || {});
+  const kind = x.kind || '';
+  const card = el('div', 'attach-card' + (kind === 'image' ? ' is-image' : ''));
+  const thumbSrc = x.thumb || (x.kind === 'image' && x.base64 ? `data:${x.mime || 'image/jpeg'};base64,${x.base64}` : '');
+  if (thumbSrc) {
+    const img = el('img', 'attach-thumb');
+    img.src = thumbSrc; img.alt = x.name || 'Picture';
+    card.appendChild(img);
+  } else {
+    const icon = el('span', 'attach-icon');
+    icon.innerHTML = kind === 'image' ? ICONS.image : ICONS.file;
+    card.appendChild(icon);
+  }
+  const meta = el('div', 'attach-meta');
+  meta.appendChild(el('div', 'attach-name', x.name || 'File'));
+  const sub = [x.label || '', x.size || (typeof x.bytes === 'number' ? sizeText(x.bytes) : '')].filter(Boolean).join(' · ');
+  if (sub) meta.appendChild(el('div', 'attach-sub', sub));
+  card.appendChild(meta);
+  if (removable) {
+    const rm = el('button', 'attach-remove', '×');
+    rm.type = 'button'; rm.title = 'Remove';
+    rm.onclick = (ev) => { ev.stopPropagation(); if (onRemove) onRemove(); };
+    card.appendChild(rm);
+  }
+  return card;
+}
+
 function renderAttachStatus() {
   const box = $('attachStatus');
   box.innerHTML = '';
@@ -399,11 +428,17 @@ function renderAttachStatus() {
   box.classList.remove('hidden');
   box.appendChild(el('span', 'muted', 'Attached: '));
   pendingAttachments.forEach((a, i) => {
-    const chip = el('span', 'attach-chip', a.name + ' ×');
-    chip.title = 'Click to remove';
-    chip.onclick = () => { pendingAttachments.splice(i, 1); renderAttachStatus(); };
-    box.appendChild(chip);
+    const card = attachCardEl(a, true, () => { pendingAttachments.splice(i, 1); renderAttachStatus(); });
+    card.classList.add('pending');
+    box.appendChild(card);
   });
+}
+
+function acceptAttachResult(r) {
+  if (!r || !r.ok) { toast((r && r.error) || 'Could not attach that file.'); return; }
+  for (const e of r.errors || []) { toast(e); addAgentBubble(e, true, false); }
+  for (const a of r.attachments || []) pendingAttachments.push(a);
+  renderAttachStatus();
 }
 
 function scrollToBottom() {
@@ -437,9 +472,13 @@ function addUserBubble(text, attachments, noSep) {
   }
   const row = el('div', 'bubble-row user');
   const b = el('div', 'bubble user-bubble');
-  const t = el('p', 'bubble-text', text || (attachments && attachments.length ? 'Read this file.' : ''));
-  b.appendChild(t);
-  if (attachments && attachments.length) b.appendChild(el('div', 'file-sub', '[Attached: ' + attachments.join(', ') + ']'));
+  const shown = text || (attachments && attachments.length ? '' : '');
+  if (shown) b.appendChild(el('p', 'bubble-text', shown));
+  if (attachments && attachments.length) {
+    const cards = el('div', 'attach-cards');
+    for (const a of attachments) cards.appendChild(attachCardEl(a, false));
+    b.appendChild(cards);
+  }
   row.appendChild(b);
   $('messages').appendChild(row);
   scrollToBottom();
@@ -676,6 +715,11 @@ function closeImageLightbox() {
 async function openFileViewer(filePath) {
   const r = await window.rook.fileView(filePath);
   if (!r || !r.ok) { toast((r && r.error) || 'Could not open the file.'); return; }
+  showViewerData(r);
+}
+
+function showViewerData(r) {
+  if (!r || r.ok === false) { toast((r && r.error) || 'Could not open that item.'); return; }
   const box = $('imageLightbox');
   const stage = $('viewerStage');
   const isImage = r.kind === 'image' && r.dataUrl && !r.error;
@@ -745,6 +789,28 @@ async function openFileViewer(filePath) {
     }
   }
   box.classList.remove('hidden');
+}
+
+function addVisionOffer(info, offer) {
+  if (!offer || !offer.key || !info || info.visionOfferShown) return;
+  info.visionOfferShown = true;
+  const row = el('div', 'vision-offer');
+  row.appendChild(el('span', 'vision-offer-text', 'this bot\'s model can\'t look at pictures.'));
+  const btn = el('button', 'primary-btn vision-switch-btn', `Switch to ${offer.label || 'a vision model'}`);
+  btn.type = 'button';
+  btn.onclick = async () => {
+    btn.disabled = true;
+    const res = await window.rook.visionSwitch(1, offer.key);
+    if (!res || !res.ok) { btn.disabled = false; toast((res && res.error) || 'Could not switch the model.'); return; }
+    toast(res.message || 'Switched.');
+    document.querySelectorAll('.vision-offer').forEach((n) => n.remove());
+    const t = lastTurn;
+    if (t) await send(t.text, t.attachments, false);
+  };
+  row.appendChild(btn);
+  info.offerEl = row;
+  $('messages').appendChild(row);
+  scrollToBottom();
 }
 
 function addFileCard(name, path, bytes) {
@@ -1470,6 +1536,22 @@ function renderBotSettings() {
     }));
   }
 
+  // Piece 65: this bot's own Library list right on its settings page.
+  const libCardBox = el('div', 'card');
+  libCardBox.id = 'botSetLibrary';
+  libCardBox.appendChild(el('h3', null, `Library (${bot.name})`));
+  const libListBox = el('div', 'bot-lib-list');
+  libListBox.appendChild(el('div', 'muted', 'Loading Library...'));
+  libCardBox.appendChild(libListBox);
+  body.appendChild(libCardBox);
+  window.rook.libraryGet().then((r) => {
+    if (!libCardBox.isConnected) return;
+    libListBox.innerHTML = '';
+    if (mode === 'ABLITERATED' || (r && r.incognito)) { libListBox.appendChild(el('div', 'muted', 'Library is off in Abliterated mode.')); return; }
+    const items = ((r && r.items) || []).filter((x) => Number(x.botId) === Number(bot.id));
+    if (!items.length) { libListBox.appendChild(el('div', 'muted', `No Library items yet for ${bot.name}. Send a picture or PDF in its chat, or ask it to make a file.`)); return; }
+    for (const item of items) libListBox.appendChild(libCard(item, bot.name, false, () => reloadBotSettings(bot.id)));
+  }).catch(() => { libListBox.innerHTML = ''; libListBox.appendChild(el('div', 'muted', 'Could not read this bot\'s Library.')); });
   const memCard = el('div', 'card');
   memCard.appendChild(el('h3', null, `Memory (${st.facts.length})`));
   if (!st.facts.length) memCard.appendChild(el('div', 'muted', `No facts yet for ${bot.name}.`));
@@ -1660,6 +1742,7 @@ async function send(text, attachments, retry) {
   const t = String(text || '').trim();
   const atts = attachments || [];
   if (!t && atts.length === 0) return;
+  lastTurn = { text: t, attachments: atts };
   setBusy(true);
   live = null;
   if (mode === 'NORMAL') {
@@ -1752,6 +1835,7 @@ function handleEvent(ev) {
     if (oldActions) oldActions.remove();
     addActions(finalBubble, ev.text, true);
     markLastAgentRetry();
+    if (ev.visionOffer && mode === 'NORMAL') addVisionOffer(live.info, ev.visionOffer);
     live = null;
     const doneStatus = window.rook.runStatusFor(ev.text);
     updateRunStatus(doneStatus, window.rook.runStatusLabel(doneStatus));
@@ -5505,14 +5589,31 @@ async function init() {
       sendGroupMessage();
     }
   });
+  if ($('attachLimits')) $('attachLimits').textContent = window.rook.attachLimits || '';
   $('attachBtn').onclick = async () => {
     if (busy) { toast('Wait for the current task to finish first.'); return; }
-    const r = await window.rook.pickAttachments();
-    if (!r.ok) { toast('Could not open the file picker.'); return; }
-    for (const e of r.errors || []) toast(e);
-    for (const a of r.attachments || []) pendingAttachments.push(a);
-    renderAttachStatus();
+    let r = null;
+    try { r = await window.rook.pickAttachments(); } catch (e) { r = null; }
+    if (!r || !r.ok) { toast('Could not open the file picker.'); return; }
+    acceptAttachResult(r);
   };
+  const dropZone = $('chatView');
+  if (dropZone) {
+    ['dragenter', 'dragover'].forEach((name) => dropZone.addEventListener(name, (e) => {
+      if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) { e.preventDefault(); dropZone.classList.add('drop-active'); }
+    }));
+    dropZone.addEventListener('dragleave', (e) => { if (!dropZone.contains(e.relatedTarget)) dropZone.classList.remove('drop-active'); });
+    dropZone.addEventListener('drop', async (e) => {
+      e.preventDefault(); dropZone.classList.remove('drop-active');
+      if (busy) { toast('Wait for the current task to finish first.'); return; }
+      const files = e.dataTransfer && e.dataTransfer.files ? e.dataTransfer.files : [];
+      if (!files.length) return;
+      let r = null;
+      try { r = await window.rook.attachDropped(files); } catch (err) { r = null; }
+      if (!r || !r.ok) { toast('Could not read that dropped file.'); return; }
+      acceptAttachResult(r);
+    });
+  }
   $('skillSaveBtn').onclick = async () => {
     const btn = $('skillSaveBtn');
     btn.disabled = true;
@@ -5556,24 +5657,90 @@ function libDate(at) {
   } catch (e) { return ''; }
 }
 
-function libCard(item, botName, compact) {
+async function openLibraryPreview(item) {
+  if (item.kind === 'page' || item.kind === 'link') {
+    if (item.ref) window.rook.openUrl(item.ref);
+    return;
+  }
+  const r = await window.rook.libraryView(item.id);
+  if (!r || !r.ok) { toast((r && r.error) || 'Could not preview that item.'); return; }
+  showViewerData(r);
+}
+
+function libCard(item, botName, compact, onChanged) {
+  const refresh = typeof onChanged === 'function' ? onChanged : renderLibrary;
   const card = el('div', 'lib-card' + (compact ? ' pinned' : ''));
   const head = el('div', 'lib-card-head');
-  head.appendChild(el('span', 'lib-badge', libBadge(item.kind)));
+  const thumbBox = el('span', 'lib-thumb-box');
+  if (item.kind === 'image') {
+    head.appendChild(thumbBox);
+    window.rook.libraryThumb(item.id).then((t) => {
+      if (t && t.ok && t.dataUrl) { const img = el('img', 'lib-thumb'); img.src = t.dataUrl; img.alt = item.title; thumbBox.appendChild(img); }
+      else thumbBox.appendChild(el('span', 'lib-badge', libBadge(item.kind)));
+    }).catch(() => { thumbBox.appendChild(el('span', 'lib-badge', libBadge(item.kind))); });
+  } else {
+    head.appendChild(el('span', 'lib-badge', libBadge(item.kind)));
+  }
   head.appendChild(el('span', 'lib-title', item.title));
   card.appendChild(head);
-  card.appendChild(el('div', 'lib-meta', `${({ file: 'File', page: 'Page', image: 'Image', link: 'Link', result: 'Result' })[item.kind] || 'File'} · ${botName} · ${libDate(item.createdAt)}`));
+  const typeLabel = ({ file: 'File', page: 'Page', image: 'Image', link: 'Link', result: 'Result' })[item.kind] || 'File';
+  card.appendChild(el('div', 'lib-meta', `${typeLabel} · ${botName} · ${libDate(item.createdAt)}`));
+  const detailBits = [];
+  if (Number(item.bytes) > 0) detailBits.push(sizeText(item.bytes));
+  if (item.mime) detailBits.push(String(item.mime));
+  if (detailBits.length) card.appendChild(el('div', 'lib-meta lib-size', detailBits.join(' · ')));
+  if (item.chatTitle || item.turnText || item.source) {
+    const from = [item.source === 'made' ? 'Made' : 'Sent', item.chatTitle || 'Chat'].filter(Boolean).join(' in ');
+    card.appendChild(el('div', 'lib-meta lib-origin', `${from}: ${item.turnText || item.title}`));
+  }
   let fact = '';
   try { fact = window.rook.libraryFact(item) || ''; } catch (e) { fact = item.preview || ''; }
-  if (fact) card.appendChild(el('div', 'lib-fact', fact));
+  if (fact && item.kind !== 'image') card.appendChild(el('div', 'lib-fact', fact));
   const actions = el('div', 'lib-actions');
+  if (item.kind !== 'page' && item.kind !== 'link') {
+    const prev = el('button', 'mini-btn', 'Preview');
+    prev.type = 'button';
+    prev.onclick = (ev) => { if (ev) ev.stopPropagation(); openLibraryPreview(item); };
+    actions.appendChild(prev);
+    const open = el('button', 'mini-btn', 'Open');
+    open.type = 'button';
+    open.onclick = async (ev) => {
+      if (ev) ev.stopPropagation();
+      const res = await window.rook.libraryOpen(item.id);
+      if (!res || !res.ok) toast((res && res.error) || 'Could not open that item.');
+    };
+    actions.appendChild(open);
+  } else {
+    const open = el('button', 'mini-btn', 'Open link');
+    open.type = 'button';
+    open.onclick = (ev) => { if (ev) ev.stopPropagation(); if (item.ref) window.rook.openUrl(item.ref); };
+    actions.appendChild(open);
+  }
+  const saveAs = el('button', 'mini-btn', 'Save as');
+  saveAs.type = 'button';
+  saveAs.onclick = async (ev) => {
+    if (ev) ev.stopPropagation();
+    const res = await window.rook.librarySaveAs(item.id);
+    if (res && res.ok) toast(res.message || 'Saved a copy.');
+    else if (res && !res.canceled) toast((res && res.error) || 'Could not save that copy.');
+  };
+  actions.appendChild(saveAs);
+  const share = el('button', 'mini-btn', 'Share');
+  share.type = 'button';
+  share.onclick = async (ev) => {
+    if (ev) ev.stopPropagation();
+    const res = await window.rook.libraryShare(item.id);
+    if (res && res.ok) toast(res.message || 'Shared.');
+    else toast((res && res.error) || 'Could not share that item.');
+  };
+  actions.appendChild(share);
   const pin = el('button', 'mini-btn', item.pinned ? 'Unpin' : 'Pin');
   pin.onclick = async (ev) => {
     if (ev) ev.stopPropagation();
     const res = await window.rook.libraryPin(item.id, !item.pinned);
     if (!res || !res.ok) { toast((res && res.error) || 'Could not update the pin.'); return; }
     toast(item.pinned ? 'Unpinned.' : 'Pinned.');
-    await renderLibrary();
+    await refresh();
   };
   actions.appendChild(pin);
   const rename = el('button', 'mini-btn', 'Rename');
@@ -5592,7 +5759,7 @@ function libCard(item, botName, compact) {
       const res = await window.rook.libraryRename(item.id, inp.value);
       if (!res || !res.ok) { toast((res && res.error) || 'Could not rename the item.'); return; }
       toast('Renamed.');
-      await renderLibrary();
+      await refresh();
     };
     cancel.onclick = (e2) => { if (e2) e2.stopPropagation(); box.remove(); };
     box.appendChild(inp);
@@ -5612,18 +5779,15 @@ function libCard(item, botName, compact) {
     const res = await window.rook.libraryDelete(item.id);
     if (!res || !res.ok) { toast((res && res.error) || 'Could not delete the item.'); return; }
     toast('Deleted from the Library.');
-    await renderLibrary();
+    await refresh();
   };
   actions.appendChild(del);
   card.appendChild(actions);
   card.onclick = () => {
     if (item.kind === 'page' || item.kind === 'link') {
       if (item.ref) window.rook.openUrl(item.ref);
-    } else if (item.kind === 'result') {
-      showView('chat');
-      toast('Saved result: ' + item.title);
-    } else if (item.ref) {
-      toast(item.ref);
+    } else {
+      openLibraryPreview(item);
     }
   };
   return card;
@@ -5633,7 +5797,7 @@ async function renderLibrary() {
   const body = $('libraryBody');
   if (!body) return;
   body.innerHTML = '';
-  body.appendChild(el('div', 'page-lead', "Every bot's Library in one place: files, images, pages, links and saved results it made or was given. Pick a bot below to see only its private items."));
+  body.appendChild(el('div', 'page-lead', "Every bot's Library in one place: files and pictures you sent, and files, pages, links and results it made. Each list shows the name, size, date, chat and turn. Pick a bot below to see only its private items."));
   const r = await window.rook.libraryGet();
   if (mode === 'ABLITERATED' || (r && r.incognito)) {
     body.appendChild(el('div', 'card', 'Library is off in Abliterated mode. Nothing is recorded and nothing is listed.'));
@@ -5689,7 +5853,7 @@ async function renderLibrary() {
   if (!filtered.length) {
     const noItems = scoped.length === 0;
     const empty = noItems
-      ? (libState.botId ? `${scopeName}'s Library is empty.` : 'No Library items yet. Files, images, pages and results appear here after sync.')
+      ? (libState.botId ? `${scopeName}'s Library is empty. Send a picture or PDF in chat, or ask ${scopeName} to make a file.` : 'No Library items yet. Send a picture or PDF in chat, or ask a bot to make a file.')
       : (libState.query ? `No items match "${libState.query}".` : 'No items match this type filter.');
     if (noItems) emptyState(body, empty, 'Start a chat', () => showView('chat'), 'libraryEmptyState');
     else emptyState(body, empty, 'Clear filters', () => { libState.kind = 'all'; libState.query = ''; libState.botId = 0; renderLibrary(); }, 'libraryFilterEmpty');

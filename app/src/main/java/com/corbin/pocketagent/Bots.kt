@@ -603,7 +603,12 @@ data class LibraryEntry(
     val preview: String,
     val at: Long,
     val pinned: Boolean,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val source: String = "",
+    val bytes: Long = 0L,
+    val mime: String = "",
+    val chatTitle: String = "",
+    val turnText: String = ""
 )
 
 object LibraryRules {

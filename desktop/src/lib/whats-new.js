@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.42.0': [
+    'Rook reads what you send it, and keeps what it makes. Send a picture, PDF, Word doc, text file, voice note or video in chat on phone or desktop. Each file shows as a small card with a picture thumbnail or a name and size, never a path or JSON.',
+    'Pictures go to a vision model and Rook answers from what it sees. Phone camera photos are downscaled to a 1280 long edge before upload. If this bot uses a model with no vision, Rook says plainly this bot\'s model can\'t look at pictures and offers a one-tap switch to a vision model. PDFs and documents are read locally from their real text layer: PDF, docx, txt, md, csv, json and html. A scanned PDF renders its first pages to pictures when the model has vision, and otherwise says which pages could not be read. Rook shows the page count and how much it read, and never invents content.',
+    'Voice notes and video are honest: no transcription provider is wired yet, so Rook says i can\'t hear voice notes yet, names the saved key for a transcription provider that would enable it, and keeps the file in the bot\'s Library. Video is never watched. Every sent and made file lands in that bot\'s Library with name, size, date, chat and turn, preview for images, text and PDFs, open, save or share, and delete with a plain confirm. The shared Library view and each bot\'s own list both work. Phone 1.58.0 (versionCode 83) has the same words.'
+  ],
   '0.41.0': [
     'Alarms, reminders, timers and bot wake-ups really ring now. Tell Rook in plain words: wake me at 7, wake me at 6:30 tomorrow, remind me to call Mike at 3, in 20 minutes remind me the oven is on, every weekday at 8, every Monday at 9 tell me the week\'s leads, or set a 20 minute timer. If a bare hour is ambiguous, Rook asks one short question: did you mean 7:00 am or 7:00 pm?',
     'A real ring: desktop shows a full-window alarm card on top of everything with sound, the label in big plain text, Snooze 5, Snooze 10 and Dismiss, even when the window is hidden or in the tray. Phone uses AlarmManager with a ringing notification and a full-screen card over the lock screen, asks for notification and exact-alarm permission plainly when needed, and says honestly when exact alarms are blocked.',

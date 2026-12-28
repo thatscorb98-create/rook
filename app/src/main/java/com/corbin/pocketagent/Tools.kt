@@ -203,7 +203,18 @@ data class Attachment(
     val name: String,
     val mime: String,
     val text: String? = null,
-    val base64: String? = null
+    val base64: String? = null,
+    val bytes: Long = 0L,
+    val kind: AttachmentKind = AttachmentKind.OTHER,
+    val savedName: String = "",
+    val noModel: Boolean = false,
+    val directLine: String = "",
+    val hidden: Boolean = false,
+    val pageCount: Int = 0,
+    val readPages: Int = 0,
+    val unreadablePages: List<Int> = emptyList(),
+    val scanned: Boolean = false,
+    val resizeNote: String = ""
 )
 
 /** A pending ask() question: the UI shows a card, Corbin answers, the tool gets the answer. */

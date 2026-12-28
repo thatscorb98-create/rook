@@ -466,11 +466,13 @@ class SyncService {
       id: String(x.id), botId: Number(x.botId) || 1, kind: String(x.kind || 'file'), title: String(x.title || ''),
       ref: String(x.ref || ''), preview: String(x.preview || ''), createdAt: Number(x.createdAt) || 0,
       pinned: !!x.pinned, updatedAt: Number(x.updatedAt) || 0,
+      source: String(x.source || ''), bytes: Number(x.bytes) || 0, mime: String(x.mime || ''),
+      chatTitle: String(x.chatTitle || ''), turnText: String(x.turnText || ''),
     })).filter((x) => x.title);
   }
 
   /** Records one Library item locally. Sync export pushes it as a normal "library" record. Never in Abliterated. */
-  async recordLibraryItem({ botId = 1, kind = 'file', title, ref = '', preview = '', createdAt, pinned = false } = {}) {
+  async recordLibraryItem({ botId = 1, kind = 'file', title, ref = '', preview = '', createdAt, pinned = false, source = '', bytes = 0, mime = '', chatTitle = '', turnText = '' } = {}) {
     if (this.isAbliterated()) return null;
     const cleanTitle = String(title || '').trim();
     if (!cleanTitle) return null;
@@ -481,7 +483,9 @@ class SyncService {
       const db = this.mirror.memory.load();
       if (!Array.isArray(db.library)) db.library = [];
       const id = this.mirror.memory.nextId(db.library, 'library');
-      saved = { id: String(id), botId: Number(botId) || 1, kind: String(kind || 'file'), title: cleanTitle, ref: String(ref || ''), preview: String(preview || ''), createdAt: at, pinned: !!pinned, updatedAt: at };
+      saved = { id: String(id), botId: Number(botId) || 1, kind: String(kind || 'file'), title: cleanTitle, ref: String(ref || ''), preview: String(preview || ''), createdAt: at, pinned: !!pinned, updatedAt: at,
+        ...(source ? { source: String(source) } : {}), ...(Number(bytes) ? { bytes: Number(bytes) } : {}), ...(mime ? { mime: String(mime) } : {}),
+        ...(chatTitle ? { chatTitle: String(chatTitle) } : {}), ...(turnText ? { turnText: String(turnText) } : {}) };
       db.library.push({ id, ...saved });
       this.mirror.memory.save();
     });

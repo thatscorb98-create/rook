@@ -124,21 +124,21 @@ class Piece62Test {
     }
 
     @Test
-    fun databaseVersionIs21WithRunQueueMigrationAndOneMoreVersionCode() {
+    fun databaseVersionIs22WithRunQueueMigrationAndOneMoreVersionCode() {
         // Source check for the existing SQLite DB migration and version bump (Android SQLite itself needs a device test).
         val repo = listOf(java.io.File("."), java.io.File("..")).firstOrNull { java.io.File(it, "app/src/main").isDirectory }
             ?: error("repo root not found from " + java.io.File(".").absolutePath)
         val root = java.io.File(repo, "app/src/main")
         val db = java.io.File(root, "java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("private const val VERSION = 21"))
+        assertTrue(db.contains("private const val VERSION = 22"))
         assertTrue(db.contains("if (oldVersion < 21) createRunQueueTable(db)"))
         assertTrue(db.contains("CREATE TABLE IF NOT EXISTS run_queue"))
         for (col in listOf("bot_id", "prompt", "started_at", "step", "last_note", "status")) {
             assertTrue("run_queue persists $col", db.contains(col))
         }
         val gradle = java.io.File(repo, "app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 82"))
-        assertTrue(gradle.contains("versionName = \"1.57.0\""))
+        assertTrue(gradle.contains("versionCode = 83"))
+        assertTrue(gradle.contains("versionName = \"1.58.0\""))
         val worker = java.io.File(root, "java/com/corbin/pocketagent/RunQueue.kt").readText()
         assertTrue(worker.contains("setForeground(foregroundInfo(run))"))
         assertTrue(worker.contains("ExistingWorkPolicy.KEEP"))

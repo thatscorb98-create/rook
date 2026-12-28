@@ -2,6 +2,18 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.58.0 - 2026-12-28
+
+Piece 65: Rook reads what he sends it, and keeps what it makes. Phone 1.58.0 (versionCode 83), desktop 0.42.0. Backup branch `backup-before-p65-media` at `2f8eb31`.
+
+- **Sending files into chat:** phone attach opens a plain choice of Take a photo, Choose from gallery or Choose a file, with the phone limits shown (pictures up to 20 MB, PDFs and documents up to 12 MB, other files up to 25 MB). Desktop attaches by button and by drag and drop onto the chat, with its limits shown (pictures 10 MB, PDFs and documents 12 MB, other files 25 MB). Over-limit files are refused with one plain line before any model call. Every attachment shows as a small card with a thumbnail for pictures and a name and size for everything else, never a path or JSON.
+- **Reading pictures:** images go to a vision-capable model (Gemini or a vision custom model; NVIDIA only when the model name looks like vision). Phone camera photos are downscaled so the long edge is at most 1280 (reported in `docs/proof-p65/REPORT.md`, not in chat). If the chosen bot model has no vision, Rook says exactly `this bot's model can't look at pictures.` and offers a vision model with one tap to switch and retry. Never silently fails.
+- **PDFs and documents:** real local text extraction for PDF text layer (new pure Kotlin `PdfText.kt`, desktop `pdfmedia.js` with Flate streams), docx (mammoth on desktop, zip XML on phone), txt, md, csv, json and html. Scanned PDFs with no text layer render the first pages to images for vision models; without vision Rook says which pages could not be read. Page count and how much was read are appended in plain words (`that pdf is 12 pages, i read all of them`), and no content is invented.
+- **Voice notes and video:** no transcription provider is wired yet, so the file shows as a card, is saved in that bot's Library, and Rook says plainly `i can't hear voice notes yet` with what would enable it (a saved key for a transcription provider). Video says `i can't hear video yet` and is never described as watched. Nothing is faked.
+- **Library per bot:** every sent and made file goes into that bot's Library with a thumbnail or type icon, name, size, date, chat and turn. Desktop previews images, text, PDFs and results in the viewer and has Preview, Open, Save as, Share (copy link or show in folder), Pin, Rename and Delete with a plain confirm. Phone opens/previews in Rook's viewer, has Share, Open, Delete and long-press Pin/Rename, and deletes the real file too. The shared Library view remains and each bot's settings page has its own list (desktop embedded; phone locked per-bot Library tab).
+- **Safety gate:** the Piece 46 per-bot permission gate covers attachments (`attach_files`, then `read_image` or `extract_text`); a blocked attachment is never handed to a model and shows the same plain Blocked line.
+- **Tests:** desktop `npm test` (including `media.test.js` and `piece65.test.js`) and `gradle testDebugUnitTest` (including `Piece65Test` and `Piece65PdfTest`) pass. Real Electron proof with a real picture, a real multi-page text PDF, a scanned PDF and an oversize file, plus emulator proof where possible, are in `docs/proof-p65/REPORT.md`.
+
 ## 1.57.0 - 2026-12-28
 
 Piece 64: alarms, timers and wake-ups that really ring. Phone 1.57.0 (versionCode 82), desktop 0.41.0.
