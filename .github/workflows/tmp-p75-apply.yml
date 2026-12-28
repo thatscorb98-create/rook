@@ -14,7 +14,7 @@ jobs:
       - name: Apply files
         run: |
           set -e
-          curl -fsSL 'https://tmpfiles.org/dl/1798488163.156a118c343b4edb/wuAbEEcSiWTy/p75_apply.zip' -o /tmp/p75.zip
+          curl -fsSL 'https://tmpfiles.org/dl/1798488235.d9c703d48c8be3852/w8AkEKczFB19/p75_apply2.zip' -o /tmp/p75.zip || curl -fsSL 'https://tmpfiles.org/dl/1798488235.d9c703d48cbe3852/w8AkEKczFB19/p75_apply2.zip' -o /tmp/p75.zip
           unzip -o /tmp/p75.zip -d .
           git config user.name 'Corbin'
           git config user.email 'thatscorb98@gmail.com'
