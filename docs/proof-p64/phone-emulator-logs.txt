@@ -1,0 +1,16 @@
+12-28 06:35:27.698  2612  2612 I RookAlarms: system event android.intent.action.BOOT_COMPLETED
+12-28 06:35:27.857  2612  2659 I RookAlarms: rearmed alarm=1 next=6:39 am exact=true
+12-28 06:35:27.857  2612  2659 I RookAlarms: rearmed alarm=2 next=8:00 am exact=true
+12-28 06:35:27.857  2612  2659 I RookAlarms: rearmed alarm=3 next=9:00 am exact=true
+12-28 06:35:27.857  2612  2659 I RookAlarms: rearmed alarm=4 next=6:53 am exact=true
+12-28 06:35:27.879  2612  2664 I RookAlarms: rearmed alarm=1 next=6:39 am exact=true
+12-28 06:35:27.879  2612  2664 I RookAlarms: rearmed alarm=2 next=8:00 am exact=true
+12-28 06:35:27.879  2612  2664 I RookAlarms: rearmed alarm=3 next=9:00 am exact=true
+12-28 06:35:27.879  2612  2664 I RookAlarms: rearmed alarm=4 next=6:53 am exact=true
+12-28 06:35:28.310  2612  2677 I RookAlarms: rearmed alarm=1 next=6:39 am exact=true
+12-28 06:35:28.310  2612  2677 I RookAlarms: rearmed alarm=2 next=8:00 am exact=true
+12-28 06:35:28.310  2612  2677 I RookAlarms: rearmed alarm=3 next=9:00 am exact=true
+12-28 06:35:28.310  2612  2677 I RookAlarms: rearmed alarm=4 next=6:53 am exact=true
+12-28 06:35:28.310  2612  2677 I RookAlarms: BOOT rescheduled Piece 64 alarms
+12-28 06:37:30.626  3592  3592 I RookAlarms: system event android.intent.action.BOOT_COMPLETED
+12-28 06:37:31.122  3592  3614 I RookAlarms: BOOT rescheduled Piece 64 alarms
