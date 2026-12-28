@@ -7,7 +7,7 @@ import java.io.StringReader
 import java.util.zip.ZipInputStream
 import javax.xml.parsers.DocumentBuilderFactory
 
-enum class MdKind { H1, H2, H3, PARAGRAPH, BULLET, NUMBERED, CODE, QUOTE }
+enum class MdKind { H1, H2, H3, PARAGRAPH, BULLET, NUMBERED, CODE, QUOTE, TABLE }
 
 data class MdSpan(
     val text: String,
@@ -17,11 +17,37 @@ data class MdSpan(
     val linkUrl: String? = null
 )
 
-data class MdBlock(val kind: MdKind, val spans: List<MdSpan>, val ordinal: Int = 0)
+data class MdBlock(val kind: MdKind, val spans: List<MdSpan>, val ordinal: Int = 0, val rows: List<List<String>> = emptyList())
 
 /** Lightweight Markdown reader for the in-app viewer. Pure Kotlin, so tests can check it. */
 object MarkdownViewer {
     private val numbered = Regex("^(\\d+)[.)]\\s+(.*)$")
+
+    private fun isTableSeparator(line: String): Boolean {
+        val t = line.trim()
+        if (!t.contains('-') || !t.contains('|')) return false
+        val parts = t.trim('|').split('|').map { it.trim() }
+        if (parts.size < 2) return false
+        return parts.all { Regex("^:?-{3,}:?$").matches(it) }
+    }
+
+    private fun splitTableRow(line: String): List<String> {
+        val t = line.trim().removePrefix("|").removeSuffix("|")
+        val out = mutableListOf<String>()
+        val cur = StringBuilder()
+        var escaped = false
+        for (ch in t) {
+            if (escaped) { cur.append(ch); escaped = false; continue }
+            if (ch == '\\') { escaped = true; continue }
+            if (ch == '|') { out.add(cur.toString().trim()); cur.setLength(0); continue }
+            cur.append(ch)
+        }
+        out.add(cur.toString().trim())
+        return out
+    }
+
+    private fun isTableStart(lines: List<String>, i: Int): Boolean =
+        i + 1 < lines.size && lines[i].contains('|') && isTableSeparator(lines[i + 1])
 
     fun parse(content: String): List<MdBlock> {
         val lines = content.replace("\r\n", "\n").replace('\r', '\n').split('\n')
@@ -35,7 +61,9 @@ object MarkdownViewer {
             paragraph = StringBuilder()
         }
 
-        for (raw in lines) {
+        var i = 0
+        while (i < lines.size) {
+            val raw = lines[i]
             val trimmed = raw.trim()
             val inCode = code != null
             if (inCode) {
@@ -45,42 +73,71 @@ object MarkdownViewer {
                 } else {
                     code!!.append(raw).append('\n')
                 }
+                i++
                 continue
             }
             when {
                 trimmed.startsWith("```") -> {
                     flushParagraph()
                     code = StringBuilder()
+                    i++
                 }
-                trimmed.isEmpty() -> flushParagraph()
+                trimmed.isEmpty() -> {
+                    flushParagraph()
+                    i++
+                }
+                isTableStart(lines, i) -> {
+                    flushParagraph()
+                    val header = splitTableRow(lines[i])
+                    val rows = mutableListOf<List<String>>()
+                    var j = i + 2
+                    while (j < lines.size) {
+                        val rowLine = lines[j]
+                        if (rowLine.trim().isEmpty() || !rowLine.contains('|') || isTableSeparator(rowLine)) break
+                        rows.add(splitTableRow(rowLine))
+                        j++
+                    }
+                    val width = maxOf(header.size, rows.maxOfOrNull { it.size } ?: 0)
+                    val paddedHeader = header + List(width - header.size) { "" }
+                    val paddedRows = rows.map { r -> r + List(width - r.size) { "" } }
+                    out.add(MdBlock(MdKind.TABLE, emptyList(), rows = listOf(paddedHeader) + paddedRows))
+                    i = j
+                }
                 trimmed.startsWith("# ") -> {
                     flushParagraph()
                     out.add(MdBlock(MdKind.H1, inline(trimmed.removePrefix("# ").trim())))
+                    i++
                 }
                 trimmed.startsWith("## ") -> {
                     flushParagraph()
                     out.add(MdBlock(MdKind.H2, inline(trimmed.removePrefix("## ").trim())))
+                    i++
                 }
                 trimmed.startsWith("### ") || trimmed.startsWith("#### ") -> {
                     flushParagraph()
                     out.add(MdBlock(MdKind.H3, inline(trimmed.substringAfter("#").trimStart('#').trim())))
+                    i++
                 }
                 trimmed.startsWith("- ") || trimmed.startsWith("* ") || trimmed.startsWith("+ ") -> {
                     flushParagraph()
                     out.add(MdBlock(MdKind.BULLET, inline(trimmed.substring(2).trim())))
+                    i++
                 }
                 numbered.matches(trimmed) -> {
                     flushParagraph()
                     val m = numbered.matchEntire(trimmed)!!
                     out.add(MdBlock(MdKind.NUMBERED, inline(m.groupValues[2].trim()), m.groupValues[1].toIntOrNull() ?: 1))
+                    i++
                 }
                 trimmed.startsWith("> ") -> {
                     flushParagraph()
                     out.add(MdBlock(MdKind.QUOTE, inline(trimmed.removePrefix("> ").trim())))
+                    i++
                 }
                 else -> {
                     if (paragraph.isNotEmpty()) paragraph.append(' ')
                     paragraph.append(trimmed)
+                    i++
                 }
             }
         }
@@ -88,6 +145,10 @@ object MarkdownViewer {
         flushParagraph()
         return out
     }
+
+    fun hasTable(content: String): Boolean = parse(content).any { it.kind == MdKind.TABLE }
+
+    fun hasMarkdown(content: String): Boolean = parse(content).any { it.kind != MdKind.PARAGRAPH }
 
     /** Splits inline **bold**, *italic*, `code` and [label](url) into spans. */
     fun inline(line: String): List<MdSpan> {

@@ -64,6 +64,144 @@ function el(tag, cls, text) {
   return n;
 }
 
+function sizeText(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n < 0) return '';
+  if (n < 1024) return `${n} bytes`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function isMarkdownName(name) {
+  const ext = String(name || '').split('.').pop().toLowerCase();
+  return ext === 'md' || ext === 'markdown';
+}
+
+function fileTypeText(name) {
+  const ext = String(name || '').split('.').pop().toLowerCase();
+  if (!ext || ext === name.toLowerCase()) return 'File';
+  if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) return 'Image';
+  return ext.toUpperCase();
+}
+
+function looksJsonText(text) {
+  const s = String(text == null ? '' : text).trim();
+  if (!s || !(s.startsWith('{') || s.startsWith('['))) return false;
+  try { const v = JSON.parse(s); return v != null && typeof v === 'object'; } catch (e) { return false; }
+}
+
+function cleanThinking(text) {
+  let s = String(text == null ? '' : text).trim();
+  if (!s) return '';
+  if (s.startsWith('{') || s.startsWith('[')) {
+    try {
+      const v = JSON.parse(s);
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return '';
+      const inner = v.thinking || v.reason || v.text || v.summary || '';
+      s = typeof inner === 'string' ? inner : '';
+    } catch (e) { return ''; }
+  }
+  s = s.replace(/\s+/g, ' ').trim().slice(0, 90);
+  return s.startsWith('{') || s.startsWith('[') ? '' : s;
+}
+
+function renderInline(container, spans) {
+  for (const s of spans || []) {
+    const text = s && s.text != null ? String(s.text) : '';
+    if (!text) continue;
+    let node;
+    if (s.bold) node = el('strong', null, text);
+    else if (s.italic) node = el('em', null, text);
+    else if (s.code) node = el('code', null, text);
+    else if (s.linkUrl) {
+      node = el('a', 'md-link', text);
+      node.href = s.linkUrl;
+      node.onclick = (e) => { e.preventDefault(); window.rook.openUrl(s.linkUrl); };
+    } else node = document.createTextNode(text);
+    container.appendChild(node);
+  }
+}
+
+function renderMarkdownInto(container, text) {
+  container.innerHTML = '';
+  const md = window.RookMarkdown;
+  if (!md) { container.textContent = text; return; }
+  const blocks = md.parse(text);
+  for (const b of blocks) {
+    if (b.type === 'heading') {
+      const h = el('h' + Math.min(3, b.level || 1), 'md-h' + Math.min(3, b.level || 1));
+      renderInline(h, b.spans);
+      container.appendChild(h);
+    } else if (b.type === 'paragraph') {
+      const p = el('p', 'md-p');
+      renderInline(p, b.spans);
+      container.appendChild(p);
+    } else if (b.type === 'list') {
+      const list = el(b.ordered ? 'ol' : 'ul', 'md-list');
+      for (const item of b.items || []) {
+        const li = el('li');
+        renderInline(li, item.spans);
+        list.appendChild(li);
+      }
+      container.appendChild(list);
+    } else if (b.type === 'quote') {
+      const q = el('blockquote', 'md-quote');
+      renderInline(q, b.spans);
+      container.appendChild(q);
+    } else if (b.type === 'code') {
+      container.appendChild(el('pre', 'md-code', b.text || ''));
+    } else if (b.type === 'table') {
+      const wrap = el('div', 'md-table-wrap');
+      const table = el('table', 'md-table');
+      const thead = el('thead');
+      const hr = el('tr');
+      for (const cell of b.headers || []) {
+        const th = el('th');
+        renderInline(th, typeof cell === 'string' ? md.inline(cell) : cell);
+        hr.appendChild(th);
+      }
+      thead.appendChild(hr);
+      table.appendChild(thead);
+      const tbody = el('tbody');
+      for (const row of b.rows || []) {
+        const tr = el('tr');
+        for (const cell of row) {
+          const td = el('td');
+          renderInline(td, typeof cell === 'string' ? md.inline(cell) : cell);
+          tr.appendChild(td);
+        }
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+      container.appendChild(wrap);
+    }
+  }
+}
+
+function renderAgentText(t, text) {
+  const s = String(text == null ? '' : text);
+  const md = window.RookMarkdown;
+  if (md && md.hasMarkdown(s)) {
+    t.classList.add('md-body');
+    renderMarkdownInto(t, s);
+  } else {
+    t.classList.remove('md-body');
+    t.textContent = s;
+  }
+}
+
+function bindToggle(button, target, onLabel, offLabel) {
+  button.type = 'button';
+  button.setAttribute('aria-expanded', 'false');
+  button.onclick = (e) => {
+    if (e) e.stopPropagation();
+    const hidden = target.classList.toggle('hidden');
+    button.textContent = hidden ? onLabel : offLabel;
+    button.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+  };
+}
+
 function toast(msg) {
   const t = $('toast');
   t.textContent = msg;
@@ -257,7 +395,8 @@ function addActions(bubble, text, isLastAgent) {
 function addAgentBubble(text, isError, isLastAgent, meta) {
   const row = el('div', 'bubble-row agent');
   const b = el('div', 'bubble agent-bubble' + (isError ? ' error' : ''));
-  const t = el('p', 'bubble-text', text);
+  const t = el('div', 'bubble-text');
+  renderAgentText(t, text);
   b.appendChild(t);
   if (!isError) addActions(b, text, isLastAgent);
   row.appendChild(b);
@@ -378,21 +517,24 @@ function addStep(label, state, opts) {
   const icon = el('span', 'step-icon');
   icon.innerHTML = state === 'done' ? ICONS.check : state === 'failed' ? ICONS.close : ICONS.chevron;
   const body = el('div', 'step-body');
-  if (o.thinking) body.appendChild(el('div', 'step-thinking', o.thinking));
+  const thinking = cleanThinking(o.thinking);
+  if (thinking) body.appendChild(el('div', 'step-thinking', thinking));
   const main = el('div', 'step-main');
-  const txt = el('span', 'step-label', label + (state === 'failed' ? ' (failed)' : ''));
+  const txt = el('span', 'step-label', label);
   main.appendChild(txt);
-  const rawText = [o.raw, o.rawResult].filter(Boolean).join('\n');
   let rawEl = null;
-  if (rawText) {
-    const toggle = el('button', 'step-toggle', 'Details');
-    toggle.type = 'button';
-    rawEl = el('pre', 'step-raw hidden', rawText);
-    toggle.onclick = () => rawEl.classList.toggle('hidden');
+  if (o.raw) {
+    const toggle = el('button', 'step-toggle', 'Show command');
+    rawEl = el('pre', 'step-raw hidden', String(o.raw));
+    bindToggle(toggle, rawEl, 'Show command', 'Hide command');
     main.appendChild(toggle);
   }
   body.appendChild(main);
-  if (state !== 'running' && o.text) body.appendChild(el('div', 'step-result', o.text));
+  if (state !== 'running' && o.text) {
+    const line = el('div', 'step-result-line');
+    line.appendChild(el('span', 'step-result', o.text));
+    body.appendChild(line);
+  }
   if (rawEl) body.appendChild(rawEl);
   row.appendChild(icon);
   row.appendChild(body);
@@ -443,6 +585,8 @@ async function openFileViewer(filePath) {
     const b = $(id);
     if (b) b.classList.toggle('hidden', !isImage);
   }
+  const rawBtn = $('viewerRaw');
+  if (rawBtn) { rawBtn.classList.add('hidden'); rawBtn.onclick = null; rawBtn.textContent = 'Show raw'; }
   stage.innerHTML = '';
   viewerState.img = null;
   if (isImage) {
@@ -468,6 +612,26 @@ async function openFileViewer(filePath) {
     viewerFit();
   } else if (r.error) {
     stage.appendChild(el('div', 'viewer-info', r.error));
+  } else if (isMarkdownName(r.name) && r.kind === 'text' && (r.partial || (window.RookFileCard && window.RookFileCard.info(r.name, r.bytes).tooBigToFormat))) {
+    const note = (window.RookFileCard && window.RookFileCard.info(r.name, r.bytes).tooBigLine) || 'This file is too big to format (over 256 KB). It is shown as plain text instead.';
+    stage.appendChild(el('div', 'viewer-info', note));
+    stage.appendChild(el('pre', 'viewer-text', r.text || ''));
+  } else if (isMarkdownName(r.name) && r.kind === 'text') {
+    const mdn = el('div', 'viewer-md md-body');
+    renderMarkdownInto(mdn, r.text || '');
+    const rawEl = el('pre', 'viewer-text hidden', r.text || '');
+    stage.appendChild(mdn);
+    stage.appendChild(rawEl);
+    if (rawBtn) {
+      rawBtn.classList.remove('hidden');
+      rawBtn.textContent = 'Show raw';
+      rawBtn.onclick = (e) => {
+        if (e) e.stopPropagation();
+        const showRaw = rawEl.classList.toggle('hidden') === false;
+        mdn.classList.toggle('hidden', showRaw);
+        rawBtn.textContent = showRaw ? 'Show formatted' : 'Show raw';
+      };
+    }
   } else {
     if (r.partial) stage.appendChild(el('div', 'viewer-note', r.partial));
     if (r.text && r.kind === 'other') {
@@ -480,7 +644,7 @@ async function openFileViewer(filePath) {
   box.classList.remove('hidden');
 }
 
-function addFileCard(name, path) {
+function addFileCard(name, path, bytes) {
   const card = el('div', 'file-card');
   const ext = (name.split('.').pop() || '').toLowerCase();
   const isImg = ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext);
@@ -489,11 +653,17 @@ function addFileCard(name, path) {
   const icon = el('span', 'file-icon');
   icon.innerHTML = isImg ? ICONS.image : ICONS.file;
   const meta = el('div', 'file-meta');
+  const fc = window.RookFileCard;
+  const cardInfo = fc ? fc.info(name, bytes) : { type: fileTypeText(name), size: sizeText(bytes), line: fileTypeText(name), openLabel: 'Open' };
   meta.appendChild(el('div', 'file-name', name));
-  meta.appendChild(el('div', 'file-sub', (isImg ? 'Image' : ext ? ext.toUpperCase() : 'File') + " · Rook's folder under Documents"));
+  const subEl = el('div', 'file-sub', cardInfo.line);
+  meta.appendChild(subEl);
   row.appendChild(icon);
   row.appendChild(meta);
-  row.appendChild(el('span', 'file-open', 'View'));
+  const openBtn = el('button', 'file-open', cardInfo.openLabel || 'Open');
+  openBtn.type = 'button';
+  openBtn.onclick = async (e) => { e.stopPropagation(); await openFileViewer(path); };
+  row.appendChild(openBtn);
   if (isImg) {
     const thumb = el('img', 'file-thumb');
     thumb.alt = name;
@@ -505,6 +675,13 @@ function addFileCard(name, path) {
   }
   card.appendChild(row);
   card.onclick = async () => { await openFileViewer(path); };
+  if (bytes == null) {
+    window.rook.fileView(path).then((r) => {
+      if (!r || !r.ok) return;
+      const info = fc ? fc.info(r.name || name, r.bytes) : { line: `${r.type || fileTypeText(name)}` };
+      subEl.textContent = info.line;
+    }).catch(() => {});
+  }
   $('messages').appendChild(card);
   scrollToBottom();
 }
@@ -514,7 +691,8 @@ function markLastAgentRetry() {
   rows.forEach((r) => { const b = r.querySelector('.mini-btn:last-child'); if (b && b.textContent === 'Retry') b.remove(); });
   if (!rows.length) return;
   const last = rows[rows.length - 1];
-  const text = last.parentElement.querySelector('.bubble-text').textContent;
+  const meta = bubbleMeta.get(last.parentElement);
+  const text = (meta && meta.reply) || (last.parentElement.querySelector('.bubble-text') || {}).textContent || '';
   const retry = el('button', 'mini-btn', 'Retry');
   retry.onclick = () => retryLast(text);
   last.appendChild(retry);
@@ -1261,11 +1439,13 @@ function handleEvent(ev) {
     if (!live) {
       live = addAgentBubble('', false, false);
     }
+    if (live.t.classList.contains('md-body')) { live.t.classList.remove('md-body'); live.t.textContent = ''; }
     live.t.textContent += ev.text;
     scrollToBottom();
   } else if (ev.type === 'step') {
     if (ev.state === 'running') {
-      if (live && !live.t.textContent.trim()) { live.row.remove(); live = null; }
+      // A streamed tool call is raw JSON. Drop that bubble; the plain step row replaces it.
+      if (live && !live.step) { live.row.remove(); live = null; }
       live = null;
       const s = addStep(ev.label, 'running', { thinking: ev.thinking || '', raw: ev.raw || '' });
       live = { row: s.row, t: { textContent: '' }, step: s };
@@ -1274,37 +1454,42 @@ function handleEvent(ev) {
       const all = [...$('messages').querySelectorAll('.step-row.running')];
       for (const r of all) {
         const labelEl = r.querySelector('.step-label');
-        const plainLabel = labelEl ? labelEl.textContent.replace(/ \(failed\)$/, '') : '';
-        if (labelEl && plainLabel === ev.label) {
+        if (labelEl && labelEl.textContent === ev.label) {
           r.classList.remove('running');
           r.classList.add(ev.state);
           r.querySelector('.step-icon').innerHTML = ev.state === 'done' ? ICONS.check : ICONS.close;
-          if (ev.state === 'failed') labelEl.textContent = ev.label + ' (failed)';
           const body = r.querySelector('.step-body');
           if (body) {
-            if (ev.thinking && !body.querySelector('.step-thinking')) {
-              body.insertBefore(el('div', 'step-thinking', ev.thinking), body.firstChild);
+            const thinking = cleanThinking(ev.thinking);
+            if (thinking && !body.querySelector('.step-thinking')) {
+              body.insertBefore(el('div', 'step-thinking', thinking), body.firstChild);
             }
+            let line = body.querySelector('.step-result-line');
             let resultEl = body.querySelector('.step-result');
             if (ev.text) {
-              if (!resultEl) {
-                resultEl = el('div', 'step-result', ev.text);
+              if (!line) {
+                line = el('div', 'step-result-line');
                 const mainEl = body.querySelector('.step-main');
-                if (mainEl && mainEl.nextSibling) body.insertBefore(resultEl, mainEl.nextSibling);
-                else body.appendChild(resultEl);
-              } else {
-                resultEl.textContent = ev.text;
+                if (mainEl && mainEl.nextSibling) body.insertBefore(line, mainEl.nextSibling);
+                else body.appendChild(line);
               }
+              if (!resultEl) { resultEl = el('span', 'step-result'); line.appendChild(resultEl); }
+              resultEl.textContent = ev.text;
             }
-            const rawText = [ev.raw, ev.rawResult].filter(Boolean).join('\n');
-            if (rawText && !body.querySelector('.step-raw')) {
-              const mainEl = body.querySelector('.step-main');
-              if (mainEl && !mainEl.querySelector('.step-toggle')) {
-                const toggle = el('button', 'step-toggle', 'Details');
-                toggle.type = 'button';
-                const rawEl = el('pre', 'step-raw hidden', rawText);
-                toggle.onclick = () => rawEl.classList.toggle('hidden');
-                mainEl.appendChild(toggle);
+            const mainEl = body.querySelector('.step-main');
+            if (ev.raw && mainEl && !mainEl.querySelector('.step-toggle')) {
+              const toggle = el('button', 'step-toggle', 'Show command');
+              const rawEl = el('pre', 'step-raw hidden', String(ev.raw));
+              bindToggle(toggle, rawEl, 'Show command', 'Hide command');
+              mainEl.appendChild(toggle);
+              body.appendChild(rawEl);
+            }
+            if (looksJsonText(ev.rawResult) && !body.querySelector('.step-result-raw')) {
+              if (line) {
+                const rawToggle = el('button', 'step-toggle', 'Show raw');
+                const rawEl = el('pre', 'step-raw step-result-raw hidden', String(ev.rawResult));
+                bindToggle(rawToggle, rawEl, 'Show raw', 'Hide raw');
+                line.appendChild(rawToggle);
                 body.appendChild(rawEl);
               }
             }
@@ -1315,12 +1500,12 @@ function handleEvent(ev) {
       if (live && live.step) live = null;
     }
   } else if (ev.type === 'file') {
-    if (live && !live.t.textContent.trim() && !live.step) { live.row.remove(); live = null; }
-    addFileCard(ev.name, ev.path);
+    if (live && !live.step) { live.row.remove(); live = null; }
+    addFileCard(ev.name, ev.path, ev.bytes);
   } else if (ev.type === 'final') {
     if (live && live.step) live = null;
     if (!live) live = addAgentBubble('', false, false);
-    live.t.textContent = ev.text;
+    renderAgentText(live.t, ev.text);
     live.row.querySelector('.bubble').classList.remove('error');
     if (live.info) {
       live.info.reply = ev.text;
@@ -1329,7 +1514,10 @@ function handleEvent(ev) {
       live.info.finished = true;
       if (ev.offer === true && mode === 'NORMAL') addSkillOffer(live.info);
     }
-    addActions(live.row.querySelector('.bubble'), ev.text, true);
+    const finalBubble = live.row.querySelector('.bubble');
+    const oldActions = finalBubble.querySelector('.bubble-actions');
+    if (oldActions) oldActions.remove();
+    addActions(finalBubble, ev.text, true);
     markLastAgentRetry();
     live = null;
     scrollToBottom();

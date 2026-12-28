@@ -6,15 +6,16 @@ const Agent = require('../src/lib/agent');
 
 test('tool calls become plain human step rows, never tool names or raw JSON', () => {
   const rows = [
-    [{ name: 'open_url', args: { url: 'https://www.insa.com/menu' } }, /^Opening page: insa\.com menu$/],
-    [{ name: 'open_url', args: { url: 'https://www.google.com/search?q=INSA+Willoughby+Hills+flower+menu' } }, /^Searching the web for: INSA Willoughby Hills flower menu$/],
+    [{ name: 'open_url', args: { url: 'https://www.insa.com/menu' } }, /^Opening insa\.com menu$/],
+    [{ name: 'open_url', args: { url: 'https://www.google.com/search?q=INSA+Willoughby+Hills+flower+menu' } }, /^Searching the web for INSA Willoughby Hills flower menu$/],
     [{ name: 'read_page', args: {} }, /^Reading the page$/],
     [{ name: 'remember', args: { text: 'likes tea' } }, /^Saving a note$/],
-    [{ name: 'spawn_agent', args: { name: 'helper1', brief: 'x' } }, /^Asking the team$/],
-    [{ name: 'write_file', args: { name: 'notes.txt', text: 'x' } }, /^Writing a note: notes\.txt$/],
-    [{ name: 'make_image', args: { prompt: 'a rook on a blue board' } }, /^Making the picture: a rook on a blue board$/],
-    [{ name: 'click', args: { target: 'Add to cart' } }, /^Tapping: Add to cart$/],
-    [{ name: 'set_timer', args: { when: 'at 3pm', what: 'call the lawyer' } }, /^Setting a timer: call the lawyer$/],
+    [{ name: 'spawn_agent', args: { name: 'helper1', brief: 'check the websites' } }, /^Asking Helper 1 to check the websites$/],
+    [{ name: 'write_file', args: { name: 'notes.txt', text: 'x' } }, /^Writing the note notes\.txt$/],
+    [{ name: 'make_file', args: { name: 'cleveland-auto-shops-dossier.md' } }, /^Writing the file cleveland-auto-shops-dossier\.md$/],
+    [{ name: 'make_image', args: { prompt: 'a rook on a blue board' } }, /^Making the picture a rook on a blue board$/],
+    [{ name: 'click', args: { target: 'Add to cart' } }, /^Tapping Add to cart$/],
+    [{ name: 'set_timer', args: { when: 'at 3pm', what: 'call the lawyer' } }, /^Setting a timer for call the lawyer$/],
   ];
   for (const [call, pattern] of rows) {
     const label = Steps.stepLabel(call);
@@ -22,16 +23,16 @@ test('tool calls become plain human step rows, never tool names or raw JSON', ()
     assert.equal(label.includes('{'), false, 'no raw JSON: ' + label);
     assert.equal(label.includes(call.name), false, 'no tool name: ' + label);
   }
-  // Unknown tools still get a human label, not the tool name.
+  // Unknown tools still get one plain line. The tool name is used only when no map entry fits.
   const unknown = Steps.stepLabel({ name: 'mystery_tool', args: { a: 1 } });
-  assert.equal(unknown, 'Working on the next step');
-  assert.equal(unknown.includes('mystery_tool'), false);
+  assert.equal(unknown, 'Working on mystery_tool');
+  assert.equal(unknown.includes('{'), false);
 });
 
 test('result lines are short and readable, including failures', () => {
   assert.equal(Steps.resultLine('open_url', true, 'URL: https://insa.com/menu\nTitle: INSA Menu\nSome text'), 'Page loaded: INSA Menu');
   assert.equal(Steps.resultLine('list_files', true, '- a.txt\n- b.txt\n- c.txt\n- d.txt'), 'Found 4 items');
-  assert.equal(Steps.resultLine('read_page', false, 'Error: timeout'), 'That page failed to load. Trying another.');
+  assert.equal(Steps.resultLine('read_page', false, 'Error: timeout'), 'That page failed: timeout');
   assert.equal(Steps.resultLine('remember', false, 'Error: memory is off'), 'That did not work: memory is off');
   assert.equal(Steps.resultLine('remember', true, 'Remembered: Corbin likes tea'), 'Saved');
 });
@@ -60,7 +61,7 @@ test('parseReply keeps the model thinking and the agent passes it to the step', 
   });
   assert.equal(out, 'The title is Example Domain.');
   assert.equal(seen.length, 2);
-  assert.equal(seen[0].label, 'Opening page: example.com');
+  assert.equal(seen[0].label, 'Opening example.com');
   assert.equal(seen[0].info.thinking, 'I need the exact page title');
   assert.match(seen[0].info.raw, /open_url/);
   assert.equal(seen[1].info.resultLine, 'Page loaded: Example Domain');

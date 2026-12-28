@@ -85,7 +85,7 @@ function splitOffer(raw) {
 function thinkingFrom(obj) {
   if (!obj) return '';
   const v = obj.thinking != null ? obj.thinking : obj.reason;
-  return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 140);
+  return Steps.thinkingOf(v);
 }
 
 function toReply(obj) {
@@ -297,7 +297,7 @@ async function run({
       : Steps.resultLine(call.name, ok, result.text);
     if (onStepEnd) onStepEnd(label, ok, result.text, result.file || null, {
       thinking, raw: rawCall, tool: call.name, resultLine: shortLine,
-      rawResult: String(result.text || '').slice(0, 600),
+      rawResult: String(result.text || ''),
     });
     const guidance = result.helperFallback
       ? '\n\nThat helper is not available. Do that part yourself now with your own tools. Do not call that helper again. Say what you changed.'

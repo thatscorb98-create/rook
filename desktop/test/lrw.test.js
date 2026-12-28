@@ -140,7 +140,7 @@ test('Tavily search returns real titles, links and snippets with a plain step la
   assert.match(r.text, /Cleveland Barbers/);
   assert.match(r.text, /https:\/\/clebarbers\.example/);
   assert.match(r.text, /no website/);
-  assert.equal(Steps.stepLabel({ name: 'web_search', args: { query: 'Cleveland barber shop no website' } }), 'Searching the web for: Cleveland barber shop no website');
+  assert.equal(Steps.stepLabel({ name: 'web_search', args: { query: 'Cleveland barber shop no website' } }), 'Searching the web for Cleveland barber shop no website');
   assert.equal(fetchImpl.calls[0].opts.headers.Authorization, 'Bearer ' + KEYS.tavily);
   e.t.cleanup();
 });
@@ -296,7 +296,7 @@ test('mocked LRW money loop saves real leads, builds and opens a demo, drafts ou
   assert.equal(ws.workflow.nodes.find((n) => n.id === 'demo').status, 'done');
   assert.equal(ws.workflow.nodes.find((n) => n.id === 'approval').status, 'blocked');
   assert.equal(fetchImpl.calls.some((c) => c.url.endsWith('/messages/send')), false);
-  assert.equal(Steps.stepLabel({ name: 'lrw_make_demo', args: { lead: 'Euclid Barber Co' } }), 'Building demo page: Euclid Barber Co');
+  assert.equal(Steps.stepLabel({ name: 'lrw_make_demo', args: { lead: 'Euclid Barber Co' } }), 'Building a demo page for Euclid Barber Co');
   // Run record marks today done so auto-start does not repeat in the same day.
   await e.lrw.recordRun({ trigger: 'manual', summary: 'Nothing was sent.' });
   assert.equal(e.lrw.load().schedule.lastRunDay, Lrw.localDay());

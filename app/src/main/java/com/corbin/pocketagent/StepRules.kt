@@ -57,7 +57,43 @@ object StepRules {
         return null
     }
 
-    /** Plain human step title. Never shows a tool name or raw JSON. */
+    private fun helperName(value: String): String {
+        val c = clean(value)
+        if (c.isEmpty()) return ""
+        val m = Regex("(?i)^helper[\\s_-]*(\\d+)$").matchEntire(c)
+        if (m != null) return "Helper " + m.groupValues[1]
+        return if (c.startsWith("helper", ignoreCase = true)) "Helper" + c.substring(6) else c
+    }
+
+    /** Plain helper call line, shared by the tool row and helper card rows. */
+    fun helperLabel(name: String, brief: String): String {
+        val who = helperName(name).ifBlank { "a helper" }
+        val what = short(brief, 70)
+        return if (what.isBlank()) "Asking $who to help" else "Asking $who to $what"
+    }
+
+    /** Model thinking is a short plain line. Raw JSON is never shown. */
+    fun thinkingLine(value: Any?): String {
+        var s = value?.toString().orEmpty().trim()
+        if (s.isEmpty()) return ""
+        if (s.startsWith("{") || s.startsWith("[")) {
+            val parsed = runCatching { org.json.JSONObject(s) }.getOrNull() ?: return ""
+            s = parsed.optString("thinking", "").ifBlank { parsed.optString("reason", "") }
+                .ifBlank { parsed.optString("text", "") }.ifBlank { parsed.optString("summary", "") }
+        }
+        s = short(s, 90)
+        return if (s.startsWith("{") || s.startsWith("[")) "" else s
+    }
+
+    private fun commandText(a: org.json.JSONObject): String {
+        val said = listOf("description", "purpose", "what", "title", "label")
+            .map { a.optString(it, "").trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        if (said.isNotEmpty()) return short(said, 70)
+        return listOf("command", "cmd", "script", "line").map { a.optString(it, "").trim() }
+            .firstOrNull { it.isNotEmpty() }?.let { short(it, 70) }.orEmpty()
+    }
+
+    /** Plain human step title. Never shows raw JSON. */
     fun label(call: ToolCall): String {
         val a = call.args
         fun s(vararg names: String): String {
@@ -71,25 +107,34 @@ object StepRules {
             "open_url" -> {
                 val url = s("url")
                 val q = searchQuery(url)
-                if (q != null) "Searching the web for: ${short(q)}"
-                else "Opening page: ${pageLabel(url)}"
+                if (q != null) "Searching the web for ${short(q)}"
+                else "Opening ${pageLabel(url)}"
             }
             "read_page" -> "Reading the page"
-            "click" -> "Tapping: ${short(s("target", "text"), 44)}"
-            "type_into" -> "Typing into: ${short(s("field", "name"), 40)}"
+            "click" -> "Tapping ${short(s("target", "text"), 44)}"
+            "type_into" -> "Typing into ${short(s("field", "name"), 40)}"
             "scroll" -> "Scrolling the page"
-            "wait_for" -> if (s("text").isNotEmpty()) "Waiting for: ${short(s("text"), 40)}" else "Waiting for the page"
+            "wait_for" -> if (s("text").isNotEmpty()) "Waiting for ${short(s("text"), 40)}" else "Waiting for the page"
             "go_back" -> "Going back a page"
             "describe_screen" -> "Looking at the page"
-            "upload_file" -> "Uploading a file: ${short(s("path", "name"), 40)}"
-            "spawn_agent" -> "Asking the team"
-            "send_message" -> "Sending a note to the team"
+            "upload_file" -> "Uploading the file ${short(s("path", "name"), 40)}"
+            "spawn_agent" -> helperLabel(s("name", "helper", "agent"), s("brief", "task", "prompt"))
+            "send_message" -> "Sending a message to ${helperName(s("to", "name")).ifBlank { "the team" }}"
             "read_inbox" -> "Waiting for the team"
-            "delegate_to_bot" -> "Asking ${short(s("bot", "name", "agent", "to").ifBlank { "another bot" }, 32)}"
+            "delegate_to_bot" -> {
+                val who = short(s("bot", "name", "agent", "to").ifBlank { "another bot" }, 40)
+                val what = short(s("task", "brief", "piece"), 70)
+                if (what.isBlank()) "Asking $who to help" else "Asking $who to $what"
+            }
             "join_delegations" -> "Waiting for the other bots"
             "remember" -> "Saving a note"
             "recall" -> "Checking saved notes"
-            "make_file" -> "Making a file: ${short(s("name", "file").ifBlank { "file" }, 44)}"
+            "make_file" -> "Writing the file ${short(s("name", "file").ifBlank { "file" }, 60)}"
+            "run_command", "run_shell", "shell", "terminal", "command" -> {
+                val what = commandText(a)
+                if (what.isBlank()) "Running a command" else "Running $what"
+            }
+            "cloud_run" -> "Running the cloud computer"
             "make_image" -> {
                 val prompt = short(s("prompt", "text", "description"), 44)
                 if (s("source", "image").isNotEmpty()) "Editing the picture: $prompt" else "Making the picture: $prompt"
@@ -139,7 +184,7 @@ object StepRules {
             "read_image" -> "Looking at the picture"
             "extract_text" -> "Reading text from the picture"
             "request_payment" -> "Asking for payment approval"
-            "web_search" -> "Searching the web for: ${short(s("query", "q"), 58)}"
+            "web_search" -> "Searching the web for ${short(s("query", "q"), 58)}".trim()
             "stripe_payment_link" -> "Asking approval for a payment link: ${short(s("amount", "price"), 12)} for ${short(s("description", "what"), 36)}"
             "stripe_list_payments" -> "Checking recent Stripe payments"
             "stripe_get_payment" -> "Reading Stripe payment ${short(s("id", "payment_id", "payment_intent"), 28)}"
@@ -148,14 +193,44 @@ object StepRules {
             "mail_read" -> "Reading an email"
             "mail_draft" -> "Writing a mail draft to ${short(s("to", "recipient"), 30)}"
             "mail_send" -> "Asking approval to send email to ${short(s("to", "recipient"), 30)}"
-            "lrw_workspace_read" -> "Reading Local Reach Workshop notes"
-            "lrw_save_lead" -> "Saving lead: ${short(s("name", "business"), 40)}"
-            "lrw_make_demo" -> "Building demo page: ${short(s("lead", "business", "name"), 40)}"
-            "lrw_open_demo" -> "Opening demo page in the browser card"
-            "lrw_save_draft" -> "Writing outreach draft: ${short(s("subject"), 40)}"
+            "lrw_workspace_read" -> "Reading Local Reach Workshop memory"
+            "lrw_save_lead" -> "Saving lead ${short(s("name", "business"), 40)}"
+            "lrw_make_demo" -> "Building a demo page for ${short(s("lead", "business", "name"), 40)}"
+            "lrw_open_demo" -> "Opening the demo page ${short(s("file", "name", "lead"), 40)}"
+            "lrw_save_draft" -> "Writing an outreach draft for ${short(s("subject"), 40)}"
             "lrw_note" -> "Updating workshop notes"
-            else -> "Working on the task"
+            else -> if (call.name.isNotBlank()) "Working on ${short(call.name, 40)}" else "Working on the next step"
         }
+    }
+
+    fun isJsonText(text: String): Boolean {
+        val s = text.trim()
+        if (!s.startsWith("{") && !s.startsWith("[")) return false
+        return runCatching { org.json.JSONObject(s) }.isSuccess || runCatching { org.json.JSONArray(s) }.isSuccess
+    }
+
+    /** Short plain line for JSON tool output. Never shows braces or field syntax. */
+    fun jsonSummary(text: String): String {
+        val s = text.trim()
+        if (!s.startsWith("{") && !s.startsWith("[")) return ""
+        if (s.startsWith("[")) {
+            val arr = runCatching { org.json.JSONArray(s) }.getOrNull() ?: return ""
+            return "Got a JSON list with ${arr.length()} item" + (if (arr.length() == 1) "" else "s") + "."
+        }
+        val obj = runCatching { org.json.JSONObject(s) }.getOrNull() ?: return ""
+        val results = obj.optJSONArray("results")
+        if (results != null) return "Found ${results.length()} result" + (if (results.length() == 1) "" else "s") + "."
+        val items = obj.optJSONArray("items")
+        if (items != null) return "Found ${items.length()} item" + (if (items.length() == 1) "" else "s") + "."
+        val n = obj.length()
+        return "Got a JSON object with $n field" + (if (n == 1) "" else "s") + "."
+    }
+
+    private fun failureReason(text: String): String {
+        val line = text.lines().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        val s = line.removePrefix("Error:").removePrefix("error:").trim()
+        if (s.startsWith("{") || s.startsWith("[")) return ""
+        return short(s.substringAfterLast("failed: ", s), 80)
     }
 
     private fun countItems(text: String): Int {
@@ -178,12 +253,15 @@ object StepRules {
                 else -> "Clock app did not open"
             }
             val web = tool in setOf("open_url", "read_page", "click", "type_into", "scroll", "wait_for", "go_back", "describe_screen", "upload_file")
+            val reason = failureReason(t)
             return when {
-                web -> "That page failed to load. Trying another."
-                low.contains("no file") || low.contains("not found") -> "That file was not found."
-                low.contains("approval") || low.contains("denied") || low.contains("cancel") -> "That step was cancelled."
                 low.contains("off in abliterated") || low.contains("abliterated mode:") -> "That is off in Abliterated mode."
-                else -> "That step failed. Trying another."
+                low.contains("approval") || low.contains("denied") || low.contains("cancel") -> "That step was cancelled."
+                low.contains("no file") || low.contains("not found") -> "That file was not found."
+                web && reason.isNotBlank() -> "That page failed: $reason"
+                web -> "That page failed to load."
+                reason.isNotBlank() -> reason
+                else -> "That step failed."
             }
         }
         return when (tool) {
@@ -206,6 +284,7 @@ object StepRules {
             "join_delegations" -> "Joined the pieces"
             "remember" -> "Saved"
             "recall" -> if (t.isBlank() || t.lowercase().contains("no saved")) "No saved notes yet" else "Checked saved notes"
+            "run_command", "run_shell", "shell", "terminal", "command" -> "Command finished"
             "make_file" -> Regex("(?i)([\\w .-]+\\.(?:pdf|docx|csv|txt|md|xlsx|pptx))").find(t)?.groupValues?.get(1)?.let { "Made ${short(it, 36)}" } ?: "File made"
             "make_image" -> "Picture saved"
             "write_file" -> "Note saved"
@@ -251,8 +330,12 @@ object StepRules {
             "lrw_save_draft" -> "Draft saved for approval"
             "lrw_note" -> "Workshop notes updated"
             else -> {
-                val n = countItems(t)
-                if (n >= 2) "Found $n items" else "Done"
+                val json = jsonSummary(t)
+                if (json.isNotBlank()) json
+                else {
+                    val n = countItems(t)
+                    if (n >= 2) "Found $n items" else "Done"
+                }
             }
         }
     }

@@ -405,7 +405,7 @@ class Agent(private val client: ModelClient) {
                 }
                 is ParsedReply.Tool -> {
                     val label = describe(parsed.call, parsed.call.thinking)
-                    val rawDetail = parsed.call.name + " " + parsed.call.args.toString()
+                    val rawDetail = JSONObject().put("tool", parsed.call.name).put("args", parsed.call.args).toString()
                     val isMainWait = parsed.call.name == "read_inbox" && !requireWeb
                     val repeatedMainWait = isMainWait && teamWaitUsed
                     val freeWait = parsed.call.name == "read_inbox" && (!isMainWait || teamWaitUsed)
@@ -552,7 +552,7 @@ class Agent(private val client: ModelClient) {
                 val args = obj.optJSONObject("args")
                     ?: obj.optJSONObject("arguments")
                     ?: obj  // allows flat form: {"tool":"open_url","url":"..."}
-                val thinking = obj.optString("thinking", obj.optString("reason", "")).trim().take(140)
+                val thinking = StepRules.thinkingLine(obj.opt("thinking") ?: obj.opt("reason"))
                 return ParsedReply.Tool(ToolCall(tool, args, thinking))
             }
             if (obj.has("final")) {

@@ -1,0 +1,150 @@
+{
+  "results": [
+    {
+      "name": "raw streamed tool JSON bubble appears before step (old behaviour)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "raw JSON bubble is removed when the plain step starts",
+      "pass": true,
+      "detail": "agent bubbles=0"
+    },
+    {
+      "name": "step default view is one plain line with short thinking above",
+      "pass": true,
+      "detail": "Searching the web for small auto repair shops in Cleveland / Find local shops"
+    },
+    {
+      "name": "raw JSON is not in the default step view",
+      "pass": true,
+      "detail": "Find local shops | Searching the web for small auto repair shops in Cleveland | Show command"
+    },
+    {
+      "name": "Show command control is present and starts collapsed",
+      "pass": true,
+      "detail": "Show command"
+    },
+    {
+      "name": "Show command expands to copyable raw JSON and collapses again",
+      "pass": true,
+      "detail": "labels: Hide command -> Show command"
+    },
+    {
+      "name": "named tools get plain lines in the real DOM",
+      "pass": true,
+      "detail": "Searching the web for small auto repair shops in Cleveland | Opening clevelandauto.example | Asking Helper 2 to check the websites | Writing the file cleveland-auto-shops-dossier.md | Running check the opening hours"
+    },
+    {
+      "name": "failed step shows plain line plus short reason in red and keeps Show command",
+      "pass": true,
+      "detail": "That page failed: HTTP 404 / rgb(255, 107, 107)"
+    },
+    {
+      "name": "JSON tool output shows a short summary line with Show raw hidden by default",
+      "pass": true,
+      "detail": "Found 8 web results / Show raw"
+    },
+    {
+      "name": "Show raw expands the full JSON output as plain text",
+      "pass": true,
+      "detail": "label=Hide raw"
+    },
+    {
+      "name": "file cards show name, type, size and Open for markdown and image files",
+      "pass": true,
+      "detail": "[{\"name\":\"cleveland-auto-shops-dossier.md\",\"sub\":\"Markdown document · 680 bytes\",\"open\":\"Open\",\"tag\":\"BUTTON\"},{\"name\":\"shop-photo.png\",\"sub\":\"Image · 3.8 KB\",\"open\":\"Open\",\"tag\":\"BUTTON\"}]"
+    },
+    {
+      "name": "markdown table in a reply renders as a real table with headers and no raw pipes or # marks",
+      "pass": true,
+      "detail": "[\"Shop\",\"Area\",\"Phone\",\"Notes\"]"
+    },
+    {
+      "name": "table stays inside the bubble card at 1280 wide",
+      "pass": true,
+      "detail": "wrap right=886 bubble right=1065"
+    },
+    {
+      "name": "at 640 wide the table stays inside its card and scrolls inside the wrapper, never off screen",
+      "pass": true,
+      "detail": "{\"bubbleLeft\":18,\"bubbleRight\":612,\"wrapLeft\":34,\"wrapRight\":489.078125,\"viewport\":640,\"docOverflow\":false,\"wrapClient\":453,\"wrapScroll\":453,\"overflowX\":\"auto\"}"
+    },
+    {
+      "name": "opening a markdown file shows formatted headings and a real table, not raw pipes or #",
+      "pass": true,
+      "detail": "Shop|Area|Phone|Notes"
+    },
+    {
+      "name": "Show raw in the markdown viewer shows the exact source text",
+      "pass": true,
+      "detail": "Show formatted"
+    },
+    {
+      "name": "viewer table at 640 wide stays in the viewer and scrolls inside its wrapper",
+      "pass": true,
+      "detail": "{\"stageRight\":621,\"wrapRight\":603,\"overflowX\":\"auto\",\"docOverflow\":false,\"wrapClient\":564,\"wrapScroll\":564}"
+    }
+  ],
+  "replyCheck": {
+    "md": true,
+    "table": true,
+    "headers": [
+      "Shop",
+      "Area",
+      "Phone",
+      "Notes"
+    ],
+    "rows": 3,
+    "textHasPipes": false,
+    "textHasHash": false,
+    "bubbleRight": 1065,
+    "wrapLeft": 221,
+    "wrapRight": 885.5,
+    "viewport": 1280,
+    "wrapOverflowX": "auto",
+    "wrapClient": 663,
+    "wrapScroll": 663
+  },
+  "narrow": {
+    "bubbleLeft": 18,
+    "bubbleRight": 612,
+    "wrapLeft": 34,
+    "wrapRight": 489.078125,
+    "viewport": 640,
+    "docOverflow": false,
+    "wrapClient": 453,
+    "wrapScroll": 453,
+    "overflowX": "auto"
+  },
+  "viewer": {
+    "open": true,
+    "hasMd": true,
+    "hasTable": true,
+    "headers": [
+      "Shop",
+      "Area",
+      "Phone",
+      "Notes"
+    ],
+    "mdText": "Cleveland Auto Shops Dossier\n\nTen small shops checked from public pages. Phone numbers and hours are from each shop's own site.\n\nShop list\nShop\tArea\tPhone\tNotes\nAlpha Auto Repair\tCleveland Heights\t(216) 555-0100\tFamily run since 1984. Website lists hours and a contact form, but no online booking.\nBeta Collision\tEuclid\t(216) 555-0199\tGood reviews for body work. Site is slow on a phone and has no service list.\nGamma Tires\tLakewood\t(216) 555-0142\tBusy tire shop. Only a Facebook page, no own website.\nAlpha has the clearest service list.\nBeta needs a faster mobile page.\nGamma has no website at all.",
+    "rawHidden": true,
+    "rawBtn": "Show raw",
+    "rawBtnHidden": false,
+    "meta": "MD · 680 bytes"
+  },
+  "rawShown": {
+    "rawVisible": true,
+    "mdHidden": true,
+    "text": "# Cleveland Auto Shops Dossier\n\nTen small shops checked from public pages. Phone numbers and hours are from each shop's own site.\n\n## Shop list\n\n| Shop | Area | Phone | Notes |\n| --- | --- | --- | --- |\n| Alpha Auto Repair | Cleveland Heights | (216) 555-0100 | Family run since 1984. Website lists hours and a contact form, but no online booking. |\n| Beta Collision | Euclid | (216) 555-0199 | Good reviews for body work. Site is slow on a phone and has no service list. |\n| Gamma Tires | Lakewood | (216) 555-0142 | Busy tire shop. Only a Facebook page, no own website. |\n\n- Alpha has the clearest service list.\n- Beta needs a faster mobile page.\n- Gamma has no website at all.\n",
+    "btn": "Show formatted"
+  },
+  "narrowViewer": {
+    "stageRight": 621,
+    "wrapRight": 603,
+    "overflowX": "auto",
+    "docOverflow": false,
+    "wrapClient": 564,
+    "wrapScroll": 564
+  }
+}

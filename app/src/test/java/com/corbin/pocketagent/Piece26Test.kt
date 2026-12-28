@@ -111,7 +111,7 @@ class Piece26Test {
         assertEquals(2, attemptsOnGemini) // one retry on the same model, then switch
         assertEquals(listOf("Gemini is busy, trying another model"), switches)
         assertTrue(out.contains("Blue Dream"))
-        assertEquals(listOf("Opening page: insa.com menu"), labels)
+        assertEquals(listOf("Opening insa.com menu"), labels)
         assertFalse(labels.any { it.contains("open_url") || it.contains("{") })
         assertTrue(client.calls.contains("nvidia"))
     }
@@ -145,12 +145,12 @@ class Piece26Test {
     @Test
     fun readableLabelsNeverShowToolNameOrRawJson() {
         val call = ToolCall("open_url", JSONObject("{\"url\":\"https://www.insa.com/menu/willoughby_hills\"}"))
-        assertEquals("Opening page: insa.com willoughby hills", StepRules.label(call))
-        assertEquals("Searching the web for: INSA Willoughby Hills flower menu",
+        assertEquals("Opening insa.com willoughby hills", StepRules.label(call))
+        assertEquals("Searching the web for INSA Willoughby Hills flower menu",
             StepRules.label(ToolCall("open_url", JSONObject("{\"url\":\"https://www.google.com/search?q=INSA+Willoughby+Hills+flower+menu\"}"))))
         assertEquals("Reading the page", StepRules.label(ToolCall("read_page", JSONObject())))
         assertEquals("Saving a note", StepRules.label(ToolCall("remember", JSONObject("{\"text\":\"x\"}"))))
-        assertEquals("Asking the team", StepRules.label(ToolCall("spawn_agent", JSONObject("{\"name\":\"h1\",\"brief\":\"x\"}"))))
+        assertEquals("Asking h1 to x", StepRules.label(ToolCall("spawn_agent", JSONObject("{\"name\":\"h1\",\"brief\":\"x\"}"))))
         val labels = listOf("open_url", "read_page", "click", "type_into", "spawn_agent", "remember")
             .map { StepRules.label(ToolCall(it, JSONObject("{\"url\":\"https://x.com/a\"}"))) }
         assertTrue(labels.none { it.contains("open_url") || it.contains("{\"") })
@@ -159,7 +159,7 @@ class Piece26Test {
     @Test
     fun resultLinesAreShortAndReadableEvenOnFailure() {
         assertEquals("Found 3 items", StepRules.resultLine("open_url", true, "TITLE: Menu\n- Blue Dream $42\n- Gelato $48\n- Runtz $50"))
-        assertEquals("That page failed to load. Trying another.", StepRules.resultLine("open_url", false, "HTTP 404"))
+        assertEquals("That page failed: HTTP 404", StepRules.resultLine("open_url", false, "HTTP 404"))
         assertEquals("Saved", StepRules.resultLine("remember", true, "Saved note"))
         assertEquals("Done", StepRules.resultLine("click", true, "Clicked"))
     }

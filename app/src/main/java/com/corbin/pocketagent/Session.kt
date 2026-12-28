@@ -10,7 +10,8 @@ sealed class UiItem {
         val state: StepState,
         val thinking: String = "",
         val result: String = "",
-        val raw: String = ""
+        val raw: String = "",
+        val rawResult: String = ""
     ) : UiItem()
     data class Ask(val id: Long, val question: String, var answer: String? = null) : UiItem()
     data class PhoneSetup(val text: String) : UiItem()

@@ -110,7 +110,7 @@ class FileViewerActivity : AppCompatActivity() {
         content.setBackgroundColor(Color.TRANSPARENT)
         when (FileViewerRules.kind(file.name)) {
             "image" -> renderImagePager(file)
-            "text" -> renderTextReader(file)
+            "text" -> if (FileViewerRules.isMarkdown(file.name)) renderMarkdownFile(file) else renderTextReader(file)
             "pdf" -> renderPdfPager(file)
             "xlsx" -> safeRender("Rook could not read this spreadsheet. It may be damaged.") { renderXlsx(file) }
             "pptx" -> safeRender("Rook could not read this presentation. It may be damaged.") { renderPptx(file) }
@@ -162,7 +162,78 @@ class FileViewerActivity : AppCompatActivity() {
         return tv
     }
 
-    // ---------- Text reader (txt, md, csv, json, yaml, log, code) ----------
+    // ---------- Markdown reader (formatted with a Show raw switch) ----------
+    private fun renderMarkdownFile(file: File) {
+        content.removeAllViews()
+        if (FileViewerRules.tooBigToFormat(file.name, file.length())) {
+            showMessage("This file is too big to format (over 256 KB). It is still in the chat as a file card with Open and Share.")
+            return
+        }
+        val text = try { file.readText(Charsets.UTF_8) } catch (e: Exception) {
+            showMessage("Rook could not read this text file.")
+            return
+        }
+        val shell = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(8), dp(2), dp(8), dp(2))
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun barButton(label: String, click: () -> Unit): Button {
+            val b = Button(this)
+            b.text = label
+            b.isAllCaps = false
+            b.setTextColor(palette.accentText)
+            b.setBackgroundColor(Color.TRANSPARENT)
+            b.textSize = 12f
+            b.setPadding(dp(8), dp(2), dp(8), dp(2))
+            b.minWidth = 0
+            b.minimumWidth = 0
+            b.setOnClickListener { click() }
+            bar.addView(b)
+            return b
+        }
+        val formattedBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(14), dp(18), dp(28))
+        }
+        MarkdownUi.render(formattedBox, text, palette, resources.displayMetrics.density, false)
+        val formattedScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(formattedBox, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val rawTv = simpleText(text, 13f, palette.textPrimary)
+        rawTv.typeface = Typeface.MONOSPACE
+        rawTv.setPadding(dp(14), dp(8), dp(14), dp(28))
+        val rawScroll = ScrollView(this).apply {
+            isFillViewport = true
+            visibility = View.GONE
+            addView(rawTv, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        var showingRaw = false
+        val rawBtn = barButton("Show raw") {}
+        rawBtn.setOnClickListener {
+            showingRaw = !showingRaw
+            rawScroll.visibility = if (showingRaw) View.VISIBLE else View.GONE
+            formattedScroll.visibility = if (showingRaw) View.GONE else View.VISIBLE
+            rawBtn.text = if (showingRaw) "Show formatted" else "Show raw"
+        }
+        barButton("Copy all") {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText(file.name, text))
+            Toast.makeText(this, "Copied all of ${file.name}.", Toast.LENGTH_SHORT).show()
+        }
+        barButton("Share") {
+            val r = FileIntents.share(this, file)
+            if (r.startsWith("Could not")) Toast.makeText(this, r, Toast.LENGTH_LONG).show()
+        }
+        shell.addView(bar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        shell.addView(formattedScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        shell.addView(rawScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        content.addView(shell, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    }
+
+    // ---------- Text reader (txt, csv, json, yaml, log, code) ----------
     private fun renderTextReader(file: File) {
         textFile = file
         textLoaded = 0

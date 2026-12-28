@@ -3527,6 +3527,7 @@ class MainActivity : AppCompatActivity() {
             var delegationSession: DelegationSession? = null
             try {
                 val helperLines = HashMap<String, Int>()
+                val helperLabels = HashMap<String, String>()
                 var sessionRef: DelegationSession? = null
                 if (isNormal) {
                     val session = DelegationSession(
@@ -3696,13 +3697,10 @@ class MainActivity : AppCompatActivity() {
                         if (store.mode == activeMode) {
                             runOnUiThread {
                                 if (store.mode == activeMode) {
+                                    val helperLine = StepRules.helperLabel(helperName, brief)
+                                    helperLabels[helperName] = helperLine
                                     helperLines[helperName] = store.items().size
-                                    store.items().add(
-                                        UiItem.Step(
-                                            "helper $helperName: " + brief.replace(Regex("\\s+"), " ").take(70),
-                                            StepState.RUNNING
-                                        )
-                                    )
+                                    store.items().add(UiItem.Step(helperLine, StepState.RUNNING))
                                     notifyAndScroll()
                                 }
                             }
@@ -3714,9 +3712,12 @@ class MainActivity : AppCompatActivity() {
                             runOnUiThread {
                                 val idx = helperLines[helperName]
                                 if (idx != null && idx >= 0 && idx < store.items().size) {
+                                    val helperLine = helperLabels[helperName] ?: StepRules.helperLabel(helperName, "")
+                                    val resultLine = if (ok) "Helper finished" else StepRules.resultLine("spawn_agent", false, line)
                                     store.items()[idx] = UiItem.Step(
-                                        "helper $helperName ${if (ok) "done" else "failed"}: $line",
-                                        if (ok) StepState.DONE else StepState.FAILED
+                                        helperLine,
+                                        if (ok) StepState.DONE else StepState.FAILED,
+                                        result = resultLine
                                     )
                                     adapter.notifyItemChanged(idx)
                                 }
@@ -3778,7 +3779,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     },
                     onStepDetail = { _, thinking, raw ->
-                        stepThinking = thinking
+                        stepThinking = StepRules.thinkingLine(thinking)
                         stepRaw = raw
                         stepResult = ""
                     },
@@ -3796,7 +3797,7 @@ class MainActivity : AppCompatActivity() {
                         safeLog("CALL: $label")
                         if (isNormal) memory.touchTask(taskId, TaskStatus.WORKING, label)
                         if (store.mode == activeMode) {
-                            store.items().add(UiItem.Step(label, StepState.RUNNING, thinking = stepThinking, raw = stepRaw))
+                            store.items().add(UiItem.Step(label, StepState.RUNNING, thinking = StepRules.thinkingLine(stepThinking), raw = stepRaw))
                             currentStepIndex = adapter.lastIndex()
                             notifyAndScroll()
                         }
@@ -3811,9 +3812,10 @@ class MainActivity : AppCompatActivity() {
                             store.items()[currentStepIndex] = UiItem.Step(
                                 label,
                                 if (ok) StepState.DONE else StepState.FAILED,
-                                thinking = stepThinking,
-                                result = stepResult,
-                                raw = stepRaw
+                                thinking = StepRules.thinkingLine(stepThinking),
+                                result = if (stepResult.isBlank() && !ok) StepRules.resultLine("", false, snippet) else stepResult,
+                                raw = stepRaw,
+                                rawResult = snippet
                             )
                             adapter.notifyItemChanged(currentStepIndex)
                         }

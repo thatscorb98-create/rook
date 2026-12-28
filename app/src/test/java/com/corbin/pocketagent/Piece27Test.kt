@@ -352,9 +352,9 @@ class Piece27Test {
 
     @Test
     fun stepLabelsArePlainForNewTools() {
-        assertEquals("Searching the web for: Cleveland barber no site", StepRules.label(call("web_search", """{"query":"Cleveland barber no site"}""")))
+        assertEquals("Searching the web for Cleveland barber no site", StepRules.label(call("web_search", """{"query":"Cleveland barber no site"}""")))
         assertEquals("Reading Rook's inbox", StepRules.label(call("mail_inbox")))
-        assertEquals("Building demo page: Cleveland Barber Co", StepRules.label(call("lrw_make_demo", """{"lead":"Cleveland Barber Co"}""")))
+        assertEquals("Building a demo page for Cleveland Barber Co", StepRules.label(call("lrw_make_demo", """{"lead":"Cleveland Barber Co"}""")))
         assertTrue(StepRules.label(call("stripe_payment_link", """{"amount":"349","description":"Website"}""")).contains("payment link"))
         assertTrue(StepRules.label(call("mail_send", """{"to":"a@b.com"}""")).contains("approval"))
         assertEquals("Lead saved", StepRules.resultLine("lrw_save_lead", true, "Saved"))

@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.32.0': [
+    'Tool steps now read as one short plain-English line, like Searching the web for small auto repair shops in Cleveland, Opening clevelandauto.com, Writing the file cleveland-auto-shops-dossier.md, Running check the websites, and Asking Helper 2 to check the websites. A short thinking line sits above. Show command opens the raw command JSON as plain copyable text and closes again; it starts closed for every step and on reload.',
+    'A failed step shows the plain line plus a short reason in red, with Show command still there. JSON tool output shows a short plain summary line with Show raw for the full text instead of raw braces.',
+    'Files appear as real cards with name, type, size and Open. Markdown files open formatted with headings, spacing, lists and tables, plus a Show raw switch. Markdown tables in replies draw as real tables with headers and wrapping cells, and scroll sideways inside the card on narrow windows. Files over 256 KB say so plainly and stay a card.',
+  ],
   '0.31.0': [
     'A run never hangs on a stuck step: every model call, web search, page fetch and helper or handed-out bot call now has a real timeout. A stuck tool ends that step with a plain message and the run continues with the main bot or falls back to another model. Model timeouts and empty replies switch to the next provider.',
     'If a helper is missing or not available, the main bot does that part itself and says so. Runs no longer dead-end on helpers are not available here or no active bot named. A helper hand-off whose save hangs also times out instead of blocking the run.',

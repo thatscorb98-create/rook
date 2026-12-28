@@ -8,6 +8,7 @@ import java.util.Locale
 object FileViewerRules {
     const val PAGE_BYTES = 64 * 1024
     const val MAX_LOADED_BYTES = 512 * 1024
+    const val MAX_FORMAT_BYTES = 256 * 1024
     const val MAX_SHARED_BYTES = 25 * 1024 * 1024
 
     val IMAGE_EXT = setOf("png", "jpg", "jpeg", "webp", "gif", "bmp")
@@ -22,6 +23,11 @@ object FileViewerRules {
     fun isImage(name: String): Boolean = ext(name) in IMAGE_EXT
 
     fun isText(name: String): Boolean = ext(name) in TEXT_EXT
+
+    fun isMarkdown(name: String): Boolean = ext(name) == "md" || ext(name) == "markdown"
+
+    /** A Markdown file over 256 KB stays a plain file card and is not formatted. */
+    fun tooBigToFormat(name: String, bytes: Long): Boolean = isMarkdown(name) && bytes > MAX_FORMAT_BYTES
 
     /** Viewer kind for a file name. */
     fun kind(name: String): String {

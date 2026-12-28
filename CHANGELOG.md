@@ -2,6 +2,16 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.48.0 - 2026-12-27
+
+Piece 55: readable step display, real table view and file cards on phone and desktop. Phone 1.48.0 (versionCode 73), desktop 0.32.0.
+
+- **Plain tool steps:** each step is one short sentence built from the tool and its args. `web_search` reads `Searching the web for small auto repair shops in Cleveland`; `open_url` reads `Opening <site name>`; `make_file` reads `Writing the file cleveland-auto-shops-dossier.md`; a command reads `Running <what it does>`; a helper call reads `Asking Helper 2 to check the websites`. Other tools get a plain line from a name map; an unknown tool gets one plain line with its tool name only when no map entry fits. Raw JSON is never the default view. Desktop also drops the streamed raw tool-call bubble when the plain step row starts.
+- **Show command and thinking:** each step has a `Show command` control that expands to plain copyable raw command JSON/args and collapses again. It starts closed for every step and does not reopen after reload. Thinking is a short plain line above the step, never raw thinking JSON. A failed step shows the plain line plus a short reason in red, with `Show command` still there. JSON tool output shows a short plain summary line with `Show raw` for the full text.
+- **Markdown and tables:** replies and Markdown files render real headings, spacing, lists, quotes, code and tables. Tables keep headers and wrap long cells inside the card; phone tables sit in a HorizontalScrollView inside the card so they never run off screen. Markdown file viewer has a `Show raw` switch for the exact source. Files over 256 KB say plainly they are too big to format and stay a file card.
+- **File cards:** chat file cards show file name, type, size and an Open button (phone: Open and Share). Text and non-text files use the same card; Markdown/text previews no longer paste file body text on the card.
+- **Version:** phone 1.48.0 (versionCode 73), desktop 0.32.0. Backup branch `backup-before-p55-step-display` at `005846e5939974b9481e58c19caa6d2156ef11d7`. Proof in `docs/proof-p55/`.
+
 ## 1.47.0 - 2026-12-27
 
 Piece 54b: close the stuck-run class in the desktop run loop. Phone 1.47.0 (versionCode 72), desktop 0.31.0.

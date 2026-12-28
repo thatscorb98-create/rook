@@ -703,7 +703,7 @@ object MediaRules {
                 "yaml", "yml" -> DataReaders.yaml(file.readBytes().toString(Charsets.UTF_8)).summary
                 "pdf" -> "PDF document, ${file.length()} bytes"
                 "docx" -> "DOCX document, ${file.length()} bytes"
-                "md", "markdown", "txt" -> file.readBytes().toString(Charsets.UTF_8).take(80).replace(Regex("\\s+"), " ").trim()
+                "md", "markdown", "txt" -> ""
                 else -> ""
             }
         } catch (e: Exception) { "" }

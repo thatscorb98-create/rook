@@ -903,7 +903,11 @@ async function runTurn(text, attachments, retry, opts = {}) {
     ownEmail,
     approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Chat' }),
     libraryAdd: (item) => syncService.recordLibraryItem(item),
-    onFileMade: (file) => sendEvent({ type: 'file', name: path.basename(file), path: file }),
+    onFileMade: (file) => {
+      let bytes = 0;
+      try { bytes = fs.statSync(file).size; } catch (e) { /* file card still shows */ }
+      sendEvent({ type: 'file', name: path.basename(file), path: file, bytes });
+    },
     openDemo: async (file, demo) => {
       const err = await shell.openPath(file);
       return err ? `Could not open demo page: ${err}` : `Demo page for ${demo && demo.lead ? demo.lead : ''} opened in the browser.`;
@@ -1214,7 +1218,11 @@ async function runGroupTurn(threadId, text) {
         const runner = new Tools.ToolRunner({
           memory: botMemory, files, readers: Readers, keys, ownEmail, timers: timerService, team, agentName: bot.name, depth: 1,
           approve: (details) => askApproval(details && details.action, details, { botId: Number(bot.id), botName: bot.name, chat: 'Group chat' }),
-          onFileMade: (file) => sendEvent({ type: 'file', name: path.basename(file), path: file }),
+          onFileMade: (file) => {
+      let bytes = 0;
+      try { bytes = fs.statSync(file).size; } catch (e) { /* file card still shows */ }
+      sendEvent({ type: 'file', name: path.basename(file), path: file, bytes });
+    },
           libraryAdd: (item) => syncService.recordLibraryItem(item),
           vault: vaultTool,
           onBlocked: (line) => {

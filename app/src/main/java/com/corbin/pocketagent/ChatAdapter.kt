@@ -337,9 +337,23 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 22f)
                 Ui.elevate(card, density, 1f, null)
                 val tv = holder.itemView.findViewById<TextView>(R.id.messageText)
-                tv.text = item.text
-                tv.setTextColor(if (item.isError) palette.errorText else palette.textOnCard)
-                tv.setTextIsSelectable(false)
+                val md = holder.itemView.findViewById<LinearLayout>(R.id.agentMarkdown)
+                val hasMd = !item.isError && MarkdownViewer.hasMarkdown(item.text)
+                val cardLp = card.layoutParams
+                cardLp.width = if (hasMd) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT
+                card.layoutParams = cardLp
+                if (hasMd) {
+                    tv.visibility = View.GONE
+                    md.visibility = View.VISIBLE
+                    MarkdownUi.render(md, item.text, palette, density, true)
+                } else {
+                    md.visibility = View.GONE
+                    md.removeAllViews()
+                    tv.visibility = View.VISIBLE
+                    tv.text = item.text
+                    tv.setTextColor(if (item.isError) palette.errorText else palette.textOnCard)
+                    tv.setTextIsSelectable(false)
+                }
                 attachLongPress(card, item, holder)
                 val tryAgain = holder.itemView.findViewById<Button>(R.id.agentTryAgain)
                 tryAgain.visibility = if (item.tryAgain) View.VISIBLE else View.GONE
@@ -379,6 +393,8 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 val result = row.findViewById<TextView>(R.id.stepResult)
                 val toggle = row.findViewById<TextView>(R.id.stepDetailToggle)
                 val detail = row.findViewById<TextView>(R.id.stepDetail)
+                val rawToggle = row.findViewById<TextView>(R.id.stepResultRawToggle)
+                val rawView = row.findViewById<TextView>(R.id.stepResultRaw)
                 when (item.state) {
                     StepState.RUNNING -> {
                         icon.setImageResource(R.drawable.ic_chevron_right)
@@ -396,23 +412,39 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 tv.text = item.label
                 tv.setTextColor(palette.stepText)
                 tv.visibility = if (item.label.isBlank()) View.GONE else View.VISIBLE
-                thinking.text = item.thinking
+                val thinkingText = StepRules.thinkingLine(item.thinking)
+                thinking.text = thinkingText
                 thinking.setTextColor(palette.textSecondary)
-                thinking.visibility = if (item.thinking.isBlank()) View.GONE else View.VISIBLE
-                result.text = item.result
+                thinking.visibility = if (thinkingText.isBlank()) View.GONE else View.VISIBLE
+                val resultText = if (item.state == StepState.FAILED) item.result.ifBlank { StepRules.resultLine("", false, item.rawResult) } else item.result
+                result.text = resultText
                 result.setTextColor(if (item.state == StepState.FAILED) palette.errorText else palette.textSecondary)
-                result.visibility = if (item.result.isBlank()) View.GONE else View.VISIBLE
+                result.visibility = if (resultText.isBlank()) View.GONE else View.VISIBLE
                 val rawText = item.raw.trim()
                 toggle.setTextColor(palette.textSecondary)
                 toggle.visibility = if (rawText.isBlank()) View.GONE else View.VISIBLE
                 detail.text = rawText
                 detail.setTextColor(palette.textSecondary)
                 detail.visibility = View.GONE
-                toggle.text = "Details"
+                toggle.text = "Show command"
                 toggle.setOnClickListener {
                     val open = detail.visibility == View.VISIBLE
                     detail.visibility = if (open) View.GONE else View.VISIBLE
-                    toggle.text = if (open) "Details" else "Hide details"
+                    toggle.text = if (open) "Show command" else "Hide command"
+                }
+                val rawResult = item.rawResult.trim()
+                val showRaw = rawResult.isNotBlank() && StepRules.isJsonText(rawResult) && resultText.isNotBlank()
+                rawToggle.setTextColor(palette.textSecondary)
+                rawToggle.visibility = if (showRaw) View.VISIBLE else View.GONE
+                rawView.text = if (showRaw) rawResult else ""
+                rawView.setTextColor(palette.textSecondary)
+                rawView.visibility = View.GONE
+                rawToggle.text = "Show raw"
+                rawToggle.setOnClickListener {
+                    if (!showRaw) return@setOnClickListener
+                    val open = rawView.visibility == View.VISIBLE
+                    rawView.visibility = if (open) View.GONE else View.VISIBLE
+                    rawToggle.text = if (open) "Show raw" else "Hide raw"
                 }
                 row.visibility = if (item.label.isBlank()) View.GONE else View.VISIBLE
             }

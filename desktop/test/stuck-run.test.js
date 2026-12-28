@@ -45,10 +45,10 @@ test('a tool call that never resolves ends the step with a plain timeout and the
   assert.ok(elapsed < 600, `run took ${elapsed} ms`);
   assert.equal(out, 'The web search did not finish, so I could not check the shops.');
   assert.equal(steps[0], 'web_search');
-  assert.equal(steps[1].label, 'Searching the web for: small auto repair shops Cleveland');
+  assert.equal(steps[1].label, 'Searching the web for small auto repair shops Cleveland');
   assert.equal(steps[1].ok, false);
   assert.match(steps[1].snippet, /timed out after 1 s and did not finish/);
-  assert.match(seen[1], /TOOL RESULT \(web_search .*\):\s*The step "Searching the web for: small auto repair shops Cleveland" \(web_search\) timed out/);
+  assert.match(seen[1], /TOOL RESULT \(web_search .*\):\s*The step "Searching the web for small auto repair shops Cleveland" \(web_search\) timed out/);
 });
 
 test('a helper call that never resolves times out twice and returns a plain message with findings', async () => {
@@ -82,9 +82,9 @@ test('a helper call that never resolves times out twice and returns a plain mess
   const elapsed = Date.now() - started;
   assert.ok(elapsed < 800, `run took ${elapsed} ms`);
   assert.equal(searches, 1);
-  assert.match(out, /^I stopped because the step "Asking Researcher" \(delegate_to_bot\) timed out after 1 s and did not finish\./);
+  assert.match(out, /^I stopped because the step "Asking Researcher to find 5 shops" \(delegate_to_bot\) timed out after 1 s and did not finish\./);
   assert.match(out, /What I found so far:/);
-  assert.match(out, /- Searching the web for: Cleveland tire shops: Found 2 results for: Cleveland tire shops/);
+  assert.match(out, /- Searching the web for Cleveland tire shops: Found 2 results for: Cleveland tire shops/);
   assert.match(out, /A Tire Shop/);
 });
 
