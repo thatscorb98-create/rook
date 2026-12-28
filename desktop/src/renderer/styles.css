@@ -436,6 +436,9 @@ pre.path { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12px; c
 .update-progress { height: 8px; margin-top: 10px; border-radius: 999px; overflow: hidden; background: var(--track-fill); border: 1px solid var(--card-stroke); }
 .update-progress-bar { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent-top), var(--accent-bottom)); transition: width 0.15s linear; }
 #updateError { margin-top: 8px; }
+.update-state-line { margin: 10px 0 8px; font-size: 13px; line-height: 1.55; color: var(--text-secondary); }
+#checkUpdatesBtn { margin-top: 4px; }
+#checkUpdatesOut { margin-top: 10px; }
 /* What's new card (piece 26): one-time notes after an update, works offline */
 .whats-new-wrap { top: 148px; max-height: calc(100vh - 160px); }
 .whats-new-card { border-color: var(--step-stroke); max-height: calc(100vh - 160px); padding: 14px 16px; }

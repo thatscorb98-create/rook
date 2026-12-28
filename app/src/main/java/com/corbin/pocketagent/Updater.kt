@@ -92,12 +92,6 @@ object Updater {
                     val a = assets.optJSONObject(k) ?: continue
                     if (a.optString("name", "") == APK_NAME) { candidate = a; break }
                 }
-                if (candidate == null) {
-                    for (k in 0 until assets.length()) {
-                        val a = assets.optJSONObject(k) ?: continue
-                        if (a.optString("name", "").endsWith(".apk")) { candidate = a; break }
-                    }
-                }
                 if (candidate == null) continue
                 if (best == null || isNewer(version, bestVersion)) {
                     best = o
@@ -243,7 +237,8 @@ object Updater {
             val uri = FileProvider.getUriForFile(context, context.packageName + ".files", apk)
             val intent = Intent(Intent.ACTION_VIEW)
                 .setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            intent.clipData = android.content.ClipData.newRawUri("Rook update", uri)
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(intent)
             null
         } catch (e: Exception) {

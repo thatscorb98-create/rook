@@ -2,6 +2,13 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.67.0 / desktop 0.51.0 (Piece 71b) - stop the update prompt that keeps coming back
+- Desktop install-over now waits for the running copy to exit, installs silently into the same folder with `/D=`, records the installer exit code and target version, then starts Rook again. The next launch checks the installer result and the packaged app version; a finished installer that left the old build shows one plain failure card, not a fresh update prompt.
+- Phone records the release before opening Android's installer and adds ClipData URI permission so the installer really receives the APK. On return and on next launch it compares the running version with the pending target: installed clears it; still old shows one failure card with the reason. A partial release with only some other `.apk` can no longer look newer.
+- Skip, the 10 minute check throttle, the last checked time, latest version and the one failed install now survive restarts on both platforms. A skip only hides that version or older; a newer version still shows. A failed install shows one card with `Try again` and a reason, and automatic checks stay quiet on every later launch; pressing Check for updates manually can show it again.
+- A failed check clears any stale update-available state and keeps one plain error. A self check refuses to show an update card when the running version is already equal to or higher than the latest release.
+- Settings > About now has one plain state line: your version, latest version, last checked, and a manual `Check for updates` button. What's new is saved as a per-version seen list and shows once per version only, including across restarts and downgrades. Abliterated mode still never writes update prefs or shows update cards. Proof in docs/proof-p71b/REPORT.md.
+
 ## 1.66.0 / desktop 0.50.0 (Piece 71) - bot marketplace and shared teams
 - Marketplace row in Settings and Bots with Shared by me, Added by me and a built-in gallery of eight ready bots (Researcher, Writer, Money tracker, Lead finder, Meeting notes, Code helper, Errand runner, Trip planner), each with a real purpose line, tools and skills and one-tap add. No fake reviews or counts.
 - Share bot makes one portable `.rookpack` file with name, purpose, colour, prompt, skills, allowed tools, model choice and routine list. Secrets, memory, chat history, files and Vault entries are never included. A key, token or password-shaped string in the prompt or skill text refuses to write the pack and names the field. Share a team saves 2 to 6 bots in one pack with the team name and handoff line.

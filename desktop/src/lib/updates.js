@@ -174,21 +174,44 @@ async function downloadUpdate({ url, dest, expectedSha256 = '', fetchImpl = fetc
   }
 }
 
-/** The small helper script that runs the installer silently, then starts Rook again. */
-function installerScript(setupPath, exePath) {
-  return [
-    '@echo off',
-    `start "" /wait "${setupPath}" /S`,
-    `start "" "${exePath}"`,
-    '',
-  ].join('\r\n');
+/**
+ * The helper script for a silent install-over. It waits for this Rook process to exit,
+ * installs into the same folder this copy runs from (/D=), records the installer exit code
+ * and target version, then starts Rook again. The result file lets the next launch catch
+ * an installer that never ran or did not replace the old build.
+ */
+function windowsDirname(p) {
+  const s = String(p || '');
+  const i = Math.max(s.lastIndexOf('\\'), s.lastIndexOf('/'));
+  return i > 0 ? s.slice(0, i) : '';
 }
 
-function runInstaller({ setupPath, exePath, spawnImpl, fsImpl = fs, platform = process.platform }) {
+function installerScript(setupPath, exePath, opts = {}) {
+  const pid = Number(opts.pid) || 0;
+  const installDir = String(opts.installDir || windowsDirname(exePath) || '');
+  const version = String(opts.version || '');
+  const resultPath = String(opts.resultPath || '');
+  const lines = ['@echo off'];
+  if (pid > 0) {
+    lines.push(`powershell -NoProfile -Command "try { Wait-Process -Id ${pid} -Timeout 20 -ErrorAction SilentlyContinue } catch {}" >nul 2>&1`);
+  }
+  const dirArg = installDir ? ` /D=${installDir}` : '';
+  lines.push(`start "" /wait "${setupPath}" /S${dirArg}`);
+  lines.push('set ROOK_INSTALL_CODE=%ERRORLEVEL%');
+  if (resultPath) {
+    lines.push(`> "${resultPath}" echo version=${version}`);
+    lines.push(`>> "${resultPath}" echo exit=%ROOK_INSTALL_CODE%`);
+  }
+  if (exePath) lines.push(`start "" "${exePath}"`);
+  lines.push('');
+  return lines.join('\r\n');
+}
+
+function runInstaller({ setupPath, exePath, spawnImpl, fsImpl = fs, platform = process.platform, version = '', pid = 0, installDir = '', resultPath = '' }) {
   const spawn = spawnImpl || require('node:child_process').spawn;
   if (platform !== 'win32') return { ok: false, error: 'Update install is available on Windows only.' };
   const scriptPath = path.join(path.dirname(setupPath), 'apply-update.cmd');
-  fsImpl.writeFileSync(scriptPath, installerScript(setupPath, exePath), 'utf8');
+  fsImpl.writeFileSync(scriptPath, installerScript(setupPath, exePath, { version, pid, installDir, resultPath }), 'utf8');
   const child = spawn('cmd.exe', ['/d', '/c', scriptPath], { detached: true, windowsHide: true, stdio: 'ignore' });
   child.unref();
   return { ok: true };
@@ -208,17 +231,20 @@ function verifyFile(file, expectedSha256) {
 }
 
 /** The install plan only touches the setup file and starts the installer. Chat data lives outside the install folder. */
-function installPlan({ setupPath, exePath, expectedSha256 = '', appDataDir = '', docsDir = '', spawnImpl, platform = process.platform } = {}) {
+function installPlan({ setupPath, exePath, expectedSha256 = '', appDataDir = '', docsDir = '', spawnImpl, platform = process.platform, version = '', pid = 0, resultPath = '' } = {}) {
   const check = expectedSha256 ? verifyFile(setupPath, expectedSha256) : { ok: fs.existsSync(setupPath), error: 'Update failed: the downloaded installer is missing.' };
   if (!check.ok) return { ok: false, error: check.error || 'Update failed: the downloaded installer is missing.' };
-  const script = installerScript(setupPath, exePath);
-  const start = runInstaller({ setupPath, exePath: exePath || '', spawnImpl, fsImpl: { writeFileSync: () => {} }, platform });
+  const installDir = exePath ? windowsDirname(exePath) : '';
+  const script = installerScript(setupPath, exePath, { version, pid, installDir, resultPath });
+  const start = runInstaller({ setupPath, exePath: exePath || '', spawnImpl, fsImpl: { writeFileSync: () => {} }, platform, version, pid, installDir, resultPath });
   return {
     ok: !!start.ok,
     error: start.ok ? '' : start.error,
     script,
     setupPath,
     exePath: exePath || '',
+    installDir,
+    resultPath,
     dataPaths: {
       memory: appDataDir ? path.join(appDataDir, 'memory.json') : '',
       sqlite: appDataDir ? path.join(appDataDir, 'sync', 'rook.db') : '',
@@ -248,6 +274,186 @@ function writeSkipped(file, version) {
 const TEN_MINUTES = 10 * 60 * 1000;
 const AWAY_30S = 30 * 1000;
 
+/** Persistent update state (piece 71b): skip, check throttle, last check, and one failed install. */
+function freshState() {
+  return {
+    skippedVersion: '',
+    lastCheckAt: 0,
+    latestVersion: '',
+    lastCheckError: '',
+    failedVersion: '',
+    failedError: '',
+    failedNoticeShown: false,
+    failedRelease: null,
+    pendingInstall: null,
+  };
+}
+
+function cleanRelease(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const version = String(raw.version || '').trim();
+  if (!version) return null;
+  return {
+    version,
+    size: Number(raw.size) || 0,
+    name: String(raw.name || `Rook-Setup-${version}.exe`),
+    downloadUrl: String(raw.downloadUrl || ''),
+    sha256: String(raw.sha256 || ''),
+  };
+}
+
+function normalizeState(raw) {
+  const base = freshState();
+  const o = raw && typeof raw === 'object' ? raw : {};
+  base.skippedVersion = String(o.skippedVersion || '').trim();
+  base.lastCheckAt = Number(o.lastCheckAt) || 0;
+  base.latestVersion = String(o.latestVersion || '').trim();
+  base.lastCheckError = String(o.lastCheckError || '');
+  base.failedVersion = String(o.failedVersion || '').trim();
+  base.failedError = String(o.failedError || '');
+  base.failedNoticeShown = !!o.failedNoticeShown;
+  base.failedRelease = cleanRelease(o.failedRelease);
+  const pending = o.pendingInstall && typeof o.pendingInstall === 'object' ? { ...cleanRelease(o.pendingInstall), at: Number(o.pendingInstall.at) || 0 } : null;
+  base.pendingInstall = pending && pending.version ? pending : null;
+  return base;
+}
+
+function readState(file, legacySkipFile = '') {
+  let raw = null;
+  try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { raw = null; }
+  const state = normalizeState(raw);
+  if (!state.skippedVersion && legacySkipFile) {
+    const old = readSkipped(legacySkipFile);
+    if (old) state.skippedVersion = old;
+  }
+  return state;
+}
+
+function writeState(file, state) {
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const clean = normalizeState(state);
+    const tmp = `${file}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(clean, null, 2) + '\n', 'utf8');
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    // Update state is best effort; a disk error must not break the app.
+  }
+}
+
+function readInstallResult(file) {
+  try {
+    const text = fs.readFileSync(file, 'utf8');
+    const version = (/^version=(.+)$/m.exec(text) || [])[1];
+    const codeText = (/^exit=(.+)$/m.exec(text) || [])[1];
+    if (!version) return null;
+    const exitCode = Number(String(codeText || '0').trim());
+    return { version: String(version).trim(), exitCode: Number.isFinite(exitCode) ? exitCode : 1 };
+  } catch (e) {
+    return null;
+  }
+}
+
+/**
+ * Uses a pending install record and the installer result file to decide what happened on the
+ * last update attempt. A finished installer that left Rook on the old version is a failure,
+ * not a fresh update prompt.
+ */
+function reconcileInstall({ state, currentVersion, result = null, now = Date.now() } = {}) {
+  const next = normalizeState(state);
+  const pending = next.pendingInstall;
+  if (!pending) {
+    if (next.failedVersion && compareVersions(currentVersion, next.failedVersion) >= 0) {
+      next.failedVersion = '';
+      next.failedError = '';
+      next.failedNoticeShown = false;
+      next.failedRelease = null;
+    }
+    if (result && result.version && compareVersions(result.version, currentVersion) > 0) {
+      next.failedVersion = result.version;
+      next.failedError = `The installer finished, but Rook is still version ${currentVersion}. The update did not replace this copy.`;
+      next.failedNoticeShown = false;
+      next.failedRelease = next.failedRelease || { version: result.version, size: 0, name: `Rook-Setup-${result.version}.exe`, downloadUrl: '', sha256: '' };
+      return { state: next, outcome: 'failed', reason: next.failedError };
+    }
+    return { state: next, outcome: 'none' };
+  }
+  if (compareVersions(currentVersion, pending.version) >= 0) {
+    next.pendingInstall = null;
+    next.failedVersion = '';
+    next.failedError = '';
+    next.failedNoticeShown = false;
+    next.failedRelease = null;
+    return { state: next, outcome: 'installed' };
+  }
+  let reason;
+  if (!result) {
+    reason = `The installer did not leave a result, and Rook is still version ${currentVersion}. The update did not replace this copy.`;
+  } else if (Number(result.exitCode) !== 0) {
+    reason = `The installer exited with code ${result.exitCode}, so Rook is still version ${currentVersion}.`;
+  } else {
+    reason = `The installer finished, but Rook is still version ${currentVersion}. The update did not replace this copy.`;
+  }
+  next.pendingInstall = null;
+  next.failedVersion = pending.version;
+  next.failedError = reason;
+  next.failedNoticeShown = false;
+  next.failedRelease = cleanRelease(pending);
+  return { state: next, outcome: 'failed', reason };
+}
+
+/** Decides whether a failed install card is due now (once) or must stay quiet on later launches. */
+function failureCardPlan({ state, currentVersion } = {}) {
+  const next = normalizeState(state);
+  if (!next.failedVersion || compareVersions(currentVersion, next.failedVersion) >= 0) {
+    next.failedVersion = '';
+    next.failedError = '';
+    next.failedNoticeShown = false;
+    next.failedRelease = null;
+    return { state: next, show: false, suppressed: false, failure: null };
+  }
+  if (next.failedNoticeShown) {
+    return { state: next, show: false, suppressed: true, failure: { version: next.failedVersion, error: next.failedError, release: next.failedRelease } };
+  }
+  next.failedNoticeShown = true;
+  return { state: next, show: true, suppressed: false, failure: { version: next.failedVersion, error: next.failedError, release: next.failedRelease } };
+}
+
+function isSameVersion(a, b) {
+  if (!a || !b) return false;
+  return compareVersions(a, b) === 0;
+}
+
+/** Self check: refuse an update when the running version is already equal or higher. */
+function shouldRefuseUpdate(currentVersion, candidateVersion) {
+  return !!(currentVersion && candidateVersion && compareVersions(currentVersion, candidateVersion) >= 0);
+}
+
+/** Whether the update card should be visible for a public update object. */
+function cardKind(update) {
+  if (!update || update.suppressed) return 'none';
+  if (update.phase === 'check-error' && update.error) return 'check-error';
+  if (!update.available) return 'none';
+  if (update.phase === 'failed' || update.phase === 'error') return 'failure';
+  return 'update';
+}
+
+function formatCheckedAt(at) {
+  const n = Number(at) || 0;
+  if (n <= 0) return 'never';
+  try { return new Date(n).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'; } catch (e) { return 'never'; }
+}
+
+/** One plain state line for Settings > About. */
+function aboutLine({ currentVersion = '', latestVersion = '', lastCheckedAt = 0, failedError = '' } = {}) {
+  const cur = String(currentVersion || '').trim() || 'unknown';
+  const latest = String(latestVersion || '').trim() || 'not checked yet';
+  let line = `Your version: ${cur} · Latest version: ${latest} · Last checked: ${formatCheckedAt(lastCheckedAt)}`;
+  const err = String(failedError || '').trim();
+  if (err) line += ` · Last update failed: ${err}`;
+  return line;
+}
+
 /**
  * Throttle rule for automatic update checks (piece 26): check when 10 minutes passed since
  * the last check, or the window was away for at least 30 seconds. Never during a turn or a
@@ -265,4 +471,6 @@ module.exports = {
   REPO, ASSET_PREFIX, apiBase, describeError, parseVersion, compareVersions, pickUpdate,
   checkForUpdate, downloadUpdate, verifyFile, sha256File, installPlan, installerScript, runInstaller, readSkipped, writeSkipped,
   shouldCheck, TEN_MINUTES, AWAY_30S,
+  freshState, normalizeState, readState, writeState, readInstallResult, reconcileInstall, failureCardPlan,
+  isSameVersion, shouldRefuseUpdate, cardKind, formatCheckedAt, aboutLine,
 };

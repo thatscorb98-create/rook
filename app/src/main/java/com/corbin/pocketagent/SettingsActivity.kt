@@ -80,7 +80,7 @@ class SettingsActivity : AppCompatActivity() {
 
         Ui.iconButton(findViewById(R.id.settingsBackButton), p, d)
         findViewById<android.view.View>(R.id.settingsBackButton).setOnClickListener { finish() }
-        val cardIds = listOf(R.id.settingsCardBuiltin, R.id.settingsCardModels, R.id.settingsCardCustom, R.id.settingsCardHands, R.id.settingsCardLock, R.id.settingsCardMemory, R.id.settingsCardSync, R.id.settingsCardLaptop, R.id.settingsCardEmail, R.id.settingsCardMyDetails, R.id.settingsCardPaymentCard, R.id.settingsCardMarketplace)
+        val cardIds = listOf(R.id.settingsCardBuiltin, R.id.settingsCardModels, R.id.settingsCardCustom, R.id.settingsCardHands, R.id.settingsCardLock, R.id.settingsCardMemory, R.id.settingsCardSync, R.id.settingsCardLaptop, R.id.settingsCardEmail, R.id.settingsCardMyDetails, R.id.settingsCardPaymentCard, R.id.settingsCardMarketplace, R.id.settingsCardAbout)
         for (id in cardIds) {
             findViewById<android.view.View>(id).background = Ui.cardBackground(d, p.cardTop, p.cardBottom, p.cardStroke, 18f)
         }
@@ -89,7 +89,7 @@ class SettingsActivity : AppCompatActivity() {
             val iv = findViewById<android.widget.ImageView>(id)
             iv.imageTintList = android.content.res.ColorStateList.valueOf(p.accentTop)
         }
-        val titleIds = listOf(R.id.settingsTitleBuiltin, R.id.settingsTitleModels, R.id.settingsTitleCustom, R.id.settingsTitleHands, R.id.settingsTitleLock, R.id.settingsTitleMemory, R.id.settingsTitleSync, R.id.settingsTitleLaptop, R.id.settingsTitleEmail, R.id.settingsTitleMyDetails, R.id.settingsTitlePaymentCard, R.id.settingsTitleMarketplace)
+        val titleIds = listOf(R.id.settingsTitleBuiltin, R.id.settingsTitleModels, R.id.settingsTitleCustom, R.id.settingsTitleHands, R.id.settingsTitleLock, R.id.settingsTitleMemory, R.id.settingsTitleSync, R.id.settingsTitleLaptop, R.id.settingsTitleEmail, R.id.settingsTitleMyDetails, R.id.settingsTitlePaymentCard, R.id.settingsTitleMarketplace, R.id.settingsTitleAbout)
         for (id in titleIds) findViewById<TextView>(id).setTextColor(p.textPrimary)
         val modelsStatus = findViewById<TextView>(R.id.modelsStatus)
         modelsStatus.setTextColor(p.textSecondary)
@@ -97,8 +97,8 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<android.view.View>(R.id.settingsCardModels).setOnClickListener {
             startActivity(Intent(this, ModelsActivity::class.java).putExtra("mode", mode.name))
         }
-        val labelIds = listOf(R.id.settingsLabelUrl, R.id.settingsLabelKey, R.id.settingsLabelModel, R.id.settingsHelpMemory, R.id.lockHelp, R.id.syncStatus, R.id.laptopControlStatus, R.id.emailStatus, R.id.settingsSubMyDetails, R.id.settingsSubPaymentCard, R.id.settingsSubMarketplace)
-        for (id in labelIds) findViewById<TextView>(id).setTextColor(if (id == R.id.settingsHelpMemory || id == R.id.lockHelp || id == R.id.syncStatus || id == R.id.laptopControlStatus || id == R.id.emailStatus || id == R.id.settingsSubMyDetails || id == R.id.settingsSubPaymentCard || id == R.id.settingsSubMarketplace) p.textSecondary else p.textPrimary)
+        val labelIds = listOf(R.id.settingsLabelUrl, R.id.settingsLabelKey, R.id.settingsLabelModel, R.id.settingsHelpMemory, R.id.lockHelp, R.id.syncStatus, R.id.laptopControlStatus, R.id.emailStatus, R.id.settingsSubMyDetails, R.id.settingsSubPaymentCard, R.id.settingsSubMarketplace, R.id.settingsUpdateState)
+        for (id in labelIds) findViewById<TextView>(id).setTextColor(if (id == R.id.settingsHelpMemory || id == R.id.lockHelp || id == R.id.syncStatus || id == R.id.laptopControlStatus || id == R.id.emailStatus || id == R.id.settingsSubMyDetails || id == R.id.settingsSubPaymentCard || id == R.id.settingsSubMarketplace || id == R.id.settingsUpdateState) p.textSecondary else p.textPrimary)
         val laptopStatus = findViewById<TextView>(R.id.laptopControlStatus)
         val laptopButton = findViewById<Button>(R.id.laptopButton)
         Ui.quietButton(laptopButton, p, d, 12f)
@@ -275,6 +275,65 @@ class SettingsActivity : AppCompatActivity() {
         }
         addVideoSection(findViewById<ScrollView>(R.id.settingsRoot), mode, p, d)
         addConnectionsSection(findViewById<ScrollView>(R.id.settingsRoot), mode, p, d)
+
+        // Piece 71b: one plain update state line and a manual check in Settings > About.
+        refreshUpdateStateLine()
+        val checkUpdateButton = findViewById<Button>(R.id.settingsCheckUpdateButton)
+        Ui.primaryButton(checkUpdateButton, p, d, 12f)
+        checkUpdateButton.setOnClickListener {
+            checkUpdateButton.isEnabled = false
+            val stateLine = findViewById<TextView>(R.id.settingsUpdateState)
+            stateLine.text = "Checking for updates..."
+            lifecycleScope.launch {
+                val started = System.currentTimeMillis()
+                UpdatePrefs.setLastCheck(this@SettingsActivity, started)
+                val result = withContext(Dispatchers.IO) { Updater.checkForUpdate(BuildConfig.VERSION_NAME) }
+                when (result) {
+                    is Updater.Check.Available -> {
+                        UpdatePrefs.setLatestVersion(this@SettingsActivity, result.release.version)
+                        UpdatePrefs.setLastCheckError(this@SettingsActivity, "")
+                        if (UpdateRules.isSkipped(result.release.version, UpdatePrefs.skipped(this@SettingsActivity))) {
+                            Toast.makeText(this@SettingsActivity, "Rook ${result.release.version} was skipped. A newer version will still show.", Toast.LENGTH_SHORT).show()
+                        } else {
+                            if (UpdateRules.isFailedVersion(result.release.version, UpdatePrefs.failedVersion(this@SettingsActivity))) {
+                                UpdatePrefs.setFailedNoticeShown(this@SettingsActivity, false)
+                            }
+                            UpdatePrefs.setManualCheckPending(this@SettingsActivity, true)
+                            Toast.makeText(this@SettingsActivity, "Rook ${result.release.version} is ready. Go back to Rook to see the card.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    is Updater.Check.None -> {
+                        UpdatePrefs.setLatestVersion(this@SettingsActivity, BuildConfig.VERSION_NAME)
+                        UpdatePrefs.setLastCheckError(this@SettingsActivity, "")
+                        val failed = UpdatePrefs.failedVersion(this@SettingsActivity)
+                        if (failed.isNotEmpty() && !Updater.isNewer(failed, BuildConfig.VERSION_NAME)) UpdatePrefs.clearFailed(this@SettingsActivity)
+                        Toast.makeText(this@SettingsActivity, "Rook ${BuildConfig.VERSION_NAME} is up to date.", Toast.LENGTH_SHORT).show()
+                    }
+                    is Updater.Check.Failed -> {
+                        UpdatePrefs.setLastCheckError(this@SettingsActivity, result.error)
+                        Toast.makeText(this@SettingsActivity, result.error, Toast.LENGTH_LONG).show()
+                    }
+                }
+                if (!isFinishing && !isDestroyed) {
+                    refreshUpdateStateLine()
+                    checkUpdateButton.isEnabled = true
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        try { refreshUpdateStateLine() } catch (e: Exception) { }
+    }
+
+    private fun refreshUpdateStateLine() {
+        val tv = findViewById<TextView>(R.id.settingsUpdateState) ?: return
+        val current = BuildConfig.VERSION_NAME
+        val latest = UpdatePrefs.latestVersion(this)
+        val last = UpdatePrefs.lastCheck(this)
+        val failed = if (UpdatePrefs.failedVersion(this).isNotBlank()) UpdatePrefs.failedError(this) else UpdatePrefs.lastCheckError(this)
+        tv.text = UpdateRules.aboutLine(current, latest, last, failed)
     }
 
     /** Piece 69: Video provider settings. Same words as desktop. Key encrypted in vault_meta. */

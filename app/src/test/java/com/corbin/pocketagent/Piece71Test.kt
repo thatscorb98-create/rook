@@ -292,10 +292,10 @@ class Piece71Test {
         assertTrue(xml.contains("settingsCardMarketplace"))
         assertTrue(xml.contains("Shared by me, Added by me and the gallery."))
         val gradle = File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: File("app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 91"))
-        assertTrue(gradle.contains("versionName = \"1.66.0\""))
-        val notes = ReleaseNotes.notes("1.66.0").joinToString(" ")
-        assertTrue(notes.contains("marketplace") || notes.contains("Marketplace"))
-        assertTrue(notes.contains("1.66.0"))
+        assertTrue(gradle.contains("versionCode = 92"))
+        assertTrue(gradle.contains("versionName = \"1.67.0\""))
+        val notes = ReleaseNotes.notes("1.67.0").joinToString(" ")
+        assertTrue(notes.contains("update") || notes.contains("Update"))
+        assertTrue(notes.contains("1.67.0"))
     }
 }

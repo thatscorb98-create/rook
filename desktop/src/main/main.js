@@ -249,30 +249,62 @@ const timerService = new Timers.TimerService({
   },
 });
 
-// Update state lives in memory; Skip is remembered until a newer version appears.
+// Update state is saved in update-state.json (piece 71b): Skip, last check time, latest
+// version seen, and one failed install card that is shown once and not every launch.
 const skippedFile = path.join(appDataDir(), 'update-skip.json');
-let skippedVersion = Updates.readSkipped(skippedFile);
+const updateStateFile = path.join(appDataDir(), 'update-state.json');
+const updateDir = path.join(appDataDir(), 'updates');
+const installResultFile = path.join(updateDir, 'install-result.txt');
+let updatePersist = Updates.readState(updateStateFile, skippedFile);
+let skippedVersion = updatePersist.skippedVersion || Updates.readSkipped(skippedFile);
+if (skippedVersion && !updatePersist.skippedVersion) updatePersist.skippedVersion = skippedVersion;
 let pendingUpdate = false;
 let updating = false;
-let update = { available: false, version: '', size: 0, name: '', downloadUrl: '', sha256: '', phase: 'idle', received: 0, total: 0, error: '', verifiedPath: '' };
+function freshUpdateState() {
+  return {
+    available: false, version: '', size: 0, name: '', downloadUrl: '', sha256: '', phase: 'idle',
+    received: 0, total: 0, error: '', verifiedPath: '', suppressed: false,
+    latestVersion: updatePersist.latestVersion || '', lastCheckedAt: updatePersist.lastCheckAt || 0,
+  };
+}
+let update = freshUpdateState();
 let backgroundPromise = null;
 // Auto update check throttle (piece 26): 10 minutes since last check, or 30 s away.
-let lastUpdateCheckAt = 0;
+let lastUpdateCheckAt = updatePersist.lastCheckAt || 0;
 let leftAt = 0;
 let pendingUpdateEmit = false;
 
-// "What's new" card after an update (piece 26). Notes are bundled, so it works offline.
+function writeUpdatePersist() {
+  updatePersist.skippedVersion = skippedVersion || updatePersist.skippedVersion || '';
+  Updates.writeState(updateStateFile, updatePersist);
+}
+function releaseInfo(u) {
+  const version = String((u && u.version) || '').trim();
+  return {
+    version,
+    size: Number(u && u.size) || 0,
+    name: String((u && u.name) || (version ? `Rook-Setup-${version}.exe` : '')),
+    downloadUrl: String((u && u.downloadUrl) || ''),
+    sha256: String((u && u.sha256) || ''),
+  };
+}
+
+// "What's new" card after an update (piece 26, per-version seen list in piece 71b).
 const whatsNewFile = path.join(appDataDir(), 'whats-new.json');
 let whatsNew = { show: false, version: VERSION, title: `What's new in Rook ${VERSION}`, notes: [] };
+let whatsNewMarked = false;
 function initWhatsNew() {
-  const seen = WhatsNew.readSeen(whatsNewFile);
+  const seen = WhatsNew.readSeenList(whatsNewFile);
   const card = WhatsNew.card(seen, VERSION, 'NORMAL');
   whatsNew = { show: card.show, version: card.version, title: card.title, notes: card.notes };
-  // Record the version now so the card is one-time even if Rook is closed first.
-  if (seen !== VERSION) WhatsNew.writeSeen(whatsNewFile, VERSION);
+  whatsNewMarked = false;
 }
 function publicWhatsNew() {
   if (mode === ABLITERATED) return { show: false, version: VERSION, title: '', notes: [] };
+  if (whatsNew.show && !whatsNewMarked) {
+    WhatsNew.writeSeen(whatsNewFile, VERSION);
+    whatsNewMarked = true;
+  }
   return { show: !!whatsNew.show, version: whatsNew.version, title: whatsNew.title, notes: whatsNew.notes || [] };
 }
 
@@ -1053,6 +1085,14 @@ const webBrowser = {
 };
 
 function publicUpdate() {
+  const latestVersion = update.latestVersion || updatePersist.latestVersion || '';
+  const lastCheckedAt = update.lastCheckedAt || updatePersist.lastCheckAt || 0;
+  const failedError = update.phase === 'failed' ? (update.error || updatePersist.failedError || '') : (updatePersist.failedVersion ? updatePersist.failedError : '');
+  // Self check: never show an update card when this build is already equal or higher.
+  const selfCheckBlocked = !!(update.available && (
+    Updates.shouldRefuseUpdate(VERSION, update.version) ||
+    (latestVersion && Updates.shouldRefuseUpdate(VERSION, latestVersion) && update.phase !== 'check-error')
+  ));
   return {
     available: !!update.available,
     version: update.version || '',
@@ -1064,6 +1104,13 @@ function publicUpdate() {
     scheduled: !!pendingUpdate,
     sha256: update.sha256 || '',
     skippedVersion,
+    currentVersion: VERSION,
+    latestVersion,
+    lastCheckedAt,
+    suppressed: !!update.suppressed,
+    selfCheckBlocked,
+    failure: failedError,
+    about: Updates.aboutLine({ currentVersion: VERSION, latestVersion, lastCheckedAt, failedError: updatePersist.failedVersion ? updatePersist.failedError : '' }),
   };
 }
 
@@ -1077,27 +1124,73 @@ function emitUpdateQuietWhileBusy() {
   emitUpdate();
 }
 
-async function checkForUpdate() {
+async function checkForUpdate(opts = {}) {
   if (updating || (update.phase === 'downloading' && backgroundPromise)) return { ok: true, update: publicUpdate() };
   if (mode === ABLITERATED) return { ok: true, update: publicUpdate() };
+  const checkedAt = Date.now();
+  updatePersist.lastCheckAt = checkedAt;
+  lastUpdateCheckAt = checkedAt;
+  writeUpdatePersist();
   const r = await Updates.checkForUpdate(VERSION);
   if (r.error) {
-    update = { ...update, phase: 'check-error', error: r.error };
+    // A failed check must clear any old available state; it must not look like an update forever.
+    updatePersist.lastCheckError = r.error;
+    writeUpdatePersist();
+    update = { ...freshUpdateState(), phase: 'check-error', error: r.error };
+    backgroundPromise = null;
     if (!busy) emitUpdate();
     return { ok: false, error: r.error, update: publicUpdate() };
   }
   if (!r.available) {
-    update = { available: false, version: '', size: 0, name: '', downloadUrl: '', sha256: '', phase: 'idle', received: 0, total: 0, error: '', verifiedPath: '' };
+    updatePersist.latestVersion = VERSION;
+    updatePersist.lastCheckError = '';
+    if (updatePersist.failedVersion && Updates.compareVersions(VERSION, updatePersist.failedVersion) >= 0) {
+      updatePersist.failedVersion = '';
+      updatePersist.failedError = '';
+      updatePersist.failedNoticeShown = false;
+      updatePersist.failedRelease = null;
+    }
+    writeUpdatePersist();
+    update = freshUpdateState();
     backgroundPromise = null;
     emitUpdateQuietWhileBusy();
     return { ok: true, upToDate: true, update: publicUpdate() };
   }
+  updatePersist.latestVersion = r.version;
+  updatePersist.lastCheckError = '';
+  writeUpdatePersist();
   if (skippedVersion && Updates.compareVersions(r.version, skippedVersion) <= 0) {
-    update = { available: false, version: r.version, size: r.size, name: r.name, downloadUrl: r.downloadUrl, sha256: r.sha256 || '', phase: 'skipped', received: 0, total: 0, error: '', verifiedPath: '' };
+    update = { ...freshUpdateState(), available: false, version: r.version, size: r.size, name: r.name, downloadUrl: r.downloadUrl, sha256: r.sha256 || '', phase: 'skipped' };
     emitUpdateQuietWhileBusy();
     return { ok: true, skipped: true, update: publicUpdate() };
   }
+  // A failed install of this exact version shows its failure card once, not a fresh Update prompt.
+  if (updatePersist.failedVersion && Updates.compareVersions(r.version, updatePersist.failedVersion) === 0) {
+    if (opts.manual && updatePersist.failedNoticeShown) {
+      updatePersist.failedNoticeShown = false;
+      writeUpdatePersist();
+    }
+    const plan = Updates.failureCardPlan({ state: updatePersist, currentVersion: VERSION });
+    updatePersist = plan.state;
+    writeUpdatePersist();
+    update = {
+      ...freshUpdateState(), available: true, version: r.version, size: r.size, name: r.name,
+      downloadUrl: r.downloadUrl, sha256: r.sha256 || '', phase: 'failed',
+      error: (plan.failure && plan.failure.error) || updatePersist.failedError || 'Update failed.',
+      suppressed: !!plan.suppressed,
+    };
+    emitUpdateQuietWhileBusy();
+    return { ok: true, update: publicUpdate() };
+  }
+  if (updatePersist.failedVersion && Updates.compareVersions(r.version, updatePersist.failedVersion) !== 0) {
+    updatePersist.failedVersion = '';
+    updatePersist.failedError = '';
+    updatePersist.failedNoticeShown = false;
+    updatePersist.failedRelease = null;
+    writeUpdatePersist();
+  }
   update = {
+    ...freshUpdateState(),
     available: true,
     version: r.version,
     size: r.size,
@@ -1105,15 +1198,33 @@ async function checkForUpdate() {
     downloadUrl: r.downloadUrl,
     sha256: r.sha256 || '',
     phase: 'available',
-    received: 0,
     total: r.size,
-    error: '',
-    verifiedPath: '',
   };
   emitUpdateQuietWhileBusy();
   // Start the download in the background right away. Nothing installs until Update is tapped.
   if (!busy && mode === NORMAL) beginBackgroundDownload();
   return { ok: true, update: publicUpdate() };
+}
+
+/** Records one failed install (persisted so it is shown once, not re-prompted every launch). */
+function recordUpdateFailure(u, error) {
+  const rel = releaseInfo(u);
+  const reason = String(error || 'Update failed.');
+  updatePersist.failedVersion = rel.version || updatePersist.failedVersion || '';
+  updatePersist.failedError = reason;
+  updatePersist.failedNoticeShown = true;
+  updatePersist.failedRelease = rel;
+  updatePersist.pendingInstall = null;
+  writeUpdatePersist();
+  update = {
+    ...freshUpdateState(), available: true, version: rel.version, size: rel.size, name: rel.name,
+    downloadUrl: rel.downloadUrl, sha256: rel.sha256, phase: 'failed',
+    received: (u && u.received) || 0, total: (u && u.total) || rel.size || 0,
+    error: reason, suppressed: false,
+    latestVersion: updatePersist.latestVersion || rel.version,
+  };
+  emitUpdate();
+  return { ok: false, error: reason, update: publicUpdate() };
 }
 
 function beginBackgroundDownload() {
@@ -1138,20 +1249,21 @@ async function downloadUpdateFor(u) {
     },
   });
   if (!result.ok) {
-    update = { ...update, phase: 'error', error: result.error || 'Download failed.' };
-    emitUpdate();
-    return { ok: false, error: update.error };
+    const reason = result.error || 'Download failed.';
+    update = { ...update, phase: 'failed', error: reason };
+    recordUpdateFailure(u, reason);
+    return { ok: false, error: reason };
   }
   if (!u.sha256) {
-    update = { ...update, phase: 'error', error: 'Update failed: no published sha256 to verify the download.' };
-    emitUpdate();
-    return { ok: false, error: update.error };
+    const reason = 'Update failed: no published sha256 to verify the download.';
+    recordUpdateFailure(u, reason);
+    return { ok: false, error: reason };
   }
   const check = Updates.verifyFile(result.path, u.sha256);
   if (!check.ok) {
-    update = { ...update, phase: 'error', error: check.error || 'Update failed: sha256 mismatch.' };
-    emitUpdate();
-    return { ok: false, error: update.error };
+    const reason = check.error || 'Update failed: sha256 mismatch.';
+    recordUpdateFailure(u, reason);
+    return { ok: false, error: reason };
   }
   update = { ...update, phase: 'ready', received: result.bytes, total: result.bytes, error: '', verifiedPath: result.path };
   emitUpdate();
@@ -1162,11 +1274,41 @@ async function downloadUpdateFor(u) {
 function maybeCheckForUpdate(reason) {
   if (mode === ABLITERATED) return;
   const okay = Updates.shouldCheck({
-    lastCheckAt: lastUpdateCheckAt, leftAt, now: Date.now(), busy, updating: updating || update.phase === 'downloading', mode,
+    lastCheckAt: updatePersist.lastCheckAt || lastUpdateCheckAt, leftAt, now: Date.now(), busy, updating: updating || update.phase === 'downloading', mode,
   });
   if (!okay) return;
-  lastUpdateCheckAt = Date.now();
   checkForUpdate().catch(() => {});
+}
+
+/** Startup reconciliation: detect a finished/failed install-over before the window opens. */
+function reconcileUpdateOnStart() {
+  let result = null;
+  try { result = Updates.readInstallResult(installResultFile); } catch (e) { result = null; }
+  try { if (fs.existsSync(installResultFile)) fs.rmSync(installResultFile, { force: true }); } catch (e) { /* ignore */ }
+  const rec = Updates.reconcileInstall({ state: updatePersist, currentVersion: VERSION, result, now: Date.now() });
+  updatePersist = rec.state;
+  writeUpdatePersist();
+  const plan = Updates.failureCardPlan({ state: updatePersist, currentVersion: VERSION });
+  updatePersist = plan.state;
+  writeUpdatePersist();
+  if (plan.failure && plan.show) {
+    const rel = plan.failure.release || releaseInfo({ version: plan.failure.version });
+    update = {
+      ...freshUpdateState(), available: true, version: plan.failure.version, size: rel.size, name: rel.name,
+      downloadUrl: rel.downloadUrl, sha256: rel.sha256, phase: 'failed',
+      error: plan.failure.error || 'Update failed.', suppressed: false,
+      latestVersion: updatePersist.latestVersion || plan.failure.version,
+    };
+  } else if (plan.failure && plan.suppressed) {
+    update = {
+      ...freshUpdateState(), available: true, version: plan.failure.version, phase: 'failed',
+      error: plan.failure.error || 'Update failed.', suppressed: true,
+      latestVersion: updatePersist.latestVersion || plan.failure.version,
+    };
+  } else {
+    update = freshUpdateState();
+  }
+  return rec;
 }
 
 function schedulePendingUpdate() {
@@ -1177,6 +1319,7 @@ function schedulePendingUpdate() {
 
 async function startUpdate() {
   if (updating) return { ok: false, error: 'Rook is already updating.', update: publicUpdate() };
+  if (mode === ABLITERATED) return { ok: false, error: 'Updates are off in Abliterated mode.', update: publicUpdate() };
   if (!update.available || !update.downloadUrl) return { ok: false, error: 'No update is ready.', update: publicUpdate() };
   if (busy) {
     pendingUpdate = true;
@@ -1186,6 +1329,15 @@ async function startUpdate() {
   }
   updating = true;
   pendingUpdate = false;
+  if (update.phase === 'failed' || update.phase === 'error') {
+    // Try again covers this attempt; if it fails again a fresh failure card is recorded.
+    updatePersist.failedVersion = '';
+    updatePersist.failedError = '';
+    updatePersist.failedNoticeShown = false;
+    updatePersist.failedRelease = null;
+    writeUpdatePersist();
+    update = { ...update, phase: 'available', error: '', suppressed: false };
+  }
   let downloaded = update.phase === 'ready' && update.verifiedPath ? { ok: true, path: update.verifiedPath, bytes: update.received } : null;
   if (!downloaded) {
     if (backgroundPromise) await backgroundPromise;
@@ -1194,33 +1346,40 @@ async function startUpdate() {
   }
   if (!downloaded.ok) {
     updating = false;
+    if (update.phase !== 'failed') recordUpdateFailure(update, downloaded.error || update.error || 'Update failed.');
     return { ok: false, error: downloaded.error || update.error || 'Update failed.', update: publicUpdate() };
   }
   const recheck = Updates.verifyFile(downloaded.path, update.sha256 || '');
   if (!recheck.ok) {
     updating = false;
-    update = { ...update, phase: 'error', error: recheck.error || 'Update failed: sha256 mismatch.' };
-    emitUpdate();
-    return { ok: false, error: update.error, update: publicUpdate() };
+    const reason = recheck.error || 'Update failed: sha256 mismatch.';
+    recordUpdateFailure(update, reason);
+    return { ok: false, error: reason, update: publicUpdate() };
   }
   update = { ...update, phase: 'installing', received: downloaded.bytes, total: downloaded.bytes, error: '' };
   emitUpdate();
   let started;
   try {
+    fs.mkdirSync(updateDir, { recursive: true });
+    try { fs.rmSync(installResultFile, { force: true }); } catch (e) { /* ignore */ }
+    updatePersist.pendingInstall = { ...releaseInfo(update), at: Date.now() };
+    writeUpdatePersist();
     started = Updates.installPlan({
       setupPath: downloaded.path,
       exePath: process.execPath,
       expectedSha256: update.sha256 || '',
       appDataDir: appDataDir(),
       docsDir: docsDir(),
+      version: update.version || '',
+      pid: process.pid,
+      resultPath: installResultFile,
     });
   } catch (e) {
     started = { ok: false, error: 'Could not start the installer: ' + Updates.describeError(e) };
   }
   if (!started.ok) {
     updating = false;
-    update = { ...update, phase: 'error', error: started.error };
-    emitUpdate();
+    recordUpdateFailure(update, started.error || 'Could not start the installer.');
     return { ok: false, error: started.error, update: publicUpdate() };
   }
   setTimeout(() => { try { app.quit(); } catch (e) { /* ignore */ } }, 400);
@@ -3014,7 +3173,7 @@ function registerIpc() {
 
   ipcMain.handle('rook:settings', () => ({ ...state(), memoryPath: path.join(appDataDir(), 'memory.json') }));
 
-  ipcMain.handle('rook:updateCheck', async () => checkForUpdate());
+  ipcMain.handle('rook:updateCheck', async () => checkForUpdate({ manual: true }));
 
   ipcMain.handle('rook:whatsNewClose', () => {
     whatsNew = { ...whatsNew, show: false };
@@ -3026,8 +3185,10 @@ function registerIpc() {
   ipcMain.handle('rook:updateSkip', () => {
     if (update.version) {
       skippedVersion = update.version;
+      updatePersist.skippedVersion = skippedVersion;
       Updates.writeSkipped(skippedFile, skippedVersion);
-      update = { ...update, available: false, phase: 'skipped' };
+      writeUpdatePersist();
+      update = { ...update, available: false, phase: 'skipped', suppressed: false, error: '' };
       emitUpdate();
     }
     return { ok: true, update: publicUpdate() };
@@ -4064,6 +4225,8 @@ app.whenReady().then(() => {
   // Piece 62: any queued or running row from a dead process becomes the plain interrupted card.
   try { if (mode === NORMAL) runQueue.recoverOnStart(); } catch (e) { /* recovery never blocks launch */ }
   registerIpc();
+  // Piece 71b: check the result of the last install-over before showing any card.
+  try { reconcileUpdateOnStart(); } catch (e) { /* reconcile never blocks launch */ }
   initWhatsNew();
   createTray();
   createWindow();

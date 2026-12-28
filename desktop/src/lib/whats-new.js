@@ -6,6 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.51.0': [
+    "The update prompt no longer keeps coming back. Rook waits for this copy to exit, installs into the same folder, and checks the result on the next launch. A failed install shows one plain reason and a Try again button, then stops asking on every launch. Skip, the 10 minute check throttle and the last checked time survive a restart. Settings > About shows your version, latest version, last checked and a manual Check for updates button. What's new shows once for each version. Desktop 0.51.0, phone 1.67.0 (versionCode 92)."
+  ],
   '0.50.0': [
     "Marketplace is here. Open it from Bots or Settings to add any of eight ready bots (Researcher, Writer, Money tracker, Lead finder, Meeting notes, Code helper, Errand runner, Trip planner), share a bot as one pack file, or share a team of 2 to 6 bots with its name and handoff line. Packs carry only name, purpose, colour, prompt, skills, allowed tools, model choice and routine list; secrets, memory, chats, files and Vault entries are never included, and a key, token or password-shaped string refuses the pack and names the field. Import shows a preview card and adds nothing until Add; a name clash gets Rook 2. Abliterated mode keeps Marketplace off. No share link service is built, so the pack file is the handoff. Desktop 0.50.0, phone 1.66.0 (versionCode 91)."
   ],
@@ -201,16 +204,26 @@ function notesFor(version) {
   return Array.isArray(list) && list.length ? list.slice() : DEFAULT_NOTES.slice();
 }
 
+/** Turns an old single seen version or a list into a clean list of seen versions. */
+function seenList(seen) {
+  const raw = Array.isArray(seen) ? seen : (typeof seen === 'string' && seen.trim() ? [seen] : []);
+  const out = [];
+  for (const item of raw) {
+    const v = String(item || '').trim();
+    if (v && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
 /**
- * Show once per version, only in Normal mode. A blank seen version means a fresh install
- * or an upgrade from a build that did not save it, so the card shows once on that first
- * start too and then not again for the same version.
+ * Show once per version, only in Normal mode. Any previously seen version (including an old
+ * single string version) suppresses the card, so a downgrade or restart cannot show it again.
  */
 function shouldShow(seenVersion, currentVersion, mode) {
-  const seen = String(seenVersion || '').trim();
+  const seen = seenList(seenVersion);
   const cur = String(currentVersion || '').trim();
   if (!cur) return false;
-  if (seen === cur) return false;
+  if (seen.includes(cur)) return false;
   if (String(mode || '').toUpperCase() === 'ABLITERATED') return false;
   return true;
 }
@@ -226,22 +239,32 @@ function card(seenVersion, currentVersion, mode) {
   };
 }
 
-function readSeen(file) {
+function readSeenList(file) {
   try {
     const o = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return o && typeof o.version === 'string' ? o.version : '';
+    if (!o || typeof o !== 'object') return [];
+    return seenList([...(Array.isArray(o.seen) ? o.seen : []), typeof o.version === 'string' ? o.version : '']);
   } catch (e) {
-    return '';
+    return [];
   }
+}
+
+function readSeen(file) {
+  const list = readSeenList(file);
+  return list.length ? list[list.length - 1] : '';
 }
 
 function writeSeen(file, version) {
   try {
+    const v = String(version || '').trim();
+    if (!v) return;
+    const list = readSeenList(file);
+    if (!list.includes(v)) list.push(v);
     fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify({ version: String(version || '') }) + '\n', 'utf8');
+    fs.writeFileSync(file, JSON.stringify({ version: v, seen: list }) + '\n', 'utf8');
   } catch (e) {
     // The card still works for this run.
   }
 }
 
-module.exports = { NOTES, DEFAULT_NOTES, notesFor, shouldShow, card, readSeen, writeSeen };
+module.exports = { NOTES, DEFAULT_NOTES, notesFor, seenList, shouldShow, card, readSeenList, readSeen, writeSeen };

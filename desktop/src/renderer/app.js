@@ -337,10 +337,12 @@ function renderUpdate() {
   if (!wrap) return;
   const u = updateState;
   const checkFailed = !!(u && u.phase === 'check-error' && u.error);
-  const visible = !!(mode !== 'ABLITERATED' && u && (u.available || checkFailed) && !updateDismissed);
+  const failed = !!(u && u.available && (u.phase === 'failed' || u.phase === 'error'));
+  // Self check is done in the main process: selfCheckBlocked refuses equal or older releases.
+  const visible = !!(mode !== 'ABLITERATED' && u && !u.suppressed && !u.selfCheckBlocked && (u.available || checkFailed) && !updateDismissed);
   wrap.classList.toggle('hidden', !visible);
   if (!visible) return;
-  $('updateTitle').textContent = checkFailed ? 'Could not check for updates' : `Rook ${u.version} is ready`;
+  $('updateTitle').textContent = checkFailed ? 'Could not check for updates' : failed ? 'Update did not finish' : `Rook ${u.version} is ready`;
   const line = $('updateLine');
   const err = $('updateError');
   const prog = $('updateProgress');
@@ -357,6 +359,17 @@ function renderUpdate() {
     btn.textContent = 'Retry';
     btn.disabled = false;
     later.classList.add('hidden');
+    skip.classList.add('hidden');
+    return;
+  }
+  if (failed) {
+    line.textContent = `Rook is still version ${u.currentVersion || 'not updated'}.`;
+    prog.classList.add('hidden');
+    err.textContent = u.error || 'Update failed.';
+    err.classList.remove('hidden');
+    btn.textContent = 'Try again';
+    btn.disabled = false;
+    later.classList.remove('hidden');
     skip.classList.add('hidden');
     return;
   }
@@ -383,17 +396,24 @@ function renderUpdate() {
   } else {
     line.textContent = `Version ${u.version} · Download size ${fmtBytes(u.size)}`;
     prog.classList.add('hidden');
-    if (u.phase === 'error') {
-      err.textContent = u.error || 'Update failed.';
-      err.classList.remove('hidden');
-    } else {
-      err.classList.add('hidden');
-    }
+    err.classList.add('hidden');
   }
-  btn.textContent = u.phase === 'error' ? 'Retry' : (active ? 'Updating...' : 'Update');
+  btn.textContent = active ? 'Updating...' : 'Update';
   btn.disabled = active;
   later.disabled = active;
   skip.disabled = active;
+}
+
+function updateAboutText(u, fallbackVersion) {
+  if (u && u.about) return u.about;
+  const cur = (u && u.currentVersion) || fallbackVersion || '';
+  const latest = (u && u.latestVersion) || 'not checked yet';
+  let checked = 'never';
+  if (u && u.lastCheckedAt) { try { checked = new Date(u.lastCheckedAt).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'; } catch (e) { checked = 'never'; } }
+  let line = `Your version: ${cur || 'unknown'} · Latest version: ${latest} · Last checked: ${checked}`;
+  const failedError = u && ((u.phase === 'failed' && u.error) || u.failure);
+  if (failedError) line += ` · Last update failed: ${failedError}`;
+  return line;
 }
 
 function attachCardEl(a, removable, onRemove) {
@@ -2355,6 +2375,8 @@ function handleEvent(ev) {
       updateDismissed = false;
     }
     renderUpdate();
+    const line = $('updateAboutLine');
+    if (line && updateState && updateState.about) line.textContent = updateState.about;
   }
 }
 
@@ -5842,6 +5864,7 @@ async function renderSettings() {
   body.innerHTML = '';
   body.appendChild(el('div', 'page-lead', 'No setup fields. The free model keys and the shared memory key are baked into this build from the repo secrets. They are never shown, never logged and never written to the repo.'));
   const s = await window.rook.settings();
+  if (s.update) updateState = s.update;
   if (s.sync) syncState = s.sync;
   const sync = s.sync || syncState || { line: 'Not signed in to GitHub. Chats stay on this laptop.', signedIn: false, login: '', abliterated: false, canSync: false };
   const sc = el('div', 'card sync-card');
@@ -6426,44 +6449,6 @@ async function renderSettings() {
   cc.appendChild(out);
   body.appendChild(cc);
 
-  const upCard = el('div', 'card');
-  upCard.appendChild(el('h3', null, 'App updates'));
-  upCard.appendChild(el('p', null, `Rook desktop ${s.version}. Reads the newest Windows release from GitHub with no key. Nothing installs until you tap Update.`));
-  const checkBtn = el('button', 'primary-btn', 'Check for updates');
-  checkBtn.id = 'checkUpdatesBtn';
-  const checkOut = el('p', 'muted');
-  checkOut.id = 'checkUpdatesOut';
-  checkBtn.onclick = async () => {
-    checkBtn.disabled = true;
-    checkOut.className = 'muted';
-    checkOut.textContent = 'Checking GitHub releases...';
-    const r = await window.rook.checkUpdate();
-    if (r && r.update) {
-      updateState = r.update;
-      updateDismissed = false;
-      renderUpdate();
-    }
-    if (r && r.error) {
-      checkOut.className = 'status-bad';
-      checkOut.textContent = r.error;
-    } else if (r && r.upToDate) {
-      checkOut.className = 'status-ok';
-      checkOut.textContent = `Rook ${s.version} is up to date.`;
-    } else if (r && r.skipped) {
-      checkOut.className = 'muted';
-      checkOut.textContent = `Rook ${r.update.version} was skipped. It stays hidden until a newer version is ready.`;
-    } else if (r && r.update) {
-      checkOut.className = 'status-ok';
-      checkOut.textContent = `Rook ${r.update.version} is ready. See the card at the top.`;
-    } else {
-      checkOut.className = 'status-bad';
-      checkOut.textContent = 'Could not check for updates right now.';
-    }
-    checkBtn.disabled = false;
-  };
-  upCard.appendChild(checkBtn);
-  upCard.appendChild(checkOut);
-  body.appendChild(upCard);
 
   // Piece 69: Video provider settings. Key lives encrypted in video-settings.json; never in memory.json.
   try {
@@ -6537,9 +6522,53 @@ async function renderSettings() {
     }
   } catch (e) { /* video settings card is best effort */ }
 
-  const about = el('div', 'card');
-  about.appendChild(el('h3', null, `Rook desktop ${s.version}`));
-  about.appendChild(el('p', null, 'Same look, prompts, models, tools and shared encrypted memory as the Rook Android app. One Rook identity for now; named bots come later.'));
+  // Piece 71b: Settings > About with one plain update state line and a manual check.
+  const about = el('div', 'card about-card');
+  about.id = 'aboutCard';
+  about.appendChild(el('h3', null, 'About'));
+  about.appendChild(el('p', null, `Rook desktop ${s.version}. Same look, prompts, models, tools and shared encrypted memory as the Rook Android app. One Rook identity for now; named bots come later.`));
+  const stateLine = el('p', 'update-state-line', updateAboutText(updateState || s.update, s.version));
+  stateLine.id = 'updateAboutLine';
+  about.appendChild(stateLine);
+  const checkBtn = el('button', 'primary-btn', 'Check for updates');
+  checkBtn.id = 'checkUpdatesBtn';
+  checkBtn.type = 'button';
+  const checkOut = el('p', 'muted');
+  checkOut.id = 'checkUpdatesOut';
+  checkBtn.onclick = async () => {
+    checkBtn.disabled = true;
+    checkOut.className = 'muted';
+    checkOut.textContent = 'Checking GitHub releases...';
+    const r = await window.rook.checkUpdate();
+    if (r && r.update) {
+      updateState = r.update;
+      updateDismissed = false;
+      renderUpdate();
+      stateLine.textContent = updateAboutText(updateState, s.version);
+    }
+    if (r && r.error) {
+      checkOut.className = 'status-bad';
+      checkOut.textContent = r.error;
+    } else if (r && r.upToDate) {
+      checkOut.className = 'status-ok';
+      checkOut.textContent = `Rook ${s.version} is up to date.`;
+    } else if (r && r.skipped) {
+      checkOut.className = 'muted';
+      checkOut.textContent = `Rook ${r.update.version} was skipped. It stays hidden until a newer version is ready.`;
+    } else if (r && r.update && r.update.phase === 'failed') {
+      checkOut.className = 'status-bad';
+      checkOut.textContent = r.update.error || 'The last update did not finish.';
+    } else if (r && r.update) {
+      checkOut.className = 'status-ok';
+      checkOut.textContent = `Rook ${r.update.version} is ready. See the card at the top.`;
+    } else {
+      checkOut.className = 'status-bad';
+      checkOut.textContent = 'Could not check for updates right now.';
+    }
+    checkBtn.disabled = false;
+  };
+  about.appendChild(checkBtn);
+  about.appendChild(checkOut);
   body.appendChild(about);
 }
 

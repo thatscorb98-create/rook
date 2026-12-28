@@ -6,6 +6,9 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.67.0" to listOf(
+            "The update prompt no longer keeps coming back. Rook now checks whether the update actually installed, remembers Skip, the 10 minute check throttle and the last checked time across restarts, and a failed install shows one plain reason and a Try again button instead of asking on every launch. Settings > About shows your version, latest version, last checked and a manual Check for updates button. What's new shows once for each version. Desktop 0.51.0, phone 1.67.0 (versionCode 92)."
+        ),
         "1.66.0" to listOf(
             "Marketplace is here for bots and teams. Open Marketplace from Bots or Settings to add any of eight ready bots (Researcher, Writer, Money tracker, Lead finder, Meeting notes, Code helper, Errand runner, Trip planner), share a bot as one pack file, or share a team of 2 to 6 bots with its name and handoff line.",
             "Packs carry only name, purpose, colour, prompt, skills, allowed tools, model choice and routine list. Secrets, memory, chats, files and Vault entries are never included, and a pack with a key, token or password-shaped string in the prompt or skill text is refused and names the field. Import shows a preview card with name, purpose, tools and skills, uses Rook 2 on a name clash, and adds nothing until Add. Abliterated mode keeps Marketplace off. Desktop 0.50.0, phone 1.66.0 (versionCode 91)."

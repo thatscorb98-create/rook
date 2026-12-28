@@ -815,6 +815,7 @@ class MainActivity : AppCompatActivity() {
         applyMode(animate = false)
         refreshOpenTasks()
         handleIntent(intent)
+        checkPendingInstallResult()
         maybeShowWhatsNewCard()
         maybeCheckForUpdate("open")
     }
@@ -844,8 +845,13 @@ class MainActivity : AppCompatActivity() {
         applyMode(animate = false)
         refreshApprovalUi()
         maybeShowWhatsNewCard()
+        checkPendingInstallResult()
         val nowResume = System.currentTimeMillis()
-        if (UpdateRules.shouldCheck(nowResume, UpdatePrefs.lastCheck(this), leftAtMs, busy, updateBusy || updateCheckRunning)) {
+        val manualPending = UpdatePrefs.manualCheckPending(this)
+        if (manualPending) {
+            UpdatePrefs.setManualCheckPending(this, false)
+            maybeCheckForUpdate("manual")
+        } else if (UpdateRules.shouldCheck(nowResume, UpdatePrefs.lastCheck(this), leftAtMs, busy, updateBusy || updateCheckRunning)) {
             maybeCheckForUpdate(if (leftAtMs > 0L && nowResume - leftAtMs >= UpdateRules.AWAY_MS) "return" else "resume")
         } else {
             maybeShowPendingUpdate()
@@ -1212,35 +1218,92 @@ class MainActivity : AppCompatActivity() {
             try { Log.i("RookUpdate", "check ($reason) at $startedAt: $line") } catch (e: Exception) { }
             if (result is Updater.Check.Available) {
                 updateCheckFailed = false
+                UpdatePrefs.setLatestVersion(this@MainActivity, result.release.version)
+                UpdatePrefs.setLastCheckError(this@MainActivity, "")
                 if (UpdateRules.isSkipped(result.release.version, UpdatePrefs.skipped(this@MainActivity))) {
+                    deferredUpdate = null
+                } else if (UpdateRules.failureCardSuppressed(result.release.version, UpdatePrefs.failedVersion(this@MainActivity), UpdatePrefs.failedNoticeShown(this@MainActivity))) {
+                    // The failed install card was already shown once; do not ask again on every launch.
                     deferredUpdate = null
                 } else {
                     deferredUpdate = result.release
                     maybeShowPendingUpdate()
                 }
-            } else if (result is Updater.Check.Failed && !busy && !store.isIncognito()) {
-                updateCheckFailed = true
-                pendingUpdate = null
-                deferredUpdate = null
-                val p = Palettes.forMode(store.mode)
-                updateTitle.text = "Could not check for updates"
-                updateStatus.setTextColor(p.errorText)
-                updateStatus.text = result.error
-                updateButton.text = "Retry"
-                updateButton.isEnabled = true
-                updateSkipButton.visibility = View.GONE
-                updateCard.visibility = View.VISIBLE
-                Ui.constrainCardToScreen(this@MainActivity, updateCard, updateScroll)
+            } else if (result is Updater.Check.None) {
+                updateCheckFailed = false
+                UpdatePrefs.setLatestVersion(this@MainActivity, BuildConfig.VERSION_NAME)
+                UpdatePrefs.setLastCheckError(this@MainActivity, "")
+                val failed = UpdatePrefs.failedVersion(this@MainActivity)
+                if (failed.isNotEmpty() && !Updater.isNewer(failed, BuildConfig.VERSION_NAME)) UpdatePrefs.clearFailed(this@MainActivity)
+            } else if (result is Updater.Check.Failed) {
+                UpdatePrefs.setLastCheckError(this@MainActivity, result.error)
+                if (!busy && !store.isIncognito()) {
+                    updateCheckFailed = true
+                    pendingUpdate = null
+                    deferredUpdate = null
+                    val p = Palettes.forMode(store.mode)
+                    updateTitle.text = "Could not check for updates"
+                    updateStatus.setTextColor(p.errorText)
+                    updateStatus.text = result.error
+                    updateButton.text = "Retry"
+                    updateButton.isEnabled = true
+                    updateSkipButton.visibility = View.GONE
+                    updateCard.visibility = View.VISIBLE
+                    Ui.constrainCardToScreen(this@MainActivity, updateCard, updateScroll)
+                }
             }
         }
+    }
+
+    /** Checks a pending APK install after returning from Android's installer or after a restart. */
+    private fun checkPendingInstallResult() {
+        val pending = UpdatePrefs.pendingInstall(this) ?: return
+        if (!Updater.isNewer(pending.release.version, BuildConfig.VERSION_NAME)) {
+            UpdatePrefs.clearPendingInstall(this)
+            UpdatePrefs.clearFailed(this)
+            return
+        }
+        val elapsed = System.currentTimeMillis() - pending.at
+        if (elapsed in 0 until 1500L) {
+            mainHandler.postDelayed({ if (!isFinishing && !isDestroyed) checkPendingInstallResult() }, 1600L)
+            return
+        }
+        val reason = "The Android installer closed, but Rook is still version ${BuildConfig.VERSION_NAME}. Android did not install the update."
+        UpdatePrefs.clearPendingInstall(this)
+        UpdatePrefs.setFailed(this, pending.release.version, reason, false)
+        if (store.isIncognito()) return
+        if (busy) { deferredUpdate = pending.release; return }
+        showFailureCard(pending.release, reason)
     }
 
     private fun maybeShowPendingUpdate() {
         val release = deferredUpdate ?: return
         if (busy || updateBusy || store.isIncognito()) return
         if (UpdateRules.isSkipped(release.version, UpdatePrefs.skipped(this))) { deferredUpdate = null; return }
+        if (UpdateRules.isFailedVersion(release.version, UpdatePrefs.failedVersion(this))) {
+            if (UpdatePrefs.failedNoticeShown(this)) { deferredUpdate = null; return }
+            showFailureCard(release, UpdatePrefs.failedError(this).ifBlank { "Update failed." })
+            return
+        }
         if (pendingUpdate?.version == release.version && updateCard.visibility == View.VISIBLE) return
         showUpdateCard(release)
+    }
+
+    private fun showFailureCard(release: Updater.Release, reason: String) {
+        if (store.isIncognito()) return
+        pendingUpdate = release
+        deferredUpdate = null
+        updateCheckFailed = false
+        val p = Palettes.forMode(store.mode)
+        updateTitle.text = "Update did not finish"
+        updateStatus.setTextColor(p.errorText)
+        updateStatus.text = reason
+        updateButton.text = if (Updater.needsInstallPermission(this)) "Allow installs" else "Try again"
+        updateButton.isEnabled = true
+        updateSkipButton.visibility = View.GONE
+        updateCard.visibility = View.VISIBLE
+        Ui.constrainCardToScreen(this@MainActivity, updateCard, updateScroll)
+        UpdatePrefs.setFailed(this, release.version, reason, true)
     }
 
     private fun showUpdateCard(release: Updater.Release) {
@@ -1280,11 +1343,8 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val current = BuildConfig.VERSION_NAME
-        val seen = UpdatePrefs.seen(this)
-        if (!UpdateRules.shouldShowWhatsNew(seen, current, false)) {
-            if (seen.isBlank()) UpdatePrefs.setSeen(this, current)
-            return
-        }
+        val seen = UpdatePrefs.seenVersions(this)
+        if (!UpdateRules.shouldShowWhatsNew(seen, current, false)) return
         if (whatsNewCard.visibility == View.VISIBLE) return
         // Notes come from the CHANGELOG.md copied into assets when present; bundled notes cover a cold start offline.
         val changelog = try { assets.open("CHANGELOG.md").bufferedReader().use { it.readText() } } catch (e: Exception) { "" }
@@ -1305,8 +1365,10 @@ class MainActivity : AppCompatActivity() {
             return
         }
         updateBusy = true
+        UpdatePrefs.clearFailed(this)
         updateButton.isEnabled = false
         updateButton.text = "Updating..."
+        updateSkipButton.visibility = View.VISIBLE
         updateStatus.setTextColor(Palettes.forMode(store.mode).textSecondary)
         updateStatus.text = "Downloading Rook ${release.version}... 0%"
         lifecycleScope.launch {
@@ -1332,23 +1394,38 @@ class MainActivity : AppCompatActivity() {
             }
             if (err != null) {
                 updateBusy = false
-                updateButton.text = "Retry"
-                updateButton.isEnabled = true
-                updateStatus.setTextColor(Palettes.forMode(store.mode).errorText)
-                updateStatus.text = err
+                UpdatePrefs.clearPendingInstall(this@MainActivity)
+                UpdatePrefs.setFailed(this@MainActivity, release.version, err, true)
+                showFailureCard(release, err)
                 return@launch
             }
+            if (Updater.needsInstallPermission(this@MainActivity)) {
+                updateBusy = false
+                updateButton.isEnabled = true
+                updateButton.text = "Allow installs"
+                updateSkipButton.visibility = View.VISIBLE
+                updateStatus.setTextColor(Palettes.forMode(store.mode).textSecondary)
+                updateStatus.text = "Rook needs permission to install updates. Tap Allow installs, turn it on, then come back here."
+                return@launch
+            }
+            UpdatePrefs.setPendingInstall(this@MainActivity, release, System.currentTimeMillis())
             val installErr = withContext(Dispatchers.Main) { Updater.openInstaller(this@MainActivity, apk) }
             updateBusy = false
-            updateButton.text = "Update"
             updateButton.isEnabled = true
             if (installErr != null) {
-                updateButton.text = if (Updater.needsInstallPermission(this@MainActivity)) "Allow installs" else "Retry"
-                updateStatus.setTextColor(Palettes.forMode(store.mode).errorText)
-                updateStatus.text = installErr
+                UpdatePrefs.clearPendingInstall(this@MainActivity)
+                if (Updater.needsInstallPermission(this@MainActivity)) {
+                    updateButton.text = "Allow installs"
+                    updateStatus.setTextColor(Palettes.forMode(store.mode).errorText)
+                    updateStatus.text = installErr
+                } else {
+                    UpdatePrefs.setFailed(this@MainActivity, release.version, installErr, true)
+                    showFailureCard(release, installErr)
+                }
             } else {
                 updateStatus.setTextColor(Palettes.forMode(store.mode).textSecondary)
                 updateStatus.text = "Opening the Android installer. Tap Install once."
+                updateButton.text = "Update"
             }
         }
     }
