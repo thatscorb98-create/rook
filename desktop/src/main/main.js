@@ -102,6 +102,7 @@ const safeStorageCipher = {
 };
 const vaultStore = new Vault.VaultStore({ file: path.join(appDataDir(), 'vault.json'), cipher: safeStorageCipher });
 const vaultSession = new Vault.VaultLockMachine();
+const vaultPin = new Vault.VaultPin({ file: path.join(appDataDir(), 'vault-pin.json') });
 const vaultClipboard = new Vault.VaultClipboard({
   clipboard,
   onCleared: (cleared) => { if (cleared && win && !win.isDestroyed()) sendEvent({ type: 'vaultNotice', text: Vault.VaultRules.CLIPBOARD_CLEARED }); },
@@ -117,11 +118,32 @@ function logPermissionBlock(line) {
 
 /** Bot-facing Vault lookup: metadata only, never passwords, only while unlocked in Normal. */
 const vaultTool = {
-  search(query) {
+  search(query, botId) {
     if (mode === ABLITERATED) return { entries: [], message: Permissions.ABLITERATED_VAULT, ok: false };
     if (!vaultSession.isUnlocked(Date.now())) return { entries: [], message: Vault.VaultRules.LOCKED_TITLE, ok: false };
     vaultSession.touch(Date.now());
-    return { entries: vaultStore.search(query), ok: true };
+    return { entries: vaultStore.search(query, botId), ok: true };
+  },
+  findForUse({ query = '', pageUrl = '', botId = 1 } = {}) {
+    if (mode === ABLITERATED) return { ok: false, message: Vault.VaultRules.ABL_OFF_BODY };
+    if (!vaultSession.isUnlocked(Date.now())) return { ok: false, message: Vault.VaultRules.LOCKED_TITLE };
+    vaultSession.touch(Date.now());
+    const entry = vaultStore.findForUse({ botId: Number(botId) || 1, query, pageUrl });
+    return { ok: true, entry: entry || null };
+  },
+  /** Called only after the approval card says yes. Decrypts inside main, fills the page and presses sign in. */
+  async use({ id, botId = 1 } = {}) {
+    if (mode === ABLITERATED) return { ok: false, error: Vault.VaultRules.ABL_OFF_BODY };
+    if (!vaultSession.isUnlocked(Date.now())) return { ok: false, error: Vault.VaultRules.LOCKED_TITLE };
+    vaultSession.touch(Date.now());
+    const entry = vaultStore.logins(Number(botId) || 1).find((x) => Number(x.id) === Number(id));
+    if (!entry) return { ok: false, error: Vault.VaultRules.NO_ENTRY };
+    const secret = vaultStore.secret(entry.id);
+    if (secret == null) return { ok: false, error: Vault.VaultRules.DECRYPT_FAILED };
+    const r = await webBrowser.fillLoginAndSignIn(entry.username, secret);
+    if (!r || !r.ok) return { ok: false, error: 'Could not fill the saved login on this page.' };
+    vaultStore.touchLastUsed(entry.id, Date.now());
+    return { ok: true, line: Vault.VaultRules.signedInLine(entry.site, entry.username), step: Vault.VaultRules.lockedLine(entry.site, entry.username), entry: { id: entry.id, name: entry.name, site: entry.site, username: entry.username } };
   },
 };
 let vaultIdleTimer = null;
@@ -815,6 +837,17 @@ const webBrowser = {
     } catch (e) { return { ok: false, text: 'Error: could not take a screenshot of the page.' }; }
   },
 
+  async fillLoginAndSignIn(username, secret) {
+    const wc = this.contents();
+    if (!wc) return { ok: false, error: 'the browser card is not open' };
+    const r = await this.exec(Vault.VaultRules.fillAndSignInScript(username, secret, true));
+    if (!r || !(r.result === 'signed-in' || r.result === 'filled')) return { ok: false, error: (r && r.error) || 'no login form on the page' };
+    this.state.action = 'signed in with the saved login';
+    this.state.status = 'signed in';
+    this.emit();
+    return { ok: true };
+  },
+
   async waitForSignIn() {
     this.state.signIn = WebActions.SIGN_IN_PROMPT;
     this.state.interactive = true;
@@ -838,6 +871,9 @@ const webBrowser = {
     this.state.action = 'going on from here';
     this.emit();
     if (resolve) resolve(true);
+    if (mode === NORMAL && this.state.url) {
+      sendEvent({ type: 'vaultOffer', url: this.state.url, site: Vault.siteFromUrl(this.state.url) });
+    }
   },
 
   setInteractive(on) {
@@ -1228,17 +1264,35 @@ async function modelChatHealth(ep, system, messages, opts = {}) {
 }
 
 // ---- Piece 42: Vault helpers ----
+function vaultBots() {
+  try {
+    const db = store.load();
+    const list = Array.isArray(db.bots) ? db.bots : [];
+    return list.map((b) => ({ id: Number(b.id) || 1, name: String(b.name || 'Rook') }));
+  } catch (e) { return [{ id: 1, name: 'Rook' }]; }
+}
+function vaultUiRules() {
+  const out = {};
+  for (const key of Object.keys(Vault.VaultRules)) {
+    if (typeof Vault.VaultRules[key] === 'string') out[key] = Vault.VaultRules[key];
+  }
+  return out;
+}
 function vaultState() {
   if (mode === ABLITERATED) {
-    return { ok: true, off: true, available: false, locked: true, line: Vault.VaultRules.ABL_OFF, body: Vault.VaultRules.ABL_OFF_BODY, logins: [], rules: Vault.VaultRules };
+    return { ok: true, off: true, available: false, locked: true, pinSet: false, lockedUntil: 0, onePasswordSet: false, bots: vaultBots(), line: Vault.VaultRules.ABL_OFF, body: Vault.VaultRules.ABL_OFF_BODY, logins: [], rules: vaultUiRules() };
   }
   if (!vaultStore.available()) {
-    return { ok: true, off: false, available: false, locked: true, line: Vault.VaultRules.UNAVAILABLE_LINE, body: Vault.VaultRules.UNAVAILABLE_BODY, logins: [], rules: Vault.VaultRules };
+    return { ok: true, off: false, available: false, locked: true, pinSet: vaultPin.isSet(), lockedUntil: vaultPin.lockUntil(), onePasswordSet: vaultStore.hasOnePassword(), bots: vaultBots(), line: Vault.VaultRules.UNAVAILABLE_LINE, body: Vault.VaultRules.UNAVAILABLE_BODY, logins: [], rules: vaultUiRules() };
   }
+  const pinSet = vaultPin.isSet();
   const locked = !vaultSession.isUnlocked(Date.now());
   return {
-    ok: true, off: false, available: true, locked, logins: locked ? [] : vaultStore.logins(),
-    line: locked ? Vault.VaultRules.LOCKED_TITLE : '', body: locked ? Vault.VaultRules.LOCKED_BODY : '', rules: Vault.VaultRules,
+    ok: true, off: false, available: true, locked, pinSet, lockedUntil: vaultPin.lockUntil(), onePasswordSet: vaultStore.hasOnePassword(), bots: vaultBots(),
+    logins: locked ? [] : vaultStore.logins(),
+    line: locked ? Vault.VaultRules.LOCKED_TITLE : '',
+    body: locked ? (pinSet ? Vault.VaultRules.LOCKED_PIN_BODY : Vault.VaultRules.PIN_SETUP_BODY) : '',
+    rules: vaultUiRules(),
   };
 }
 function lockVaultNow() {
@@ -3185,9 +3239,22 @@ function registerIpc() {
     if (mode === NORMAL) vaultSession.touch(Date.now());
     return vaultState();
   });
-  ipcMain.handle('rook:vaultUnlock', () => {
+  ipcMain.handle('rook:vaultSetPin', (e, { pin } = {}) => {
+    if (mode !== NORMAL || !vaultStore.available()) return { ...vaultState(), ok: false, error: mode === ABLITERATED ? Vault.VaultRules.ABL_OFF_BODY : Vault.VaultRules.UNAVAILABLE_LINE };
+    const r = vaultPin.set(pin);
+    if (!r.ok) return { ...vaultState(), ok: false, error: r.error };
+    return { ...vaultState(), ok: true, message: 'Vault PIN set. Enter it to unlock the Vault.' };
+  });
+  ipcMain.handle('rook:vaultUnlock', (e, { pin } = {}) => {
     if (mode !== NORMAL || !vaultStore.available()) return vaultState();
+    if (!vaultPin.isSet()) return { ...vaultState(), ok: false, error: Vault.VaultRules.PIN_NO_PIN, pinError: true };
+    const r = vaultPin.verify(pin, Date.now());
+    if (!r.ok) {
+      vaultSession.lock();
+      return { ...vaultState(), ok: false, error: r.error, pinError: true, locked: true, lockedUntil: r.lockUntil || vaultPin.lockUntil() };
+    }
     vaultSession.unlock(Date.now());
+    vaultClipboard.clearNow();
     startVaultIdleTimer();
     return vaultState();
   });
@@ -3228,11 +3295,44 @@ function registerIpc() {
     let value = '';
     if (field === 'username') value = row.username;
     else {
-      value = vaultStore.password(id);
+      value = vaultStore.secret(id);
       if (value == null) return { ok: false, error: Vault.VaultRules.DECRYPT_FAILED };
     }
     const message = vaultClipboard.copy(value, field === 'username' ? 'username' : 'password');
-    return { ok: true, message };
+    return { ok: true, message: field === 'username' ? message : Vault.VaultRules.COPIED_SECRET };
+  });
+  ipcMain.handle('rook:vaultExport', (e, { pin, format, filePath } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: Vault.VaultRules.ABL_OFF_BODY };
+    if (format === 'json') return vaultStore.exportPlainJson(filePath);
+    if (!vaultStore.available()) return { ok: false, error: Vault.VaultRules.UNAVAILABLE_LINE };
+    if (!vaultSession.isUnlocked(Date.now())) return { ok: false, error: Vault.VaultRules.LOCKED_TITLE };
+    if (!vaultPin.isSet()) return { ok: false, error: Vault.VaultRules.PIN_NO_PIN };
+    const v = vaultPin.verify(pin, Date.now());
+    if (!v.ok) return { ok: false, error: v.error, locked: !!v.locked };
+    vaultSession.touch(Date.now());
+    const r = vaultStore.exportEncrypted({ pin, filePath });
+    return r;
+  });
+  ipcMain.handle('rook:vaultImport', (e, { pin, filePath, text } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: Vault.VaultRules.ABL_OFF_BODY };
+    if (!vaultStore.available()) return { ok: false, error: Vault.VaultRules.UNAVAILABLE_LINE };
+    if (!vaultSession.isUnlocked(Date.now())) return { ok: false, error: Vault.VaultRules.LOCKED_TITLE };
+    vaultSession.touch(Date.now());
+    const r = vaultStore.importEncrypted({ pin, filePath, text });
+    if (r.ok) syncService.requestSync();
+    return r;
+  });
+  ipcMain.handle('rook:vaultOnePasswordSet', (e, { value } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: Vault.VaultRules.ABL_OFF_BODY };
+    if (!vaultSession.isUnlocked(Date.now())) return { ok: false, error: Vault.VaultRules.LOCKED_TITLE };
+    vaultSession.touch(Date.now());
+    return vaultStore.setOnePassword(value);
+  });
+  ipcMain.handle('rook:vaultOnePasswordClear', () => {
+    if (mode !== NORMAL) return { ok: false, error: Vault.VaultRules.ABL_OFF_BODY };
+    if (!vaultSession.isUnlocked(Date.now())) return { ok: false, error: Vault.VaultRules.LOCKED_TITLE };
+    vaultSession.touch(Date.now());
+    return vaultStore.clearOnePassword();
   });
 
   // Piece 42: Models list, health, Test models and custom providers.

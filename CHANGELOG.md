@@ -2,6 +2,17 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.60.0 - 2026-12-28
+
+Piece 67: the Vault is finished and handed off properly. Phone 1.60.0 (versionCode 85), desktop 0.44.0. Backup branch `backup-before-p67-vault` at `d4431bc`.
+
+- **Per-bot Vault:** add a login or a key/token by hand (name, site, username, password or token, note), or Rook offers to save one after you sign in on a page. Entries are filtered by bot, list stays masked (name, site, username, last used, secret hidden), and copying a secret to the clipboard happens only after Confirm and clears after 30 seconds. Secrets never appear in chat, run notes, action logs, logs or exports. Phone DB user_version 23 -> 24 adds bot/kind/name/last_used columns and `vault_meta`; desktop `memory.json` schema 5 -> 6 adds the Vault table.
+- **PIN lock:** Vault is locked by default. Set a 6+ digit PIN; only a salted PBKDF2-HMAC-SHA256 hash is stored, never the PIN. 5 wrong tries lock it for one minute. Lock now button; locks again on hide/background/close. Abliterated mode shows Vault: off and never unlocks or stores anything.
+- **Use in runs:** new `vault_use` tool fills a real login form from the bot's saved entry and presses sign in. Step reads like a person: `signing in to Namecheap as corbin@example.com`. The piece 46 permission gate covers Vault use, and the Approval inbox shows `Vault use: saved login on a page` before any secret is used. Missing entry says so plainly and offers the piece 66 sign-in handoff. Deny uses no secret.
+- **1Password handoff:** plain card to paste a 1Password secret reference or service account token. Rook calls 1Password's own API at use time to read that one item; the item's secret is never stored. With no credential the card says so plainly and does nothing else. No fake success.
+- **Encrypted export/import:** export with PIN (PBKDF2 + AES-256-GCM), import back, wrong PIN line. Plain JSON export/import is refused with a clear line and writes nothing.
+- **Proof:** unit tests both platforms, Electron screenshots at 390x844, 1280x800 and 640x800 in Normal and Abliterated, real local proof login page where a saved entry fills and signs in, run record/action log screenshot with the secret absent. See `docs/proof-p67/REPORT.md`.
+
 ## 1.59.0 - 2026-12-28
 
 Piece 66: Rook can use a real web page for him, and stops before anything goes out. Phone 1.59.0 (versionCode 84), desktop 0.43.0. Backup branch `backup-before-p66-web-actions` at `18185547`.

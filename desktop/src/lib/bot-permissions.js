@@ -20,6 +20,7 @@ const ABLITERATED_TOOLS = 'Tools: off';
 const LOG_RULE = 'Permissions';
 const LOG_OUTCOME = 'blocked';
 const VAULT_TOOL = 'vault_get';
+const VAULT_USE_TOOL = 'vault_use';
 
 const APPS = [
   { key: 'gmail', label: 'Gmail', help: 'Search, read, draft and send Gmail.' },
@@ -48,7 +49,7 @@ const TOOL_NAMES = [
   'github_comment', 'github_close_issue', 'mcp_list_tools', 'mcp_call', 'request_payment', 'cloud_run',
   'web_search', 'stripe_payment_link', 'stripe_list_payments', 'stripe_get_payment', 'stripe_refund',
   'mail_inbox', 'mail_read', 'mail_draft', 'mail_send', 'lrw_workspace_read', 'lrw_save_lead', 'lrw_make_demo',
-  'lrw_open_demo', 'lrw_save_draft', 'lrw_note', VAULT_TOOL,
+  'lrw_open_demo', 'lrw_save_draft', 'lrw_note', VAULT_TOOL, VAULT_USE_TOOL,
 ];
 
 function appLabel(key) {
@@ -58,7 +59,7 @@ function appLabel(key) {
 
 function appForTool(tool) {
   const t = String(tool || '').trim();
-  if (t === VAULT_TOOL) return null;
+  if (t === VAULT_TOOL || t === VAULT_USE_TOOL) return null;
   if (t.startsWith('gmail_')) return 'gmail';
   if (t.startsWith('calendar_') || t.startsWith('gcal_')) return 'calendar';
   if (t.startsWith('drive_')) return 'drive';
@@ -122,7 +123,7 @@ function sanitizeTriple(bot) {
 module.exports = {
   TITLE, DEFAULT_LINE, OFF_LINE, HELP, APPS_TITLE, VAULT_TITLE, TOOLS_TITLE,
   APPS_HELP, VAULT_HELP, TOOLS_HELP, VAULT_NONE, ABLITERATED_APPS, ABLITERATED_VAULT, ABLITERATED_TOOLS,
-  LOG_RULE, LOG_OUTCOME, VAULT_TOOL, APPS, TOOL_NAMES, appLabel, appForTool, parseDeny, encodeDeny,
+  LOG_RULE, LOG_OUTCOME, VAULT_TOOL, VAULT_USE_TOOL, APPS, TOOL_NAMES, appLabel, appForTool, parseDeny, encodeDeny,
   appAllowed, toolAllowed, vaultAllowed, hasAnyOff, summaryLine, blockedToolLine, blockedAppLine,
   blockedVaultLine, blockedLine, vaultText, sanitizeTriple,
 };

@@ -125,6 +125,8 @@ class InChatBrowser(
     var onPasswordField: ((url: String, hasPassword: Boolean) -> Unit)? = null
     /** Called after a saved-login fill finishes, with the site name and success only. Never passes a password. */
     var onVaultFilled: ((site: String, ok: Boolean) -> Unit)? = null
+    /** Piece 67: offers to save a login after Corbin signs in on a page. Never passes a password. */
+    var onSignInDoneForVault: ((url: String, title: String) -> Unit)? = null
 
     var state = BrowserUiState("", "", BrowserRules.status("", false), "", false)
         private set
@@ -223,6 +225,10 @@ class InChatBrowser(
             it.setOnTouchListener { _, _ -> true }
         }
         publish(action = "You are done in. Rook carries on.")
+        val u = state.url
+        if (!incognito && u.isNotBlank()) {
+            try { onSignInDoneForVault?.invoke(u, state.title) } catch (e: Exception) { }
+        }
     }
 
     override suspend fun awaitTurn() {
@@ -339,6 +345,23 @@ class InChatBrowser(
     }
 
     fun pageUrlForFill(): String = detectedPageUrl.ifBlank { state.url }
+
+    /** Piece 67: fills the visible login form and presses sign in for an approved run step. */
+    override suspend fun vaultFillAndSignIn(username: String, secret: String): Boolean {
+        val w = webView
+        if (w == null || destroyed || incognito) return false
+        val script = VaultRules.fillAndSignInScript(username, secret)
+        val raw = withContext(Dispatchers.Main) {
+            try {
+                suspendCancellableCoroutine<String?> { cont ->
+                    w.evaluateJavascript(script) { r -> if (cont.isActive) cont.resume(r) }
+                }
+            } catch (e: Exception) { null }
+        }
+        val ok = raw != null && (raw.contains("signed-in") || raw.contains("filled")) && !raw.contains("no-password")
+        if (ok) publish(action = VaultRules.lockedLine(VaultRules.siteFromUrl(state.url), username))
+        return ok
+    }
 
     /** Fills the visible username and password fields. The password is only passed to page JS, never stored. */
     fun fillLogin(site: String, username: String, password: String) {

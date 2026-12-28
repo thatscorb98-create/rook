@@ -42,6 +42,7 @@ interface WebHost {
     suspend fun toggleCheckbox(field: String, checked: Boolean): String = "Error: ticking a checkbox is not available in this browser."
     suspend fun screenshotPng(): String? = null
     suspend fun askUserSignIn(): Boolean = false
+    suspend fun vaultFillAndSignIn(username: String, secret: String): Boolean = false
 }
 
 /** Tool-facing web operations, so the tool runner can be tested with a fake browser. */
@@ -63,6 +64,7 @@ interface WebOps {
     suspend fun toggleCheckbox(field: String, checked: Boolean): String = "Error: ticking a checkbox is not available in this browser."
     suspend fun screenshotPng(): String? = null
     suspend fun askUserSignIn(): Boolean = false
+    suspend fun vaultFillAndSignIn(username: String, secret: String): Boolean = false
 }
 
 /**
@@ -207,6 +209,14 @@ object BrowserBridge {
             withContext(Dispatchers.Main) { withTimeoutOrNull(600_000) { h.askUserSignIn() } } ?: false
         } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
     }
+    /** Piece 67: approved fill and sign-in. The secret only goes to page JS. */
+    suspend fun vaultFillAndSignIn(username: String, secret: String): Boolean = lock.withLock {
+        val h = host ?: return@withLock false
+        if (h is TakeoverHost) h.awaitTurn()
+        try {
+            withContext(Dispatchers.Main) { withTimeoutOrNull(45_000) { h.vaultFillAndSignIn(username, secret) } } ?: false
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+    }
 }
 
 /** The real browser behind the WebOps tools. */
@@ -228,6 +238,7 @@ object BrowserWeb : WebOps {
     override suspend fun toggleCheckbox(field: String, checked: Boolean): String = BrowserBridge.toggleCheckbox(field, checked)
     override suspend fun screenshotPng(): String? = BrowserBridge.screenshotPng()
     override suspend fun askUserSignIn(): Boolean = BrowserBridge.askUserSignIn()
+    override suspend fun vaultFillAndSignIn(username: String, secret: String): Boolean = BrowserBridge.vaultFillAndSignIn(username, secret)
 }
 
 /** Opens the Android share sheet with a file. Implemented in MainActivity. */
@@ -359,12 +370,17 @@ object WebActionJournal {
     }
 }
 
-data class VaultToolEntry(val id: Long, val site: String, val url: String, val username: String, val note: String)
+data class VaultToolEntry(val id: Long, val site: String, val url: String, val username: String, val note: String, val kind: String = "login", val name: String = "", val botId: Long = 1L)
 data class VaultToolLookup(val entries: List<VaultToolEntry> = emptyList(), val message: String? = null, val ok: Boolean = true)
+data class VaultToolUse(val ok: Boolean, val entry: VaultToolEntry? = null, val secret: String? = null, val message: String? = null)
 
-/** Reads saved Vault metadata for a bot. Passwords never leave the Vault. */
+/** Reads saved Vault metadata for a bot and resolves one entry for an approved page fill. Secrets never leave the Vault. */
 interface VaultToolOps {
     suspend fun search(query: String): VaultToolLookup
+    /** Finds metadata only; the secret is read only after permission and approval pass. */
+    suspend fun find(query: String, pageUrl: String, botId: Long): VaultToolUse = VaultToolUse(false, message = "Vault use is not available here.")
+    suspend fun secret(id: Long): String? = null
+    suspend fun markUsed(id: Long, at: Long) {}
 }
 
 object RealVaultToolOps : VaultToolOps {
@@ -372,7 +388,23 @@ object RealVaultToolOps : VaultToolOps {
         if (!VaultSession.isUnlocked()) return VaultToolLookup(message = "Vault is locked. Unlock it first.", ok = false)
         val ctx = JobApp.context ?: return VaultToolLookup(message = "Vault is not available here.", ok = false)
         val hits = VaultRules.search(VaultStore(MemoryDb(ctx)).logins(), query)
-        return VaultToolLookup(hits.map { VaultToolEntry(it.id, it.site, it.url, it.username, it.note) })
+        return VaultToolLookup(hits.map { VaultToolEntry(it.id, it.site, it.url, it.username, it.note, it.kind, it.name, it.botId) })
+    }
+    override suspend fun find(query: String, pageUrl: String, botId: Long): VaultToolUse {
+        if (!VaultSession.isUnlocked()) return VaultToolUse(false, message = "Vault is locked. Unlock it first.")
+        val ctx = JobApp.context ?: return VaultToolUse(false, message = "Vault is not available here.")
+        val store = VaultStore(MemoryDb(ctx))
+        val hit = store.findForUse(botId, query, pageUrl) ?: return VaultToolUse(true)
+        return VaultToolUse(true, VaultToolEntry(hit.id, hit.site, hit.url, hit.username, hit.note, hit.kind, hit.name, hit.botId))
+    }
+    override suspend fun secret(id: Long): String? {
+        if (!VaultSession.isUnlocked()) return null
+        val ctx = JobApp.context ?: return null
+        return try { VaultStore(MemoryDb(ctx)).password(id) } catch (e: Exception) { null }
+    }
+    override suspend fun markUsed(id: Long, at: Long) {
+        val ctx = JobApp.context ?: return
+        try { VaultStore(MemoryDb(ctx)).touchLastUsed(id, at) } catch (e: Exception) { }
     }
 }
 
@@ -430,10 +462,20 @@ class ToolRunner(
 
     private fun captchaLine(): String = WebActions.CAPTCHA_LINE
 
+    private suspend fun vaultCanFillPage(snap: WebPageInfo): Boolean {
+        if (incognito()) return false
+        val bot = memory.permissionBot() ?: return false
+        if (!BotPermissions.toolAllowed(bot, "vault_use")) return false
+        val use = try { vaultOps.find("", snap.url, bot.id) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        val entry = use?.entry ?: return false
+        return BotPermissions.vaultAllowed(bot, entry.id)
+    }
+
     private suspend fun ensureWebSignIn(): Pair<Boolean, String?> {
         val snap = webSnapshot() ?: return Pair(false, null)
         if (WebActions.isCaptchaPage(snap)) return Pair(false, WebActions.CAPTCHA_LINE)
         if (!WebActions.signInNeeded(snap)) return Pair(false, null)
+        if (vaultCanFillPage(snap)) return Pair(false, null)
         val key = snap.url.ifBlank { "page" }
         if (key in webSignInUrls) return Pair(false, null)
         webSignInUrls.add(key)
@@ -1454,6 +1496,51 @@ class ToolRunner(
                             }
                         }
                     }
+                }
+                "vault_use" -> {
+                    if (incognito()) return blockedResult(VaultRules.ABL_OFF_BODY)
+                    val query = a.optString("query", a.optString("site", a.optString("name", a.optString("entry", "")))).trim()
+                    val snap = webSnapshot()
+                    val pageUrl = snap?.url.orEmpty()
+                    val botId = bot?.id ?: BotRules.ROOK_ID
+                    val use = vaultOps.find(query, pageUrl, botId)
+                    if (use.message != null) return ToolResult(use.message, false)
+                    val entry = use.entry
+                    if (entry == null) {
+                        if (snap != null && WebActions.signInNeeded(snap)) {
+                            val (waited, err) = ensureWebSignIn()
+                            if (!waited && err != null) return ToolResult(err, false)
+                        }
+                        val site = query.ifBlank { VaultRules.siteFromUrl(pageUrl).ifBlank { "this page" } }
+                        logWeb("vault_use", false, "no saved entry for $site", "", site)
+                        return ToolResult(VaultRules.noEntryLine(site), false)
+                    }
+                    if (bot != null && !BotPermissions.vaultAllowed(bot, entry.id)) return blockedResult(BotPermissions.blockedVaultLine(bot, entry.site))
+                    val target = if (entry.username.isBlank()) "Use saved login for ${entry.site}" else "Use saved login for ${entry.site} as ${entry.username}"
+                    val req = ApprovalRequest(tool = "vault_use", action = VaultRules.APPROVAL_LABEL, target = target, detail = VaultRules.approvalDetail(entry), argsJson = a.toString())
+                    val allowed = try { requestApproval(req) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+                    if (allowed != true) {
+                        val line = if (allowed == false) "You said no, so I didn't use the saved login for ${entry.site}." else "Error: approval is not available right now, so I didn't use the saved login for ${entry.site}."
+                        logWeb("vault_use", false, line, "", entry.site)
+                        return ToolResult(line, false)
+                    }
+                    logWeb("approval", true, "approved — ${VaultRules.APPROVAL_LABEL}", "", entry.site)
+                    val secret = vaultOps.secret(entry.id)
+                    if (secret.isNullOrEmpty()) {
+                        val line = VaultRules.DECRYPT_FAILED
+                        logWeb("vault_use", false, line, "", entry.site)
+                        return ToolResult(line, false)
+                    }
+                    val filled = try { web.vaultFillAndSignIn(entry.username, secret) } catch (e: CancellationException) { throw e } catch (e: Exception) { false }
+                    if (!filled) {
+                        val line = "Could not fill the saved login on this page."
+                        logWeb("vault_use", false, line, "", entry.site)
+                        return ToolResult(line, false)
+                    }
+                    try { vaultOps.markUsed(entry.id, System.currentTimeMillis()) } catch (e: Exception) { }
+                    val step = VaultRules.lockedLine(entry.site, entry.username)
+                    logWeb("vault_use", true, step, "", entry.site)
+                    ToolResult(VaultRules.signedInLine(entry.site, entry.username), true)
                 }
                 "vault_get" -> {
                     val query = a.optString("query", a.optString("site", a.optString("name", ""))).trim()

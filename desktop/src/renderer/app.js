@@ -39,7 +39,8 @@ let whatsNewState = { show: false, version: '', title: '', notes: [] };
 let wfState = { list: [], selectedId: 'money-loop', detailId: '', edit: null, layout: null, layoutKey: '', canvas: null, poll: null, raf: null };
 let libState = { kind: 'all', botId: 0, query: '' };
 // Piece 42: Vault, Models and Rules screen state.
-let vaultUi = { formOpen: false, editId: null, message: '', form: { site: '', url: '', username: '', password: '', note: '' } };
+let vaultUi = { formOpen: false, editId: null, message: '', error: '', pinError: '', form: { kind: 'login', name: '', site: '', url: '', username: '', password: '', note: '' }, botId: 1, confirmCopyId: null, exportMessage: '', exportError: '', onePasswordMessage: '', onePasswordError: '', search: '' };
+let browserVaultOffer = null;
 let modelsUi = { formOpen: false, editId: null, message: '', error: '', testing: false, results: [] };
 let rulesUi = { formOpen: false, editId: null, message: '', error: '', form: { name: '', actionType: 'send_email', match: '', outcome: 'deny' } };
 // Piece 43: group chats and lead check-in state.
@@ -1834,6 +1835,28 @@ function renderBrowserCard() {
   take.classList.toggle('hidden', !!(s.signIn || s.interactive) || s.busy);
   card.classList.toggle('interactive', !!(s.signIn || s.interactive));
   $('browserLoading').classList.toggle('hidden', !(s.busy || /opening/i.test(s.status || '')));
+  const offer = $('browserVaultOffer');
+  if (offer) {
+    offer.innerHTML = '';
+    const show = !!browserVaultOffer;
+    offer.classList.toggle('hidden', !show);
+    if (show) {
+      offer.appendChild(el('span', null, 'Save this login in the Vault? Rook can keep it encrypted and fill it for you next time. He never shows the secret back.'));
+      const save = el('button', 'mini-btn', 'Save login');
+      save.type = 'button'; save.id = 'vaultOfferSaveBtn';
+      save.onclick = () => {
+        const o = browserVaultOffer;
+        browserVaultOffer = null;
+        vaultUi.formOpen = true; vaultUi.editId = null; vaultUi.botId = 1;
+        vaultUi.form = { kind: 'login', name: '', site: (o && o.site) || '', url: (o && o.url) || '', username: '', password: '', note: '' };
+        showView('vault'); renderVault(); renderBrowserCard();
+      };
+      const no = el('button', 'mini-btn', 'Not now');
+      no.type = 'button'; no.id = 'vaultOfferDismissBtn';
+      no.onclick = () => { browserVaultOffer = null; renderBrowserCard(); };
+      offer.appendChild(save); offer.appendChild(no);
+    }
+  }
 }
 function initBrowserCard() {
   const done = $('browserDone');
@@ -2016,6 +2039,9 @@ function handleEvent(ev) {
   } else if (ev.type === 'syncStatus') {
     syncState = ev.sync || syncState;
     if (currentView === 'settings') renderSettings();
+  } else if (ev.type === 'vaultOffer') {
+    browserVaultOffer = { site: ev.site || '', url: ev.url || '' };
+    renderBrowserCard();
   } else if (ev.type === 'vaultLocked') {
     if (currentView === 'vault') renderVault();
   } else if (ev.type === 'vaultNotice') {
@@ -4771,7 +4797,7 @@ async function renderVault() {
   if (!body) return;
   body.innerHTML = '';
   const st = await window.rook.vaultGet();
-  body.appendChild(el('div', 'page-lead', 'Saved logins stay encrypted with Electron safeStorage in the desktop data folder. Passwords are never shown, never logged and never put into sync.'));
+  const R = st.rules || {};
   if (st.off) {
     const c = el('div', 'card p42-card');
     c.appendChild(el('h3', null, st.line || 'Vault: off'));
@@ -4781,68 +4807,143 @@ async function renderVault() {
   }
   if (!st.available) {
     const c = el('div', 'card p42-card');
-    c.appendChild(el('p', 'p42-warn', st.line || 'Vault encryption is unavailable on this machine. Nothing was stored.'));
+    c.appendChild(el('p', 'p42-warn', st.line || R.UNAVAILABLE_LINE || 'Vault encryption is unavailable on this machine. Nothing was stored.'));
     body.appendChild(c);
     return;
   }
   if (st.locked) {
-    const c = el('div', 'card p42-card');
-    c.appendChild(el('h3', null, st.line || 'Vault is locked'));
-    c.appendChild(el('p', 'muted', st.body || 'Unlock to see saved logins.'));
-    const btn = el('button', 'primary-btn', 'Unlock');
-    btn.type = 'button';
-    btn.onclick = async () => { await window.rook.vaultUnlock(); renderVault(); };
-    c.appendChild(btn);
+    const c = el('div', 'card p42-card vault-locked');
+    c.appendChild(el('h3', null, st.line || R.LOCKED_TITLE || 'Vault is locked'));
+    if (!st.pinSet) {
+      c.appendChild(el('p', 'muted', R.PIN_SETUP_TITLE || 'Set a Vault PIN'));
+      c.appendChild(el('p', 'muted', R.PIN_SETUP_BODY || 'Choose a PIN of 6 or more digits. Rook stores only a salted hash, never the PIN.'));
+      const pin = p42Input('vaultPinNew', 'password', '', '6 or more digits');
+      c.appendChild(p42Field('New Vault PIN', pin));
+      const err = el('p', 'status-bad' + (vaultUi.pinError ? '' : ' hidden'), vaultUi.pinError || '');
+      const btn = el('button', 'primary-btn', R.PIN_SET_LABEL || 'Set PIN');
+      btn.type = 'button'; btn.id = 'vaultSetPinBtn';
+      btn.onclick = async () => {
+        vaultUi.pinError = '';
+        const r = await window.rook.vaultSetPin(pin.value);
+        if (!r || !r.ok) { vaultUi.pinError = (r && r.error) || R.PIN_MIN_LINE || 'Vault PIN needs at least 6 digits.'; renderVault(); return; }
+        vaultUi.message = r.message || 'Vault PIN set. Enter it to unlock the Vault.';
+        renderVault();
+      };
+      c.appendChild(btn); c.appendChild(err);
+    } else {
+      c.appendChild(el('p', 'muted', R.LOCKED_PIN_BODY || 'Enter your PIN to see saved logins.'));
+      if (st.lockedUntil && Number(st.lockedUntil) > Date.now()) {
+        c.appendChild(el('p', 'p42-warn', R.PIN_LOCKED || 'Too many wrong tries. Vault is locked for one minute.'));
+      }
+      const pin = p42Input('vaultPinInput', 'password', '', 'Vault PIN');
+      c.appendChild(p42Field('Vault PIN', pin));
+      const err = el('p', 'status-bad' + (vaultUi.pinError ? '' : ' hidden'), vaultUi.pinError || '');
+      const btn = el('button', 'primary-btn', R.PIN_UNLOCK_LABEL || 'Unlock');
+      btn.type = 'button'; btn.id = 'vaultUnlockBtn';
+      const lockedNow = !!(st.lockedUntil && Number(st.lockedUntil) > Date.now());
+      btn.disabled = lockedNow;
+      btn.onclick = async () => {
+        vaultUi.pinError = '';
+        const r = await window.rook.vaultUnlock(pin.value);
+        if (r && r.pinError) { vaultUi.pinError = r.error || R.PIN_WRONG || 'Wrong PIN. Tap Unlock to try again.'; renderVault(); return; }
+        renderVault();
+      };
+      c.appendChild(btn); c.appendChild(err);
+    }
+    if (vaultUi.message) body.appendChild(el('p', 'p42-info', vaultUi.message));
     body.appendChild(c);
     return;
   }
-  const R = st.rules || {};
+  body.appendChild(el('div', 'page-lead', 'Saved logins and keys stay encrypted. Rook never shows a secret back in chat, logs or the list. Copied secrets clear from the clipboard after 30 seconds.'));
   const touch = () => { window.rook.vaultTouch(); };
   const top = el('div', 'p42-actions');
-  const lockBtn = el('button', 'mini-btn', R.LOCK_LABEL || 'Lock');
-  lockBtn.type = 'button';
-  lockBtn.onclick = async () => { const r = await window.rook.vaultLock(); toast(R.CLIPBOARD_CLEARED || 'Locked.'); if (r && r.state) renderVault(); else renderVault(); };
+  const lockBtn = el('button', 'mini-btn', R.LOCK_NOW || 'Lock now');
+  lockBtn.type = 'button'; lockBtn.id = 'vaultLockNowBtn';
+  lockBtn.onclick = async () => { touch(); await window.rook.vaultLock(); vaultUi.formOpen = false; vaultUi.editId = null; vaultUi.confirmCopyId = null; vaultUi.message = 'Vault locked.'; renderVault(); };
   top.appendChild(lockBtn);
-  const addBtn = el('button', 'primary-btn', vaultUi.formOpen && vaultUi.editId == null ? 'Close form' : 'Add login');
-  addBtn.type = 'button';
-  addBtn.onclick = () => {
+  const addLogin = el('button', 'primary-btn', vaultUi.formOpen && vaultUi.editId == null && (vaultUi.form.kind || 'login') === 'login' ? 'Close form' : 'Add login');
+  addLogin.type = 'button'; addLogin.id = 'vaultAddLoginBtn';
+  addLogin.onclick = () => {
     touch();
-    if (vaultUi.formOpen && vaultUi.editId == null) { vaultUi.formOpen = false; }
-    else { vaultUi.formOpen = true; vaultUi.editId = null; vaultUi.form = { site: '', url: '', username: '', password: '', note: '' }; }
+    if (vaultUi.formOpen && vaultUi.editId == null && (vaultUi.form.kind || 'login') === 'login') vaultUi.formOpen = false;
+    else { vaultUi.formOpen = true; vaultUi.editId = null; vaultUi.form = { kind: 'login', name: '', site: '', url: '', username: '', password: '', note: '' }; }
     renderVault();
   };
-  top.appendChild(addBtn);
+  top.appendChild(addLogin);
+  const addKey = el('button', 'mini-btn', vaultUi.formOpen && vaultUi.editId == null && vaultUi.form.kind === 'key' ? 'Close form' : 'Add key');
+  addKey.type = 'button'; addKey.id = 'vaultAddKeyBtn';
+  addKey.onclick = () => {
+    touch();
+    if (vaultUi.formOpen && vaultUi.editId == null && vaultUi.form.kind === 'key') vaultUi.formOpen = false;
+    else { vaultUi.formOpen = true; vaultUi.editId = null; vaultUi.form = { kind: 'key', name: '', site: '', url: '', username: '', password: '', note: '' }; }
+    renderVault();
+  };
+  top.appendChild(addKey);
   body.appendChild(top);
   if (vaultUi.message) { body.appendChild(el('p', 'p42-info', vaultUi.message)); vaultUi.message = ''; }
+
+  const bots = Array.isArray(st.bots) && st.bots.length ? st.bots : [{ id: 1, name: 'Rook' }];
+  if (!bots.some((b) => Number(b.id) === Number(vaultUi.botId))) vaultUi.botId = Number(bots[0].id) || 1;
+  const botRow = el('div', 'p42-actions vault-bot-row');
+  const botLabel = el('span', 'p42-label', 'Bot');
+  botRow.appendChild(botLabel);
+  for (const b of bots) {
+    const active = Number(b.id) === Number(vaultUi.botId);
+    const botBtn = el('button', active ? 'primary-btn' : 'mini-btn', b.name || ('Bot ' + b.id));
+    botBtn.type = 'button';
+    botBtn.id = 'vaultBot_' + b.id;
+    botBtn.setAttribute('data-bot-id', String(b.id));
+    botBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    botBtn.onclick = () => { touch(); vaultUi.botId = Number(b.id) || 1; renderVault(); };
+    botRow.appendChild(botBtn);
+  }
+  body.appendChild(botRow);
 
   if (vaultUi.formOpen) {
     const editing = vaultUi.editId != null ? (st.logins || []).find((x) => Number(x.id) === Number(vaultUi.editId)) : null;
     const form = el('div', 'card p42-card p42-form');
-    form.appendChild(el('h3', null, editing ? 'Edit saved login' : 'Add saved login'));
+    form.appendChild(el('h3', null, editing ? 'Edit saved entry' : ((vaultUi.form.kind === 'key') ? 'Add saved key' : 'Add saved login')));
     const f = vaultUi.form || {};
-    const site = p42Input('vaultSite', 'text', editing ? editing.site : f.site, 'example.com');
+    let kindVal = (editing ? editing.kind : (f.kind || 'login')) === 'key' ? 'key' : 'login';
+    const kindRow = el('div', 'p42-actions vault-kind-row');
+    const kindLogin = el('button', 'mini-btn', 'Login'); kindLogin.type = 'button'; kindLogin.id = 'vaultKindLogin';
+    const kindKey = el('button', 'mini-btn', 'Key or token'); kindKey.type = 'button'; kindKey.id = 'vaultKindKey';
+    const paintKind = () => {
+      kindLogin.className = kindVal === 'login' ? 'primary-btn' : 'mini-btn';
+      kindKey.className = kindVal === 'key' ? 'primary-btn' : 'mini-btn';
+      kindLogin.setAttribute('aria-pressed', kindVal === 'login' ? 'true' : 'false');
+      kindKey.setAttribute('aria-pressed', kindVal === 'key' ? 'true' : 'false');
+    };
+    kindLogin.onclick = () => { kindVal = 'login'; paintKind(); };
+    kindKey.onclick = () => { kindVal = 'key'; paintKind(); };
+    paintKind();
+    kindRow.appendChild(kindLogin); kindRow.appendChild(kindKey);
+    const name = p42Input('vaultName', 'text', editing ? editing.name : f.name, 'Name (for example Namecheap login)');
+    const site = p42Input('vaultSite', 'text', editing ? editing.site : f.site, 'Site (for example Namecheap)');
     const url = p42Input('vaultUrl', 'text', editing ? (editing.url || '') : f.url, 'https://example.com');
     const username = p42Input('vaultUsername', 'text', editing ? (editing.username || '') : f.username, 'name@example.com');
-    const password = p42Input('vaultPassword', 'password', '', editing ? 'Leave blank to keep the saved password' : 'Password');
+    const password = p42Input('vaultPassword', 'password', '', editing ? 'Leave blank to keep the saved secret' : 'Password or token');
     const note = p42Input('vaultNote', 'text', editing ? (editing.note || '') : f.note, 'Optional note');
+    form.appendChild(p42Field('Type', kindRow));
+    form.appendChild(p42Field('Name', name));
     form.appendChild(p42Field('Site', site));
     form.appendChild(p42Field('Web address', url));
-    form.appendChild(p42Field('Username', username));
-    form.appendChild(p42Field('Password', password));
+    form.appendChild(p42Field('Username or account', username));
+    form.appendChild(p42Field('Password or token', password));
     form.appendChild(p42Field('Note', note));
-    if (editing) form.appendChild(el('p', 'muted', 'The password is never shown. Leave it blank to keep the saved one.'));
+    if (editing) form.appendChild(el('p', 'muted', 'The secret is never shown. Leave it blank to keep the saved one.'));
     const err = el('p', 'status-bad hidden');
     const actions = el('div', 'p42-actions');
-    const save = el('button', 'primary-btn', editing ? 'Save changes' : 'Save login');
-    save.type = 'button';
+    const save = el('button', 'primary-btn', editing ? 'Save changes' : 'Save entry');
+    save.type = 'button'; save.id = 'vaultSaveBtn';
     save.onclick = async () => {
       touch();
       err.classList.add('hidden');
-      const payload = { site: site.value, url: url.value, username: username.value, password: password.value, note: note.value };
+      const payload = { kind: kindVal, name: name.value, site: site.value, url: url.value, username: username.value, password: password.value, note: note.value, botId: Number(vaultUi.botId) || 1 };
       const r = editing ? await window.rook.vaultUpdate(vaultUi.editId, payload) : await window.rook.vaultAdd(payload);
-      if (!r || !r.ok) { err.textContent = (r && r.error) || 'Could not save that login.'; err.classList.remove('hidden'); return; }
+      if (!r || !r.ok) { err.textContent = (r && r.error) || 'Could not save that entry.'; err.classList.remove('hidden'); return; }
       vaultUi.message = r.message || 'Saved.';
-      vaultUi.formOpen = false; vaultUi.editId = null; vaultUi.form = { site: '', url: '', username: '', password: '', note: '' };
+      vaultUi.formOpen = false; vaultUi.editId = null; vaultUi.form = { kind: 'login', name: '', site: '', url: '', username: '', password: '', note: '' };
       toast(vaultUi.message);
       renderVault();
     };
@@ -4854,62 +4955,170 @@ async function renderVault() {
     body.appendChild(form);
   }
 
-  const search = p42Input('vaultSearch', 'search', '', 'Search saved logins');
-  search.setAttribute('aria-label', 'Search saved logins');
-  body.appendChild(search);
+  const search = p42Input('vaultSearch', 'search', vaultUi.search || '', 'Search saved entries');
+  search.setAttribute('aria-label', 'Search saved entries');
   const listWrap = el('div', 'p42-list');
-  const vaultSearchRefresh = () => paint();
   const paint = () => {
     listWrap.innerHTML = '';
+    const touch2 = () => { touch(); };
     const q = String(search.value || '').trim().toLowerCase();
-    const rows = (st.logins || []).filter((x) => !q || [x.site, x.url, x.username, x.note].some((v) => String(v || '').toLowerCase().includes(q)));
+    const allForBot = (st.logins || []).filter((x) => Number(x.botId || 1) === Number(vaultUi.botId));
+    const rows = allForBot.filter((x) => !q || [x.name, x.site, x.url, x.username, x.note].some((v) => String(v || '').toLowerCase().includes(q)));
     if (!rows.length) {
-      if ((st.logins || []).length) {
-        emptyState(listWrap, 'No saved logins match that search.', 'Clear search', () => { search.value = ''; vaultSearchRefresh(); }, 'vaultSearchEmpty');
-      } else {
-        emptyState(listWrap, 'No saved logins yet.', 'Add login', () => { vaultUi.formOpen = true; vaultUi.editId = null; vaultUi.form = { site: '', url: '', username: '', password: '', note: '' }; renderVault(); }, 'vaultEmptyState');
-      }
+      if (allForBot.length) emptyState(listWrap, 'No saved entries match that search.', 'Clear search', () => { search.value = ''; paint(); }, 'vaultSearchEmpty');
+      else emptyState(listWrap, 'No saved entries for this bot yet.', 'Add login', () => { vaultUi.formOpen = true; vaultUi.editId = null; vaultUi.form = { kind: 'login', name: '', site: '', url: '', username: '', password: '', note: '' }; renderVault(); }, 'vaultEmptyState');
       return;
     }
     for (const row of rows) {
-      const c = el('div', 'card p42-card p42-row');
+      const c = el('div', 'card p42-card p42-row vault-entry');
       const head = el('div', 'p42-row-head');
-      head.appendChild(el('b', 'p42-title', row.site || 'Saved login'));
+      head.appendChild(el('b', 'p42-title', row.name || row.site || 'Saved entry'));
       c.appendChild(head);
       const lines = [];
-      if (row.username) lines.push('Username: ' + row.username);
+      lines.push('Type: ' + (row.kind === 'key' ? 'Key or token' : 'Login'));
+      if (row.site) lines.push('Site: ' + row.site);
+      lines.push('Username: ' + (row.username || '(none)'));
       if (row.url) lines.push('Web address: ' + row.url);
       if (row.note) lines.push('Note: ' + row.note);
-      lines.push('Password: saved encrypted (hidden)');
+      lines.push('Last used: ' + p42Ago(row.lastUsedAt));
+      lines.push(R.MASKED_LINE || 'Secret: •••••••• (hidden)');
       for (const line of lines) c.appendChild(el('div', 'p42-detail', line));
       const actions = el('div', 'p42-actions');
       const copyUser = el('button', 'mini-btn', 'Copy username');
       copyUser.type = 'button'; copyUser.disabled = !row.username;
-      copyUser.onclick = async () => { touch(); const r = await window.rook.vaultCopy(row.id, 'username'); toast((r && (r.message || r.error)) || 'Copied.'); };
-      const copyPass = el('button', 'mini-btn', 'Copy password');
-      copyPass.type = 'button';
-      copyPass.onclick = async () => { touch(); const r = await window.rook.vaultCopy(row.id, 'password'); toast((r && (r.message || r.error)) || 'Copied.'); };
+      copyUser.onclick = async () => { touch2(); const r = await window.rook.vaultCopy(row.id, 'username'); toast((r && (r.message || r.error)) || 'Copied.'); };
+      actions.appendChild(copyUser);
+      const copySecret = el('button', 'mini-btn', R.COPY_CONFIRM_YES || 'Copy secret');
+      copySecret.type = 'button'; copySecret.className = 'mini-btn vault-copy-secret';
+      copySecret.onclick = () => { touch2(); vaultUi.confirmCopyId = row.id; paint(); };
+      actions.appendChild(copySecret);
       const edit = el('button', 'mini-btn', 'Edit');
       edit.type = 'button';
-      edit.onclick = () => { touch(); vaultUi.formOpen = true; vaultUi.editId = row.id; renderVault(); };
+      edit.onclick = () => {
+        touch2();
+        vaultUi.formOpen = true; vaultUi.editId = row.id;
+        vaultUi.form = { kind: row.kind || 'login', name: row.name || '', site: row.site || '', url: row.url || '', username: row.username || '', password: '', note: row.note || '' };
+        renderVault();
+      };
+      actions.appendChild(edit);
       const del = el('button', 'mini-btn danger', 'Delete');
       del.type = 'button';
       del.onclick = async () => {
-        if (!window.confirm(`Delete the saved login for ${row.site}?`)) return;
-        touch();
+        if (!window.confirm(`Delete the saved entry for ${row.name || row.site}?`)) return;
+        touch2();
         const r = await window.rook.vaultDelete(row.id);
         if (r && r.ok) { vaultUi.message = r.message || 'Deleted.'; toast(vaultUi.message); }
-        else toast((r && r.error) || 'Could not delete that login.');
+        else toast((r && r.error) || 'Could not delete that entry.');
         renderVault();
       };
-      actions.appendChild(copyUser); actions.appendChild(copyPass); actions.appendChild(edit); actions.appendChild(del);
+      actions.appendChild(del);
       c.appendChild(actions);
+      if (Number(vaultUi.confirmCopyId) === Number(row.id)) {
+        const conf = el('div', 'vault-confirm-copy');
+        conf.appendChild(el('b', null, R.COPY_CONFIRM_TITLE || 'Copy saved secret?'));
+        const cbody = typeof R.copyConfirmBody === 'function' ? R.copyConfirmBody(row.name) : `Copy the secret for ${row.name || 'this entry'} to the clipboard? It clears in 30 seconds.`;
+        conf.appendChild(el('p', 'muted', cbody));
+        const yes = el('button', 'primary-btn', R.COPY_CONFIRM_YES || 'Copy secret');
+        yes.type = 'button'; yes.id = 'vaultConfirmCopyBtn';
+        yes.onclick = async () => {
+          touch2();
+          const r = await window.rook.vaultCopy(row.id, 'secret');
+          vaultUi.confirmCopyId = null;
+          vaultUi.message = (r && (r.message || r.error)) || 'Secret copied.';
+          toast(vaultUi.message);
+          renderVault();
+        };
+        const no = el('button', 'mini-btn', R.COPY_CONFIRM_CANCEL || 'Cancel');
+        no.type = 'button'; no.id = 'vaultCancelCopyBtn';
+        no.onclick = () => { touch2(); vaultUi.confirmCopyId = null; paint(); };
+        conf.appendChild(yes); conf.appendChild(no);
+        c.appendChild(conf);
+      }
       listWrap.appendChild(c);
     }
   };
   search.oninput = paint;
   paint();
+  body.appendChild(search);
   body.appendChild(listWrap);
+
+  // Encrypted export / import card.
+  const exp = el('div', 'card p42-card vault-export');
+  exp.appendChild(el('h3', null, 'Encrypted export and import'));
+  exp.appendChild(el('p', 'muted', 'Export the Vault to an encrypted file with your PIN, and import it back here. Plain JSON export is refused because it would write secrets in the open.'));
+  const expPin = p42Input('vaultExportPin', 'password', '', 'Vault PIN');
+  exp.appendChild(p42Field('PIN', expPin));
+  const expActions = el('div', 'p42-actions');
+  const expBtn = el('button', 'primary-btn', 'Export encrypted');
+  expBtn.type = 'button'; expBtn.id = 'vaultExportBtn';
+  expBtn.onclick = async () => {
+    touch();
+    const r = await window.rook.vaultExport({ pin: expPin.value });
+    vaultUi.exportMessage = (r && r.ok) ? (r.message || 'Encrypted vault exported.') : '';
+    vaultUi.exportError = (r && !r.ok) ? ((r && r.error) || 'Could not export the Vault.') : '';
+    if (r && r.ok) toast(vaultUi.exportMessage); else if (vaultUi.exportError) toast(vaultUi.exportError);
+    renderVault();
+  };
+  const plainBtn = el('button', 'mini-btn', 'Export plain JSON (refused)');
+  plainBtn.type = 'button'; plainBtn.id = 'vaultPlainExportBtn';
+  plainBtn.onclick = async () => {
+    touch();
+    const r = await window.rook.vaultExport({ format: 'json' });
+    vaultUi.exportMessage = ''; vaultUi.exportError = (r && r.error) || R.PLAIN_EXPORT_REFUSED || 'Plain JSON export is refused because it would write secrets in the open. Use an encrypted export with your PIN.';
+    toast(vaultUi.exportError);
+    renderVault();
+  };
+  const impBtn = el('button', 'mini-btn', 'Import encrypted');
+  impBtn.type = 'button'; impBtn.id = 'vaultImportBtn';
+  impBtn.onclick = async () => {
+    touch();
+    const r = await window.rook.vaultImport({ pin: expPin.value });
+    vaultUi.exportMessage = (r && r.ok) ? (r.message || 'Imported.') : '';
+    vaultUi.exportError = (r && !r.ok) ? ((r && r.error) || 'Could not import that file.') : '';
+    if (r && r.ok) toast(vaultUi.exportMessage); else if (vaultUi.exportError) toast(vaultUi.exportError);
+    renderVault();
+  };
+  expActions.appendChild(expBtn); expActions.appendChild(impBtn); expActions.appendChild(plainBtn);
+  exp.appendChild(expActions);
+  if (vaultUi.exportMessage) exp.appendChild(el('p', 'p42-info', vaultUi.exportMessage));
+  if (vaultUi.exportError) exp.appendChild(el('p', 'p42-warn', vaultUi.exportError));
+  body.appendChild(exp);
+
+  // 1Password handoff card. Honest: no credential means it says so and does nothing else.
+  const op = el('div', 'card p42-card vault-onepassword');
+  op.appendChild(el('h3', null, R.ONEPASSWORD_TITLE || '1Password handoff'));
+  op.appendChild(el('p', 'muted', R.ONEPASSWORD_BODY || "Paste a 1Password secret reference or a service account token. Rook will call 1Password's own API to read that one item at use time. The item's secret is never stored."));
+  if (!st.onePasswordSet) op.appendChild(el('p', 'p42-warn', R.ONEPASSWORD_NO_CRED || 'No 1Password credential is set. Nothing happens until you add one.'));
+  else op.appendChild(el('p', 'p42-info', R.ONEPASSWORD_SET || '1Password credential saved.'));
+  const opInput = p42Input('vaultOnePasswordInput', 'password', '', 'op://vault/item/field or service account token');
+  op.appendChild(p42Field('1Password credential', opInput));
+  const opActions = el('div', 'p42-actions');
+  const opSave = el('button', 'mini-btn', 'Save 1Password credential');
+  opSave.type = 'button'; opSave.id = 'vaultOnePasswordBtn';
+  opSave.onclick = async () => {
+    touch();
+    const r = await window.rook.vaultOnePasswordSet(opInput.value);
+    if (r && r.ok) { vaultUi.onePasswordMessage = r.message || R.ONEPASSWORD_SET || '1Password credential saved.'; vaultUi.onePasswordError = ''; toast(vaultUi.onePasswordMessage); }
+    else { vaultUi.onePasswordMessage = ''; vaultUi.onePasswordError = (r && r.error) || 'Could not save that credential.'; toast(vaultUi.onePasswordError); }
+    renderVault();
+  };
+  opActions.appendChild(opSave);
+  if (st.onePasswordSet) {
+    const opClear = el('button', 'mini-btn danger', 'Remove 1Password credential');
+    opClear.type = 'button'; opClear.id = 'vaultOnePasswordClearBtn';
+    opClear.onclick = async () => {
+      touch();
+      const r = await window.rook.vaultOnePasswordClear();
+      vaultUi.onePasswordMessage = (r && r.message) || R.ONEPASSWORD_NO_CRED || 'No 1Password credential is set. Nothing happens until you add one.';
+      vaultUi.onePasswordError = '';
+      renderVault();
+    };
+    opActions.appendChild(opClear);
+  }
+  op.appendChild(opActions);
+  if (vaultUi.onePasswordMessage) op.appendChild(el('p', 'p42-info', vaultUi.onePasswordMessage));
+  if (vaultUi.onePasswordError) op.appendChild(el('p', 'p42-warn', vaultUi.onePasswordError));
+  body.appendChild(op);
 }
 
 // ---- Piece 42: Models screen ----

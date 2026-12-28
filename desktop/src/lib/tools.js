@@ -14,9 +14,10 @@ const Library = require('./library');
 const Permissions = require('./bot-permissions');
 const Consent = require('./consent');
 const WebActions = require('./web-actions');
+const Vault = require('./vault');
 
 const TOOL_NAMES = ['open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'delegate_to_bot', 'join_delegations', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
-const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL])];
+const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL, Permissions.VAULT_USE_TOOL])];
 
 const IMAGE_EDIT_SYSTEM =
   'You prepare one clean text-to-image prompt for the free image generator. ' +
@@ -203,10 +204,25 @@ class ToolRunner {
     return null;
   }
 
+  /** True when this bot may fill the current login page from a saved Vault entry, so no manual handoff is needed. */
+  async vaultCanFillPage(page) {
+    if (!page || !this.vault || typeof this.vault.findForUse !== 'function') return false;
+    if (this.memory && typeof this.memory.isIncognito === 'function' && this.memory.isIncognito()) return false;
+    const bot = this.memory && typeof this.memory.permissionBot === 'function' ? this.memory.permissionBot() : null;
+    if (!bot || !Permissions.toolAllowed(bot, Permissions.VAULT_USE_TOOL)) return false;
+    const botId = Number(this.memory && this.memory.botId) || bot.id || 1;
+    let lookup = null;
+    try { lookup = await this.vault.findForUse({ query: '', pageUrl: page.url || '', botId }); } catch (e) { return false; }
+    const entry = lookup && lookup.entry;
+    if (!entry) return false;
+    return Permissions.vaultAllowed(bot, entry.id);
+  }
+
   async ensureSignIn() {
     if (!this.web) return { waited: false };
     const page = await this.webPage();
     if (!page || !WebActions.signInNeeded(page)) return { waited: false, page };
+    if (await this.vaultCanFillPage(page)) return { waited: false, page };
     const key = String(page.url || '') + '|' + String(page.title || '');
     if (this.webSignInUrls.has(key)) return { waited: false, page };
     this.webSignInUrls.add(key);
@@ -433,6 +449,50 @@ class ToolRunner {
         const denied = bot ? entries.find((e) => !Permissions.vaultAllowed(bot, e.id)) : null;
         if (denied) return this.blocked(Permissions.blockedVaultLine(bot, denied.site));
         return { text: Permissions.vaultText(entries), ok: true };
+      }
+      if (name === Permissions.VAULT_USE_TOOL) {
+        if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) return this.blocked(Permissions.ABLITERATED_VAULT);
+        if (!this.vault || typeof this.vault.findForUse !== 'function') return { text: 'Vault is not available here.', ok: false };
+        const botId = Number(this.memory && this.memory.botId) || 1;
+        let pageUrl = '';
+        try { const pg = await this.webPage(); pageUrl = (pg && pg.url) || ''; } catch (e) { pageUrl = ''; }
+        const query = String(a.query != null ? a.query : (a.site != null ? a.site : (a.name != null ? a.name : (a.entry != null ? a.entry : '')))).trim();
+        const lookup = await this.vault.findForUse({ query, pageUrl, botId });
+        if (lookup && lookup.message) return { text: lookup.message, ok: lookup.ok !== false };
+        const entry = lookup && lookup.entry;
+        if (!entry) {
+          if (this.web && typeof this.web.snapshot === 'function') {
+            try {
+              const page = await this.webPage();
+              if (page && WebActions.signInNeeded(page)) await this.ensureSignIn();
+            } catch (e) { /* the sign-in offer is best effort */ }
+          }
+          const site = query || (pageUrl ? Vault.siteFromUrl(pageUrl) : 'this page');
+          const line = Vault.VaultRules.noEntryLine(site);
+          this.logWeb('vault_use', false, 'no saved entry for ' + site);
+          return { text: line, ok: false, actionLog: this.webActionLog };
+        }
+        if (bot && !Permissions.vaultAllowed(bot, entry.id)) return this.blocked(Permissions.blockedVaultLine(bot, entry.site));
+        if (!this.web) return { text: 'Error: the browser is not open. Call open_url first.', ok: false };
+        const req = Vault.vaultApprovalRequest(entry, pageUrl);
+        const yes = typeof this.approve === 'function'
+          ? await this.approve({ action: 'vault_use', tool: 'vault_use', asked: req.asked, title: req.target, detail: req.detail, label: req.label, extra: '', target: req.target })
+          : false;
+        if (!yes) {
+          const line = `You said no, so I didn't use the saved login for ${entry.site || 'this page'}.`;
+          this.logWeb('vault_use', false, line);
+          return { text: line, ok: false, denied: true, actionLog: this.webActionLog };
+        }
+        this.logWeb('approval', true, 'approved — ' + req.label);
+        const r = await this.vault.use({ id: entry.id, botId });
+        if (!r || !r.ok) {
+          const line = (r && r.error) || 'Could not fill the saved login on this page.';
+          this.logWeb('vault_use', false, line);
+          return { text: line, ok: false, actionLog: this.webActionLog };
+        }
+        const step = r.step || Vault.VaultRules.lockedLine(entry.site, entry.username);
+        this.logWeb('vault_use', true, step, '', entry.site || '');
+        return { text: r.line || Vault.VaultRules.signedInLine(entry.site, entry.username), ok: true, narration: step, actionLog: this.webActionLog };
       }
       const lrwOut = await LrwTools.run(this, name, a);
       if (lrwOut) return lrwOut;

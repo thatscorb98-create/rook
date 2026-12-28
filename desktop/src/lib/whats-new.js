@@ -6,6 +6,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.44.0': [
+    'The Vault is finished. Each bot has its own saved logins and keys, added by hand or offered after you sign in on a page. The list stays masked: name, site, username and last used, never the secret. Copying a secret to the clipboard needs your confirm and clears after 30 seconds. Secrets never appear in chat, run notes, action logs, logs or proof screenshots.',
+    'The Vault is locked by default and unlocks with a PIN of 6 or more digits that you set. Rook stores only a salted PBKDF2 hash, never the PIN. After 5 wrong tries the Vault locks for one minute. Lock now locks it at once, and it locks again when the app is hidden or closes. Abliterated mode never unlocks or stores anything.',
+    'A bot with Vault permission fills a login form on a real page from a saved entry and presses sign in. The step reads like a person says it: signing in to Namecheap as corbin@example.com. The Approval inbox shows a Vault use: saved login on a page line before any secret is used, and the permission gate covers Vault use. If no entry exists Rook says so plainly and offers the sign-in handoff.',
+    'The 1Password handoff card is honest: paste a 1Password secret reference or a service account token and Rook calls 1Password\'s own API to read that one item at use time. The item\'s secret is never stored. With no credential the card says so plainly and does nothing else. Export writes an encrypted file with your PIN and import reads it back; plain JSON export is refused with a clear line. Desktop 0.44.0, phone 1.60.0 (versionCode 85).',
+  ],
   '0.43.0': [
     'Rook can use a real web page for you and stops before anything goes out. On the browser card it clicks a link or button, types into a field, chooses a dropdown option, ticks a checkbox, scrolls, goes back, reads what is on screen now including after a click, waits for something to appear, and takes a fresh screenshot it can look at when the model has vision.',
     'Elements are found honestly by visible label text, aria label, placeholder, name, id, or CSS selector, in that order. When a label matches nothing or more than one thing, Rook says plainly it could not find the box or found more than one and reads the page again. It never clicks a guessed spot on the page.',

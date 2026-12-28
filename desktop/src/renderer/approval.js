@@ -28,6 +28,7 @@ async function initApproval() {
     stripe_refund: 'Exact refund amount and payment',
     mail_send: 'Recipient, subject and full message',
     web_action: 'Page, button and values typed by the bot',
+    vault_use: 'Saved login details (secret never shown)',
   };
   document.getElementById('detailLabel').textContent = detailLabels[data.action] || 'Full file path';
   document.getElementById('detail').textContent = data.detail || '';

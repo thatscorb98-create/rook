@@ -156,6 +156,15 @@ object StepRules {
             "list_timers" -> "Checking timers"
             "cancel_timer", "delete_timer" -> "Cancelling a timer"
             "schedule_job" -> "Scheduling a job: ${short(s("what"), 40)}"
+            "vault_use" -> {
+                val site = short(s("site", "name", "query", "entry"), 44)
+                val user = short(s("username", "user"), 50)
+                when {
+                    site.isBlank() -> "signing in with a saved login"
+                    user.isBlank() -> "signing in to $site"
+                    else -> "signing in to $site as $user"
+                }
+            }
             "read_screen" -> "Reading the phone screen"
             "tap_text" -> "Tapping: ${short(s("text"), 44)}"
             "tap_xy" -> "Tapping the phone screen"

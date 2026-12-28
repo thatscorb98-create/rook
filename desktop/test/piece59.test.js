@@ -70,7 +70,7 @@ test('piece 59 one type scale and one card family are defined for both modes wit
 
 test('piece 59 every main empty state has a clear action instead of only a line', () => {
   assert.ok(appJs.includes("emptyState(body, st.empty || 'Nothing is waiting on you.', 'Open chat'"), 'approvals');
-  assert.ok(appJs.includes("emptyState(listWrap, 'No saved logins yet.', 'Add login'"), 'vault');
+  assert.ok(appJs.includes("emptyState(listWrap, 'No saved entries for this bot yet.', 'Add login'"), 'vault');
   assert.ok(appJs.includes("'Start a chat', () => showView('chat'), 'libraryEmptyState'"), 'library');
   assert.ok(appJs.includes("'Open Local Reach Workshop', () => showView('workshop'), 'dashboardEmptyState'"), 'dashboard');
   assert.ok(appJs.includes("'Open Local Reach Workshop', () => showView('workshop'), 'reportNoClients'"), 'report');

@@ -10,8 +10,9 @@ const path = require('node:path');
 const { writeFileAtomic } = require('./atomic');
 const { normalizeRun } = require('./run-queue');
 
+// Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 5;
+const SCHEMA_VERSION = 6;
 const ROOK_ID = 1;
 const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false };
 
@@ -34,6 +35,7 @@ function emptyStore(now = Date.now()) {
     groups: [],
     groupMessages: [],
     runQueue: [],
+    vault: [],
     checkin: { enabled: false, hour: 8, minute: 0, threadId: -1, updatedAt: 0 },
     nextIds: {},
   };
@@ -73,6 +75,8 @@ function normalize(store, now = Date.now()) {
     groupMessages: Array.isArray(out.groupMessages) ? out.groupMessages : [],
     // Piece 62 migration: old memory.json (schema 4 and older) starts with an empty durable run queue.
     runQueue: Array.isArray(out.runQueue) ? out.runQueue.map(normalizeRun) : [],
+    // Piece 67 migration: older memory.json starts with an empty vault table. Secrets never live here.
+    vault: Array.isArray(out.vault) ? out.vault : [],
     checkin: normalizeCheckin(out.checkin),
     nextIds: out.nextIds && typeof out.nextIds === 'object' ? out.nextIds : {},
   };

@@ -102,6 +102,17 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         if (oldVersion < 23) {
             try { db.execSQL("ALTER TABLE run_queue ADD COLUMN action_log TEXT NOT NULL DEFAULT ''") } catch (e: Exception) { }
         }
+        // Piece 67: Vault per bot, key/token entries, last used and encrypted vault_meta.
+        if (oldVersion >= 9 && oldVersion < 24) {
+            db.execSQL("ALTER TABLE vault_items ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1")
+            db.execSQL("ALTER TABLE vault_items ADD COLUMN kind TEXT NOT NULL DEFAULT 'login'")
+            db.execSQL("ALTER TABLE vault_items ADD COLUMN name TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE vault_items ADD COLUMN last_used_at INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("UPDATE vault_items SET name = site WHERE name = ''")
+        }
+        if (oldVersion < 24) {
+            db.execSQL("CREATE TABLE IF NOT EXISTS vault_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+        }
         // Piece 51: per-bot auto-send for LRW follow-ups. Off by default.
         if (oldVersion in 4 until 20) {
             db.execSQL("ALTER TABLE bots ADD COLUMN follow_up_auto_send INTEGER NOT NULL DEFAULT 0")
@@ -134,7 +145,8 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     private fun createVaultTable(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS vault_items (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', username TEXT NOT NULL DEFAULT '', password_enc TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS vault_items (id INTEGER PRIMARY KEY AUTOINCREMENT, site TEXT NOT NULL, url TEXT NOT NULL DEFAULT '', username TEXT NOT NULL DEFAULT '', password_enc TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1, kind TEXT NOT NULL DEFAULT 'login', name TEXT NOT NULL DEFAULT '', last_used_at INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS vault_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     }
 
     /** Custom model providers (piece 39). key_enc holds only AES-GCM ciphertext. */
@@ -1377,10 +1389,11 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     // ---------- Vault (v1.34.0): password column holds AES-GCM ciphertext only ----------
 
     private fun readVault(c: Cursor) = VaultRow(
-        c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getLong(6), c.getLong(7)
+        c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getString(4), c.getString(5), c.getLong(6), c.getLong(7),
+        c.getLong(8), c.getString(9), c.getString(10), c.getLong(11)
     )
 
-    private val vaultCols = arrayOf("id", "site", "url", "username", "password_enc", "note", "created_at", "updated_at")
+    private val vaultCols = arrayOf("id", "site", "url", "username", "password_enc", "note", "created_at", "updated_at", "bot_id", "kind", "name", "last_used_at")
 
     fun vaultRows(): List<VaultRow> {
         val out = mutableListOf<VaultRow>()
@@ -1397,24 +1410,43 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         return null
     }
 
-    fun addVaultItem(site: String, url: String, username: String, passwordEnc: String, note: String, at: Long): Long {
+    fun addVaultItem(site: String, url: String, username: String, passwordEnc: String, note: String, at: Long, botId: Long = 1L, kind: String = "login", name: String = "", lastUsedAt: Long = 0L): Long {
         val v = ContentValues().apply {
             put("site", site); put("url", url); put("username", username); put("password_enc", passwordEnc)
             put("note", note); put("created_at", at); put("updated_at", at.coerceAtLeast(1L))
+            put("bot_id", botId); put("kind", kind); put("name", name.ifBlank { site }); put("last_used_at", lastUsedAt)
         }
         return writableDatabase.insert("vault_items", null, v)
     }
 
-    fun updateVaultItem(id: Long, site: String, url: String, username: String, passwordEnc: String, note: String, at: Long): Boolean {
+    fun updateVaultItem(id: Long, site: String, url: String, username: String, passwordEnc: String, note: String, at: Long, botId: Long = 1L, kind: String = "login", name: String = "", lastUsedAt: Long = 0L): Boolean {
         val v = ContentValues().apply {
             put("site", site); put("url", url); put("username", username); put("password_enc", passwordEnc); put("note", note)
-            put("updated_at", at.coerceAtLeast(1L))
+            put("updated_at", at.coerceAtLeast(1L)); put("bot_id", botId); put("kind", kind)
+            put("name", name.ifBlank { site }); put("last_used_at", lastUsedAt)
         }
         return writableDatabase.update("vault_items", v, "id = ?", arrayOf(id.toString())) > 0
     }
 
     fun deleteVaultItem(id: Long) {
         writableDatabase.delete("vault_items", "id = ?", arrayOf(id.toString()))
+    }
+
+    fun touchVaultLastUsed(id: Long, at: Long): Boolean {
+        val v = ContentValues().apply { put("last_used_at", at) }
+        return writableDatabase.update("vault_items", v, "id = ?", arrayOf(id.toString())) > 0
+    }
+
+    fun vaultMeta(key: String): String? {
+        readableDatabase.query("vault_meta", arrayOf("value"), "key = ?", arrayOf(key), null, null, null, "1").use { c ->
+            if (c.moveToFirst()) return c.getString(0)
+        }
+        return null
+    }
+
+    fun setVaultMeta(key: String, value: String) {
+        val v = ContentValues().apply { put("key", key); put("value", value) }
+        writableDatabase.insertWithOnConflict("vault_meta", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
     // ---------- Custom providers (piece 39): key_enc is ciphertext only ----------
@@ -1657,6 +1689,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 23
+        private const val VERSION = 24
     }
 }

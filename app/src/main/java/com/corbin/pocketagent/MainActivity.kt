@@ -2766,6 +2766,7 @@ class MainActivity : AppCompatActivity() {
         b.onClosed = { onBrowserClosed(b) }
         b.onPasswordField = { url, has -> onBrowserPasswordField(b, url, has) }
         b.onVaultFilled = { site, ok -> onVaultFilled(site, ok) }
+        b.onSignInDoneForVault = { url, title -> offerSaveLogin(url, title) }
         browser = b
         BrowserBridge.host = b
         return b
@@ -2837,23 +2838,8 @@ class MainActivity : AppCompatActivity() {
     private fun handleVaultFill() {
         if (store.mode != Mode.NORMAL || store.isIncognito()) return
         if (browser == null) return
-        if (!VaultAuth.hasDeviceLock(this)) {
-            Toast.makeText(this, VaultRules.NO_DEVICE_LOCK, Toast.LENGTH_LONG).show()
-            return
-        }
         if (!VaultSession.isUnlocked()) {
-            if (Build.VERSION.SDK_INT >= 28) {
-                VaultAuth.prompt(this) { ok ->
-                    if (ok && store.mode == Mode.NORMAL) { VaultSession.unlock(); doVaultFill() }
-                    else if (!ok) Toast.makeText(this, VaultRules.STAYS_LOCKED, Toast.LENGTH_SHORT).show()
-                }
-            } else {
-                val intent = VaultAuth.legacyIntent(this)
-                if (intent == null) Toast.makeText(this, VaultRules.PROMPT_FAILED, Toast.LENGTH_LONG).show()
-                else try { vaultFillLegacy.launch(intent) } catch (e: Exception) {
-                    Toast.makeText(this, VaultRules.PROMPT_FAILED, Toast.LENGTH_LONG).show()
-                }
-            }
+            Toast.makeText(this, "Vault is locked. Open Options > Vault and enter your PIN to unlock it.", Toast.LENGTH_LONG).show()
             return
         }
         doVaultFill()
@@ -2864,7 +2850,7 @@ class MainActivity : AppCompatActivity() {
         if (store.mode != Mode.NORMAL || store.isIncognito()) return
         val pageUrl = b.pageUrlForFill()
         val vault = try { VaultStore(db) } catch (e: Exception) { null } ?: return
-        val all = try { vault.logins() } catch (e: Exception) { emptyList() }
+        val all = try { vault.logins(activeBot.id) } catch (e: Exception) { emptyList() }
         if (all.isEmpty()) {
             Toast.makeText(this, "No saved logins in the Vault yet.", Toast.LENGTH_SHORT).show()
             return
@@ -2956,6 +2942,27 @@ class MainActivity : AppCompatActivity() {
         store.items().add(UiItem.Step(label, if (ok) StepState.DONE else StepState.FAILED))
         adapter.notifyDataSetChanged()
         scrollToBottom()
+    }
+
+    /** Piece 67: after Corbin signs in on a page, offer to save that login in the Vault. Never captures the password. */
+    private fun offerSaveLogin(url: String, title: String) {
+        if (store.mode != Mode.NORMAL || store.isIncognito() || isFinishing || isDestroyed) return
+        val site = VaultRules.siteFromUrl(url).ifBlank { title.trim() }
+        if (site.isBlank()) return
+        AlertDialog.Builder(this)
+            .setTitle(VaultRules.SAVE_OFFER_TITLE)
+            .setMessage(VaultRules.SAVE_OFFER_BODY)
+            .setPositiveButton(VaultRules.SAVE_OFFER_BUTTON) { _, _ ->
+                try {
+                    val i = Intent(this, VaultActivity::class.java)
+                        .putExtra("prefill_url", url)
+                        .putExtra("prefill_site", site)
+                        .putExtra("prefill_bot", activeBot.id)
+                    startActivity(i)
+                } catch (e: Exception) { }
+            }
+            .setNegativeButton(VaultRules.SAVE_OFFER_DISMISS, null)
+            .show()
     }
 
     private fun onBrowserClosed(b: InChatBrowser) {
