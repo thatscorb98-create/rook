@@ -1,26 +1,31 @@
 {
-  "ranAt": "2026-12-28T03:13:46.696Z",
+  "ranAt": "2026-12-28T03:34:42.921Z",
   "repo": "thatscorb98-create/rook",
   "desktop": {
-    "available": false,
-    "version": "0.36.0",
+    "available": true,
+    "version": "0.37.0",
+    "size": 88076848,
+    "name": "Rook-Setup-0.37.0.exe",
+    "downloadUrl": "https://github.com/thatscorb98-create/rook/releases/download/desktop-v0.37.0/Rook-Setup-0.37.0.exe",
+    "assetId": 955958209,
+    "sha256": "1d0cb86d862f9146c78ccd65d2bffc66cb13a74b878e9762f03a186252d66b79",
     "ignored": []
   },
   "phone": {
-    "newestTag": "v1.52.0",
-    "newestVersion": "1.52.0",
+    "newestTag": "v1.53.0",
+    "newestVersion": "1.53.0",
     "assetName": "pocket-agent.apk",
-    "assetSize": 5538529,
-    "assetId": 955867208,
-    "downloadUrl": "https://github.com/thatscorb98-create/rook/releases/download/v1.52.0/pocket-agent.apk",
-    "publishedDigest": "sha256:5bda9c3f9a62083aa5b9362bd468652eed250f577e714105c00d90201eb1632a"
+    "assetSize": 5541377,
+    "assetId": 955978181,
+    "downloadUrl": "https://github.com/thatscorb98-create/rook/releases/download/v1.53.0/pocket-agent.apk",
+    "publishedDigest": "sha256:e2b99a56154f20310394c1c44b7b3ffcf8237b3a94cb7201e777473641301c0c"
   },
   "download": {
     "asset": "pocket-agent.apk",
-    "url": "https://github.com/thatscorb98-create/rook/releases/download/v1.52.0/pocket-agent.apk",
-    "bytes": 5538529,
-    "sha256": "5bda9c3f9a62083aa5b9362bd468652eed250f577e714105c00d90201eb1632a",
-    "publishedDigest": "sha256:5bda9c3f9a62083aa5b9362bd468652eed250f577e714105c00d90201eb1632a",
+    "url": "https://github.com/thatscorb98-create/rook/releases/download/v1.53.0/pocket-agent.apk",
+    "bytes": 5541377,
+    "sha256": "e2b99a56154f20310394c1c44b7b3ffcf8237b3a94cb7201e777473641301c0c",
+    "publishedDigest": "sha256:e2b99a56154f20310394c1c44b7b3ffcf8237b3a94cb7201e777473641301c0c",
     "matches": true,
     "localPath": "/tmp/p60-live-pocket-agent.apk"
   }
