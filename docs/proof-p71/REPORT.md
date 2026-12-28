@@ -58,4 +58,10 @@ All 21 screenshots were checked for exact PNG dimensions 1280x800, 640x800 and 3
 
 ## Release artifacts
 
-PENDING_RELEASE
+CI builds from `main`: `android.yml` (phone tag `v1.66.0`, asset `pocket-agent.apk`, run 52332137365) and `desktop.yml` (tag `desktop-v0.50.0`, assets `Rook-Setup-0.50.0.exe` and `Rook-0.50.0-win.zip`, run 52332137088). Both hosted builds succeeded on commit `34afdda5821a3c1449b7b5a410c76a362f97d60a` (Piece 71 marketplace and shared teams). Sizes and sha256 below were read from the completed GitHub release assets and checked again by downloading all three assets in the report workflow.
+
+- Phone `pocket-agent.apk` (v1.66.0, versionCode 91): 5,926,377 bytes, sha256 `d81738f577f79f070e0fbc173fe160327e54c76ecd9bad74b0a1c0f60d622898` (release tag `v1.66.0`, commit `34afdda5821a3c1449b7b5a410c76a362f97d60a`).
+- Desktop `Rook-Setup-0.50.0.exe`: 88,197,001 bytes, sha256 `cc4e4e7c76e7f39aeca066f195e559defdf46604b90117ca192d526546228940` (release tag `desktop-v0.50.0`, commit `34afdda5821a3c1449b7b5a410c76a362f97d60a`).
+- Desktop `Rook-0.50.0-win.zip`: 122,120,069 bytes, sha256 `f0c4b582290624af905784a324de98f60d0075b3ef40f0540d6d0be6d520098f` (release tag `desktop-v0.50.0`, commit `34afdda5821a3c1449b7b5a410c76a362f97d60a`).
+
+Both hosted workflow runs include the desktop and phone unit test steps and the desktop release guard self-test. The phone APK and both Windows assets above were attached by CI to their releases.
