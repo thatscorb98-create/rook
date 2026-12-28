@@ -49,4 +49,10 @@ Screens and checks:
 
 ## Release artifacts
 
-PENDING_RELEASE
+CI builds from `main`: `android.yml` (phone tag `v1.68.0`, asset `pocket-agent.apk`, run 52353064285, success) and `desktop.yml` (tag `desktop-v0.52.0`, assets `Rook-Setup-0.52.0.exe` and `Rook-0.52.0-win.zip`, run 52353060203, success), both on commit `bc6f806b57b8423a91c6dcb8be345d1ee45277f5` (Piece 72 applied on top of the Piece 71b release state). Sizes and sha256 below were read from the completed GitHub release assets downloaded and hashed again here.
+
+- Phone `pocket-agent.apk` (v1.68.0, versionCode 93): 5,985,329 bytes, sha256 `d60d01dd9da53caccfa884e2ff333fef4f24f5794a585c8833c0abcef395cf5f` (release tag `v1.68.0`).
+- Desktop `Rook-Setup-0.52.0.exe`: 88,213,973 bytes, sha256 `435c3eeb465f20dd05ef5209fe8fd24f0c56fdd26c7cd6eee91a86fe695288e9` (release tag `desktop-v0.52.0`).
+- Desktop `Rook-0.52.0-win.zip`: 122,141,174 bytes, sha256 `c9eda659074d33290c1265ef2cc6de6ed1b29e9c2959d83fd8ae19f9dfc9ecf8` (release tag `desktop-v0.52.0`).
+
+Both hosted workflow runs include the desktop and phone unit test steps and the desktop release guard self-test. The temporary apply workflow was removed after release.
