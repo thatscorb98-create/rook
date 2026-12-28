@@ -31,6 +31,7 @@ class TriggersActivity : RookScreen("Triggers") {
     private var repoField: EditText? = null
     private var repoSpinner: Spinner? = null
     private var eventSpinner: Spinner? = null
+    private var slackEventSpinner: Spinner? = null
     private var branchField: EditText? = null
     private var channelField: EditText? = null
     private var keywordField: EditText? = null
@@ -134,7 +135,7 @@ class TriggersActivity : RookScreen("Triggers") {
                 val r = EventTriggerRules.splitRepo(t.repo)?.let { it.first + "/" + it.second } ?: t.repo
                 "$r  •  ${EventTriggerRules.eventLabel(t.event)}" + (if (t.event == EventTriggerRules.EVENT_PUSH) "  •  branch ${t.branch}" else "") + "  •  every ${t.intervalMin} min"
             }
-            EventTriggerRules.KIND_SLACK -> "#${t.channel}" + (if (t.keyword.isNotBlank()) "  •  keyword \"${t.keyword}\"" else "  •  any new message") + "  •  every ${t.intervalMin} min"
+            EventTriggerRules.KIND_SLACK -> "#${t.channel}  •  " + (if (t.event == EventTriggerRules.EVENT_SLACK_MENTION) "a mention of me" else "any new message") + (if (t.keyword.isNotBlank()) "  •  keyword \"${t.keyword}\"" else "") + "  •  every ${t.intervalMin} min"
             EventTriggerRules.KIND_PAGE -> "${t.url}  •  every ${t.intervalMin} min"
             else -> ""
         }
@@ -142,7 +143,7 @@ class TriggersActivity : RookScreen("Triggers") {
         System.currentTimeMillis()
         val line = when (t.kind) {
             EventTriggerRules.KIND_GITHUB -> EventTriggerRules.fireLine(t.kind, EventTriggerRules.splitRepo(t.repo)?.let { it.first + "/" + it.second } ?: t.repo, t.event)
-            EventTriggerRules.KIND_SLACK -> EventTriggerRules.fireLine(t.kind, channel = t.channel)
+            EventTriggerRules.KIND_SLACK -> EventTriggerRules.fireLine(t.kind, channel = t.channel, event = t.event)
             else -> EventTriggerRules.fireLine(t.kind)
         }
         c.addView(label("When it fires: " + line, 12f, palette.textSecondary).apply { setPadding(0, dp(4), 0, 0) })
@@ -329,6 +330,11 @@ class TriggersActivity : RookScreen("Triggers") {
             branchField = edit("branch, like main (push only)", ed?.branch ?: "main", false)
             form.addView(label("Branch for a push", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) }); form.addView(branchField)
         } else if (selectedKind == EventTriggerRules.KIND_SLACK) {
+            slackEventSpinner = Spinner(this).apply {
+                adapter = ArrayAdapter(this@TriggersActivity, android.R.layout.simple_spinner_dropdown_item, EventTriggerRules.SLACK_EVENTS.map { EventTriggerRules.eventLabel(it) })
+                setSelection(EventTriggerRules.SLACK_EVENTS.indexOf(ed?.event ?: EventTriggerRules.EVENT_SLACK_MESSAGE).coerceAtLeast(0))
+            }
+            form.addView(label("What starts it", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) }); form.addView(slackEventSpinner)
             channelField = edit("channel, like general", ed?.channel.orEmpty(), false)
             keywordField = edit("keyword (optional)", ed?.keyword.orEmpty(), false)
             form.addView(label("Channel", 12f, palette.textSecondary, true).apply { setPadding(0, dp(6), 0, 0) }); form.addView(channelField)
@@ -381,7 +387,7 @@ class TriggersActivity : RookScreen("Triggers") {
     private fun saveForm(bots: List<Bot>) {
         val ed = editing
         val repo = repoField?.text?.toString().orEmpty().trim()
-        val event = EventTriggerRules.EVENTS.getOrElse(eventSpinner?.selectedItemPosition ?: 0) { EventTriggerRules.EVENT_ISSUE }
+        val event = if (selectedKind == EventTriggerRules.KIND_SLACK) EventTriggerRules.SLACK_EVENTS.getOrElse(slackEventSpinner?.selectedItemPosition ?: 0) { EventTriggerRules.EVENT_SLACK_MESSAGE } else EventTriggerRules.EVENTS.getOrElse(eventSpinner?.selectedItemPosition ?: 0) { EventTriggerRules.EVENT_ISSUE }
         val channel = channelField?.text?.toString().orEmpty().trim()
         val name = nameField?.text?.toString().orEmpty().trim().ifBlank {
             EventTriggerRules.defaultName(selectedKind, repo, event, channel)

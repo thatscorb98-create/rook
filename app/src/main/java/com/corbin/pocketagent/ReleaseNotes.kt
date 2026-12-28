@@ -6,6 +6,10 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.65.0" to listOf(
+            "Connect your own Slack workspace, Microsoft Teams and X account in Settings > Connections, then ask in plain words. Rook reads channels, threads, chats, home timelines and search results, and every send, reply, DM or post shows an approval card with the exact text and the character count for X, then waits for your tap. Slack triggers can start a bot run on a new message or a mention of you, with no new queue.",
+            "Tokens stay encrypted the same way as other keys. One plain line explains a missing, wrong or no-scope token. Microsoft Teams signs in with Microsoft's device-code card; X uses your own API key and secret with access token and secret. Abliterated mode keeps Slack, Teams and X off, saves no tokens and sends nothing. Version 1.65.0 (versionCode 90) on phone, 0.49.0 on desktop."
+        ),
         "1.64.0" to listOf(
             "Rook no longer prints raw control markers or tool-call text in chat. OFFER_SKILL and other internal markers are stripped at the parse layer, and raw calls like make_image({...}) or run_command(...) are turned into real tool calls or removed. Step notes and thinking lines are cleaned the same way.",
             "Image requests now show a real image card with one plain line in Rook's voice, and a failed image shows one plain line saying it did not work. When a reply is a reusable step-by-step method, Rook offers a tappable Save as skill chip and long-press Save as skill action that opens the prefilled save dialog; never after normal chat and never in Abliterated mode. Version 1.64.0 (versionCode 89) on phone, 0.48.0 on desktop."

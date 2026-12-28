@@ -15,7 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Connectors screen: GitHub one-tap device flow, Google status, Notion/Slack status, custom MCP server, payment limit. */
+/** Connectors screen: GitHub one-tap device flow, Google status, Notion status, custom MCP server, payment limit. Slack, Teams and X live in Settings > Connections. */
 class ConnectorsActivity : RookScreen("Connectors") {
     private lateinit var connector: GitHubConnector
     private var pollJob: Job? = null
@@ -277,7 +277,7 @@ class ConnectorsActivity : RookScreen("Connectors") {
 
     private fun renderNotBuilt() {
         val c = card()
-        c.addView(label("Notion and Slack", 17f, palette.textPrimary, true))
+        c.addView(label("Notion", 17f, palette.textPrimary, true))
         c.addView(label(ApprovalRules.NOT_BUILT_LINE + " Each one needs his own app sign-up or a token from him, which breaks the no-setup rule. They are listed in the README as not built.", 14f, palette.textSecondary).apply { setPadding(0, dp(6), 0, 0) })
         addCard(c)
     }

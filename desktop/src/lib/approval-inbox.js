@@ -49,7 +49,7 @@ const ApprovalInboxRules = {
     const high = new Set(['request_payment', 'stripe_payment_link', 'stripe_refund', 'delete_task', 'calendar_delete', 'gcal_delete', 'github_close_issue', 'github_delete_issue', 'web_action', 'booking_confirm', 'booking_cancel', 'payment_use', 'payment_handoff']);
     if (high.has(t)) return 'high';
     if (a.includes('delete') || a.includes('refund') || a.includes('pay ') || a.startsWith('pay ')) return 'high';
-    const medium = new Set(['gmail_send', 'send_sms', 'open_sms_draft', 'share_message', 'calendar_create', 'calendar_update', 'gcal_create', 'gcal_update', 'drive_upload', 'github_create_issue', 'github_comment', 'request_payment', 'mail_send', 'stripe_payment_link', 'stripe_refund', 'mcp_call', 'open_url', 'run_command', 'open_app']);
+    const medium = new Set(['gmail_send', 'send_sms', 'open_sms_draft', 'share_message', 'calendar_create', 'calendar_update', 'gcal_create', 'gcal_update', 'drive_upload', 'github_create_issue', 'github_comment', 'request_payment', 'mail_send', 'stripe_payment_link', 'stripe_refund', 'mcp_call', 'open_url', 'run_command', 'open_app', 'slack_send', 'slack_reply', 'slack_dm', 'teams_send', 'x_post', 'x_reply']);
     if (medium.has(t)) return 'medium';
     return 'low';
   },

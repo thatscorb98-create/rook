@@ -34,6 +34,11 @@ const EVENTS = [
   { id: 'push', label: 'Push to a branch' },
 ];
 const EVENT_IDS = EVENTS.map((e) => e.id);
+const SLACK_EVENTS = [
+  { id: 'message', label: 'New message in the channel' },
+  { id: 'mention', label: 'A mention of me' },
+];
+const SLACK_EVENT_IDS = SLACK_EVENTS.map((e) => e.id);
 
 const DEFAULT_PORT = 47821;
 const SLACK_API = 'https://slack.com/api';
@@ -77,7 +82,7 @@ function fireLine(kind, info = {}) {
     const what = info.event === 'pr_opened' ? 'a new pull request' : info.event === 'comment' ? 'a new comment' : info.event === 'push' ? 'a new push' : 'a new issue';
     return `${what} came in on ${info.repo || 'the repository'}, i'm looking at it now`;
   }
-  if (kind === KINDS.SLACK) return `a new message came in on #${info.channel || 'the channel'}, i'm looking at it now`;
+  if (kind === KINDS.SLACK) return info.mention ? `someone mentioned me on #${info.channel || 'the channel'}, i'm looking at it now` : `a new message came in on #${info.channel || 'the channel'}, i'm looking at it now`;
   if (kind === KINDS.WEBHOOK) return "a webhook call came in, i'm looking at it now";
   if (kind === KINDS.PAGE) return "a page changed, i'm looking at it now";
   if (kind === KINDS.FILE) return "a file changed, i'm looking at it now";
@@ -89,7 +94,7 @@ function kindLabel(kind) {
 }
 
 function eventLabel(event) {
-  const found = EVENTS.find((e) => e.id === event);
+  const found = EVENTS.find((e) => e.id === event) || SLACK_EVENTS.find((e) => e.id === event);
   return found ? found.label : String(event || '');
 }
 
@@ -168,6 +173,7 @@ function validateTrigger(t, { platform = 'desktop' } = {}) {
   }
   if (kind === KINDS.SLACK) {
     if (!normalizeChannel(x.channel)) return 'Say which Slack channel to watch, like general.';
+    if (x.event && !SLACK_EVENT_IDS.includes(String(x.event))) return 'Pick what should start the Slack check: a new message or a mention of you.';
   }
   if (kind === KINDS.WEBHOOK) {
     // No extra settings. The desktop gives it a local link while it is on.
@@ -216,7 +222,7 @@ function normalizeTrigger(raw, { platform = 'desktop' } = {}) {
     webhookToken: String(x.webhookToken || x.pathToken || ''),
     // GitHub
     repo: String(x.repo || '').trim(),
-    event: EVENT_IDS.includes(x.event) ? x.event : (x.event === 'issue_opened' ? 'issue_opened' : String(x.event || 'issue_opened')),
+    event: kind === KINDS.SLACK ? (SLACK_EVENT_IDS.includes(String(x.event || 'message')) ? String(x.event || 'message') : 'message') : (EVENT_IDS.includes(x.event) ? x.event : (x.event === 'issue_opened' ? 'issue_opened' : String(x.event || 'issue_opened'))),
     branch: String(x.branch || 'main').trim() || 'main',
     // Slack
     channel: normalizeChannel(x.channel),
@@ -225,7 +231,7 @@ function normalizeTrigger(raw, { platform = 'desktop' } = {}) {
     url: String(x.url || '').trim(),
     path: String(x.path || '').trim(),
   };
-  if (!EVENT_IDS.includes(out.event)) out.event = 'issue_opened';
+  if (kind !== KINDS.SLACK && !EVENT_IDS.includes(out.event)) out.event = 'issue_opened';
   if (out.event === 'push' && !out.branch) out.branch = 'main';
   if (kind === KINDS.WEBHOOK && !out.webhookToken) out.webhookToken = newWebhookToken();
   if (!platform && platform !== 'phone') out.enabled = out.enabled !== false;
@@ -238,7 +244,7 @@ function defaultName(x) {
     const r = splitRepo(x.repo);
     return eventLabel(x.event) + (r ? ' on ' + r.join('/') : '');
   }
-  if (kind === KINDS.SLACK) return 'Slack #' + normalizeChannel(x.channel);
+  if (kind === KINDS.SLACK) return (x.event === 'mention' ? 'Slack mention in #' : 'Slack #') + normalizeChannel(x.channel);
   if (kind === KINDS.WEBHOOK) return 'Webhook call';
   if (kind === KINDS.PAGE) return 'Page changed';
   if (kind === KINDS.FILE) return 'File changed';
@@ -392,6 +398,8 @@ class TriggerService {
     this.fetchImpl = opts.fetchImpl || fetch;
     this.clock = opts.clock || (() => Date.now());
     this.getGithubToken = opts.getGithubToken || (() => '');
+    this.getSlackToken = opts.getSlackToken || null;
+    this.saveSlackTokenHandler = opts.saveSlackToken || null;
     this.runJob = opts.runJob || null;
     this.onChange = opts.onChange || (() => {});
     this.githubApiBase = opts.githubApiBase || GITHUB_API;
@@ -409,22 +417,27 @@ class TriggerService {
 
   db() { return this.store.load(); }
   saveDb(db) { this.store.save(db); }
+  slackToken() {
+    if (this.isAbliterated()) return '';
+    if (typeof this.getSlackToken === 'function') return String(this.getSlackToken() || '').trim();
+    return String(this.db().slackToken || '').trim();
+  }
 
   notify() {
     try { this.onChange(this.state()); } catch (e) { /* notify must never break a check */ }
   }
 
   decorate(t) {
-    const needsSlack = t.kind === KINDS.SLACK && !String(this.db().slackToken || '').trim();
+    const needsSlack = t.kind === KINDS.SLACK && !this.slackToken();
     const needsGithub = t.kind === KINDS.GITHUB && /private|token/i.test(t.lastError || '');
     const needsToken = needsSlack || needsGithub;
     const needsTokenLine = needsSlack ? LINES.slackToken : (needsGithub ? t.lastError : '');
     const fireLineText = t.lastLine || (t.kind === KINDS.GITHUB ? fireLine(t.kind, { repo: splitRepo(t.repo)?.join('/') || t.repo, event: t.event })
-      : t.kind === KINDS.SLACK ? fireLine(t.kind, { channel: t.channel }) : fireLine(t.kind));
+      : t.kind === KINDS.SLACK ? fireLine(t.kind, { channel: t.channel, mention: t.event === 'mention' }) : fireLine(t.kind));
     return {
       ...t,
       kindLabel: kindLabel(t.kind),
-      eventLabel: t.kind === KINDS.GITHUB ? eventLabel(t.event) : '',
+      eventLabel: (t.kind === KINDS.GITHUB || t.kind === KINDS.SLACK) ? eventLabel(t.event) : '',
       note: NOTES[t.kind] || '',
       baselineNote: (t.kind === KINDS.PAGE || t.kind === KINDS.FILE) ? 'The first check only sets the baseline.' : '',
       needsToken,
@@ -463,14 +476,14 @@ class TriggerService {
     const hidden = new Set(this.hiddenKinds().map((h) => h.kind));
     const triggers = db.triggers.filter((t) => !hidden.has(t.kind)).map((t) => this.decorate(t));
     let masked = '';
-    const tok = String(db.slackToken || '');
+    const tok = this.slackToken();
     if (tok) masked = tok.slice(0, 5) + '…' + tok.slice(-4);
     return {
       ok: true, incognito: false, platform: this.platform, triggers, history: db.history.slice(0, 20),
       hiddenKinds: this.hiddenKinds(), slackTokenSaved: !!tok, slackTokenMasked: masked,
       listenerRunning: this.listenerRunning, listenerError: this.listenerError,
       webhookPort: this.actualPort || this.webhookPort,
-      intervals: INTERVALS, events: EVENTS,
+      intervals: INTERVALS, events: EVENTS, slackEvents: SLACK_EVENTS,
     };
   }
 
@@ -486,6 +499,17 @@ class TriggerService {
     if (this.isAbliterated()) return { ok: false, error: ABL_REFUSAL };
     const db = this.db();
     const clean = String(token || '').trim();
+    if (typeof this.saveSlackTokenHandler === 'function') {
+      const saved = this.saveSlackTokenHandler(clean);
+      if (!saved) return { ok: false, error: 'Slack token could not be saved.' };
+      // Never keep a second plaintext copy in triggers.json.
+      let changed = false;
+      if (db.slackToken) { db.slackToken = ''; changed = true; }
+      if (!clean) { for (const t of db.triggers) if (t.kind === KINDS.SLACK) t.enabled = false; changed = true; }
+      if (changed) this.saveDb(db);
+      this.notify();
+      return { ok: true, slackTokenSaved: !!clean, ...this.state() };
+    }
     db.slackToken = clean;
     if (!clean) {
       for (const t of db.triggers) if (t.kind === KINDS.SLACK) t.enabled = false;
@@ -512,7 +536,7 @@ class TriggerService {
       if (!candidate.webhookToken) candidate.webhookToken = newWebhookToken();
     }
     let notice = '';
-    if (candidate.kind === KINDS.SLACK && !String(db.slackToken || '').trim()) {
+    if (candidate.kind === KINDS.SLACK && !this.slackToken()) {
       candidate.enabled = false;
       notice = LINES.slackToken;
     }
@@ -552,7 +576,7 @@ class TriggerService {
     if (on) {
       const err = validateTrigger(t, { platform: this.platform });
       if (err) return { ok: false, error: err };
-      if (t.kind === KINDS.SLACK && !String(db.slackToken || '').trim()) {
+      if (t.kind === KINDS.SLACK && !this.slackToken()) {
         t.enabled = false;
         this.saveDb(db);
         this.notify();
@@ -838,7 +862,7 @@ class TriggerService {
 
   async checkSlack(t, now) {
     const db = this.db();
-    const token = String(db.slackToken || '').trim();
+    const token = this.slackToken();
     if (!token) {
       const cur = db.triggers.find((x) => x.id === t.id);
       if (cur) { cur.enabled = false; }
@@ -870,6 +894,22 @@ class TriggerService {
     }
     const cur = this.db().triggers.find((x) => x.id === t.id);
     if (!cur) return { ok: false, error: 'That trigger was not found.' };
+    const mentionOnly = String(cur.event || 'message') === 'mention';
+    let myUserId = '';
+    if (mentionOnly) {
+      try {
+        const opts = { headers };
+        if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) opts.signal = AbortSignal.timeout(20000);
+        const ares = await this.fetchImpl(`${this.slackApiBase}/auth.test`, opts);
+        const abody = await ares.json();
+        if (!ares.ok || !abody || abody.ok === false) {
+          const err = (abody && abody.error) || '';
+          return this.failCheck(t.id, now, this.slackAuthError(err) || (ares.status === 401 ? LINES.slackAuth : 'Slack returned an error. Check the Slack bot token.'));
+        }
+        myUserId = String(abody.user_id || '');
+      } catch (e) { return this.failCheck(t.id, now, LINES.slackNetwork); }
+      if (!myUserId) return this.failCheck(t.id, now, LINES.slackAuth);
+    }
     const q = new URLSearchParams({ channel: channelId, limit: '50' });
     if (cur.cursor) q.set('oldest', cur.cursor);
     let res;
@@ -905,6 +945,7 @@ class TriggerService {
       if (ts) maxTs = Math.max(maxTs, Number(ts) || 0);
       const text = String(m.text || '');
       if (keyword && !text.toLowerCase().includes(keyword)) continue;
+      if (mentionOnly && myUserId && !text.includes('<@' + myUserId + '>') && !text.includes('<@' + myUserId + '|')) continue;
       const fresh = !(cur.seenIds || []).includes(eventId) && !(this.db().triggers.find((x) => x.id === t.id)?.seenIds || []).includes(eventId);
       if (!fresh) continue;
       const ev = {
@@ -1152,7 +1193,7 @@ class TriggerService {
 }
 
 module.exports = {
-  ABL_REFUSAL, KINDS, KIND_LABELS, INTERVALS, EVENTS, EVENT_IDS, LINES, NOTES, HIDDEN_PHONE,
+  ABL_REFUSAL, KINDS, KIND_LABELS, INTERVALS, EVENTS, EVENT_IDS, SLACK_EVENTS, SLACK_EVENT_IDS, LINES, NOTES, HIDDEN_PHONE,
   DEFAULT_PORT, SLACK_API, GITHUB_API,
   fireLine, kindLabel, eventLabel, splitRepo, normalizeChannel, newWebhookToken,
   readableText, validateTrigger: validateTrigger, normalizeTrigger, defaultName,

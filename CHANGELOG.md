@@ -2,6 +2,12 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.65.0 / desktop 0.49.0 (Piece 70) - Slack, Microsoft Teams and X
+- One Connections area in Settings lists Slack, Microsoft Teams and X with connected state, Test and Disconnect. Slack takes your own bot token and workspace name; Teams signs in with Microsoft's documented device-code card and Microsoft Graph; X takes your own API key and secret plus access token and secret. Tokens are encrypted the same way as other keys (desktop encrypted settings file, phone vault_meta), never shown again, and never printed in logs or chat. A missing, wrong or no-scope token gets one plain line.
+- Slack tools: list channels, read recent channel messages, read a thread, search messages, unread and mentions for you, send to a channel, reply in a thread and DM a person by name. Teams tools: list teams and channels, read a channel, list and read chats, send. X tools: home timeline, search posts, read a post with replies, post and reply using OAuth 1.0a. Only documented Slack Web API, Microsoft identity/Graph and X API v2 endpoints are called.
+- Every send, reply, DM or post shows a real approval card with the workspace, channel/person or team/chat and the exact text; X also shows the character count. Nothing goes out until you tap Approve. A key without write access gets a plain line that posting was not allowed.
+- Slack events reuse the Piece 63 trigger system: a new message in a chosen channel or a mention of you starts a bot run, with no new queue. Abliterated mode keeps Slack, Teams and X off, saves no tokens and sends nothing. Proof in docs/proof-p70/REPORT.md.
+
 ## 1.64.0 / desktop 0.48.0 (Piece 69c) - no raw markers or tool text in chat
 - Rook no longer prints raw control markers or tool-call text in chat. `OFFER_SKILL` and other internal ALL_CAPS markers are stripped anywhere in the text at the parse layer, and raw calls like `make_image({...})`, `run_command(...)`, function tags or loose JSON arguments are turned into real tool calls when valid or removed. Step notes and thinking lines use the same cleaner on phone and desktop.
 - Image requests run the real `make_image` tool and show the image card with one short plain line in Rook's voice; no tool name or JSON in the reply. A failed image shows one plain line saying it did not work.

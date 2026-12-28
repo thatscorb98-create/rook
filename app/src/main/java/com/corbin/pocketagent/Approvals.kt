@@ -238,6 +238,12 @@ class ApprovalRegistry {
 /** Plain rules: which tools need an approval card, and the fixed plain lines. */
 object ApprovalRules {
     val WRITE_TOOL_LABELS: Map<String, String> = mapOf(
+        "slack_send" to "Send Slack message",
+        "slack_reply" to "Reply in Slack thread",
+        "slack_dm" to "Send Slack DM",
+        "teams_send" to "Send Teams message",
+        "x_post" to "Post on X",
+        "x_reply" to "Reply on X",
         "gmail_send" to "Send email",
         "send_sms" to "Send SMS",
         "open_sms_draft" to "Open SMS draft",
@@ -267,7 +273,7 @@ object ApprovalRules {
         "Google (Gmail, Calendar, Drive, Docs, Sheets) uses the connect flow already in Mail and Calendar. It stays blocked until you turn on Google 2-step verification yourself."
 
     const val NOT_BUILT_LINE =
-        "Not built in this release: Notion and Slack. Each needs your own app sign-up or a token from you."
+        "Not built in this release: Notion. It needs your own app sign-up or a token from you."
 
     fun needsApproval(tool: String): Boolean = tool in WRITE_TOOL_LABELS || tool == "mcp_call"
 

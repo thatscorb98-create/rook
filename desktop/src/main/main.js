@@ -57,6 +57,7 @@ const ModelCenter = require('../lib/models-center');
 const Groups = require('../lib/groups');
 const RunQueue = require('../lib/run-queue');
 const Video = require('../lib/video');
+const Connections = require('../lib/connections');
 const BotModel = require('../lib/bot-model');
 const Permissions = require('../lib/bot-permissions');
 const { LocationRules, PageRules } = Pages;
@@ -105,6 +106,20 @@ const safeStorageCipher = {
 const vaultStore = new Vault.VaultStore({ file: path.join(appDataDir(), 'vault.json'), cipher: safeStorageCipher });
 const paymentCardStore = new Bookings.PaymentCardStore({ file: path.join(appDataDir(), 'payment-card.json'), cipher: safeStorageCipher });
 const videoSettingsStore = new Video.VideoSettingsStore({ file: path.join(appDataDir(), 'video-settings.json'), cipher: safeStorageCipher });
+const connectionsStore = new Connections.ConnectionsStore({
+  file: path.join(appDataDir(), 'connections.json'),
+  cipher: safeStorageCipher,
+  isAbliterated: () => mode === ABLITERATED,
+});
+const connections = new Connections.ConnectionsService({
+  store: connectionsStore,
+  bases: {
+    slack: process.env.ROOK_SLACK_API_BASE || 'https://slack.com/api',
+    teamsAuth: process.env.ROOK_TEAMS_AUTH_BASE || 'https://login.microsoftonline.com/common/oauth2/v2.0',
+    graph: process.env.ROOK_GRAPH_BASE || 'https://graph.microsoft.com/v1.0',
+    x: process.env.ROOK_X_API_BASE || 'https://api.x.com/2',
+  },
+});
 const vaultSession = new Vault.VaultLockMachine();
 const vaultPin = new Vault.VaultPin({ file: path.join(appDataDir(), 'vault-pin.json') });
 const vaultClipboard = new Vault.VaultClipboard({
@@ -368,6 +383,13 @@ const triggerService = new Triggers.TriggerService({
   platform: 'desktop',
   isAbliterated: () => mode === ABLITERATED,
   getGithubToken: () => auth.token(),
+  getSlackToken: () => (mode === ABLITERATED ? '' : String(connectionsStore.load().slackToken || '')),
+  saveSlackToken: (tok) => {
+    if (mode === ABLITERATED) return false;
+    const clean = String(tok || '').trim();
+    const r = clean ? connectionsStore.save({ slackToken: clean }) : connectionsStore.save({ clearSlack: true });
+    return !!r.ok;
+  },
   githubApiBase: GITHUB_API_BASE,
   webhookPort: TRIGGER_WEBHOOK_PORT,
   runJob: async (trigger, job) => enqueueTriggerRun(trigger, job),
@@ -1581,6 +1603,7 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
     files,
     readers: Readers,
     ownEmail,
+    connections,
     delegation: makeDelegationOps(session, { id: Number(bot.id), name: bot.name }, depth, lineage, parentId),
     web: webBrowser,
     hasVision: () => eps.some((e) => e.supportsImages),
@@ -1764,6 +1787,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
     readers: Readers,
     keys,
     ownEmail,
+    connections,
     team,
     agentName: helperName,
     depth,
@@ -1815,6 +1839,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
     lrw: lrwMode ? lrwWorkspace : null,
     keys,
     ownEmail,
+    connections,
     approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Chat' }),
     web: webBrowser,
     hasVision: () => eps.some((e) => e.supportsImages),
@@ -2009,7 +2034,7 @@ async function runCustomWorkflow(id) {
   const started = Date.now();
   const runner = new Tools.ToolRunner({
     videoStart: toolVideoStart,
-    memory, files, readers: Readers, keys, lrw: lrwWorkspace, ownEmail,
+    memory, files, readers: Readers, keys, lrw: lrwWorkspace, ownEmail, connections,
     libraryAdd: (item) => syncService.recordLibraryItem(item),
     approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Workflow' }),
     openDemo: async (file, demo) => { const err = await shell.openPath(file); return err ? `Could not open demo: ${err}` : `Demo for ${demo && demo.lead ? demo.lead : ''} opened.`; },
@@ -2175,7 +2200,7 @@ async function runGroupTurn(threadId, text) {
           Math.max(0, Groups.GroupRules.MAX_HANDOFFS - team.handoffs.length), historyBlock);
         const runner = new Tools.ToolRunner({
     videoStart: toolVideoStart,
-          memory: botMemory, files, readers: Readers, keys, ownEmail, timers: timerService, alarms: alarmService, team, agentName: bot.name, depth: 1,
+          memory: botMemory, files, readers: Readers, keys, ownEmail, connections, timers: timerService, alarms: alarmService, team, agentName: bot.name, depth: 1,
           approve: (details) => askApproval(details && details.action, details, { botId: Number(bot.id), botName: bot.name, chat: 'Group chat' }),
           web: webBrowser,
           onFileMade: (file) => {
@@ -2450,6 +2475,42 @@ function registerIpc() {
     if (mode === ABLITERATED) return { ok: false, error: Video.RULES.ABL_OFF };
     const r = videoSettingsStore.save(payload || {});
     return r.ok ? { ok: true, ...r.state } : r;
+  });
+  ipcMain.handle('rook:connectionsState', () => connectionsStore.state());
+  ipcMain.handle('rook:connectionsSaveSlack', async (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, line: Connections.RULES.ABL_OFF };
+    const r = await connections.slackValidateAndSave(payload || {});
+    return { ...r, state: connectionsStore.state() };
+  });
+  ipcMain.handle('rook:connectionsSaveX', async (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, line: Connections.RULES.ABL_OFF };
+    const r = await connections.xValidateAndSave(payload || {});
+    return { ...r, state: connectionsStore.state() };
+  });
+  ipcMain.handle('rook:connectionsTeamsStart', async (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, line: Connections.RULES.ABL_OFF };
+    const r = await connections.teamsDeviceStart(payload || {});
+    return { ...r, state: connectionsStore.state() };
+  });
+  ipcMain.handle('rook:connectionsTeamsPoll', async (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, line: Connections.RULES.ABL_OFF };
+    const r = await connections.teamsDevicePoll(payload || {});
+    return { ...r, state: connectionsStore.state() };
+  });
+  ipcMain.handle('rook:connectionsTest', async (e, { service } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, line: Connections.RULES.ABL_OFF };
+    const r = await connections.test(String(service || ''));
+    return { ...r, state: connectionsStore.state() };
+  });
+  ipcMain.handle('rook:connectionsDisconnect', (e, { service } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, line: Connections.RULES.ABL_OFF, error: Connections.RULES.ABL_OFF };
+    const svc = String(service || '');
+    const r = connectionsStore.clear(svc);
+    if (!r.ok) return { ok: false, line: r.error || 'Could not disconnect.', error: r.error || 'Could not disconnect.' };
+    const line = svc === 'slack' ? 'Slack disconnected. The saved token was removed.'
+      : svc === 'teams' ? 'Teams disconnected. The saved Microsoft sign-in was removed.'
+      : svc === 'x' ? 'X disconnected. The saved keys were removed.' : 'Disconnected.';
+    return { ok: true, line, state: connectionsStore.state() };
   });
   ipcMain.handle('rook:videoJobs', () => {
     if (mode === ABLITERATED) return { ok: true, off: true, items: [], line: Video.RULES.ABL_OFF };
@@ -3119,7 +3180,7 @@ function registerIpc() {
     const bot = (db.bots || []).find((b) => Number(b.id) === 1) || { followUpAutoSend: false };
     return new Tools.ToolRunner({
     videoStart: toolVideoStart,
-      memory, files, readers: Readers, keys, lrw: lrwWorkspace, ownEmail,
+      memory, files, readers: Readers, keys, lrw: lrwWorkspace, ownEmail, connections,
       libraryAdd: (item) => syncService.recordLibraryItem(item),
       approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Local Reach Workshop' }),
       vault: vaultTool,

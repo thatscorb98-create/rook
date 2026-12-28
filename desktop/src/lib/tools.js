@@ -16,9 +16,10 @@ const Consent = require('./consent');
 const WebActions = require('./web-actions');
 const Vault = require('./vault');
 const Bookings = require('./bookings');
+const Connections = require('./connections');
 
 const TOOL_NAMES = ['open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'make_video', 'delegate_to_bot', 'join_delegations', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
-const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL, Permissions.VAULT_USE_TOOL, Bookings.BookingRules.BOOKING_TOOL, Bookings.BookingRules.PAYMENT_TOOL])];
+const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL, Permissions.VAULT_USE_TOOL, Bookings.BookingRules.BOOKING_TOOL, Bookings.BookingRules.PAYMENT_TOOL, ...Connections.TOOL_NAMES])];
 
 const IMAGE_EDIT_SYSTEM =
   'You prepare one clean text-to-image prompt for the free image generator. ' +
@@ -136,7 +137,7 @@ async function rewriteEditPrompt(instruction, sourceBytes, mime, { keys = null, 
 }
 
 class ToolRunner {
-  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, videoStart = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, vault = null, payment = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null }) {
+  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, videoStart = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, connections = null, vault = null, payment = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null }) {
     this.memory = memory;
     this.files = files;
     this.readers = readers;
@@ -160,6 +161,7 @@ class ToolRunner {
     this.alarms = alarms;
     this.lrw = lrw;
     this.ownEmail = ownEmail;
+    this.connections = connections;
     this.approve = approve;
     this.openDemo = openDemo;
     this.vault = vault;
@@ -467,6 +469,11 @@ class ToolRunner {
       const bot = this.memory && typeof this.memory.permissionBot === 'function' ? this.memory.permissionBot() : null;
       const blocked = Permissions.blockedLine(bot, name);
       if (blocked) return this.blocked(blocked);
+      if (Connections.TOOL_NAMES.includes(name)) {
+        if (!this.connections) return { text: 'Connections are not available here. Open Settings > Connections.', ok: false };
+        const incognito = !!(this.memory && typeof this.memory.isIncognito === 'function' && this.memory.isIncognito());
+        return await this.connections.runTool(name, a, { approve: typeof this.approve === 'function' ? this.approve : null, incognito });
+      }
       if (name === Bookings.BookingRules.BOOKING_TOOL) {
         if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) return this.blocked(Bookings.BookingRules.ABL_OFF_BODY);
         if (!this.web || typeof this.web.fillBookingDetails !== 'function') return { text: 'Error: the browser is not open. Call open_url first.', ok: false };

@@ -155,7 +155,7 @@ class FeaturesV160Test {
         assertTrue(ApprovalRules.PAYMENT_LINE.contains("card number"))
         assertTrue(ApprovalRules.GOOGLE_LINE.contains("Google 2-step verification"))
         assertTrue(ApprovalRules.NOT_BUILT_LINE.contains("Notion"))
-        assertTrue(ApprovalRules.NOT_BUILT_LINE.contains("Slack"))
+        assertFalse(ApprovalRules.NOT_BUILT_LINE.contains("Slack"))
         val r = ApprovalTexts.payment("Coffee", "$4.50", "https://pay.example.com/x", "{}")
         assertEquals("Pay $4.50 for Coffee", r.action)
         assertTrue(r.oneLine().contains("$4.50"))

@@ -107,6 +107,9 @@ object EventTriggerRules {
     const val EVENT_PR = "pr_opened"
     const val EVENT_COMMENT = "comment"
     const val EVENT_PUSH = "push"
+    const val EVENT_SLACK_MESSAGE = "message"
+    const val EVENT_SLACK_MENTION = "mention"
+    val SLACK_EVENTS = listOf(EVENT_SLACK_MESSAGE, EVENT_SLACK_MENTION)
     const val MAX_HISTORY = 30
 
     val INTERVALS = listOf(5, 15, 30, 60)
@@ -149,6 +152,8 @@ object EventTriggerRules {
     }
 
     fun eventLabel(event: String): String = when (event) {
+        EVENT_SLACK_MESSAGE -> "New message in the channel"
+        EVENT_SLACK_MENTION -> "A mention of me"
         EVENT_ISSUE -> "New issue"
         EVENT_PR -> "New pull request"
         EVENT_COMMENT -> "New comment on an issue or pull request"
@@ -166,7 +171,7 @@ object EventTriggerRules {
             }
             "$what came in on ${repo.ifBlank { "the repository" }}, i'm looking at it now"
         }
-        KIND_SLACK -> "a new message came in on #${channel.ifBlank { "the channel" }}, i'm looking at it now"
+        KIND_SLACK -> if (event == EVENT_SLACK_MENTION) "someone mentioned me on #${channel.ifBlank { "the channel" }}, i'm looking at it now" else "a new message came in on #${channel.ifBlank { "the channel" }}, i'm looking at it now"
         KIND_WEBHOOK -> "a webhook call came in, i'm looking at it now"
         KIND_PAGE -> "a page changed, i'm looking at it now"
         KIND_FILE -> "a file changed, i'm looking at it now"
@@ -196,7 +201,7 @@ object EventTriggerRules {
 
     fun defaultName(kind: String, repo: String = "", event: String = "", channel: String = ""): String = when (kind) {
         KIND_GITHUB -> eventLabel(event) + (splitRepo(repo)?.let { " on " + it.first + "/" + it.second } ?: "")
-        KIND_SLACK -> "Slack #" + normalizeChannel(channel)
+        KIND_SLACK -> (if (event == EVENT_SLACK_MENTION) "Slack mention in #" else "Slack #") + normalizeChannel(channel)
         KIND_PAGE -> "Page changed"
         KIND_WEBHOOK -> "Webhook call"
         KIND_FILE -> "File changed"
@@ -217,7 +222,10 @@ object EventTriggerRules {
             if (t.event !in EVENTS) return "Pick a GitHub event: new issue, new pull request, new comment or push to a branch."
             if (t.event == EVENT_PUSH && t.branch.trim().isEmpty()) return "Say which branch the push must land on, like main."
         }
-        if (t.kind == KIND_SLACK && normalizeChannel(t.channel).isEmpty()) return "Say which Slack channel to watch, like general."
+        if (t.kind == KIND_SLACK) {
+            if (normalizeChannel(t.channel).isEmpty()) return "Say which Slack channel to watch, like general."
+            if (t.event !in SLACK_EVENTS) return "Pick what should start the Slack check: a new message or a mention of you."
+        }
         if (t.kind == KIND_PAGE && !Regex("^https?://\\S+$", RegexOption.IGNORE_CASE).matches(t.url.trim())) return "Enter a page address that starts with http:// or https://."
         return null
     }
@@ -228,7 +236,7 @@ object EventTriggerRules {
         // Old Piece 30 records stored instruction/workflow fields. Map them into the one trigger model.
         val prompt = raw.optString("prompt", "").ifBlank { raw.optString("instruction", "") }.trim().ifBlank { "Tell me what happened and what I should do next." }
         val interval = raw.optInt("intervalMin", 15).takeIf { it in INTERVALS } ?: 15
-        val event = raw.optString("event", EVENT_ISSUE).takeIf { it in EVENTS } ?: EVENT_ISSUE
+        val event = if (kind == KIND_SLACK) raw.optString("event", EVENT_SLACK_MESSAGE).takeIf { it in SLACK_EVENTS } ?: EVENT_SLACK_MESSAGE else raw.optString("event", EVENT_ISSUE).takeIf { it in EVENTS } ?: EVENT_ISSUE
         val name = raw.optString("name", "").trim().ifBlank {
             defaultName(kind, raw.optString("repo", ""), event, raw.optString("channel", ""))
         }
@@ -394,6 +402,8 @@ class EventTriggerEngine(
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val http: (String, String, Map<String, String>, String?) -> HttpX.Res = { method, url, headers, body -> HttpX.call(method, url, headers, body) },
     private val githubToken: () -> String? = { null },
+    private val slackTokenProvider: (() -> String?)? = null,
+    private val slackTokenSaver: ((String) -> Boolean)? = null,
     private val githubApiBase: String = "https://api.github.com",
     private val slackApiBase: String = "https://slack.com/api",
     private val runJob: ((EventTrigger, EventJob) -> Boolean)? = null,
@@ -453,18 +463,44 @@ class EventTriggerEngine(
 
     fun hiddenKinds(): List<HiddenTriggerKind> = EventTriggerRules.HIDDEN_PHONE
 
-    fun slackTokenSaved(): Boolean = !abliterated() && loadDb().optString("slackToken", "").isNotBlank()
+    private fun slackToken(): String {
+        if (abliterated()) return ""
+        val provider = slackTokenProvider
+        if (provider != null) return provider()?.trim().orEmpty()
+        return loadDb().optString("slackToken", "").trim()
+    }
+
+    fun slackTokenSaved(): Boolean = !abliterated() && slackToken().isNotBlank()
 
     fun slackTokenMasked(): String {
-        val tok = if (abliterated()) "" else loadDb().optString("slackToken", "")
+        val tok = slackToken()
         return if (tok.length > 8) tok.take(5) + "…" + tok.takeLast(4) else if (tok.isNotBlank()) "saved" else ""
     }
 
     fun saveSlackToken(token: String): Boolean {
         if (abliterated()) return false
+        val clean = token.trim()
+        val saver = slackTokenSaver
+        if (saver != null) {
+            if (!saver(clean)) return false
+            synchronized(lock) {
+                val db = loadDb()
+                var changed = false
+                // Never keep a second plaintext copy in triggers.json.
+                if (db.optString("slackToken", "").isNotEmpty()) { db.put("slackToken", ""); changed = true }
+                if (clean.isBlank()) {
+                    val arr = db.optJSONArray("triggers") ?: JSONArray()
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        if (o.optString("kind") == EventTriggerRules.KIND_SLACK && o.optBoolean("enabled", true)) { o.put("enabled", false); changed = true }
+                    }
+                }
+                if (changed) saveDb(db)
+            }
+            return true
+        }
         synchronized(lock) {
             val db = loadDb()
-            val clean = token.trim()
             db.put("slackToken", clean)
             if (clean.isBlank()) {
                 val arr = db.optJSONArray("triggers") ?: JSONArray()
@@ -501,9 +537,11 @@ class EventTriggerEngine(
         synchronized(lock) {
             val db = loadDb()
             existing = allTriggers(db).firstOrNull { it.id == input.id && input.id.isNotBlank() }
+            val effectiveEvent = if (input.kind == EventTriggerRules.KIND_SLACK && input.event !in EventTriggerRules.SLACK_EVENTS) EventTriggerRules.EVENT_SLACK_MESSAGE else input.event
             val merged = input.copy(
                 id = input.id.ifBlank { EventTriggerRules.newId() },
-                name = input.name.trim().ifBlank { EventTriggerRules.defaultName(input.kind, input.repo, input.event, input.channel) },
+                name = input.name.trim().ifBlank { EventTriggerRules.defaultName(input.kind, input.repo, effectiveEvent, input.channel) },
+                event = effectiveEvent,
                 prompt = input.prompt.ifBlank { existing?.prompt.orEmpty() }.trim(),
                 intervalMin = if (input.intervalMin in EventTriggerRules.INTERVALS) input.intervalMin else 15,
                 createdAt = existing?.createdAt ?: if (input.createdAt > 0L) input.createdAt else now,
@@ -526,7 +564,7 @@ class EventTriggerEngine(
             if (err != null) return TriggerSaveResult(false, error = err)
             var final = merged
             var notice = ""
-            if (merged.kind == EventTriggerRules.KIND_SLACK && db.optString("slackToken", "").isBlank()) {
+            if (merged.kind == EventTriggerRules.KIND_SLACK && slackToken().isBlank()) {
                 final = final.copy(enabled = false)
                 notice = EventTriggerRules.L_SLACK_TOKEN
             }
@@ -575,7 +613,7 @@ class EventTriggerEngine(
                 if (enabled) {
                     val err = EventTriggerRules.validate(t)
                     if (err != null) return TriggerSaveResult(false, error = err)
-                    if (t.kind == EventTriggerRules.KIND_SLACK && db.optString("slackToken", "").isBlank()) {
+                    if (t.kind == EventTriggerRules.KIND_SLACK && slackToken().isBlank()) {
                         arr.put(i, EventTriggerRules.toJson(t.copy(enabled = false)))
                         db.put("triggers", arr); saveDb(db)
                         return TriggerSaveResult(false, error = EventTriggerRules.L_SLACK_TOKEN, notice = EventTriggerRules.L_SLACK_TOKEN)
@@ -802,7 +840,7 @@ class EventTriggerEngine(
 
     private fun checkSlack(t: EventTrigger): TriggerCheckResult {
         val now = clock()
-        val token = loadDb().optString("slackToken", "").trim()
+        val token = slackToken()
         if (token.isBlank()) return failCheck(t.id, now, EventTriggerRules.L_SLACK_TOKEN, disable = true)
         val headers = mapOf("Authorization" to "Bearer $token")
         val wanted = EventTriggerRules.normalizeChannel(t.channel)
@@ -826,6 +864,18 @@ class EventTriggerEngine(
             channelId = found.optString("id")
         }
         val cur = allTriggers().firstOrNull { it.id == t.id } ?: return TriggerCheckResult(false, error = "That trigger was not found.")
+        var mentionUserId = ""
+        if (cur.event == EventTriggerRules.EVENT_SLACK_MENTION) {
+            val ares = http("GET", "$slackApiBase/auth.test", headers, null)
+            if (ares.code == 0) return failCheck(t.id, now, EventTriggerRules.L_SLACK_NET)
+            val abody = try { JSONObject(ares.body) } catch (e: Exception) { return failCheck(t.id, now, EventTriggerRules.L_SLACK_NET) }
+            if (ares.code !in 200..299 || (abody.has("ok") && !abody.optBoolean("ok", true))) {
+                val err = abody.optString("error")
+                return failCheck(t.id, now, slackAuthLine(err) ?: if (ares.code == 401) EventTriggerRules.L_SLACK_AUTH else "Slack returned an error. Check the Slack bot token.")
+            }
+            mentionUserId = abody.optString("user_id", "").trim()
+            if (mentionUserId.isEmpty()) return failCheck(t.id, now, EventTriggerRules.L_SLACK_AUTH)
+        }
         var url = "$slackApiBase/conversations.history?channel=$channelId&limit=50"
         if (cur.cursor.isNotBlank()) url += "&oldest=${cur.cursor}"
         val res = http("GET", url, headers, null)
@@ -860,11 +910,12 @@ class EventTriggerEngine(
             ts.toDoubleOrNull()?.let { if (it > maxTs) maxTs = it }
             val text = m.optString("text")
             if (keyword.isNotEmpty() && !text.lowercase().contains(keyword)) continue
+            if (mentionUserId.isNotEmpty() && !text.contains("<@$mentionUserId>") && !text.contains("<@$mentionUserId|")) continue
             val freshNow = allTriggers().firstOrNull { it.id == t.id } ?: cur
             if (freshNow.seenIds.contains(eventId)) continue
             val r = fire(cur, eventId, "Slack", "new message in #$wanted from ${m.optString("user").ifBlank { "someone" }}: ${text.replace(Regex("\\s+"), " ").take(180)}",
                 "A Slack message came in on #$wanted.\nFrom: ${m.optString("user").ifBlank { "someone" }}\nText: ${text.take(2000)}",
-                EventTriggerRules.fireLine(EventTriggerRules.KIND_SLACK, channel = wanted))
+                EventTriggerRules.fireLine(EventTriggerRules.KIND_SLACK, channel = wanted, event = cur.event))
             if (r.fired > 0) fired++
         }
         val fresh = allTriggers().firstOrNull { it.id == t.id } ?: cur
@@ -920,11 +971,15 @@ class EventTriggerEngine(
         fun fromContext(context: Context): EventTriggerEngine {
             val app = context.applicationContext
             val store = PrefsGitHubStore(app)
+            ConnectionsRuntime.init(app)
+            val conn = ConnectionsRuntime.service()
             return EventTriggerEngine(
                 file = File(app.filesDir, "triggers.json"),
                 abliterated = { ModePrefs.isAbliterated(app) },
                 http = { method, url, headers, body -> HttpX.call(method, url, headers, body) },
                 githubToken = { store.token() },
+                slackTokenProvider = { conn.slackTokenValue() },
+                slackTokenSaver = { tok -> conn.saveSlackRawToken(tok) },
                 runJob = { trigger, job -> enqueueRun(app, trigger, job) }
             )
         }

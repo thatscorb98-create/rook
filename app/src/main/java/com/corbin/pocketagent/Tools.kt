@@ -498,7 +498,8 @@ class ToolRunner(
     private val paymentOps: PaymentToolOps = RealPaymentToolOps,
     private val onBlocked: ((String) -> Unit)? = null,
     private val hasVision: () -> Boolean = { true },
-    private val videoStart: (suspend (String, Int, String) -> VideoStartResult)? = null
+    private val videoStart: (suspend (String, Int, String) -> VideoStartResult)? = null,
+    private val connections: ConnectionsService? = null
 ) {
     val webActionLog = mutableListOf<WebActionEntry>()
     private val webTyped = mutableListOf<WebActions.TypedValue>()
@@ -625,6 +626,10 @@ class ToolRunner(
             if (lrwTools.handles(call.name)) {
                 val r = lrwTools.run(call)
                 if (r != null) return r
+            }
+            if (ConnectionRules.TOOL_NAMES.contains(call.name)) {
+                val svc = connections ?: ConnectionsRuntime.service()
+                return svc.runTool(call.name, a, { req -> requestApproval(req) }, incognito())
             }
             if (call.name in setOf("read_page", "describe_screen", "click", "type_into", "select_option", "toggle_checkbox", "scroll", "wait_for", "go_back", "screenshot")) {
                 return runWebAction(call.name, a)
@@ -2012,7 +2017,8 @@ class ToolRunner(
             "calendar_create", "calendar_update", "calendar_delete",
             "gcal_create", "gcal_update", "gcal_delete",
             "create_task", "pause_task", "resume_task", "run_task_now", "delete_task", "save_skill",
-            "github_create_issue", "github_comment", "github_close_issue", "mcp_call", "request_payment", "cloud_run"
+            "github_create_issue", "github_comment", "github_close_issue", "mcp_call", "request_payment", "cloud_run",
+            "slack_send", "slack_reply", "slack_dm", "teams_send", "x_post", "x_reply"
         )
     }
 }

@@ -4307,6 +4307,7 @@ async function renderTriggers() {
   // Slack bot token: saved once, used by Slack triggers. No token means Slack stays off.
   const slackCard = el('div', 'card');
   slackCard.appendChild(el('h3', null, 'Slack bot token'));
+  slackCard.appendChild(el('div', 'muted', 'This is the same encrypted Slack connection as Settings > Connections. A token is needed before Rook can check a channel or mention.'));
   slackCard.appendChild(el('div', r.slackTokenSaved ? 'status-ok' : 'status-bad', r.slackTokenSaved ? `Token saved (${r.slackTokenMasked || 'saved'}).` : 'Needs a token: ' + TRIGGER_SLACK_NEEDS));
   const slackRow = el('div', 'trg-row');
   const slackIn = document.createElement('input');
@@ -4383,6 +4384,13 @@ async function renderTriggers() {
     channelIn = document.createElement('input'); channelIn.className = 'wf-input'; channelIn.id = 'trigChannel'; channelIn.placeholder = 'channel, like general'; channelIn.spellcheck = false; channelIn.value = ed ? ed.channel : '';
     keywordIn = document.createElement('input'); keywordIn.className = 'wf-input'; keywordIn.id = 'trigKeyword'; keywordIn.placeholder = 'keyword (optional)'; keywordIn.spellcheck = false; keywordIn.value = ed ? ed.keyword : '';
     row.appendChild(channelIn); row.appendChild(keywordIn);
+    const slackEvRow = el('div', 'trg-row');
+    const slackEv = document.createElement('select'); slackEv.className = 'wf-input'; slackEv.id = 'trigSlackEvent';
+    const slackEvOpts = (r.slackEvents && r.slackEvents.length) ? r.slackEvents : [{ id: 'message', label: 'New message in the channel' }, { id: 'mention', label: 'A mention of me' }];
+    for (const se of slackEvOpts) { const o = document.createElement('option'); o.value = se.id; o.textContent = se.label; slackEv.appendChild(o); }
+    slackEv.value = (ed && ed.event === 'mention') ? 'mention' : 'message';
+    slackEvRow.appendChild(slackEv);
+    formCard.appendChild(el('label', 'trg-label', 'What starts it')); formCard.appendChild(slackEvRow);
     formCard.appendChild(el('label', 'trg-label', 'Channel and optional keyword')); formCard.appendChild(row);
     if (!r.slackTokenSaved) formCard.appendChild(el('div', 'status-bad', 'Needs a token: ' + TRIGGER_SLACK_NEEDS + ' It stays off until a token is saved.'));
   } else if (kind === 'webhook') {
@@ -4435,7 +4443,7 @@ async function renderTriggers() {
       enabled: enableChk.checked, intervalMin: Number((document.getElementById('trigInterval') || {}).value || (ed && ed.intervalMin) || 15),
     };
     if (kind === 'github') { payload.repo = repoIn.value.trim(); payload.event = eventSel.value; payload.branch = branchIn.value.trim(); }
-    if (kind === 'slack') { payload.channel = channelIn.value.trim(); payload.keyword = keywordIn.value.trim(); }
+    if (kind === 'slack') { payload.channel = channelIn.value.trim(); payload.keyword = keywordIn.value.trim(); payload.event = (document.getElementById('trigSlackEvent') || {}).value || 'message'; }
     if (kind === 'page') payload.url = urlIn.value.trim();
     if (kind === 'file') payload.path = fileIn.value.trim();
     const res = await window.rook.triggersSave(payload);
@@ -5651,6 +5659,8 @@ async function renderRules() {
   renderRulesCheckin(body, st);
 }
 
+function slackLineGlobal(box) { let l = box.querySelector('#connSlackLine'); if (!l) { l = document.createElement('p'); l.id = 'connSlackLine'; l.className = 'muted connection-line'; box.appendChild(l); } return l; }
+function xLineGlobal(box) { let l = box.querySelector('#connXLine'); if (!l) { l = document.createElement('p'); l.id = 'connXLine'; l.className = 'muted connection-line'; box.appendChild(l); } return l; }
 async function renderSettings() {
   const body = $('settingsBody');
   body.innerHTML = '';
@@ -5749,6 +5759,205 @@ async function renderSettings() {
     emailCard.appendChild(el('p', 'muted', emailInfo.line || 'Email is not available right now.'));
   }
   body.appendChild(emailCard);
+
+  // Piece 70: Connections - Slack, Microsoft Teams and X. One place with status, Test and Disconnect.
+  try {
+    const cs = await window.rook.connectionsState();
+    const cc = el('div', 'card connections-card');
+    cc.id = 'connectionsCard';
+    cc.appendChild(el('h3', null, 'Connections'));
+    const rules = (cs && cs.rules) || {};
+    if (cs && cs.off) {
+      const off = el('p', 'muted connections-off', rules.abOff || 'Connections: off');
+      off.id = 'connectionsOff';
+      cc.appendChild(off);
+      cc.appendChild(el('p', 'muted', rules.abBody || 'Abliterated mode: Slack, Teams and X are off. No token is read or saved and nothing is sent.'));
+    } else {
+      cc.appendChild(el('p', 'muted', 'Connect your own Slack workspace, Microsoft Teams and X account. Reads work right away. Every send or post shows the exact message and waits for your tap on the approval card. Keys stay encrypted on this laptop and are never shown again.'));
+      if (cs && cs.available === false) cc.appendChild(el('p', 'status-bad', 'Encrypted storage is not available on this machine. Connections cannot be saved.'));
+
+      // Slack
+      const slackBox = el('div', 'connection-section');
+      slackBox.id = 'connSlackSection';
+      slackBox.appendChild(el('h4', null, 'Slack'));
+      const sl = (cs && cs.slack) || {};
+      const slackStatus = el('p', sl.connected ? 'status-ok' : 'status-bad connection-status', sl.connected
+        ? `Connected to ${sl.workspace || 'your Slack workspace'} (token ${sl.hint || 'saved'}).`
+        : (rules.slackMissing || 'Slack is not connected. Open Settings > Connections and paste your Slack bot token.'));
+      slackStatus.id = 'connSlackStatus';
+      slackBox.appendChild(slackStatus);
+      if (!sl.connected) {
+        const wsLabel = el('label', null, 'Workspace name'); wsLabel.htmlFor = 'connSlackWorkspace'; slackBox.appendChild(wsLabel);
+        const wsIn = document.createElement('input'); wsIn.type = 'text'; wsIn.id = 'connSlackWorkspace'; wsIn.placeholder = 'Acme Workspace'; wsIn.autocomplete = 'off'; wsIn.value = '';
+        slackBox.appendChild(wsIn);
+        const tokLabel = el('label', null, 'Slack bot token'); tokLabel.htmlFor = 'connSlackToken'; slackBox.appendChild(tokLabel);
+        const tokIn = document.createElement('input'); tokIn.type = 'password'; tokIn.id = 'connSlackToken'; tokIn.placeholder = 'Paste a Slack bot token (starts with xoxb-)'; tokIn.autocomplete = 'off'; tokIn.spellcheck = false;
+        slackBox.appendChild(tokIn);
+        const slackLine = el('p', 'muted connection-line'); slackLine.id = 'connSlackLine'; slackBox.appendChild(slackLine);
+        const slackRow = el('div', 'card-actions');
+        const saveS = el('button', 'primary-btn', 'Save Slack'); saveS.type = 'button'; saveS.id = 'connSlackSave';
+        saveS.onclick = async () => {
+          saveS.disabled = true;
+          const r = await window.rook.connectionsSaveSlack({ token: tokIn.value, workspace: wsIn.value });
+          saveS.disabled = false;
+          if (r && r.ok) { toast(r.line || 'Slack connected.'); await renderSettings(); }
+          else { slackLine.className = 'status-bad connection-line'; slackLine.textContent = (r && (r.line || r.error)) || 'Slack did not connect.'; }
+        };
+        slackRow.appendChild(saveS);
+        slackBox.appendChild(slackRow);
+      } else {
+        const slackRow = el('div', 'card-actions');
+        const testS = el('button', 'mini-btn', 'Test'); testS.type = 'button'; testS.id = 'connSlackTest';
+        testS.onclick = async () => {
+          testS.disabled = true;
+          const r = await window.rook.connectionsTest('slack');
+          testS.disabled = false;
+          const line = document.getElementById('connSlackLine') || slackLineGlobal(slackBox);
+          line.className = (r && r.ok ? 'status-ok' : 'status-bad') + ' connection-line';
+          line.textContent = (r && r.line) || 'Slack did not answer.';
+        };
+        const discS = el('button', 'mini-btn', 'Disconnect'); discS.type = 'button'; discS.id = 'connSlackDisconnect';
+        discS.onclick = async () => {
+          const r = await window.rook.connectionsDisconnect('slack');
+          toast((r && r.line) || 'Slack disconnected.'); await renderSettings();
+        };
+        slackRow.appendChild(testS); slackRow.appendChild(discS);
+        slackBox.appendChild(slackRow);
+        const line = el('p', 'muted connection-line'); line.id = 'connSlackLine'; slackBox.appendChild(line);
+      }
+      cc.appendChild(slackBox);
+
+      // Microsoft Teams
+      const teamsBox = el('div', 'connection-section');
+      teamsBox.id = 'connTeamsSection';
+      teamsBox.appendChild(el('h4', null, 'Microsoft Teams'));
+      const tm = (cs && cs.teams) || {};
+      const teamsStatus = el('p', tm.connected ? 'status-ok' : 'status-bad connection-status', tm.connected
+        ? `Connected as ${tm.account || 'your Microsoft account'}.`
+        : (tm.clientId ? (rules.teamsMissing || 'Teams is not connected. Open Settings > Connections and tap Connect Teams.') : (rules.teamsClientMissing || 'Teams needs your Microsoft app client ID first.')));
+      teamsStatus.id = 'connTeamsStatus';
+      teamsBox.appendChild(teamsStatus);
+      const clientLabel = el('label', null, 'Microsoft app client ID'); clientLabel.htmlFor = 'connTeamsClientId'; teamsBox.appendChild(clientLabel);
+      const clientIn = document.createElement('input'); clientIn.type = 'text'; clientIn.id = 'connTeamsClientId'; clientIn.placeholder = 'Application (client) ID from your Microsoft app'; clientIn.autocomplete = 'off'; clientIn.spellcheck = false; clientIn.value = tm.clientId || '';
+      teamsBox.appendChild(clientIn);
+      const pending = window.__rookTeamsPending || null;
+      const teamsLine = el('p', 'muted connection-line'); teamsLine.id = 'connTeamsLine'; teamsBox.appendChild(teamsLine);
+      if (pending && !tm.connected) {
+        const signCard = el('div', 'teams-signin-card'); signCard.id = 'connTeamsSigninCard';
+        signCard.appendChild(el('div', 'teams-signin-title', 'Microsoft sign-in'));
+        signCard.appendChild(el('div', 'muted', 'Open Microsoft sign-in in your browser and enter this code:'));
+        const codeEl = el('div', 'teams-signin-code', pending.userCode || ''); codeEl.id = 'connTeamsCode';
+        codeEl.style.fontSize = '26px'; codeEl.style.fontWeight = 'bold'; codeEl.style.letterSpacing = '4px'; codeEl.style.padding = '8px 0';
+        signCard.appendChild(codeEl);
+        const srow = el('div', 'card-actions');
+        const openBtn = el('button', 'primary-btn', 'Open Microsoft sign-in'); openBtn.type = 'button'; openBtn.id = 'connTeamsOpen';
+        openBtn.onclick = async () => { try { await window.rook.openUrl(pending.verificationUri || 'https://microsoft.com/devicelogin'); } catch (e) { /* link shown below */ } };
+        const doneBtn = el('button', 'mini-btn', 'I finished signing in'); doneBtn.type = 'button'; doneBtn.id = 'connTeamsDone';
+        doneBtn.onclick = async () => {
+          doneBtn.disabled = true;
+          const r = await window.rook.connectionsTeamsPoll({ clientId: pending.clientId || clientIn.value, deviceCode: pending.deviceCode });
+          doneBtn.disabled = false;
+          if (r && r.ok) { window.__rookTeamsPending = null; toast(r.line || 'Teams connected.'); await renderSettings(); }
+          else if (r && r.pending) { teamsLine.className = 'muted connection-line'; teamsLine.textContent = r.line || 'Waiting for you to finish Microsoft sign-in.'; }
+          else { teamsLine.className = 'status-bad connection-line'; teamsLine.textContent = (r && (r.line || r.error)) || 'Microsoft sign-in did not finish.'; }
+        };
+        srow.appendChild(openBtn); srow.appendChild(doneBtn);
+        signCard.appendChild(srow);
+        const uriEl = el('div', 'muted', pending.verificationUri || 'https://microsoft.com/devicelogin'); uriEl.style.fontSize = '12px'; uriEl.style.wordBreak = 'break-all';
+        signCard.appendChild(uriEl);
+        teamsBox.appendChild(signCard);
+      }
+      const teamsRow = el('div', 'card-actions');
+      if (!tm.connected && !pending) {
+        const connectT = el('button', 'primary-btn', 'Connect Teams'); connectT.type = 'button'; connectT.id = 'connTeamsConnect';
+        connectT.onclick = async () => {
+          connectT.disabled = true;
+          const r = await window.rook.connectionsTeamsStart({ clientId: clientIn.value });
+          connectT.disabled = false;
+          if (r && r.ok) {
+            window.__rookTeamsPending = { clientId: clientIn.value, deviceCode: r.deviceCode, userCode: r.userCode, verificationUri: r.verificationUri };
+            await renderSettings();
+            const openBtn = document.getElementById('connTeamsOpen');
+            if (openBtn) { try { await window.rook.openUrl(r.verificationUri || 'https://microsoft.com/devicelogin'); } catch (e) { /* card shows link */ } }
+          } else {
+            teamsLine.className = 'status-bad connection-line';
+            teamsLine.textContent = (r && (r.line || r.error)) || 'Teams did not start sign-in.';
+          }
+        };
+        teamsRow.appendChild(connectT);
+      } else if (tm.connected) {
+        const testT = el('button', 'mini-btn', 'Test'); testT.type = 'button'; testT.id = 'connTeamsTest';
+        testT.onclick = async () => {
+          testT.disabled = true;
+          const r = await window.rook.connectionsTest('teams');
+          testT.disabled = false;
+          const line = document.getElementById('connTeamsLine') || teamsLine;
+          line.className = (r && r.ok ? 'status-ok' : 'status-bad') + ' connection-line';
+          line.textContent = (r && r.line) || 'Teams did not answer.';
+        };
+        const discT = el('button', 'mini-btn', 'Disconnect'); discT.type = 'button'; discT.id = 'connTeamsDisconnect';
+        discT.onclick = async () => { window.__rookTeamsPending = null; const r = await window.rook.connectionsDisconnect('teams'); toast((r && r.line) || 'Teams disconnected.'); await renderSettings(); };
+        teamsRow.appendChild(testT); teamsRow.appendChild(discT);
+      }
+      if (teamsRow.childNodes.length) teamsBox.appendChild(teamsRow);
+      teamsBox.appendChild(el('p', 'muted connection-help', 'Teams uses the documented Microsoft sign-in device code flow and Microsoft Graph. You click Open Microsoft sign-in, enter the code, sign in and approve the listed permissions. Rook never sees your Microsoft password.'));
+      cc.appendChild(teamsBox);
+
+      // X
+      const xBox = el('div', 'connection-section');
+      xBox.id = 'connXSection';
+      xBox.appendChild(el('h4', null, 'X'));
+      const xx = (cs && cs.x) || {};
+      const xStatus = el('p', xx.connected ? 'status-ok' : 'status-bad connection-status', xx.connected
+        ? `Connected as @${xx.handle || 'your X account'} (access token ${xx.hint || 'saved'}).`
+        : (rules.xMissing || 'X is not connected. Open Settings > Connections and paste your X API key, API secret, access token and access token secret.'));
+      xStatus.id = 'connXStatus';
+      xBox.appendChild(xStatus);
+      if (!xx.connected) {
+        const xFields = [
+          ['connXApiKey', 'X API key', 'Consumer key from your X app'],
+          ['connXApiSecret', 'X API secret', 'Consumer secret from your X app'],
+          ['connXAccessToken', 'X access token', 'Access token from your X app (Read and Write)'],
+          ['connXAccessSecret', 'X access token secret', 'Access token secret from your X app'],
+        ];
+        const xInputs = {};
+        for (const [id, label, ph] of xFields) {
+          const lb = el('label', null, label); lb.htmlFor = id; xBox.appendChild(lb);
+          const inp = document.createElement('input'); inp.type = 'password'; inp.id = id; inp.placeholder = ph; inp.autocomplete = 'off'; inp.spellcheck = false;
+          xBox.appendChild(inp); xInputs[id] = inp;
+        }
+        const xLine = el('p', 'muted connection-line'); xLine.id = 'connXLine'; xBox.appendChild(xLine);
+        const xRow = el('div', 'card-actions');
+        const saveX = el('button', 'primary-btn', 'Save X'); saveX.type = 'button'; saveX.id = 'connXSave';
+        saveX.onclick = async () => {
+          saveX.disabled = true;
+          const r = await window.rook.connectionsSaveX({ apiKey: xInputs.connXApiKey.value, apiSecret: xInputs.connXApiSecret.value, accessToken: xInputs.connXAccessToken.value, accessSecret: xInputs.connXAccessSecret.value });
+          saveX.disabled = false;
+          if (r && r.ok) { toast(r.line || 'X connected.'); await renderSettings(); }
+          else { xLine.className = 'status-bad connection-line'; xLine.textContent = (r && (r.line || r.error)) || 'X did not connect.'; }
+        };
+        xRow.appendChild(saveX); xBox.appendChild(xRow);
+      } else {
+        const xRow = el('div', 'card-actions');
+        const testX = el('button', 'mini-btn', 'Test'); testX.type = 'button'; testX.id = 'connXTest';
+        testX.onclick = async () => {
+          testX.disabled = true;
+          const r = await window.rook.connectionsTest('x');
+          testX.disabled = false;
+          const line = document.getElementById('connXLine') || xLineGlobal(xBox);
+          line.className = (r && r.ok ? 'status-ok' : 'status-bad') + ' connection-line';
+          line.textContent = (r && r.line) || 'X did not answer.';
+        };
+        const discX = el('button', 'mini-btn', 'Disconnect'); discX.type = 'button'; discX.id = 'connXDisconnect';
+        discX.onclick = async () => { const r = await window.rook.connectionsDisconnect('x'); toast((r && r.line) || 'X disconnected.'); await renderSettings(); };
+        xRow.appendChild(testX); xRow.appendChild(discX); xBox.appendChild(xRow);
+        const line = el('p', 'muted connection-line'); line.id = 'connXLine'; xBox.appendChild(line);
+      }
+      xBox.appendChild(el('p', 'muted connection-help', 'X uses the documented API v2 with OAuth 1.0a user context. A post or reply shows the exact text and character count first. If your X app only has Read permission, Rook says plainly that X did not allow posting.'));
+      cc.appendChild(xBox);
+    }
+    body.appendChild(cc);
+  } catch (e) { /* connections card is best effort */ }
 
   // Piece 68: My details and Payment card (one place, plain editable fields).
   let myInfo = { off: mode === 'ABLITERATED', details: {}, rules: {} };

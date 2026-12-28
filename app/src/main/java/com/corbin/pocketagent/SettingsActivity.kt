@@ -3,6 +3,7 @@ package com.corbin.pocketagent
 import android.app.KeyguardManager
 import android.app.Activity
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -24,6 +25,15 @@ import kotlinx.coroutines.withContext
  */
 class SettingsActivity : AppCompatActivity() {
     private var pendingLockOn: Boolean? = null
+    private var connTeamsPending: ConnectorOut? = null
+    private var connTeamsClientId: String = ""
+    private var connTeamsPolling: Boolean = false
+    private var connSlackWsText: String = ""
+    private var connSlackTokText: String = ""
+    private var connXKeyText: String = ""
+    private var connXSecretText: String = ""
+    private var connXAccessText: String = ""
+    private var connXAccessSecretText: String = ""
 
     private val lockLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val want = pendingLockOn
@@ -252,6 +262,7 @@ class SettingsActivity : AppCompatActivity() {
             )
         }
         addVideoSection(findViewById<ScrollView>(R.id.settingsRoot), mode, p, d)
+        addConnectionsSection(findViewById<ScrollView>(R.id.settingsRoot), mode, p, d)
     }
 
     /** Piece 69: Video provider settings. Same words as desktop. Key encrypted in vault_meta. */
@@ -356,5 +367,238 @@ class SettingsActivity : AppCompatActivity() {
         // Keep the about line last.
         val aboutIdx = parent.indexOfChild(findViewById<TextView>(R.id.aboutText))
         if (aboutIdx >= 0) parent.addView(card, aboutIdx) else parent.addView(card)
+    }
+    /** Piece 70: Connections - Slack, Microsoft Teams and X with connected state, Test and Disconnect. */
+    private fun addConnectionsSection(scroll: ScrollView, mode: Mode, p: Palette, d: Float) {
+        val parent = scroll.getChildAt(0) as? LinearLayout ?: return
+        ConnectionsRuntime.init(this)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding((16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt(), (16 * d).toInt())
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (12 * d).toInt() }
+            background = Ui.cardBackground(d, p.cardTop, p.cardBottom, p.cardStroke, 18f)
+            id = View.generateViewId()
+            tag = "connectionsSettingsCard"
+        }
+        renderConnectionsCard(card, mode, p, d)
+        val aboutIdx = parent.indexOfChild(findViewById<TextView>(R.id.aboutText))
+        if (aboutIdx >= 0) parent.addView(card, aboutIdx) else parent.addView(card)
+    }
+
+    private fun connLabel(text: String, p: Palette, d: Float, bold: Boolean = false): TextView = TextView(this).apply {
+        this.text = text
+        textSize = 14f
+        setTextColor(if (bold) p.textPrimary else p.textSecondary)
+        if (bold) setTypeface(null, android.graphics.Typeface.BOLD)
+        setPadding(0, (6 * d).toInt(), 0, 0)
+    }
+
+    private fun connInput(hint: String, value: String, password: Boolean, p: Palette): EditText = EditText(this).apply {
+        this.hint = hint
+        setText(value)
+        setTextColor(p.textPrimary)
+        setHintTextColor(p.textSecondary)
+        if (password) inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+    }
+
+    private fun connButton(text: String, primary: Boolean, p: Palette, d: Float, onClick: () -> Unit): Button = Button(this).apply {
+        this.text = text
+        isAllCaps = false
+        textSize = 12f
+        if (primary) Ui.primaryButton(this, p, d, 12f) else Ui.quietButton(this, p, d, 12f)
+        setOnClickListener { onClick() }
+    }
+
+    private fun renderConnectionsCard(card: LinearLayout, mode: Mode, p: Palette, d: Float) {
+        card.removeAllViews()
+        card.addView(TextView(this).apply { text = "Connections"; textSize = 17f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(p.textPrimary) })
+        if (mode == Mode.ABLITERATED) {
+            card.addView(connLabel(ConnectionRules.ABL_OFF, p, d, false).apply { setTextColor(p.textPrimary) })
+            card.addView(connLabel(ConnectionRules.ABL_BODY, p, d, false))
+            return
+        }
+        val svc = ConnectionsRuntime.service()
+        val state = svc.state(mode)
+        card.addView(connLabel("Connect your own Slack workspace, Microsoft Teams and X account. Reads work right away. Every send or post shows the exact message and waits for your tap on the approval card. Keys stay encrypted on this phone and are never shown again.", p, d))
+        fun rerender() { renderConnectionsCard(card, mode, p, d) }
+        fun setLine(tv: TextView, text: String, ok: Boolean) { tv.text = text; tv.setTextColor(if (ok) p.textOnCard else p.errorText) }
+
+        // Slack
+        card.addView(connLabel("Slack", p, d, true).apply { textSize = 16f; setTextColor(p.textPrimary) })
+        val sl = state.optJSONObject("slack") ?: org.json.JSONObject()
+        val slackOn = sl.optBoolean("connected", false)
+        val slackStatus = connLabel(if (slackOn) "Connected to ${sl.optString("workspace", "your Slack workspace")} (token ${sl.optString("hint")})." else ConnectionRules.SLACK_MISSING, p, d, false)
+        slackStatus.setTextColor(if (slackOn) p.textOnCard else p.errorText)
+        card.addView(slackStatus)
+        if (!slackOn) {
+            val ws = connInput("Workspace name", connSlackWsText, false, p)
+            val tok = connInput("Slack bot token (starts with xoxb-)", connSlackTokText, true, p)
+            card.addView(connLabel("Workspace name", p, d)); card.addView(ws)
+            card.addView(connLabel("Slack bot token", p, d)); card.addView(tok)
+            val line = connLabel("", p, d)
+            card.addView(connButton("Save Slack", true, p, d) {
+                connSlackWsText = ws.text.toString(); connSlackTokText = tok.text.toString()
+                line.text = "Checking the Slack token..."
+                line.setTextColor(p.textSecondary)
+                lifecycleScope.launch {
+                    val r = withContext(Dispatchers.IO) { svc.saveSlack(mode, connSlackTokText, connSlackWsText) }
+                    if (r.ok) { connSlackTokText = ""; Toast.makeText(this@SettingsActivity, r.line, Toast.LENGTH_LONG).show(); rerender() }
+                    else setLine(line, r.line, false)
+                }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            card.addView(line)
+        } else {
+            val line = connLabel("", p, d)
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(connButton("Test", false, p, d) {
+                line.text = "Checking Slack..."
+                lifecycleScope.launch {
+                    val r = withContext(Dispatchers.IO) { svc.test(mode, "slack") }
+                    setLine(line, r.line, r.ok)
+                }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(connButton("Disconnect", false, p, d) {
+                lifecycleScope.launch {
+                    val r = withContext(Dispatchers.IO) { svc.disconnect(mode, "slack") }
+                    Toast.makeText(this@SettingsActivity, r.line, Toast.LENGTH_SHORT).show(); rerender()
+                }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = (6 * d).toInt() })
+            card.addView(row); card.addView(line)
+        }
+
+        // Microsoft Teams
+        card.addView(connLabel("Microsoft Teams", p, d, true).apply { textSize = 16f; setTextColor(p.textPrimary) })
+        val tm = state.optJSONObject("teams") ?: org.json.JSONObject()
+        val teamsOn = tm.optBoolean("connected", false)
+        val clientIdSaved = tm.optString("clientId")
+        if (connTeamsClientId.isBlank()) connTeamsClientId = clientIdSaved
+        card.addView(connLabel(if (teamsOn) "Connected as ${tm.optString("account", "your Microsoft account")}." else if (connTeamsPending != null) "Waiting for you to finish Microsoft sign-in." else if (clientIdSaved.isNotBlank()) ConnectionRules.TEAMS_MISSING else ConnectionRules.TEAMS_CLIENT_MISSING, p, d, false).apply { setTextColor(if (teamsOn) p.textOnCard else p.errorText) })
+        if (!teamsOn) {
+            val cid = connInput("Application (client) ID from your Microsoft app", connTeamsClientId, false, p)
+            card.addView(connLabel("Microsoft app client ID", p, d)); card.addView(cid)
+            val line = connLabel("", p, d); card.addView(line)
+            val pending = connTeamsPending
+            if (pending != null) {
+                val info = pending.data ?: org.json.JSONObject()
+                val code = info.optString("userCode")
+                val uri = info.optString("verificationUri", "https://microsoft.com/devicelogin")
+                val signCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding((12 * d).toInt(), (10 * d).toInt(), (12 * d).toInt(), (10 * d).toInt())
+                    background = Ui.cardBackground(d, p.cardTop, p.cardBottom, p.accentTop, 14f)
+                }
+                signCard.addView(connLabel("Microsoft sign-in", p, d, true).apply { setTextColor(p.textPrimary) })
+                signCard.addView(connLabel("Open Microsoft sign-in in your browser and enter this code:", p, d))
+                signCard.addView(TextView(this).apply { text = code; textSize = 26f; setTypeface(null, android.graphics.Typeface.BOLD); letterSpacing = 0.12f; setTextColor(p.textPrimary); setPadding(0, (8 * d).toInt(), 0, (8 * d).toInt()) })
+                val srow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                srow.addView(connButton("Open Microsoft sign-in", true, p, d) { openConnUrl(uri) }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                srow.addView(connButton("I finished signing in", false, p, d) {
+                    line.text = "Finishing Microsoft sign-in..."
+                    lifecycleScope.launch {
+                        val r = withContext(Dispatchers.IO) { svc.teamsDevicePoll(mode, connTeamsClientId, info.optString("deviceCode")) }
+                        if (r.ok) { connTeamsPending = null; Toast.makeText(this@SettingsActivity, r.line, Toast.LENGTH_LONG).show(); rerender() }
+                        else if (r.pending) { line.text = r.line; line.setTextColor(p.textSecondary) }
+                        else { setLine(line, r.line, false); if (r.line.contains("expired", true) || r.line.contains("cancelled", true)) { connTeamsPending = null; rerender() } }
+                    }
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = (6 * d).toInt() })
+                signCard.addView(srow)
+                signCard.addView(connLabel(uri, p, d))
+                card.addView(signCard)
+                if (!connTeamsPolling) {
+                    connTeamsPolling = true
+                    lifecycleScope.launch {
+                        try {
+                            while (connTeamsPending != null && !isFinishing && !isDestroyed) {
+                                kotlinx.coroutines.delay(5000L)
+                                val cur = connTeamsPending ?: break
+                                val curInfo = cur.data ?: org.json.JSONObject()
+                                val r = withContext(Dispatchers.IO) { svc.teamsDevicePoll(mode, connTeamsClientId, curInfo.optString("deviceCode")) }
+                                if (r.ok) { connTeamsPending = null; Toast.makeText(this@SettingsActivity, r.line, Toast.LENGTH_LONG).show(); rerender(); break }
+                                if (!r.pending && (r.line.contains("expired", true) || r.line.contains("cancelled", true))) { connTeamsPending = null; rerender(); break }
+                            }
+                        } finally { connTeamsPolling = false }
+                    }
+                }
+            }
+            card.addView(connButton("Connect Teams", true, p, d) {
+                val id = cid.text.toString().trim()
+                if (id.isBlank() && clientIdSaved.isBlank()) { setLine(line, ConnectionRules.TEAMS_CLIENT_MISSING, false); return@connButton }
+                connTeamsClientId = id
+                line.text = "Starting Microsoft sign-in..."
+                lifecycleScope.launch {
+                    val r = withContext(Dispatchers.IO) { svc.teamsDeviceStart(mode, id) }
+                    if (r.ok) { connTeamsPending = r; openConnUrl(r.data?.optString("verificationUri").orEmpty().ifBlank { "https://microsoft.com/devicelogin" }); rerender() }
+                    else setLine(line, r.line, false)
+                }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            card.addView(connLabel("Teams uses the documented Microsoft sign-in device code flow and Microsoft Graph. Tap Connect Teams, open Microsoft sign-in, enter the code and approve the listed permissions. Rook never sees your Microsoft password.", p, d))
+        } else {
+            val line = connLabel("", p, d)
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(connButton("Test", false, p, d) {
+                line.text = "Checking Teams..."
+                lifecycleScope.launch {
+                    val r = withContext(Dispatchers.IO) { svc.test(mode, "teams") }
+                    setLine(line, r.line, r.ok)
+                }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(connButton("Disconnect", false, p, d) {
+                lifecycleScope.launch {
+                    val r = withContext(Dispatchers.IO) { svc.disconnect(mode, "teams") }
+                    Toast.makeText(this@SettingsActivity, r.line, Toast.LENGTH_SHORT).show(); rerender()
+                }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = (6 * d).toInt() })
+            card.addView(row); card.addView(line)
+        }
+
+        // X
+        card.addView(connLabel("X", p, d, true).apply { textSize = 16f; setTextColor(p.textPrimary) })
+        val xx = state.optJSONObject("x") ?: org.json.JSONObject()
+        val xOn = xx.optBoolean("connected", false)
+        card.addView(connLabel(if (xOn) "Connected as @${xx.optString("handle", "your X account")} (access token ${xx.optString("hint")})." else ConnectionRules.X_MISSING, p, d, false).apply { setTextColor(if (xOn) p.textOnCard else p.errorText) })
+        if (!xOn) {
+            val k = connInput("Consumer key from your X app", connXKeyText, true, p)
+            val sec = connInput("Consumer secret from your X app", connXSecretText, true, p)
+            val at = connInput("Access token from your X app (Read and Write)", connXAccessText, true, p)
+            val asec = connInput("Access token secret from your X app", connXAccessSecretText, true, p)
+            card.addView(connLabel("X API key", p, d)); card.addView(k)
+            card.addView(connLabel("X API secret", p, d)); card.addView(sec)
+            card.addView(connLabel("X access token", p, d)); card.addView(at)
+            card.addView(connLabel("X access token secret", p, d)); card.addView(asec)
+            val line = connLabel("", p, d); card.addView(line)
+            card.addView(connButton("Save X", true, p, d) {
+                connXKeyText = k.text.toString(); connXSecretText = sec.text.toString(); connXAccessText = at.text.toString(); connXAccessSecretText = asec.text.toString()
+                line.text = "Checking X..."
+                lifecycleScope.launch {
+                    val r = withContext(Dispatchers.IO) { svc.saveX(mode, connXKeyText, connXSecretText, connXAccessText, connXAccessSecretText) }
+                    if (r.ok) { connXKeyText = ""; connXSecretText = ""; connXAccessText = ""; connXAccessSecretText = ""; Toast.makeText(this@SettingsActivity, r.line, Toast.LENGTH_LONG).show(); rerender() }
+                    else setLine(line, r.line, false)
+                }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            card.addView(connLabel("X uses the documented API v2 with OAuth 1.0a user context. A post or reply shows the exact text and character count first. If your X app only has Read permission, Rook says plainly that X did not allow posting.", p, d))
+        } else {
+            val line = connLabel("", p, d)
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            row.addView(connButton("Test", false, p, d) {
+                line.text = "Checking X..."
+                lifecycleScope.launch {
+                    val r = withContext(Dispatchers.IO) { svc.test(mode, "x") }
+                    setLine(line, r.line, r.ok)
+                }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(connButton("Disconnect", false, p, d) {
+                lifecycleScope.launch {
+                    val r = withContext(Dispatchers.IO) { svc.disconnect(mode, "x") }
+                    Toast.makeText(this@SettingsActivity, r.line, Toast.LENGTH_SHORT).show(); rerender()
+                }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = (6 * d).toInt() })
+            card.addView(row); card.addView(line)
+        }
+    }
+
+    private fun openConnUrl(uri: String) {
+        if (uri.isBlank()) return
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }
+        catch (e: Exception) { Toast.makeText(this, "Open $uri in your browser.", Toast.LENGTH_LONG).show() }
     }
 }

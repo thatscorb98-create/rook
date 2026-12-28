@@ -1306,3 +1306,15 @@ body.abliterated .browser-card { background: var(--card); border-color: var(--ca
   .video-card { margin: 8px 0; padding: 12px; }
   .video-player { max-height: 260px; }
 }
+
+/* Piece 70: Connections settings card (Slack, Microsoft Teams, X) */
+.connections-card input { width: 100%; box-sizing: border-box; margin: 4px 0 10px; border: 1px solid var(--input-stroke); border-radius: 10px; background: var(--input-fill); color: var(--input-text); font: inherit; font-size: 13.5px; padding: 8px 10px; }
+.connections-card input:focus { outline: none; border-color: var(--accent-top); }
+.connections-card label { display: block; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.connections-card h4 { margin: 16px 0 4px; font-size: 15px; }
+.connection-section { border-top: 1px solid var(--card-stroke); margin-top: 14px; padding-top: 2px; }
+.connection-status { font-size: 13px; margin: 4px 0; }
+.connection-line { font-size: 13px; min-height: 18px; margin: 6px 0; }
+.connection-help { font-size: 12px; margin-top: 8px; }
+.teams-signin-card { border: 1px solid var(--accent-top); border-radius: 12px; padding: 10px 12px; margin: 8px 0; background: var(--card); }
+.teams-signin-title { font-weight: 700; margin-bottom: 4px; }

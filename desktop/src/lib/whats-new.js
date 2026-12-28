@@ -6,6 +6,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.49.0': [
+    "Connect your own Slack workspace, Microsoft Teams and X account in Settings > Connections, then ask in plain words. Rook reads channels, threads, chats, home timelines and search results, and every send, reply, DM or post shows an approval card with the exact text (and character count for X) and waits for your tap. Slack triggers can start a bot run on a new message or a mention of you, not timed or automatic. Tokens stay encrypted; Abliterated mode keeps all three off and saves nothing. Desktop 0.49.0, phone 1.65.0 (versionCode 90)."
+  ],
   '0.48.0': [
     "Rook no longer prints raw control markers or tool-call text in chat. OFFER_SKILL and other internal markers are stripped at the parse layer, and raw calls like make_image({...}) or run_command(...) are turned into real tool calls or removed. Step notes and thinking lines are cleaned the same way.",
     "Image requests now show a real image card with one plain line in Rook's voice, and a failed image shows one plain line saying it did not work. When a reply is a reusable step-by-step method, Rook offers a tappable Save as skill chip and long-press Save as skill action that opens the prefilled save dialog; never after normal chat and never in Abliterated mode. Desktop 0.48.0, phone 1.64.0 (versionCode 89)."

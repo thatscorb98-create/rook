@@ -1,0 +1,1114 @@
+{
+  "checks": {
+    "missingStatesPlain": true,
+    "emptyTokenLine": true,
+    "slackConnected": true,
+    "teamsSignInCode": true,
+    "teamsConnected": true,
+    "xConnected": true,
+    "slackTestLine": true,
+    "slackReadPlain": true,
+    "slackApprovalCard": true,
+    "slackSentRequest": true,
+    "teamsApprovalCard": true,
+    "teamsSentRequest": true,
+    "xApprovalCard": true,
+    "xOAuth1Request": true,
+    "allRequestsDocumentedShapes": true,
+    "abliteratedOff": true,
+    "chatNoToolNamesOrJson": true,
+    "shotSizesExact": true
+  },
+  "shots": [
+    {
+      "name": "boot-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "missing-keys-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "missing-keys-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "missing-keys-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "missing-token-line-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "teams-signin-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "connections-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "connections-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "connections-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "slack-read-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "slack-read-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "slack-read-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "slack-approval-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "slack-approval-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "slack-approval-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "slack-sent-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "slack-sent-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "slack-sent-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "teams-approval-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "teams-approval-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "teams-approval-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "teams-sent-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "teams-sent-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "teams-sent-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "x-approval-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "x-approval-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "x-approval-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "x-posted-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "x-posted-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "x-posted-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "connections-abliterated-1280x800.png",
+      "w": 1280,
+      "h": 800
+    }
+  ],
+  "startState": {
+    "ok": true,
+    "off": false,
+    "available": true,
+    "line": "Slack: not connected · Teams: not connected · X: not connected",
+    "slack": {
+      "connected": false,
+      "workspace": "",
+      "hint": ""
+    },
+    "teams": {
+      "connected": false,
+      "clientId": "",
+      "account": "",
+      "hint": ""
+    },
+    "x": {
+      "connected": false,
+      "handle": "",
+      "hint": ""
+    },
+    "rules": {
+      "abOff": "Connections: off",
+      "abSlack": "Slack: off",
+      "abTeams": "Teams: off",
+      "abX": "X: off",
+      "abBody": "Abliterated mode: Slack, Teams and X are off. No token is read or saved and nothing is sent.",
+      "slackMissing": "Slack is not connected. Open Settings > Connections and paste your Slack bot token.",
+      "teamsClientMissing": "Teams needs your Microsoft app client ID first. Open Settings > Connections, paste the Application (client) ID and tap Connect Teams.",
+      "teamsMissing": "Teams is not connected. Open Settings > Connections and tap Connect Teams.",
+      "xMissing": "X is not connected. Open Settings > Connections and paste your X API key, API secret, access token and access token secret.",
+      "slackOk": "Slack bot token saved. The token stays encrypted and is never shown again.",
+      "xOk": "X connected. The keys stay encrypted and are never shown again.",
+      "xCharLimit": 280,
+      "teamsScopes": [
+        "offline_access",
+        "User.Read",
+        "Team.ReadBasic.All",
+        "Channel.ReadBasic.All",
+        "ChannelMessage.Read.All",
+        "ChannelMessage.Send",
+        "Chat.Read",
+        "ChatMessage.Send"
+      ]
+    }
+  },
+  "missing": {
+    "slack": "Slack is not connected. Open Settings > Connections and paste your Slack bot token.",
+    "teams": "Teams needs your Microsoft app client ID first. Open Settings > Connections, paste the Application (client) ID and tap Connect Teams.",
+    "x": "X is not connected. Open Settings > Connections and paste your X API key, API secret, access token and access token secret."
+  },
+  "emptySlackLine": "Paste the Slack bot token first.",
+  "slackStatus": "Connected to Acme Workspace (token ends in oken).",
+  "teamsSignInCode": "ABCD-EFGH",
+  "teamsStatus": "Connected as Corbin J.",
+  "xStatus": "Connected as @corbin (access token ends in oken).",
+  "connectedState": {
+    "ok": true,
+    "off": false,
+    "available": true,
+    "line": "Slack: connected to Acme Workspace · Teams: connected as Corbin J · X: connected as @corbin",
+    "slack": {
+      "connected": true,
+      "workspace": "Acme Workspace",
+      "hint": "ends in oken"
+    },
+    "teams": {
+      "connected": true,
+      "clientId": "mock-client-id",
+      "account": "Corbin J",
+      "hint": "ends in oken"
+    },
+    "x": {
+      "connected": true,
+      "handle": "corbin",
+      "hint": "ends in oken"
+    },
+    "rules": {
+      "abOff": "Connections: off",
+      "abSlack": "Slack: off",
+      "abTeams": "Teams: off",
+      "abX": "X: off",
+      "abBody": "Abliterated mode: Slack, Teams and X are off. No token is read or saved and nothing is sent.",
+      "slackMissing": "Slack is not connected. Open Settings > Connections and paste your Slack bot token.",
+      "teamsClientMissing": "Teams needs your Microsoft app client ID first. Open Settings > Connections, paste the Application (client) ID and tap Connect Teams.",
+      "teamsMissing": "Teams is not connected. Open Settings > Connections and tap Connect Teams.",
+      "xMissing": "X is not connected. Open Settings > Connections and paste your X API key, API secret, access token and access token secret.",
+      "slackOk": "Slack bot token saved. The token stays encrypted and is never shown again.",
+      "xOk": "X connected. The keys stay encrypted and are never shown again.",
+      "xCharLimit": 280,
+      "teamsScopes": [
+        "offline_access",
+        "User.Read",
+        "Team.ReadBasic.All",
+        "Channel.ReadBasic.All",
+        "ChannelMessage.Read.All",
+        "ChannelMessage.Send",
+        "Chat.Read",
+        "ChatMessage.Send"
+      ]
+    }
+  },
+  "slackTest": "Slack is connected as rook in Acme Workspace.",
+  "slackRead": {
+    "text": "The latest Slack message in #general is ready: Ada (2023-11-14 22:13 UTC): Ship it — the release is ready.",
+    "all": "TodayRun the Local Reach Workshop money loop now.The capital of France is Paris.CopySharewhat's new in my slack general channel?doneRworking on that...The latest Slack message in #general is ready: Ada (2023-11-14 22:13 UTC): Ship it — the release is ready.CopyShareRetry"
+  },
+  "slackCard": "Rook needs your approval 1 waiting\n\nNothing happens until you choose Approve. If you choose Deny, nothing is sent, refunded or charged.\n\nSLACK · ACME WORKSPACE · #GENERAL\n\nSend Slack message to #general\n\nSLACK WORKSPACE, CHANNEL AND EXACT MESSAGE\n\nWorkspace: Acme Workspace\nTo: #general\n\nMessage:\nHello team! Standup moved to 9:30.\n\nThis message goes out as Rook from your Slack bot.\nDeny\nApprove",
+  "slackSendResult": {
+    "text": "The capital of France is Paris.",
+    "all": "TodayRun the Local Reach Workshop money loop now.The capital of France is Paris.CopySharewhat's new in my slack general channel?Rworking on that...The latest Slack message in #general is ready: Ada (2023-11-14 22:13 UTC): Ship it — the release is ready.CopySharesend 'Hello team! Standup moved to 9:30.' to #general on SlackdoneRworking on that...The capital of France is Paris.CopyShareRetry"
+  },
+  "teamsCard": "Rook needs your approval 1 waiting\n\nNothing happens until you choose Approve. If you choose Deny, nothing is sent, refunded or charged.\n\nTEAMS · CORBIN J · ENGINEERING / #GENERAL\n\nSend a Teams message to Engineering / #General\n\nTEAMS ACCOUNT, TEAM OR CHAT AND EXACT MESSAGE\n\nAccount: Corbin J\nTeam: Engineering\nChannel: #General\n\nMessage:\nStandup moved to 9:30.\n\nThis message goes out as Rook from your Microsoft account.\nDeny\nApprove",
+  "teamsSendResult": {
+    "text": "The capital of France is Paris.",
+    "all": "TodayRun the Local Reach Workshop money loop now.The capital of France is Paris.CopySharewhat's new in my slack general channel?Rworking on that...The latest Slack message in #general is ready: Ada (2023-11-14 22:13 UTC): Ship it — the release is ready.CopySharesend 'Hello team! Standup moved to 9:30.' to #general on SlackRworking on that...The capital of France is Paris.CopySharetell Engineering #General on Teams that standup moved to 9:30doneRworking on that...The capital of France is Paris.CopyShareRetry"
+  },
+  "xCard": "Rook needs your approval 1 waiting\n\nNothing happens until you choose Approve. If you choose Deny, nothing is sent, refunded or charged.\n\nX · @CORBIN · NEW POST\n\nPost on X\n\nEXACT POST TEXT AND CHARACTER COUNT\n\nPost text:\nHello X world\n\nCharacters: 13 / 280\n\nThis goes out on X as @corbin only after you tap Approve.\nDeny\nApprove",
+  "xPostResult": {
+    "text": "The capital of France is Paris.",
+    "all": "TodayRun the Local Reach Workshop money loop now.The capital of France is Paris.CopySharewhat's new in my slack general channel?Rworking on that...The latest Slack message in #general is ready: Ada (2023-11-14 22:13 UTC): Ship it — the release is ready.CopySharesend 'Hello team! Standup moved to 9:30.' to #general on SlackRworking on that...The capital of France is Paris.CopySharetell Engineering #General on Teams that standup moved to 9:30Rworking on that...The capital of France is Paris.CopySharepost 'Hello X world' on XdoneRworking on that...The capital of France is Paris.CopyShareRetry"
+  },
+  "abliterated": {
+    "text": "Connections\n\nConnections: off\n\nAbliterated mode: Slack, Teams and X are off. No token is read or saved and nothing is sent.",
+    "off": true
+  },
+  "mock": [
+    {
+      "at": "2026-12-28T15:05:46.441Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook running Local Reach Workshop (LRW) for Corbin on his Windows laptop. LRW is a Cleveland web and marketing shop that builds premium one-page demo sites for local businesses and sells them. Work in plain steps, use the real tools, and never invent a business, address, link, email, price, sale or payment.\\n\\nWorkshop brief:\\n- Sells: one-page websites, review replies, social media and design for local businesses.\\n- Prices: Website $349 one time; Review replies $99 one time; Social media $199 per month; Design $149 one time.\\n- Area: Cleveland and northeast Ohio.\\n- Pitch rule: say something true from the listing or page; name one price in USD once; one ask (a short call); no hype or deadlines; max 150 words. End with exactly: If you would rather not hear from me, reply stop and I will not write again.\\n\\nDo this exact money loop, one tool call per reply (JSON only):\\n1. Pick the Website service at $349 one time and one Cleveland niche (for example a local service business with no site, a broken site, no booking or a slow page). Do not call a tool for this step; just decide.\\n2. Call web_search 2 or 3 times with real local queries, for example: \\\"Cleveland Ohio barber shop no website phone address\\\", \\\"Cleveland Ohio landscaping company contact phone\\\", \\\"Euclid Ohio restaurant menu hours\\\". Use real results only. Read titles, URLs and snippets carefully.\\n3. Pick 3 real businesses from the search results that show a real gap (no site, broken site, no booking, slow page). For each one call lrw_save_lead with its real name, real address if the result gives one, real URL from the result, real phone if shown, the gap you saw, the niche, service \\\"Website\\\", source \\\"Tavily\\\". Never make up an address, phone, email or link. If a result has no address, leave address empty. Call lrw_save_lead once per lead.\\n4. Pick the best lead. Call lrw_make_demo with lead (exact business name), service \\\"Website\\\", tit",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:05:57.743Z",
+      "method": "GET",
+      "url": "/slack/auth.test",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack auth.test"
+    },
+    {
+      "at": "2026-12-28T15:05:57.746Z",
+      "method": "GET",
+      "url": "/slack/conversations.list?types=public_channel,private_channel&limit=1",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack conversations.list"
+    },
+    {
+      "at": "2026-12-28T15:05:57.952Z",
+      "method": "POST",
+      "url": "/ms/devicecode",
+      "auth": "",
+      "contentType": "application/x-www-form-urlencoded",
+      "body": "client_id=mock-client-id&scope=offline_access%20User.Read%20Team.ReadBasic.All%20Channel.ReadBasic.All%20ChannelMessage.Read.All%20ChannelMessage.Send%20Chat.Read%20ChatMessage.Send",
+      "note": "ms /ms/devicecode"
+    },
+    {
+      "at": "2026-12-28T15:05:58.932Z",
+      "method": "POST",
+      "url": "/ms/token",
+      "auth": "",
+      "contentType": "application/x-www-form-urlencoded",
+      "body": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&client_id=mock-client-id&device_code=proof-device-code",
+      "note": "ms /ms/token"
+    },
+    {
+      "at": "2026-12-28T15:05:58.934Z",
+      "method": "GET",
+      "url": "/graph/me",
+      "auth": "Bearer proof-ms-access-token",
+      "contentType": "",
+      "body": "",
+      "note": "graph /me"
+    },
+    {
+      "at": "2026-12-28T15:05:59.141Z",
+      "method": "GET",
+      "url": "/x/users/me",
+      "auth": "OAuth oauth_consumer_key=\"proof-x-api-key\", oauth_nonce=\"024a6bba23224329d37ee95eb7c210fd\", oauth_signature=\"IVA5b4tV9n43DvGJ8XiPM5RjkFA%3D\", oauth_signature_method=\"HMAC-SHA1\", oauth_timestamp=\"1798470359\", oauth_token=\"proof-x-access-token\", oauth_version=\"1.0\"",
+      "contentType": "",
+      "body": "",
+      "note": "x /users/me"
+    },
+    {
+      "at": "2026-12-28T15:06:02.705Z",
+      "method": "GET",
+      "url": "/slack/auth.test",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack auth.test"
+    },
+    {
+      "at": "2026-12-28T15:06:03.331Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:06:03.342Z",
+      "method": "GET",
+      "url": "/slack/conversations.list?types=public_channel,private_channel&limit=1000&exclude_archived=true",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack conversations.list"
+    },
+    {
+      "at": "2026-12-28T15:06:03.343Z",
+      "method": "GET",
+      "url": "/slack/conversations.history?channel=C1&limit=5",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack conversations.history"
+    },
+    {
+      "at": "2026-12-28T15:06:03.345Z",
+      "method": "GET",
+      "url": "/slack/users.list?limit=200",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack users.list"
+    },
+    {
+      "at": "2026-12-28T15:06:03.352Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:06:07.696Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:06:07.706Z",
+      "method": "GET",
+      "url": "/slack/conversations.list?types=public_channel,private_channel&limit=1000&exclude_archived=true",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack conversations.list"
+    },
+    {
+      "at": "2026-12-28T15:06:09.330Z",
+      "method": "POST",
+      "url": "/slack/chat.postMessage",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"channel\":\"C1\",\"text\":\"Hello team! Standup moved to 9:30.\"}",
+      "note": "slack chat.postMessage"
+    },
+    {
+      "at": "2026-12-28T15:06:09.362Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:06:09.374Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:06:13.961Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:06:13.967Z",
+      "method": "GET",
+      "url": "/graph/me/joinedTeams",
+      "auth": "Bearer proof-ms-access-token",
+      "contentType": "",
+      "body": "",
+      "note": "graph /me/joinedTeams"
+    },
+    {
+      "at": "2026-12-28T15:06:13.969Z",
+      "method": "GET",
+      "url": "/graph/teams/team1/channels",
+      "auth": "Bearer proof-ms-access-token",
+      "contentType": "",
+      "body": "",
+      "note": "graph /teams/team1/channels"
+    },
+    {
+      "at": "2026-12-28T15:06:15.549Z",
+      "method": "POST",
+      "url": "/graph/teams/team1/channels/ch1/messages",
+      "auth": "Bearer proof-ms-access-token",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"body\":{\"contentType\":\"text\",\"content\":\"Standup moved to 9:30.\"}}",
+      "note": "graph /teams/team1/channels/ch1/messages"
+    },
+    {
+      "at": "2026-12-28T15:06:15.558Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:06:15.561Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:06:21.349Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:06:21.360Z",
+      "method": "GET",
+      "url": "/x/users/me",
+      "auth": "OAuth oauth_consumer_key=\"proof-x-api-key\", oauth_nonce=\"21889f7ffb75f0a6676897a08aeaa7b0\", oauth_signature=\"PV37qDLW9ms82B9iFhd9ztFeWfw%3D\", oauth_signature_method=\"HMAC-SHA1\", oauth_timestamp=\"1798470381\", oauth_token=\"proof-x-access-token\", oauth_version=\"1.0\"",
+      "contentType": "",
+      "body": "",
+      "note": "x /users/me"
+    },
+    {
+      "at": "2026-12-28T15:06:22.911Z",
+      "method": "POST",
+      "url": "/x/tweets",
+      "auth": "OAuth oauth_consumer_key=\"proof-x-api-key\", oauth_nonce=\"f0fd378056c63fd524521da7d3c68ec1\", oauth_signature=\"nI2t6%2FvFCaOdIZPNiS%2FUPwix90s%3D\", oauth_signature_method=\"HMAC-SHA1\", oauth_timestamp=\"1798470382\", oauth_token=\"proof-x-access-token\", oauth_version=\"1.0\"",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"text\":\"Hello X world\"}",
+      "note": "x /tweets"
+    },
+    {
+      "at": "2026-12-28T15:06:22.920Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:06:22.923Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:11:01.879Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook running Local Reach Workshop (LRW) for Corbin on his Windows laptop. LRW is a Cleveland web and marketing shop that builds premium one-page demo sites for local businesses and sells them. Work in plain steps, use the real tools, and never invent a business, address, link, email, price, sale or payment.\\n\\nWorkshop brief:\\n- Sells: one-page websites, review replies, social media and design for local businesses.\\n- Prices: Website $349 one time; Review replies $99 one time; Social media $199 per month; Design $149 one time.\\n- Area: Cleveland and northeast Ohio.\\n- Pitch rule: say something true from the listing or page; name one price in USD once; one ask (a short call); no hype or deadlines; max 150 words. End with exactly: If you would rather not hear from me, reply stop and I will not write again.\\n\\nDo this exact money loop, one tool call per reply (JSON only):\\n1. Pick the Website service at $349 one time and one Cleveland niche (for example a local service business with no site, a broken site, no booking or a slow page). Do not call a tool for this step; just decide.\\n2. Call web_search 2 or 3 times with real local queries, for example: \\\"Cleveland Ohio barber shop no website phone address\\\", \\\"Cleveland Ohio landscaping company contact phone\\\", \\\"Euclid Ohio restaurant menu hours\\\". Use real results only. Read titles, URLs and snippets carefully.\\n3. Pick 3 real businesses from the search results that show a real gap (no site, broken site, no booking, slow page). For each one call lrw_save_lead with its real name, real address if the result gives one, real URL from the result, real phone if shown, the gap you saw, the niche, service \\\"Website\\\", source \\\"Tavily\\\". Never make up an address, phone, email or link. If a result has no address, leave address empty. Call lrw_save_lead once per lead.\\n4. Pick the best lead. Call lrw_make_demo with lead (exact business name), service \\\"Website\\\", tit",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:11:13.020Z",
+      "method": "GET",
+      "url": "/slack/auth.test",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack auth.test"
+    },
+    {
+      "at": "2026-12-28T15:11:13.029Z",
+      "method": "GET",
+      "url": "/slack/conversations.list?types=public_channel,private_channel&limit=1",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack conversations.list"
+    },
+    {
+      "at": "2026-12-28T15:11:13.255Z",
+      "method": "POST",
+      "url": "/ms/devicecode",
+      "auth": "",
+      "contentType": "application/x-www-form-urlencoded",
+      "body": "client_id=mock-client-id&scope=offline_access%20User.Read%20Team.ReadBasic.All%20Channel.ReadBasic.All%20ChannelMessage.Read.All%20ChannelMessage.Send%20Chat.Read%20ChatMessage.Send",
+      "note": "ms /ms/devicecode"
+    },
+    {
+      "at": "2026-12-28T15:11:14.293Z",
+      "method": "POST",
+      "url": "/ms/token",
+      "auth": "",
+      "contentType": "application/x-www-form-urlencoded",
+      "body": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&client_id=mock-client-id&device_code=proof-device-code",
+      "note": "ms /ms/token"
+    },
+    {
+      "at": "2026-12-28T15:11:14.300Z",
+      "method": "GET",
+      "url": "/graph/me",
+      "auth": "Bearer proof-ms-access-token",
+      "contentType": "",
+      "body": "",
+      "note": "graph /me"
+    },
+    {
+      "at": "2026-12-28T15:11:14.521Z",
+      "method": "GET",
+      "url": "/x/users/me",
+      "auth": "OAuth oauth_consumer_key=\"proof-x-api-key\", oauth_nonce=\"9af5766797d2896ea945984a642023ef\", oauth_signature=\"Bn2WkCraU%2Bm7LcCG5NfbOt2W6TI%3D\", oauth_signature_method=\"HMAC-SHA1\", oauth_timestamp=\"1798470674\", oauth_token=\"proof-x-access-token\", oauth_version=\"1.0\"",
+      "contentType": "",
+      "body": "",
+      "note": "x /users/me"
+    },
+    {
+      "at": "2026-12-28T15:11:18.289Z",
+      "method": "GET",
+      "url": "/slack/auth.test",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack auth.test"
+    },
+    {
+      "at": "2026-12-28T15:11:18.993Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:11:19.037Z",
+      "method": "GET",
+      "url": "/slack/conversations.list?types=public_channel,private_channel&limit=1000&exclude_archived=true",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack conversations.list"
+    },
+    {
+      "at": "2026-12-28T15:11:19.043Z",
+      "method": "GET",
+      "url": "/slack/conversations.history?channel=C1&limit=5",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack conversations.history"
+    },
+    {
+      "at": "2026-12-28T15:11:19.056Z",
+      "method": "GET",
+      "url": "/slack/users.list?limit=200",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack users.list"
+    },
+    {
+      "at": "2026-12-28T15:11:19.077Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:11:23.515Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:11:23.558Z",
+      "method": "GET",
+      "url": "/slack/conversations.list?types=public_channel,private_channel&limit=1000&exclude_archived=true",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack conversations.list"
+    },
+    {
+      "at": "2026-12-28T15:11:25.538Z",
+      "method": "POST",
+      "url": "/slack/chat.postMessage",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"channel\":\"C1\",\"text\":\"Hello team! Standup moved to 9:30.\"}",
+      "note": "slack chat.postMessage"
+    },
+    {
+      "at": "2026-12-28T15:11:25.593Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:11:25.615Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:11:31.759Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:11:31.801Z",
+      "method": "GET",
+      "url": "/graph/me/joinedTeams",
+      "auth": "Bearer proof-ms-access-token",
+      "contentType": "",
+      "body": "",
+      "note": "graph /me/joinedTeams"
+    },
+    {
+      "at": "2026-12-28T15:11:31.810Z",
+      "method": "GET",
+      "url": "/graph/teams/team1/channels",
+      "auth": "Bearer proof-ms-access-token",
+      "contentType": "",
+      "body": "",
+      "note": "graph /teams/team1/channels"
+    },
+    {
+      "at": "2026-12-28T15:11:33.870Z",
+      "method": "POST",
+      "url": "/graph/teams/team1/channels/ch1/messages",
+      "auth": "Bearer proof-ms-access-token",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"body\":{\"contentType\":\"text\",\"content\":\"Standup moved to 9:30.\"}}",
+      "note": "graph /teams/team1/channels/ch1/messages"
+    },
+    {
+      "at": "2026-12-28T15:11:33.920Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:11:33.948Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:11:38.726Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:11:38.770Z",
+      "method": "GET",
+      "url": "/x/users/me",
+      "auth": "OAuth oauth_consumer_key=\"proof-x-api-key\", oauth_nonce=\"d334ab51f69be24a7218a9f480a44438\", oauth_signature=\"QFRiXt%2BDqdWZEfYDzr84UBYAYGA%3D\", oauth_signature_method=\"HMAC-SHA1\", oauth_timestamp=\"1798470698\", oauth_token=\"proof-x-access-token\", oauth_version=\"1.0\"",
+      "contentType": "",
+      "body": "",
+      "note": "x /users/me"
+    },
+    {
+      "at": "2026-12-28T15:11:40.633Z",
+      "method": "POST",
+      "url": "/x/tweets",
+      "auth": "OAuth oauth_consumer_key=\"proof-x-api-key\", oauth_nonce=\"8e850434955accdc63316c151c00bb7f\", oauth_signature=\"NVb0VnTnCCqb%2BZucUxQFZqvTXQE%3D\", oauth_signature_method=\"HMAC-SHA1\", oauth_timestamp=\"1798470700\", oauth_token=\"proof-x-access-token\", oauth_version=\"1.0\"",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"text\":\"Hello X world\"}",
+      "note": "x /tweets"
+    },
+    {
+      "at": "2026-12-28T15:11:40.708Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:11:40.732Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:12:30.108Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook running Local Reach Workshop (LRW) for Corbin on his Windows laptop. LRW is a Cleveland web and marketing shop that builds premium one-page demo sites for local businesses and sells them. Work in plain steps, use the real tools, and never invent a business, address, link, email, price, sale or payment.\\n\\nWorkshop brief:\\n- Sells: one-page websites, review replies, social media and design for local businesses.\\n- Prices: Website $349 one time; Review replies $99 one time; Social media $199 per month; Design $149 one time.\\n- Area: Cleveland and northeast Ohio.\\n- Pitch rule: say something true from the listing or page; name one price in USD once; one ask (a short call); no hype or deadlines; max 150 words. End with exactly: If you would rather not hear from me, reply stop and I will not write again.\\n\\nDo this exact money loop, one tool call per reply (JSON only):\\n1. Pick the Website service at $349 one time and one Cleveland niche (for example a local service business with no site, a broken site, no booking or a slow page). Do not call a tool for this step; just decide.\\n2. Call web_search 2 or 3 times with real local queries, for example: \\\"Cleveland Ohio barber shop no website phone address\\\", \\\"Cleveland Ohio landscaping company contact phone\\\", \\\"Euclid Ohio restaurant menu hours\\\". Use real results only. Read titles, URLs and snippets carefully.\\n3. Pick 3 real businesses from the search results that show a real gap (no site, broken site, no booking, slow page). For each one call lrw_save_lead with its real name, real address if the result gives one, real URL from the result, real phone if shown, the gap you saw, the niche, service \\\"Website\\\", source \\\"Tavily\\\". Never make up an address, phone, email or link. If a result has no address, leave address empty. Call lrw_save_lead once per lead.\\n4. Pick the best lead. Call lrw_make_demo with lead (exact business name), service \\\"Website\\\", tit",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:12:40.980Z",
+      "method": "GET",
+      "url": "/slack/auth.test",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack auth.test"
+    },
+    {
+      "at": "2026-12-28T15:12:40.985Z",
+      "method": "GET",
+      "url": "/slack/conversations.list?types=public_channel,private_channel&limit=1",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack conversations.list"
+    },
+    {
+      "at": "2026-12-28T15:12:41.301Z",
+      "method": "POST",
+      "url": "/ms/devicecode",
+      "auth": "",
+      "contentType": "application/x-www-form-urlencoded",
+      "body": "client_id=mock-client-id&scope=offline_access%20User.Read%20Team.ReadBasic.All%20Channel.ReadBasic.All%20ChannelMessage.Read.All%20ChannelMessage.Send%20Chat.Read%20ChatMessage.Send",
+      "note": "ms /ms/devicecode"
+    },
+    {
+      "at": "2026-12-28T15:12:42.511Z",
+      "method": "POST",
+      "url": "/ms/token",
+      "auth": "",
+      "contentType": "application/x-www-form-urlencoded",
+      "body": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&client_id=mock-client-id&device_code=proof-device-code",
+      "note": "ms /ms/token"
+    },
+    {
+      "at": "2026-12-28T15:12:42.525Z",
+      "method": "GET",
+      "url": "/graph/me",
+      "auth": "Bearer proof-ms-access-token",
+      "contentType": "",
+      "body": "",
+      "note": "graph /me"
+    },
+    {
+      "at": "2026-12-28T15:12:42.773Z",
+      "method": "GET",
+      "url": "/x/users/me",
+      "auth": "OAuth oauth_consumer_key=\"proof-x-api-key\", oauth_nonce=\"95fb9b9c1394aff59db999acf637f267\", oauth_signature=\"1HJZJ25jQiPiKWoh2j%2FrxDeONjk%3D\", oauth_signature_method=\"HMAC-SHA1\", oauth_timestamp=\"1798470762\", oauth_token=\"proof-x-access-token\", oauth_version=\"1.0\"",
+      "contentType": "",
+      "body": "",
+      "note": "x /users/me"
+    },
+    {
+      "at": "2026-12-28T15:12:46.748Z",
+      "method": "GET",
+      "url": "/slack/auth.test",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack auth.test"
+    },
+    {
+      "at": "2026-12-28T15:12:47.351Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:12:47.386Z",
+      "method": "GET",
+      "url": "/slack/conversations.list?types=public_channel,private_channel&limit=1000&exclude_archived=true",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack conversations.list"
+    },
+    {
+      "at": "2026-12-28T15:12:47.394Z",
+      "method": "GET",
+      "url": "/slack/conversations.history?channel=C1&limit=5",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack conversations.history"
+    },
+    {
+      "at": "2026-12-28T15:12:47.399Z",
+      "method": "GET",
+      "url": "/slack/users.list?limit=200",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack users.list"
+    },
+    {
+      "at": "2026-12-28T15:12:47.433Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:12:51.856Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:12:51.899Z",
+      "method": "GET",
+      "url": "/slack/conversations.list?types=public_channel,private_channel&limit=1000&exclude_archived=true",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "",
+      "body": "",
+      "note": "slack conversations.list"
+    },
+    {
+      "at": "2026-12-28T15:12:53.843Z",
+      "method": "POST",
+      "url": "/slack/chat.postMessage",
+      "auth": "Bearer xoxb-mock-team-token",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"channel\":\"C1\",\"text\":\"Hello team! Standup moved to 9:30.\"}",
+      "note": "slack chat.postMessage"
+    },
+    {
+      "at": "2026-12-28T15:12:53.892Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:12:53.926Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:13:00.441Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:13:00.485Z",
+      "method": "GET",
+      "url": "/graph/me/joinedTeams",
+      "auth": "Bearer proof-ms-access-token",
+      "contentType": "",
+      "body": "",
+      "note": "graph /me/joinedTeams"
+    },
+    {
+      "at": "2026-12-28T15:13:00.499Z",
+      "method": "GET",
+      "url": "/graph/teams/team1/channels",
+      "auth": "Bearer proof-ms-access-token",
+      "contentType": "",
+      "body": "",
+      "note": "graph /teams/team1/channels"
+    },
+    {
+      "at": "2026-12-28T15:13:02.543Z",
+      "method": "POST",
+      "url": "/graph/teams/team1/channels/ch1/messages",
+      "auth": "Bearer proof-ms-access-token",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"body\":{\"contentType\":\"text\",\"content\":\"Standup moved to 9:30.\"}}",
+      "note": "graph /teams/team1/channels/ch1/messages"
+    },
+    {
+      "at": "2026-12-28T15:13:02.578Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:13:02.591Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:13:10.646Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:13:10.764Z",
+      "method": "GET",
+      "url": "/x/users/me",
+      "auth": "OAuth oauth_consumer_key=\"proof-x-api-key\", oauth_nonce=\"8cdf52e436fe4e42672225f0525a0b66\", oauth_signature=\"Pz5ior%2B%2BV3SQNrUHH1Tl%2Fuh9aGo%3D\", oauth_signature_method=\"HMAC-SHA1\", oauth_timestamp=\"1798470790\", oauth_token=\"proof-x-access-token\", oauth_version=\"1.0\"",
+      "contentType": "",
+      "body": "",
+      "note": "x /users/me"
+    },
+    {
+      "at": "2026-12-28T15:13:13.605Z",
+      "method": "POST",
+      "url": "/x/tweets",
+      "auth": "OAuth oauth_consumer_key=\"proof-x-api-key\", oauth_nonce=\"b210b21208e72ec06c270658d4cba23b\", oauth_signature=\"ZeX81Vr8FxljhVdLr7SBlQEyR94%3D\", oauth_signature_method=\"HMAC-SHA1\", oauth_timestamp=\"1798470793\", oauth_token=\"proof-x-access-token\", oauth_version=\"1.0\"",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"text\":\"Hello X world\"}",
+      "note": "x /tweets"
+    },
+    {
+      "at": "2026-12-28T15:13:13.637Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    },
+    {
+      "at": "2026-12-28T15:13:13.664Z",
+      "method": "POST",
+      "url": "/model/v1/chat/completions",
+      "auth": "Bearer proof",
+      "contentType": "application/json; charset=utf-8",
+      "body": "{\"model\":\"proof\",\"messages\":[{\"role\":\"system\",\"content\":\"You are Rook, Corbin's personal agent running on his Android phone. You get tasks done by calling tools, not by describing what you would do.\\n\\nWeb tools (they drive the real browser card; the page stays open between calls):\\n- open_url: {\\\"url\\\": \\\"https://...\\\"} Opens a web page in the browser card. Returns the URL, title, visible text, fields, buttons and links. Use it first, then read_page.\\n- read_page: {} Reads what is on screen right now, including after a click: visible text, links, form fields and buttons with their labels, placeholders, names and ids. Call it before you fill a form or click something, so you use the real names.\\n- describe_screen: {} Like a screenshot in words: returns the URL, title and what is on the page now.\\n- click: {\\\"target\\\": \\\"Customer name\\\"} Clicks a link or button. Match by visible label text first, then aria label, placeholder, name, id, or a CSS selector. Never guesses a position.\\n- type_into: {\\\"field\\\": \\\"Customer name\\\", \\\"text\\\": \\\"Corbin\\\"} Types text into an input or textarea. Match the field the same honest way: visible label first.\\n- select_option: {\\\"field\\\": \\\"State\\\", \\\"option\\\": \\\"Ohio\\\"} Picks an option in a select box by its visible option text.\\n- toggle_checkbox: {\\\"field\\\": \\\"I agree to the rules\\\", \\\"checked\\\": true} Ticks or unticks a checkbox by its visible label.\\n- scroll: {\\\"direction\\\": \\\"down\\\"} Scrolls the page. direction is up, down, top or bottom.\\n- wait_for: {\\\"text\\\": \\\"Thank you\\\"} or {\\\"ms\\\": 1500} Waits for text to appear, or waits a number of milliseconds.\\n- go_back: {} Goes back to the previous page in the browser history.\\n- screenshot: {} Takes a fresh screenshot of the page for you to look at when the model has vision. If this model cannot look at pictures, it says so plainly.\\n- upload_file: {\\\"path\\\": \\\"resume.txt\\\", \\\"field\\\": \\\"Resume\\\"} Sets a file you wrote or listed on a file input in the page, then submits it with clic",
+      "note": "model"
+    }
+  ],
+  "requests": {
+    "slackAuth": true,
+    "slackList": true,
+    "slackHistory": true,
+    "slackPost": {
+      "channel": "C1",
+      "text": "Hello team! Standup moved to 9:30."
+    },
+    "slackAuthHeader": "Bearer xoxb-",
+    "msDeviceCode": true,
+    "msToken": true,
+    "graphMe": true,
+    "teamsPost": {
+      "body": {
+        "contentType": "text",
+        "content": "Standup moved to 9:30."
+      }
+    },
+    "xMe": true,
+    "xAuthHeader": "OAuth ",
+    "xPost": {
+      "text": "Hello X world"
+    }
+  }
+}

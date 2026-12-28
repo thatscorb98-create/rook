@@ -65,7 +65,7 @@ object ApprovalInboxRules {
         val high = setOf("request_payment", "stripe_payment_link", "stripe_refund", "delete_task", "calendar_delete", "gcal_delete", "github_close_issue", "github_delete_issue", "booking_confirm", "booking_cancel", "payment_use", "payment_handoff")
         if (t in high) return "high"
         if (a.contains("delete") || a.contains("refund") || a.contains("pay ") || a.startsWith("pay ")) return "high"
-        val medium = setOf("gmail_send", "send_sms", "open_sms_draft", "share_message", "calendar_create", "calendar_update", "gcal_create", "gcal_update", "drive_upload", "github_create_issue", "github_comment", "request_payment", "mail_send", "stripe_payment_link", "stripe_refund", "mcp_call", "open_url", "run_command", "open_app")
+        val medium = setOf("gmail_send", "send_sms", "open_sms_draft", "share_message", "calendar_create", "calendar_update", "gcal_create", "gcal_update", "drive_upload", "github_create_issue", "github_comment", "request_payment", "mail_send", "stripe_payment_link", "stripe_refund", "mcp_call", "open_url", "run_command", "open_app", "slack_send", "slack_reply", "slack_dm", "teams_send", "x_post", "x_reply")
         if (t in medium) return "medium"
         return "low"
     }
