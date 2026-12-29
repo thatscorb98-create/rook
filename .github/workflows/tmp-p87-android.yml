@@ -1,6 +1,11 @@
 name: Tmp P87 Android
 on:
   workflow_dispatch:
+    inputs:
+      patch_url:
+        description: Optional tar.gz URL to apply to work-p87-ci
+        required: false
+        default: ''
 permissions:
   contents: write
 jobs:
@@ -11,6 +16,19 @@ jobs:
         with:
           ref: work-p87-ci
           fetch-depth: 0
+      - name: Apply patch if supplied
+        if: ${{ inputs.patch_url != '' }}
+        env:
+          PATCH_URL: ${{ inputs.patch_url }}
+        run: |
+          set -e
+          curl -fsSL -o /tmp/p87_patch.tar.gz "$PATCH_URL"
+          tar -xzf /tmp/p87_patch.tar.gz -C .
+          git config user.name 'Rook CI'
+          git config user.email 'rook-ci@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then echo 'no patch change'; else git commit -m 'CI: p87 patch [skip ci]'; fi
+          git push origin HEAD:work-p87-ci
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
