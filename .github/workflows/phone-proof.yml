@@ -2,16 +2,13 @@ name: Phone proof
 
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Android build"]
-    types: [completed]
 
 permissions:
   contents: write
 
 jobs:
   phone-proof:
-    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main')
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 75
     steps:
