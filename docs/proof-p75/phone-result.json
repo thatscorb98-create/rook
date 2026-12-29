@@ -33,7 +33,11 @@
     "followups-buttons",
     "followups-snooze",
     "followups-drop",
-    "followups-cap"
+    "followups-cap",
+    "peer-live",
+    "peer-finished",
+    "peer-waiting",
+    "peer-switch-off"
   ],
   "wmSize": "Physical size: 1080x2400\nOverride size: 1080x2340",
   "wmDensity": "Physical density: 420\nOverride density: 440",
