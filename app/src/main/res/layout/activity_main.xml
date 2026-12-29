@@ -64,6 +64,23 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/channelButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:fontFamily="sans-serif-medium"
+                android:maxWidth="96dp"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:paddingStart="8dp"
+                android:paddingTop="5dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="5dp"
+                android:text="Main ▾"
+                android:textSize="12sp"
+                android:contentDescription="Switch channel" />
+
+            <TextView
                 android:id="@+id/modePill"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

@@ -1,0 +1,224 @@
+{
+  "ok": true,
+  "shots": [
+    {
+      "name": "main-chat.png",
+      "w": 1072,
+      "h": 2321
+    },
+    {
+      "name": "channel-list.png",
+      "w": 1072,
+      "h": 2321
+    },
+    {
+      "name": "switched-court.png",
+      "w": 1072,
+      "h": 2321
+    },
+    {
+      "name": "memory-court.png",
+      "w": 1072,
+      "h": 2321
+    },
+    {
+      "name": "memory-finances.png",
+      "w": 1072,
+      "h": 2321
+    },
+    {
+      "name": "palette-channels.png",
+      "w": 1072,
+      "h": 2321
+    },
+    {
+      "name": "palette-channel-search.png",
+      "w": 1072,
+      "h": 2321
+    },
+    {
+      "name": "palette-switched-court.png",
+      "w": 1072,
+      "h": 2321
+    }
+  ],
+  "checks": {
+    "seeded": {
+      "channels": [
+        [
+          1,
+          "Main",
+          "Rook build: releases, version codes and signing.",
+          0
+        ],
+        [
+          2,
+          "Court case",
+          "Only the contract and the hearing dates.",
+          0
+        ],
+        [
+          3,
+          "Finances",
+          "Invoices, savings and tax dates.",
+          0
+        ]
+      ],
+      "facts": [
+        [
+          1,
+          "Main fact: release notes live in CHANGELOG.md.",
+          1,
+          1
+        ],
+        [
+          2,
+          "Court fact: the hearing is on Tuesday at 9:30.",
+          1,
+          2
+        ],
+        [
+          3,
+          "Finances fact: the savings account ends in 4411.",
+          1,
+          3
+        ]
+      ],
+      "sessions": [
+        [
+          1,
+          1,
+          "New chat",
+          1
+        ]
+      ]
+    },
+    "wmSize": "1072x2321",
+    "wmDensity": "Physical density: 440",
+    "density": 440,
+    "widthDp": 389.8,
+    "heightDp": 844.0,
+    "initialChannelButton": {
+      "text": "Main \u25be",
+      "desc": "Channel: Main. In this channel, bots see only this channel's chats, memory and about text. Facts from other channels stay hidden."
+    },
+    "channelList": {
+      "visibility": "Active: Main. In this channel, bots see only this channel's chats, memory and about text. Facts from other channels stay hidden.",
+      "names": [
+        "Main",
+        "Court case",
+        "Finances"
+      ],
+      "about": [
+        "Rook build: releases, version codes and signing.",
+        "Only the contract and the hearing dates.",
+        "Invoices, savings and tax dates."
+      ],
+      "rows": {
+        "count": 3,
+        "minHeightDp": 58.5,
+        "overlap": [],
+        "bounds": [
+          [
+            "Channel Main",
+            66,
+            844,
+            1006,
+            1005
+          ],
+          [
+            "Channel Court case",
+            66,
+            1024,
+            1006,
+            1185
+          ],
+          [
+            "Channel Finances",
+            66,
+            1204,
+            1006,
+            1365
+          ]
+        ]
+      }
+    },
+    "overflowMain": [],
+    "overflowChannelList": [],
+    "switchedCourtButton": "Court case \u25be",
+    "memoryCourt": {
+      "hasCourt": true,
+      "hasFinances": false,
+      "hasMain": false,
+      "help": "Facts Rook keeps in channel Court case only. In this channel, bots see only this channel's chats, memory and about text. Facts from other channels stay hidden. Newest first. Delete any fact you do not want kept."
+    },
+    "overflowMemoryCourt": [],
+    "switchedFinancesButton": "Finances \u25be",
+    "memoryFinances": {
+      "hasCourt": false,
+      "hasFinances": true,
+      "hasMain": false,
+      "help": "Facts Rook keeps in channel Finances only. In this channel, bots see only this channel's chats, memory and about text. Facts from other channels stay hidden. Newest first. Delete any fact you do not want kept."
+    },
+    "overflowMemoryFinances": [],
+    "palette": {
+      "channelRows": [
+        "Finances, Channels",
+        "Court case, Channels",
+        "Main, Channels"
+      ],
+      "rows": {
+        "count": 6,
+        "minHeightDp": 49.5,
+        "overlap": [],
+        "bounds": [
+          [
+            "What I remember, Bots",
+            55,
+            453,
+            1017,
+            607
+          ],
+          [
+            "Finances, Channels",
+            55,
+            623,
+            1017,
+            777
+          ],
+          [
+            "Court case, Channels",
+            55,
+            793,
+            1017,
+            947
+          ],
+          [
+            "Main, Channels",
+            55,
+            963,
+            1017,
+            1117
+          ],
+          [
+            "Rook, Bots",
+            55,
+            1133,
+            1017,
+            1287
+          ],
+          [
+            "New chat, Chats",
+            55,
+            1303,
+            1017,
+            1439
+          ]
+        ]
+      },
+      "overflow": []
+    },
+    "paletteSwitchedCourtButton": "Court case \u25be"
+  },
+  "note": "Real release APK on Android API 35 emulator at 1072x2321 density 440 (about 389.8 x 844 dp). Same Rook bot (id 1) has one fact in each channel. Channels and facts were seeded into the real SQLite DB after the app created schema 37; the UI was driven by real taps. No live provider was called."
+}

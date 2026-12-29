@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.81.0" to listOf(
+            "Channels are here: named places for one subject such as Rook build, Court case or Finances. Each channel has its own chats, its own memory, its own about text and its own drafted cards, follow-ups, alarms and scheduled runs. Nothing from one channel shows in another.",
+            "Tap the channel name in the top bar to open the list, or find any channel in the command palette. Recent channels come first. Create a channel and add a short about text; the bot always sees that text in this channel, and the screen says plainly that a bot sees only this channel's chats and memory.",
+            "The same bots work in every channel, but one bot in Court case cannot see Finances memory. Existing chats move into the default channel Main with their ids and history kept. Abliterated mode keeps channels off, reads and writes nothing, and deletes its temp files as before. Channels stay on this device; sync carries only Main for now. Phone DB 37, desktop schema 19. Desktop 0.65.0, phone 1.81.0 (versionCode 106)."
+        ),
         "1.78.0" to listOf(
             "Rook now knows every machine it runs on: this phone, your Windows laptop and other copies that have really sent a heartbeat. Each row shows the name you set, the platform, the app version, when it was last seen and whether it can run a long job now. A machine that is off or not seen for a while says Not reachable and is not offered for work.",
             "Any job can carry a machine choice: this device, another machine or auto. Auto picks a reachable laptop for local files or a long run, and keeps a quick job on the phone, and says the real reason in one plain line. Each job card shows which machine is doing it small in the card, and asking which machine this is on answers from the real record. If that machine goes away during a job, the job stops once with a plain line and Retry here or Retry there. No job runs on two machines at once.",

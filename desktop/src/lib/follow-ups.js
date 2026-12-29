@@ -279,8 +279,9 @@ function eventsFromMemory(db, alarms, now) {
 }
 
 class FollowUpService {
-  constructor({ store, clock = () => Date.now(), incognito = () => false, alarms = () => [], onDo = null, onChange = null } = {}) {
+  constructor({ store, clock = () => Date.now(), incognito = () => false, alarms = () => [], onDo = null, onChange = null, channelId = () => 1 } = {}) {
     this.store = store;
+    this._channelId = channelId;
     this.clock = clock;
     this.incognito = incognito;
     this.alarms = alarms;
@@ -288,6 +289,8 @@ class FollowUpService {
     this.onChange = onChange;
   }
   isOff() { return !!this.incognito(); }
+  channelId() { try { return Number(this._channelId()) || 1; } catch (e) { return 1; } }
+  _inChannel(r) { return (Number(r && r.channelId) > 0 ? Number(r.channelId) : 1) === this.channelId(); }
   _changed() { try { if (this.onChange) this.onChange(); } catch (e) { /* UI refresh is best effort */ } }
   sync(now = this.clock()) {
     if (this.isOff()) return { created: 0, off: true };
@@ -330,6 +333,7 @@ class FollowUpService {
         resultLine: '',
         chat: ev.chat || 'Chat',
         action: ev.action || '',
+        channelId: this.channelId(),
       });
       existing.add(ev.dedupeKey);
       openByBot.set(botId, (openByBot.get(botId) || 0) + 1);
@@ -361,7 +365,7 @@ class FollowUpService {
     this.store.due(now);
     const db = this.store._db();
     const settings = this.store.settings();
-    const all = db.followUps;
+    const all = db.followUps.filter((r) => this._inChannel(r));
     const filter = Number(botId) > 0 ? all.filter((r) => Number(r.botId) === Number(botId)) : all;
     const open = filter.filter((r) => r.status === FollowUpRules.STATUS_OPEN).sort((a, b) => Number(b.startedAt) - Number(a.startedAt) || Number(b.id) - Number(a.id));
     const today = FollowUpRules.dayKey(now);
@@ -390,6 +394,7 @@ class FollowUpService {
     if (this.isOff()) return { ok: false, error: FollowUpRules.OFF_LINE };
     const row = this.store.all().find((r) => Number(r.id) === Number(id));
     if (!row) return { ok: false, error: 'Follow-up not found.' };
+    if (!this._inChannel(row)) return { ok: false, error: 'That follow-up is in another channel.' };
     if (row.status !== FollowUpRules.STATUS_OPEN && row.status !== FollowUpRules.STATUS_SNOOZED) return { ok: false, error: 'This follow-up is closed.' };
     const until = FollowUpRules.snoozeUntil(now, choice);
     const updated = this.store.update(id, { status: FollowUpRules.STATUS_SNOOZED, snoozedUntil: until, decidedAt: now });
@@ -400,6 +405,7 @@ class FollowUpService {
     if (this.isOff()) return { ok: false, error: FollowUpRules.OFF_LINE };
     const row = this.store.all().find((r) => Number(r.id) === Number(id));
     if (!row) return { ok: false, error: 'Follow-up not found.' };
+    if (!this._inChannel(row)) return { ok: false, error: 'That follow-up is in another channel.' };
     this.store.update(id, { status: FollowUpRules.STATUS_DROPPED, droppedAt: now, decidedAt: now });
     this._changed();
     return { ok: true };
@@ -408,6 +414,7 @@ class FollowUpService {
     if (this.isOff()) return { ok: false, error: FollowUpRules.OFF_LINE };
     const row = this.store.all().find((r) => Number(r.id) === Number(id));
     if (!row) return { ok: false, error: 'Follow-up not found.' };
+    if (!this._inChannel(row)) return { ok: false, error: 'That follow-up is in another channel.' };
     if (row.status !== FollowUpRules.STATUS_OPEN && row.status !== FollowUpRules.STATUS_SNOOZED) return { ok: false, error: 'This follow-up is closed.' };
     let resultLine = row.nextStep || 'Done.';
     if (typeof this.onDo === 'function') {

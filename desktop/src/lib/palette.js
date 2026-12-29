@@ -2,6 +2,7 @@
 // Piece 84: one command palette that finds and opens real things on this laptop.
 // Pure rules only, shared by the renderer and unit tests.
 
+const SECTION_CHANNELS = 'Channels';
 const SECTION_BOTS = 'Bots';
 const SECTION_CHATS = 'Chats';
 const SECTION_TEAMS = 'Teams';
@@ -78,10 +79,26 @@ function screensFromNav(nav, abliterated, tabForView) {
 }
 
 /** Builds the real list from current device data. Hidden bots, their chats and skills stay out. */
-function buildItems({ bots = [], sessions = [], skills = [], teams = [], screens = [], abliterated = false } = {}) {
+function buildItems({ bots = [], sessions = [], skills = [], teams = [], screens = [], abliterated = false, channels = [] } = {}) {
   const visibleBots = abliterated ? [] : bots.filter((b) => b && !b.archived && !b.hidden);
   const visibleIds = new Set(visibleBots.map((b) => Number(b.id)));
   const out = [];
+  if (!abliterated) {
+    const ordered = (Array.isArray(channels) ? channels : []).slice().sort((a, b) => {
+      const ra = Number(a && a.lastUsedAt) > 0 ? 1 : 0;
+      const rb = Number(b && b.lastUsedAt) > 0 ? 1 : 0;
+      if (ra !== rb) return rb - ra;
+      if (Number(b && b.lastUsedAt) !== Number(a && a.lastUsedAt)) return Number(b && b.lastUsedAt) - Number(a && a.lastUsedAt);
+      if (Number(a && a.createdAt) !== Number(b && b.createdAt)) return Number(a && a.createdAt) - Number(b && b.createdAt);
+      return Number(a && a.id) - Number(b && b.id);
+    });
+    for (const ch of ordered) {
+      const name = String((ch && ch.name) || '').trim();
+      if (!name) continue;
+      // Recent channels first; Main is not pinned above more recent channels.
+      out.push({ id: 'channel:' + Number(ch.id), title: name, section: SECTION_CHANNELS, pinned: false });
+    }
+  }
   for (const b of visibleBots) {
     const name = String(b.name || '').trim();
     if (!name) continue;
@@ -207,7 +224,7 @@ function validRecents(recents, items, abliterated) {
 }
 
 const API = {
-  SECTION_BOTS, SECTION_CHATS, SECTION_TEAMS, SECTION_SCREENS, SECTION_SKILLS, SECTION_ACTIONS,
+  SECTION_CHANNELS, SECTION_BOTS, SECTION_CHATS, SECTION_TEAMS, SECTION_SCREENS, SECTION_SKILLS, SECTION_ACTIONS,
   ACT_NEW_CHAT, ACT_START_JOB, ACT_NEW_BOT, ACT_APPROVALS, ACT_VAULT, ACT_ALARMS, ACT_LIBRARY, ACT_MARKETPLACE, ACT_TOGGLE_MODE,
   actions, screensFromNav, buildItems, looksSensitive, fuzzyScore, search, recordRecent, validRecents, isVaultRoute, isVaultEntry,
 };

@@ -29,18 +29,24 @@ class MemoryActivity : AppCompatActivity() {
         val db = MemoryDb(this)
         val botId = intent.getLongExtra("bot_id", BotRules.ROOK_ID).let { if (it > 0L) it else BotRules.ROOK_ID }
         val botName = db.bot(botId)?.name ?: "Rook"
+        val channelId = if (incognito) ChannelRules.DEFAULT_ID else ChannelPrefs.current(this)
+        val channel = if (incognito) null else runCatching { db.channel(channelId) }.getOrNull()
+        val channelName = channel?.name ?: ChannelRules.DEFAULT_NAME
         val help = findViewById<TextView>(R.id.memoryHelp)
         val empty = findViewById<TextView>(R.id.memoryEmpty)
         val list = findViewById<LinearLayout>(R.id.memoryList)
         help.setTextColor(p.textSecondary)
         empty.setTextColor(p.textSecondary)
-        if (botId != BotRules.ROOK_ID) {
-            help.text = "Facts $botName keeps on this phone. Newest first. Delete any fact you do not want kept."
+        // Piece 85: facts belong to one channel. The same bot keeps separate memory in each channel.
+        help.text = if (incognito) {
+            "Memory is off in incognito mode. Nothing is kept."
+        } else {
+            "Facts $botName keeps in channel $channelName only. ${ChannelRules.VISIBILITY_LINE} Newest first. Delete any fact you do not want kept."
         }
 
         fun refresh() {
             list.removeAllViews()
-            val facts = if (incognito) emptyList() else db.factsFor(botId)
+            val facts = if (incognito) emptyList() else db.factsForChannel(botId, channelId)
             if (incognito) {
                 empty.text = "Memory is off in incognito mode. Nothing is kept."
                 empty.visibility = View.VISIBLE

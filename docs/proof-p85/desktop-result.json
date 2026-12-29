@@ -1,0 +1,158 @@
+{
+  "ok": true,
+  "shots": [
+    {
+      "name": "main-chat-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "channel-list-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "switched-court-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "memory-court-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "memory-finances-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "palette-channels-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "palette-switched-court-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "abliterated-off-1280x800.png",
+      "w": 1280,
+      "h": 800
+    }
+  ],
+  "layoutProblems": [],
+  "checks": {
+    "seeded": {
+      "botId": 1,
+      "channels": [
+        {
+          "id": 1,
+          "name": "Main"
+        },
+        {
+          "id": 2,
+          "name": "Court case"
+        },
+        {
+          "id": 3,
+          "name": "Finances"
+        }
+      ],
+      "mainFacts": [
+        "Main fact: release notes live in CHANGELOG.md."
+      ],
+      "courtFacts": [
+        "Court fact: the hearing is on Tuesday at 9:30."
+      ],
+      "financesFacts": [
+        "Finances fact: the savings account ends in 4411."
+      ]
+    },
+    "initialChannelButton": "Main ▾",
+    "channelList": [
+      {
+        "id": 1,
+        "name": "Main",
+        "about": "Rook build: releases, version codes and signing.",
+        "badge": "Active",
+        "active": true
+      },
+      {
+        "id": 2,
+        "name": "Court case",
+        "about": "Only the contract and the hearing dates.",
+        "badge": "",
+        "active": false
+      },
+      {
+        "id": 3,
+        "name": "Finances",
+        "about": "Invoices, savings and tax dates.",
+        "badge": "",
+        "active": false
+      }
+    ],
+    "visibilityLine": "Active: Main. In this channel, bots see only this channel's chats, memory and about text. Facts from other channels stay hidden.",
+    "afterSwitchCourtButton": "Court case ▾",
+    "memoryCourtUi": {
+      "hasCourt": true,
+      "hasFinances": false,
+      "hasMain": false,
+      "lead": "Channel Court case: In this channel, bots see only this channel's chats, memory and about text."
+    },
+    "memoryCourtApi": {
+      "facts": [
+        "Court fact: the hearing is on Tuesday at 9:30."
+      ],
+      "bots": [
+        "Rook"
+      ]
+    },
+    "memoryFinancesUi": {
+      "hasCourt": false,
+      "hasFinances": true,
+      "hasMain": false
+    },
+    "memoryFinancesApi": {
+      "facts": [
+        "Finances fact: the savings account ends in 4411."
+      ],
+      "bots": [
+        "Rook"
+      ]
+    },
+    "paletteChannelRows": [
+      {
+        "id": "channel:3",
+        "title": "Finances"
+      },
+      {
+        "id": "channel:2",
+        "title": "Court case"
+      },
+      {
+        "id": "channel:1",
+        "title": "Main"
+      }
+    ],
+    "paletteJumpButton": "Court case ▾",
+    "abliteratedButton": "Channels off",
+    "abliteratedChannelsApi": {
+      "ok": true,
+      "off": true,
+      "channels": 0
+    },
+    "abliteratedMemoryApi": {
+      "incognito": true,
+      "facts": 0,
+      "tasks": 0
+    },
+    "abliteratedStoreUntouched": true,
+    "layoutProblems": []
+  },
+  "info": {
+    "note": "Real Electron desktop app at 1280x800. Real memory.json seeded through the app library APIs; UI opened, switched and read back through the real renderer and IPC. No live provider was called."
+  }
+}

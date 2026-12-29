@@ -15,6 +15,7 @@ data class CommandPaletteEntry(
 )
 
 object CommandPaletteRules {
+    const val SECTION_CHANNELS = "Channels"
     const val SECTION_BOTS = "Bots"
     const val SECTION_CHATS = "Chats"
     const val SECTION_TEAMS = "Teams"
@@ -57,11 +58,21 @@ object CommandPaletteRules {
         skills: List<Skill>,
         teams: List<TeamRecord>,
         screens: List<CommandPaletteEntry>,
-        abliterated: Boolean
+        abliterated: Boolean,
+        channels: List<Channel> = emptyList()
     ): List<CommandPaletteEntry> {
         val visibleBots = if (abliterated) emptyList() else bots.filter { !it.archived && !it.hidden }
         val visibleIds = visibleBots.map { it.id }.toSet()
         val out = mutableListOf<CommandPaletteEntry>()
+
+        // Channels: recent first. Abliterated mode never lists or reads a channel.
+        if (!abliterated) {
+            for (ch in ChannelRules.recentFirst(channels)) {
+                if (ch.name.isBlank()) continue
+                // Recent channels first; Main is not pinned above more recent channels.
+                out.add(CommandPaletteEntry("channel:${ch.id}", ch.name.trim(), SECTION_CHANNELS, ch.lastUsedAt, false))
+            }
+        }
 
         // Bots: only the name, never instructions, keys or other private fields.
         for (b in visibleBots) {

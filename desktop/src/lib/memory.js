@@ -16,8 +16,10 @@ const ConnectorAccounts = require('./connector-accounts');
 const Drafts = require('./drafts');
 const Machines = require('./machines');
 const Handoffs = require('./handoffs');
+const Channels = require('./channels');
 const crypto = require('node:crypto');
 
+// Schema 19 (piece 85): adds channels and channelId on scoped rows; every old row moves to Main (id 1).
 // Schema 18 (piece 83): adds handoffs and runQueue.handoffId; old waiting remote jobs move local.
 // Schema 17 (piece 82): adds machines and localMachineId; runQueue rows carry their machine.
 // Schema 16 (piece 81): adds draftCards (draft cards for email, Slack, calendar and secrets).
@@ -32,7 +34,7 @@ const crypto = require('node:crypto');
 // Schema 7 (piece 68): adds myDetails, bookings and payments (no card secrets ever stored here).
 // Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 18;
+const SCHEMA_VERSION = 19;
 const ROOK_ID = 1;
 const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, peerOpen: true, alwaysAllow: '', allowedModels: '', allowedProviders: '', section: '', pinned: false, hidden: false, order: 0 };
 
@@ -46,6 +48,8 @@ function emptyStore(now = Date.now()) {
       appVersion: Machines.APP_VERSION, lastSeen: 0, canLong: true, updatedAt: now,
       deleted: false, nameUpdatedAt: 0,
     }, { now, localId: localMachineId })],
+    channels: Channels.normalizeList([], now),
+    activeChannelId: Channels.DEFAULT_ID,
     bots: [{ ...ROOK_BOT, createdAt: now }],
     facts: [],
     tasks: [],
@@ -100,9 +104,18 @@ function normalize(store, now = Date.now()) {
     }, { now, localId: localMachineId }));
   }
   const ownMachine = machineRows.find((m) => m.id === localMachineId && !m.deleted) || { name: Machines.LOCAL_DEFAULT_NAME };
+  const channelRows = Channels.normalizeList(out.channels, now);
+  const wantChannel = Number(out.activeChannelId) || Channels.DEFAULT_ID;
+  const activeChannelId = channelRows.some((c) => c.id === wantChannel) ? wantChannel : Channels.DEFAULT_ID;
+  const chId = (row) => {
+    const id = Number(row && row.channelId) || 0;
+    return channelRows.some((c) => c.id === id) ? id : Channels.DEFAULT_ID;
+  };
   const merged = {
     schema: SCHEMA_VERSION,
     localMachineId,
+    channels: channelRows,
+    activeChannelId,
     machines: machineRows,
     // Older bot rows have no model or permission fields: blank model means shared chain, blank deny lists mean all allowed.
     bots: botsRaw.map((b) => ({
@@ -125,13 +138,17 @@ function normalize(store, now = Date.now()) {
       hidden: !!(b && b.hidden),
       order: Number.isFinite(Number(b && b.order)) ? Number(b.order) : 0,
     })),
-    facts: Array.isArray(out.facts) ? out.facts : [],
-    tasks: Array.isArray(out.tasks) ? out.tasks : [],
+    facts: Array.isArray(out.facts) ? out.facts.map((f) => ({ ...(f || {}), channelId: chId(f) })) : [],
+    tasks: Array.isArray(out.tasks) ? out.tasks.map((t) => ({ ...(t || {}), channelId: chId(t) })) : [],
     messages: Array.isArray(out.messages) ? out.messages.map((m) => ({ ...(m || {}), sessionId: Number(m && m.sessionId) || 0 })) : [],
-    draftCards: Array.isArray(out.draftCards) ? out.draftCards.map((c) => Drafts.normalizeCard(c, now)).filter(Boolean) : [],
+    draftCards: Array.isArray(out.draftCards) ? out.draftCards.map((c) => {
+      const card = Drafts.normalizeCard(c, now);
+      return card ? { ...card, channelId: chId(c) } : null;
+    }).filter(Boolean) : [],
     sessions: Array.isArray(out.sessions) ? out.sessions.map((s) => ({
       id: Number(s && s.id) || 0,
       botId: Number(s && s.botId) || ROOK_ID,
+      channelId: chId(s),
       title: ChatOrg.oneLine(s && s.title, 60),
       titleManual: !!(s && s.titleManual),
       createdAt: Number(s && s.createdAt) || 0,
@@ -145,8 +162,8 @@ function normalize(store, now = Date.now()) {
     skills: Array.isArray(out.skills) ? out.skills : [],
     files: Array.isArray(out.files) ? out.files : [],
     library: Array.isArray(out.library) ? out.library : [],
-    timers: Array.isArray(out.timers) ? out.timers : [],
-    routines: Array.isArray(out.routines) ? out.routines : [],
+    timers: Array.isArray(out.timers) ? out.timers.map((t) => ({ ...(t || {}), channelId: chId(t) })) : [],
+    routines: Array.isArray(out.routines) ? out.routines.map((r) => ({ ...(r || {}), channelId: chId(r) })) : [],
     rules: Array.isArray(out.rules) ? out.rules : [],
     approvals: Array.isArray(out.approvals) ? out.approvals : [],
     approvalHistory: Array.isArray(out.approvalHistory) ? out.approvalHistory : [],
@@ -170,7 +187,7 @@ function normalize(store, now = Date.now()) {
     // Piece 83 migration: older memory.json starts with no handoff queue.
     handoffs: Array.isArray(out.handoffs) ? out.handoffs.map((h) => Handoffs.normalizeHandoff(h, { now })).filter((h) => h.id) : [],
     // Piece 76 migration: older memory.json starts with no follow-ups and quiet hours off.
-    followUps: Array.isArray(out.followUps) ? out.followUps.filter((r) => r && typeof r === 'object').map((r) => ({ ...r })) : [],
+    followUps: Array.isArray(out.followUps) ? out.followUps.filter((r) => r && typeof r === 'object').map((r) => ({ ...r, channelId: chId(r) })) : [],
     followUpSettings: (() => {
       const s = out.followUpSettings && typeof out.followUpSettings === 'object' ? out.followUpSettings : {};
       return {
@@ -224,6 +241,7 @@ function migrateSessions(merged, raw, now) {
       target = {
         id: ++maxId,
         botId,
+        channelId: Channels.DEFAULT_ID,
         title: firstUser ? ChatOrg.suggestTitle(firstUser.content) : 'New chat',
         titleManual: false,
         createdAt: created,
@@ -390,31 +408,87 @@ function day(at) {
 
 // Same rules and limits as MemoryService in Memory.kt.
 class MemoryService {
-  constructor(store, { incognito = () => false, clock = () => Date.now(), botId = ROOK_ID, activeSessionId = () => null } = {}) {
+  constructor(store, { incognito = () => false, clock = () => Date.now(), botId = ROOK_ID, activeSessionId = () => null, channelId = null } = {}) {
     this.store = store;
     this.incognito = incognito;
     this.clock = clock;
     this.botId = botId;
     this.activeSessionId = activeSessionId;
+    this._channelId = channelId;
   }
   isIncognito() { return !!this.incognito(); }
   db() { return this.store.load(); }
+  channelId() {
+    if (typeof this._channelId === 'function') return Number(this._channelId()) || Channels.DEFAULT_ID;
+    const own = Number(this._channelId);
+    if (own > 0) return own;
+    const db = this.db();
+    return Number(db.activeChannelId) || Channels.DEFAULT_ID;
+  }
+  setChannelId(id) { this._channelId = Number(id) || Channels.DEFAULT_ID; }
+  channels() {
+    if (this.isIncognito()) return [];
+    return Channels.recentFirst(Channels.normalizeList(this.db().channels, this.clock()));
+  }
+  channel(id) {
+    if (this.isIncognito()) return null;
+    return this.channels().find((c) => c.id === Number(id)) || null;
+  }
+  createChannel(name, instructions = '') {
+    if (this.isIncognito()) return { ok: false, error: Channels.ABL_OFF };
+    const db = this.db();
+    db.channels = Channels.normalizeList(db.channels, this.clock());
+    const err = Channels.validateName(name, db.channels, -1);
+    if (err) return { ok: false, error: err };
+    const now = this.clock();
+    const id = this.store.nextId(db.channels, 'channels');
+    const ch = { id, name: Channels.cleanName(name), instructions: Channels.cleanAbout(instructions), createdAt: now, updatedAt: now, lastUsedAt: 0 };
+    db.channels.push(ch);
+    this.store.save();
+    return { ok: true, channel: ch };
+  }
+  updateChannel(id, name, instructions = '') {
+    if (this.isIncognito()) return { ok: false, error: Channels.ABL_OFF };
+    const db = this.db();
+    db.channels = Channels.normalizeList(db.channels, this.clock());
+    const ch = db.channels.find((c) => c.id === Number(id));
+    if (!ch) return { ok: false, error: 'That channel is gone.' };
+    const err = Channels.validateName(name, db.channels, ch.id);
+    if (err) return { ok: false, error: err };
+    ch.name = Channels.cleanName(name);
+    ch.instructions = Channels.cleanAbout(instructions);
+    ch.updatedAt = this.clock();
+    this.store.save();
+    return { ok: true, channel: ch };
+  }
+  touchChannel(id, at = this.clock()) {
+    if (this.isIncognito()) return null;
+    const db = this.db();
+    const ch = (db.channels || []).find((c) => Number(c.id) === Number(id));
+    if (!ch) return null;
+    ch.lastUsedAt = Number(at) || Date.now();
+    ch.updatedAt = Math.max(Number(ch.updatedAt) || 0, ch.lastUsedAt);
+    this.store.save();
+    return ch;
+  }
 
   remember(text, source = 'chat') {
     if (this.isIncognito()) return { ok: false, message: 'Not saved: incognito mode writes nothing to memory.' };
     const clean = String(text || '').trim().replace(/\s+/g, ' ').slice(0, MemoryService.MAX_FACT_CHARS);
     if (!clean) return { ok: false, message: 'Nothing to remember: the text was empty.' };
     const db = this.db();
-    const existing = db.facts.find((f) => f.botId === this.botId && String(f.text).toLowerCase() === clean.toLowerCase());
+    const ch = this.channelId();
+    const existing = db.facts.find((f) => f.botId === this.botId && (Number(f.channelId) || Channels.DEFAULT_ID) === ch && String(f.text).toLowerCase() === clean.toLowerCase());
     if (existing) return { ok: true, message: 'Already remembered: ' + clean };
-    db.facts.push({ id: this.store.nextId(db.facts, 'facts'), botId: this.botId, text: clean, source, learnedAt: this.clock() });
+    db.facts.push({ id: this.store.nextId(db.facts, 'facts'), botId: this.botId, channelId: ch, text: clean, source, learnedAt: this.clock() });
     this.store.save();
     return { ok: true, message: 'Remembered: ' + clean };
   }
 
   facts() {
     if (this.isIncognito()) return [];
-    return this.db().facts.filter((f) => f.botId === this.botId).sort((a, b) => b.learnedAt - a.learnedAt || b.id - a.id);
+    const ch = this.channelId();
+    return this.db().facts.filter((f) => f.botId === this.botId && (Number(f.channelId) || Channels.DEFAULT_ID) === ch).sort((a, b) => b.learnedAt - a.learnedAt || b.id - a.id);
   }
 
   recall(query) {
@@ -435,6 +509,9 @@ class MemoryService {
   deleteFact(id) {
     if (this.isIncognito()) return false;
     const db = this.db();
+    const ch = this.channelId();
+    const found = db.facts.find((f) => f.id === id);
+    if (!found || (Number(found.channelId) || Channels.DEFAULT_ID) !== ch) return false;
     db.facts = db.facts.filter((f) => f.id !== id);
     this.store.save();
     return true;
@@ -446,7 +523,7 @@ class MemoryService {
     if (!clean) return null;
     const db = this.db();
     const id = this.store.nextId(db.tasks, 'tasks');
-    db.tasks.push({ id, botId: this.botId, text: clean.slice(0, MemoryService.MAX_TASK_CHARS), status: TASK_STATUS.OPEN, done: '', updatedAt: this.clock() });
+    db.tasks.push({ id, botId: this.botId, channelId: this.channelId(), text: clean.slice(0, MemoryService.MAX_TASK_CHARS), status: TASK_STATUS.OPEN, done: '', updatedAt: this.clock() });
     this.store.save();
     return id;
   }
@@ -475,29 +552,35 @@ class MemoryService {
 
   openTasks() {
     if (this.isIncognito()) return [];
-    return this.db().tasks.filter((t) => t.botId === this.botId && isOpen(t.status)).sort((a, b) => b.updatedAt - a.updatedAt || b.id - a.id);
+    const ch = this.channelId();
+    return this.db().tasks.filter((t) => t.botId === this.botId && (Number(t.channelId) || Channels.DEFAULT_ID) === ch && isOpen(t.status)).sort((a, b) => b.updatedAt - a.updatedAt || b.id - a.id);
   }
 
   // ---- Piece 74: named chat sessions. Abliterated reads and writes nothing. ----
   sessions(botId = this.botId, { includeHidden = false } = {}) {
     if (this.isIncognito()) return [];
+    const ch = this.channelId();
     return this.db().sessions
-      .filter((s) => Number(s.botId) === Number(botId) && (includeHidden || !s.hidden))
+      .filter((s) => Number(s.botId) === Number(botId) && (Number(s.channelId) || Channels.DEFAULT_ID) === ch && (includeHidden || !s.hidden))
       .slice()
       .sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || ((Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0)) || (b.id - a.id));
   }
 
   session(id) {
     if (this.isIncognito()) return null;
-    return this.db().sessions.find((s) => Number(s.id) === Number(id)) || null;
+    const s = this.db().sessions.find((x) => Number(x.id) === Number(id)) || null;
+    if (!s) return null;
+    if ((Number(s.channelId) || Channels.DEFAULT_ID) !== this.channelId()) return null;
+    return s;
   }
 
   ensureSession(botId = this.botId, title = 'New chat', sessionId = null) {
     if (this.isIncognito()) return null;
     const db = this.db();
+    const ch = this.channelId();
     const wanted = Number(sessionId) || 0;
     if (wanted) {
-      const found = db.sessions.find((s) => Number(s.id) === wanted && Number(s.botId) === Number(botId));
+      const found = db.sessions.find((s) => Number(s.id) === wanted && Number(s.botId) === Number(botId) && (Number(s.channelId) || Channels.DEFAULT_ID) === ch);
       if (found) return found;
     }
     const latest = this.sessions(botId).find((s) => !s.hidden);
@@ -512,7 +595,7 @@ class MemoryService {
     const now = this.clock();
     const id = this.store.nextId(db.sessions, 'sessions');
     const clean = ChatOrg.oneLine(title, 60) || 'New chat';
-    const saved = { id, botId: Number(botId) || ROOK_ID, title: clean, titleManual: clean !== 'New chat', createdAt: now, updatedAt: now, pinned: false, hidden: false, unread: 0 };
+    const saved = { id, botId: Number(botId) || ROOK_ID, channelId: this.channelId(), title: clean, titleManual: clean !== 'New chat', createdAt: now, updatedAt: now, pinned: false, hidden: false, unread: 0 };
     db.sessions.push(saved);
     this.store.save();
     return saved;
@@ -576,9 +659,11 @@ class MemoryService {
     if (this.isIncognito()) return [];
     const bid = botId == null ? this.botId : Number(botId);
     const sid = sessionId == null ? Number(this.activeSessionId()) : Number(sessionId);
+    const ch = this.channelId();
+    const sessionCh = new Map((this.db().sessions || []).map((s) => [Number(s.id), Number(s.channelId) || Channels.DEFAULT_ID]));
     return (Array.isArray(this.db().draftCards) ? this.db().draftCards : [])
       .map((c) => Drafts.normalizeCard(c))
-      .filter((c) => c && (!bid || Number(c.botId) === Number(bid)) && (!sid || Number(c.sessionId) === Number(sid)))
+      .filter((c) => c && ((Number(c.channelId) || sessionCh.get(Number(c.sessionId)) || Channels.DEFAULT_ID) === ch) && (!bid || Number(c.botId) === Number(bid)) && (!sid || Number(c.sessionId) === Number(sid)))
       .sort((a, b) => (a.createdAt - b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   }
 
@@ -603,6 +688,7 @@ class MemoryService {
       sid = s ? Number(s.id) : 0;
     }
     card.sessionId = sid;
+    card.channelId = this.channelId();
     const idx = db.draftCards.findIndex((c) => String(c && c.id) === String(card.id));
     if (idx < 0) {
       db.draftCards.push(card);
@@ -669,9 +755,11 @@ class MemoryService {
 
   recentMessages(limit = 40, sessionId = null) {
     if (this.isIncognito()) return [];
+    const ch = this.channelId();
+    const sessionCh = new Map((this.db().sessions || []).map((s) => [Number(s.id), Number(s.channelId) || Channels.DEFAULT_ID]));
     // Sort by time so messages pulled from the phone land in the right place; id breaks ties.
     const list = this.db().messages
-      .filter((m) => Number(m.botId) === Number(this.botId) && (!sessionId || Number(m.sessionId) === Number(sessionId)))
+      .filter((m) => Number(m.botId) === Number(this.botId) && (Number(sessionCh.get(Number(m.sessionId))) || Channels.DEFAULT_ID) === ch && (!sessionId || Number(m.sessionId) === Number(sessionId)))
       .sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0) || a.id - b.id);
     return list.slice(-limit).map((m) => ({ role: m.role, content: m.content, createdAt: m.createdAt, id: m.id, sessionId: m.sessionId }));
   }
@@ -931,20 +1019,22 @@ class MemoryService {
     if (this.isIncognito()) return '';
     const facts = rankFacts(this.facts(), query).slice(0, MemoryService.PROMPT_FACTS);
     const tasks = this.openTasks().slice(0, MemoryService.PROMPT_TASKS);
-    if (facts.length === 0 && tasks.length === 0) return '';
-    let out = '';
+    const channel = this.channel(this.channelId()) || { id: Channels.DEFAULT_ID, name: Channels.DEFAULT_NAME, instructions: '' };
+    const hasChannelBlock = (Number(channel.id) || Channels.DEFAULT_ID) !== Channels.DEFAULT_ID || !!String(channel.instructions || '').trim();
+    let out = hasChannelBlock ? Channels.promptBlock(channel) + '\n' : '';
     if (facts.length) {
-      out += 'What you remember about Corbin (most relevant first):\n';
+      out += (hasChannelBlock ? 'What you remember in this channel (most relevant first):\n' : 'What you remember about Corbin (most relevant first):\n');
       for (const f of facts) out += `- ${f.text} (learned ${day(f.learnedAt)}, from ${f.source})\n`;
     }
     if (tasks.length) {
-      out += 'Open tasks from earlier (not finished yet):\n';
+      out += (hasChannelBlock ? 'Open tasks from this channel (not finished yet):\n' : 'Open tasks from earlier (not finished yet):\n');
       for (const t of tasks) {
         out += `- [${t.status}] ${t.text}`;
         if (t.done && t.done.trim()) out += ` (last step: ${t.done})`;
         out += '\n';
       }
     }
+    out = out.trim();
     out = out.trim();
     if (out.length > MemoryService.MAX_PROMPT_CHARS) {
       const cut = out.slice(0, MemoryService.MAX_PROMPT_CHARS);

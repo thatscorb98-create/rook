@@ -276,5 +276,5 @@ test('desktop Settings exposes My email Copy and preload has emailGet', () => {
   assert.match(renderer, /My email/);
   assert.match(renderer, /copyEmailBtn/);
   assert.match(renderer, /Email: off/);
-  assert.equal(pkg.version, '0.64.0');
+  assert.equal(pkg.version, '0.65.0');
 });

@@ -45,7 +45,8 @@ data class AlarmItem(
     val lastWakeAt: Long = 0,
     val lastWakeResult: String = "",
     val lastWakeError: String = "",
-    val exactBlocked: Boolean = false
+    val exactBlocked: Boolean = false,
+    val channelId: Long = ChannelRules.DEFAULT_ID
 )
 
 data class AlarmBot(val id: Long, val name: String)
@@ -64,7 +65,8 @@ data class AlarmSpec(
     val durationSeconds: Int = 0,
     val wakePrompt: String = "",
     val botId: Long = 1,
-    val botName: String = "Rook"
+    val botName: String = "Rook",
+    val channelId: Long = 0L
 )
 
 data class PendingAlarmAsk(
@@ -724,7 +726,8 @@ class PrefsAlarmStore(context: Context) : AlarmStoreLike {
                     enabled = o.optBoolean("enabled", true), createdAt = o.optLong("createdAt"), lastRangAt = o.optLong("lastRangAt"),
                     snoozeUntil = o.optLong("snoozeUntil"), ringingAt = o.optLong("ringingAt"), botId = o.optLong("botId", 1),
                     botName = o.optString("botName", "Rook"), wakePrompt = o.optString("wakePrompt"), lastWakeAt = o.optLong("lastWakeAt"),
-                    lastWakeResult = o.optString("lastWakeResult"), lastWakeError = o.optString("lastWakeError"), exactBlocked = o.optBoolean("exactBlocked", false)
+                    lastWakeResult = o.optString("lastWakeResult"), lastWakeError = o.optString("lastWakeError"), exactBlocked = o.optBoolean("exactBlocked", false),
+                    channelId = o.optLong("channelId", ChannelRules.DEFAULT_ID).takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID
                 ))
             }
         } catch (e: Exception) { Log.i("RookAlarms", "load failed: ${e.message}") }
@@ -744,6 +747,7 @@ class PrefsAlarmStore(context: Context) : AlarmStoreLike {
                     put("snoozeUntil", a.snoozeUntil); put("ringingAt", a.ringingAt); put("botId", a.botId)
                     put("botName", a.botName); put("wakePrompt", a.wakePrompt); put("lastWakeAt", a.lastWakeAt)
                     put("lastWakeResult", a.lastWakeResult); put("lastWakeError", a.lastWakeError); put("exactBlocked", a.exactBlocked)
+                    put("channelId", a.channelId.takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID)
                 })
             }
             prefs.edit().putString("alarms_v1", arr.toString()).commit()
@@ -799,9 +803,12 @@ class AlarmEngine(
     private val abliterated: () -> Boolean = { false }
 ) {
     var pendingAsk: PendingAlarmAsk? = null
+    /** Piece 85: alarms created and listed in the active channel. Ringing still works for every channel. */
+    var activeChannelId: Long = ChannelRules.DEFAULT_ID
 
     fun isOff(): Boolean = abliterated()
     fun alarms(): List<AlarmItem> = if (isOff()) emptyList() else store.loadAll()
+    fun alarmsForChannel(channelId: Long = activeChannelId): List<AlarmItem> = alarms().filter { (it.channelId.takeIf { c -> c > 0L } ?: ChannelRules.DEFAULT_ID) == channelId }
     fun alarm(id: Long): AlarmItem? = store.loadAll().firstOrNull { it.id == id }
 
     private fun schedule(a: AlarmItem): Boolean {
@@ -815,7 +822,7 @@ class AlarmEngine(
 
     fun state(now: Long = clock()): AlarmStateView {
         val z = zone()
-        val all = alarms()
+        val all = alarmsForChannel()
         return AlarmStateView(
             isOff(), AlarmRules.uiList(all, now, z), z.id, now, ops.canExact(), true,
             AlarmRules.EXACT_BLOCKED_LINE, all.filter { it.ringingAt > 0 }
@@ -841,7 +848,7 @@ class AlarmEngine(
             fireAt = 0L
             next = AlarmRules.nextFire(AlarmItem(kind = kind, hour = spec.hour, minute = spec.minute, dayOfWeek = spec.dayOfWeek), now, z)
         }
-        var a = AlarmItem(id, type, label, kind, spec.hour, spec.minute, spec.dayOfWeek, fireAt, next, spec.whenText, spec.durationMinutes, spec.durationSeconds, true, now, 0, 0, 0, spec.botId, spec.botName.ifBlank { "Rook" }, AlarmRules.clean(spec.wakePrompt))
+        var a = AlarmItem(id, type, label, kind, spec.hour, spec.minute, spec.dayOfWeek, fireAt, next, spec.whenText, spec.durationMinutes, spec.durationSeconds, true, now, 0, 0, 0, spec.botId, spec.botName.ifBlank { "Rook" }, AlarmRules.clean(spec.wakePrompt), channelId = spec.channelId.takeIf { it > 0L } ?: activeChannelId)
         val exact = schedule(a)
         if (!exact) a = a.copy(exactBlocked = true)
         save(list + a)
@@ -877,6 +884,7 @@ class AlarmEngine(
         val i = list.indexOfFirst { it.id == id }
         if (i < 0) return AlarmResult(false, error = "That alarm no longer exists.")
         val a = list[i]
+        if ((a.channelId.takeIf { c -> c > 0L } ?: ChannelRules.DEFAULT_ID) != activeChannelId) return AlarmResult(false, error = "That alarm is in another channel.")
         if (!enabled) {
             ops.cancel(id)
             list[i] = a.copy(enabled = false, snoozeUntil = 0, ringingAt = 0)
@@ -903,7 +911,8 @@ class AlarmEngine(
     fun remove(id: Long): AlarmResult {
         if (isOff()) return AlarmResult(false, error = AlarmRules.ABL_OFF)
         val list = store.loadAll()
-        if (list.none { it.id == id }) return AlarmResult(false, error = "That alarm no longer exists.")
+        val found = list.firstOrNull { it.id == id } ?: return AlarmResult(false, error = "That alarm no longer exists.")
+        if ((found.channelId.takeIf { c -> c > 0L } ?: ChannelRules.DEFAULT_ID) != activeChannelId) return AlarmResult(false, error = "That alarm is in another channel.")
         ops.cancel(id)
         save(list.filter { it.id != id })
         return AlarmResult(true, message = "alarm deleted.")

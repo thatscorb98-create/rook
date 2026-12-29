@@ -44,7 +44,8 @@ data class ScheduledJob(
     val intervalMinutes: Long,
     val nextRunAt: Long,
     val active: Boolean,
-    val createdAt: Long
+    val createdAt: Long,
+    val channelId: Long = ChannelRules.DEFAULT_ID
 )
 
 /** One finished job result waiting to be put in the chat. */
@@ -55,7 +56,8 @@ data class JobResult(
     val resultText: String,
     val createdAt: Long,
     val delivered: Boolean,
-    val notified: Boolean
+    val notified: Boolean,
+    val channelId: Long = ChannelRules.DEFAULT_ID
 )
 
 /** Storage for scheduled jobs and their results. The app uses SQLite; tests use a fake. */
@@ -68,6 +70,10 @@ interface JobStore {
     fun deactivateJob(id: Long)
     fun addResult(jobId: Long, jobText: String, resultText: String, at: Long): Long
     fun pendingResults(): List<JobResult>
+    fun addJobForChannel(uniqueName: String, whenText: String, what: String, runAt: Long, periodic: Boolean, intervalMinutes: Long, nextRunAt: Long, at: Long, channelId: Long): Long = addJob(uniqueName, whenText, what, runAt, periodic, intervalMinutes, nextRunAt, at)
+    fun activeJobsForChannel(channelId: Long): List<ScheduledJob> = activeJobs()
+    fun addResultForChannel(jobId: Long, jobText: String, resultText: String, at: Long, channelId: Long): Long = addResult(jobId, jobText, resultText, at)
+    fun pendingResultsForChannel(channelId: Long): List<JobResult> = pendingResults()
     fun result(id: Long): JobResult?
     fun markResultDelivered(id: Long)
     fun markResultNotified(id: Long)
@@ -238,7 +244,8 @@ class JobScheduler(
     private val store: JobStore,
     private val work: WorkOps = WorkManagerOps,
     private val clock: () -> Long = { System.currentTimeMillis() },
-    private val fastTest: Boolean = false
+    private val fastTest: Boolean = false,
+    var channelId: Long = ChannelRules.DEFAULT_ID
 ) {
     suspend fun schedule(whenText: String, what: String): String {
         val cleanWhat = what.trim().replace(Regex("\\s+"), " ")
@@ -252,7 +259,7 @@ class JobScheduler(
             is WhenParse.Error -> return "Error: ${p.message}"
         }
         val name = "fixer_job_" + UUID.randomUUID().toString()
-        val id = store.addJob(name, parsed.normalized, cleanWhat, parsed.runAt, parsed.periodic, parsed.intervalMinutes, parsed.runAt, now)
+        val id = store.addJobForChannel(name, parsed.normalized, cleanWhat, parsed.runAt, parsed.periodic, parsed.intervalMinutes, parsed.runAt, now, channelId)
         try {
             if (parsed.periodic) {
                 work.enqueuePeriodic(name, id, parsed.intervalMinutes, parsed.runAt - now)
@@ -358,7 +365,7 @@ class JobWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
             "Error: ${e.message ?: "the scheduled job failed"}"
         }
         val now = System.currentTimeMillis()
-        val resultId = db.addResult(job.id, job.what, resultText, now)
+        val resultId = db.addResultForChannel(job.id, job.what, resultText, now, job.channelId)
         Log.i(TAG, "JOB DONE id=${job.id} resultId=$resultId text=${resultText.take(240).replace("\n", " | ")}")
         val allowed = Notifier.canNotify(applicationContext)
         if (allowed) {
@@ -413,7 +420,7 @@ class JobWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
         val overrideOn = endpoints.firstOrNull()?.botOverride == true
         val docsDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS) ?: File(context.filesDir, "documents")
         val files = FileStore(docsDir, File(context.cacheDir, "incognito_files")) { false }
-        val memory = MemoryService(db, incognito = { false })
+        val memory = MemoryService(db, incognito = { false }, channelId = job.channelId)
         val tools = ToolRunner(
             memory = memory,
             files = files,

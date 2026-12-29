@@ -31,7 +31,8 @@ data class DraftCard(
     val hint: String = "",
     val raw: String = "",
     val createdAt: Long = 0L,
-    val updatedAt: Long = 0L
+    val updatedAt: Long = 0L,
+    val channelId: Long = ChannelRules.DEFAULT_ID
 )
 
 object DraftCards {

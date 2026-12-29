@@ -42,8 +42,10 @@ class ScheduledActivity : AppCompatActivity() {
 
     private fun render(message: String) {
         list.removeAllViews()
-        val jobs = (db as JobStore).activeJobs()
-        help.text = if (jobs.isEmpty()) "Jobs run in the background and wait for you here." else "Newest first. Tap Cancel to remove a job."
+        val ch = ChannelPrefs.current(this)
+        val channelName = try { db.channel(ch)?.name ?: ChannelRules.DEFAULT_NAME } catch (e: Exception) { ChannelRules.DEFAULT_NAME }
+        val jobs = (db as JobStore).activeJobsForChannel(ch)
+        help.text = if (jobs.isEmpty()) "No scheduled jobs in $channelName. Jobs run in the background and wait for you here." else "Channel: $channelName. Newest first. Tap Cancel to remove a job."
         status.text = message
         status.visibility = if (message.isBlank()) View.GONE else View.VISIBLE
         val density = resources.displayMetrics.density

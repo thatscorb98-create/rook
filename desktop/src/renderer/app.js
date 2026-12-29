@@ -62,6 +62,8 @@ let handoffRows = [];
 let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null, template: 'blank', instructions: '', model: '', denyApps: new Set(), denyTools: new Set(), selectedId: null, query: '', showHidden: false };
 // Piece 74: chats list, find in chat, bot sidebar sections and live states.
 let chatOrgUi = { sessions: [], activeSessionId: 0, panelOpen: false, showHiddenChats: false, findOpen: false, findQuery: '', findMatches: [], findIndex: -1, botSections: [] };
+// Piece 85: channels list, active channel and editor state.
+let channelUi = { channels: [], activeChannelId: 0, off: false, visibilityLine: '', abliteratedLine: '', syncNote: '', editor: null, error: '' };
 // Piece 71: Marketplace packs, shared teams and the built-in gallery.
 let marketplaceUi = { preview: null, packText: '', error: '', message: '', pendingPick: false };
 function applyBotTemplate(t) {
@@ -317,6 +319,7 @@ function applyMode(modeName) {
     if (abl && currentView === name) showView('chat');
   }
   if (typeof updateChatHeader === 'function') updateChatHeader();
+  if (typeof renderChannelButton === 'function') renderChannelButton();
   if (typeof refreshApprovalBadges === 'function') refreshApprovalBadges();
   if (currentView === 'approvals') renderApprovals();
   $('attachStatus').classList.toggle('hidden', pendingAttachments.length === 0);
@@ -2526,6 +2529,198 @@ function renderChatsPanel() {
   }
 }
 
+// ---- Piece 85: channels. Each one has its own chats, memory and about text. ----
+function closeChannelOverlay() {
+  const old = $('p85Overlay');
+  if (old) old.remove();
+}
+
+function activeChannelRow() {
+  return (channelUi.channels || []).find((c) => Number(c.id) === Number(channelUi.activeChannelId)) || (channelUi.channels || [])[0] || null;
+}
+
+function renderChannelButton() {
+  const btn = $('channelBtn');
+  if (!btn) return;
+  if (mode === 'ABLITERATED' || channelUi.off) {
+    btn.textContent = 'Channels off';
+    btn.title = channelUi.abliteratedLine || 'Channels are off in Abliterated mode. Nothing is read or written.';
+    btn.setAttribute('aria-label', btn.title);
+    return;
+  }
+  const active = activeChannelRow();
+  const name = active ? active.name : 'Main';
+  btn.textContent = name + ' ▾';
+  btn.title = 'Switch channel. ' + (channelUi.visibilityLine || "In this channel, bots see only this channel's chats, memory and about text. Facts from other channels stay hidden.");
+  btn.setAttribute('aria-label', 'Channel: ' + name + '. ' + btn.title);
+}
+
+async function loadChannels() {
+  if (!window.rook.channelsGet) return channelUi;
+  if (mode === 'ABLITERATED') {
+    channelUi = { channels: [], activeChannelId: 0, off: true, visibilityLine: '', abliteratedLine: 'Channels are off in Abliterated mode. Nothing is read or written.', syncNote: '', editor: null, error: '' };
+    renderChannelButton();
+    return channelUi;
+  }
+  let r = null;
+  try { r = await window.rook.channelsGet(); } catch (e) { r = null; }
+  if (r && r.ok) {
+    channelUi = { channels: r.channels || [], activeChannelId: Number(r.activeChannelId) || 1, off: !!r.off, visibilityLine: r.visibilityLine || '', abliteratedLine: r.abliteratedLine || '', syncNote: r.syncNote || '', editor: null, error: '' };
+  }
+  renderChannelButton();
+  return channelUi;
+}
+
+function renderChannelSheet() {
+  closeChannelOverlay();
+  const overlay = el('div', 'p85-overlay');
+  overlay.id = 'p85Overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', 'Channels');
+  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) closeChannelOverlay(); });
+  const card = el('div', 'p85-card');
+  const head = el('div', 'p85-head');
+  head.appendChild(el('div', 'p85-title', 'Channels'));
+  const close = el('button', 'p85-close', '×');
+  close.type = 'button'; close.id = 'p85Close'; close.setAttribute('aria-label', 'Close channels');
+  close.onclick = closeChannelOverlay;
+  head.appendChild(close);
+  card.appendChild(head);
+  if (mode === 'ABLITERATED' || channelUi.off) {
+    card.appendChild(el('div', 'p85-visibility', channelUi.abliteratedLine || 'Channels are off in Abliterated mode. Nothing is read or written.'));
+    card.appendChild(el('div', 'p85-off', 'Nothing from any channel is shown, read or saved here.'));
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+    return;
+  }
+  if (channelUi.editor) {
+    const ed = channelUi.editor;
+    card.appendChild(el('div', 'p85-visibility', ed.id ? 'Edit the channel name and the about text the bot sees in every chat here.' : 'A new channel has its own chats, memory and about text. ' + (channelUi.syncNote || '')));
+    card.appendChild(el('div', 'p85-field-label', 'Channel name'));
+    const name = document.createElement('input');
+    name.id = 'p85Name'; name.className = 'p85-input'; name.type = 'text'; name.maxLength = 40; name.value = ed.name || ''; name.placeholder = 'Rook build';
+    card.appendChild(name);
+    card.appendChild(el('div', 'p85-field-label', 'About this channel (the bot sees this in every chat here)'));
+    const about = document.createElement('textarea');
+    about.id = 'p85About'; about.className = 'p85-textarea'; about.maxLength = 600; about.value = ed.about || ''; about.placeholder = 'Short notes for the bot about this subject';
+    card.appendChild(about);
+    if (channelUi.error) card.appendChild(el('div', 'p85-error', channelUi.error));
+    const actions = el('div', 'p85-actions');
+    const save = el('button', 'p85-btn', 'Save');
+    save.type = 'button'; save.id = 'p85Save';
+    save.onclick = () => saveChannelEditor();
+    const cancel = el('button', 'p85-btn', 'Cancel');
+    cancel.type = 'button'; cancel.id = 'p85Cancel';
+    cancel.onclick = () => { channelUi.editor = null; channelUi.error = ''; renderChannelSheet(); };
+    actions.appendChild(save); actions.appendChild(cancel);
+    card.appendChild(actions);
+    overlay.appendChild(card);
+    document.body.appendChild(overlay);
+    setTimeout(() => { try { name.focus(); } catch (e) {} }, 20);
+    return;
+  }
+  const active = activeChannelRow();
+  const vis = 'Active: ' + (active ? active.name : 'Main') + '. ' + (channelUi.visibilityLine || "In this channel, bots see only this channel's chats, memory and about text. Facts from other channels stay hidden.");
+  const vline = el('div', 'p85-visibility', vis);
+  vline.id = 'p85Visibility';
+  card.appendChild(vline);
+  const list = el('div', 'p85-list');
+  list.id = 'p85List';
+  const rows = (channelUi.channels || []).slice().sort((a, b) => {
+    const ra = Number(a.lastUsedAt) > 0 ? 1 : 0;
+    const rb = Number(b.lastUsedAt) > 0 ? 1 : 0;
+    if (ra !== rb) return rb - ra;
+    if (Number(b.lastUsedAt) !== Number(a.lastUsedAt)) return Number(b.lastUsedAt) - Number(a.lastUsedAt);
+    if (Number(a.createdAt) !== Number(b.createdAt)) return Number(a.createdAt) - Number(b.createdAt);
+    return Number(a.id) - Number(b.id);
+  });
+  for (const ch of rows) {
+    const isActive = Number(ch.id) === Number(channelUi.activeChannelId);
+    const row = el('button', 'p85-row' + (isActive ? ' active' : ''));
+    row.type = 'button'; row.id = 'p85Row-' + ch.id; row.dataset.channelId = String(ch.id);
+    row.setAttribute('aria-label', 'Channel ' + ch.name);
+    const top = el('div', 'p85-row-top');
+    top.appendChild(el('span', 'p85-row-name', ch.name));
+    if (isActive) top.appendChild(el('span', 'p85-badge', 'Active'));
+    else if (Number(ch.lastUsedAt) > 0) top.appendChild(el('span', 'p85-badge', 'Recent'));
+    row.appendChild(top);
+    row.appendChild(el('div', 'p85-row-about', ch.instructions || 'No about text yet.'));
+    row.onclick = () => { if (isActive) closeChannelOverlay(); else switchChannel(Number(ch.id)); };
+    list.appendChild(row);
+  }
+  card.appendChild(list);
+  const actions = el('div', 'p85-actions');
+  const newBtn = el('button', 'p85-btn', 'New channel');
+  newBtn.type = 'button'; newBtn.id = 'p85New';
+  newBtn.onclick = () => { channelUi.editor = { id: null, name: '', about: '' }; channelUi.error = ''; renderChannelSheet(); };
+  const editBtn = el('button', 'p85-btn', 'About this channel');
+  editBtn.type = 'button'; editBtn.id = 'p85Edit';
+  editBtn.onclick = () => { const a = activeChannelRow() || { id: 1, name: 'Main', instructions: '' }; channelUi.editor = { id: a.id, name: a.name, about: a.instructions || '' }; channelUi.error = ''; renderChannelSheet(); };
+  actions.appendChild(newBtn); actions.appendChild(editBtn);
+  card.appendChild(actions);
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+}
+
+async function openChannels() {
+  if (mode === 'ABLITERATED') {
+    channelUi.off = true;
+    channelUi.abliteratedLine = 'Channels are off in Abliterated mode. Nothing is read or written.';
+    channelUi.editor = null;
+    renderChannelSheet();
+    return;
+  }
+  await loadChannels();
+  channelUi.editor = null; channelUi.error = '';
+  renderChannelSheet();
+}
+
+async function saveChannelEditor() {
+  const ed = channelUi.editor;
+  if (!ed || mode === 'ABLITERATED') return;
+  const nameEl = $('p85Name'); const aboutEl = $('p85About');
+  const name = nameEl ? nameEl.value : ''; const about = aboutEl ? aboutEl.value : '';
+  const r = ed.id
+    ? await window.rook.channelUpdate(ed.id, name, about)
+    : await window.rook.channelCreate(name, about);
+  if (!r || !r.ok) {
+    channelUi.error = (r && r.error) || 'Could not save that channel.';
+    if (r && r.channels) channelUi.channels = r.channels;
+    channelUi.editor = { id: ed.id, name, about };
+    renderChannelSheet();
+    return;
+  }
+  channelUi = { ...channelUi, ...r, editor: null, error: '', channels: r.channels || channelUi.channels, activeChannelId: Number(r.activeChannelId) || channelUi.activeChannelId };
+  if (!ed.id && r.channel) {
+    closeChannelOverlay();
+    await switchChannel(Number(r.channel.id));
+    return;
+  }
+  channelUi.editor = null; channelUi.error = '';
+  renderChannelButton();
+  renderChannelSheet();
+  if (ed.id && Number(ed.id) === Number(channelUi.activeChannelId)) toast('Channel saved. The bot now sees: ' + (r.channel && (r.channel.instructions || 'No about text yet.')));
+}
+
+async function switchChannel(id) {
+  if (mode === 'ABLITERATED') { toast('Channels are off in Abliterated mode. Nothing is read or written.'); return; }
+  if (busy) { toast('Wait for the current task to finish first.'); return; }
+  let r = null;
+  try { r = await window.rook.channelSwitch(Number(id)); } catch (e) { r = null; }
+  if (!r || !r.ok) { toast((r && r.error) || 'Could not switch channel.'); return; }
+  channelUi = { ...channelUi, ...r, editor: null, error: '', channels: r.channels || channelUi.channels, activeChannelId: Number(r.activeChannelId) || Number(id) };
+  closeChannelOverlay();
+  closeChatsPanel();
+  chatOrgUi.activeSessionId = Number(r.activeSessionId) || 0;
+  showView('chat');
+  renderChat(r.chat || []);
+  await refreshChatList();
+  renderChannelButton();
+  try { scrollToBottom(); } catch (e) {}
+  toast('Switched to ' + ((r.channel && r.channel.name) || 'channel') + '. ' + (channelUi.visibilityLine || "Bots see only this channel's chats and memory."));
+}
+
 // ---- Piece 84: one command palette that finds and opens real things on this laptop. ----
 const paletteUi = { open: false, items: [], shown: [], recents: [], index: 0 };
 const PALETTE_RECENTS_KEY = 'rook_palette_recents';
@@ -2545,9 +2740,10 @@ function savePaletteRecents(list) {
 async function paletteItemsNow() {
   const P = window.RookPalette;
   const ab = mode === 'ABLITERATED';
-  let memory = null, chats = null, teams = null, nav = null;
+  let memory = null, chats = null, teams = null, nav = null, chans = null;
   try { memory = await window.rook.memory(); } catch (e) { memory = null; }
   try { chats = await window.rook.chatsList({ includeHidden: false }); } catch (e) { chats = null; }
+  try { chans = await window.rook.channelsGet(); } catch (e) { chans = null; }
   try { teams = await window.rook.teamsGet(); } catch (e) { teams = null; }
   try { nav = await window.rook.nav(); } catch (e) { nav = null; }
   const screens = P.screensFromNav(nav || { areas: [], areaRows: {}, settingsRows: [] }, ab, window.rook.tabForView);
@@ -2558,6 +2754,7 @@ async function paletteItemsNow() {
     teams: (teams && teams.teams) || [],
     screens,
     abliterated: ab,
+    channels: (chans && chans.channels) || [],
   });
 }
 
@@ -2698,6 +2895,12 @@ async function routePaletteEntry(entry) {
   if (!entry || !P) return;
   const id = entry.id;
   if (P.isVaultEntry(entry) && mode === 'ABLITERATED') return;
+  if (id.startsWith('channel:')) {
+    if (mode === 'ABLITERATED') return;
+    const chId = Number(id.slice(8));
+    if (Number.isFinite(chId) && chId > 0) await switchChannel(chId);
+    return;
+  }
   if (id.startsWith('bot:')) {
     if (mode === 'ABLITERATED') return;
     await openBotChat(Number(id.slice(4)));
@@ -3719,6 +3922,13 @@ function handleEvent(ev) {
   } else if (ev.type === 'handoffsUpdated') {
     handoffRows = Array.isArray(ev.handoffs) ? ev.handoffs : handoffRows;
     if (currentView === 'chat') refreshRunCards();
+  } else if (ev.type === 'channelsUpdated') {
+    if (ev.channels && ev.channels.channels) {
+      const keepEditor = channelUi.editor;
+      channelUi = { ...channelUi, ...ev.channels, channels: ev.channels.channels || [], activeChannelId: Number(ev.channels.activeChannelId) || channelUi.activeChannelId, editor: keepEditor || null };
+    }
+    renderChannelButton();
+    if ($('p85Overlay') && !channelUi.editor) renderChannelSheet();
   } else if (ev.type === 'chatSessionsUpdated') {
     refreshChatList();
     if (currentView === 'hub' && hubArea === 'bots') renderHub('bots');
@@ -3826,6 +4036,8 @@ async function switchMode(target) {
   if (r.update) updateState = r.update;
   if (r.whatsNew) whatsNewState = r.whatsNew;
   applyMode(r.mode);
+  if (r.mode === 'NORMAL') await loadChannels(); else await loadChannels();
+  closeChannelOverlay();
   renderUpdate();
   renderWhatsNew();
   currentHandoffs = r.handoffs || [];
@@ -6543,8 +6755,11 @@ async function renderMemory() {
     body.appendChild(el('div', 'card', 'Abliterated mode is on. Memory is off: nothing is read or written. Switch to Normal to see stored memory.'));
     return;
   }
-  body.appendChild(el('div', 'page-section-title', `Facts (${m.facts.length})`));
-  if (m.facts.length === 0) body.appendChild(el('div', 'empty', 'No facts yet. Ask Rook to remember something in Normal mode.'));
+  const activeCh = (channelUi.channels || []).find((c) => Number(c.id) === Number(channelUi.activeChannelId));
+  const chName = activeCh ? activeCh.name : 'Main';
+  body.appendChild(el('div', 'page-lead', `Channel ${chName}: ${channelUi.visibilityLine || "In this channel, bots see only this channel's chats, memory and about text. Facts from other channels stay hidden."}`));
+  body.appendChild(el('div', 'page-section-title', `Facts in ${chName} (${m.facts.length})`));
+  if (m.facts.length === 0) body.appendChild(el('div', 'empty', `No facts yet in ${chName}. Ask Rook to remember something in Normal mode.`));
   for (const f of m.facts) {
     const c = el('div', 'card');
     c.appendChild(el('p', null, f.text));
@@ -8230,6 +8445,9 @@ async function init() {
   window.rook.onEvent(handleEvent);
   bindAlarmOverlay();
   const s = await window.rook.init();
+  if (s.channels) { channelUi = { ...channelUi, ...s.channels, channels: s.channels.channels || [], activeChannelId: Number(s.channels.activeChannelId) || 0, off: !!s.channels.off, editor: null, error: '' }; }
+  if ($('channelBtn')) $('channelBtn').onclick = () => openChannels();
+  renderChannelButton();
   chatOrgUi.activeSessionId = Number(s.activeSessionId) || 0;
   try {
     const a = await window.rook.alarmsList();

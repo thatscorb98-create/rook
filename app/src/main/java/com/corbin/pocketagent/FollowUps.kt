@@ -216,7 +216,8 @@ data class FollowUpRow(
     val droppedAt: Long = 0L,
     val resultLine: String = "",
     val chat: String = "Chat",
-    val action: String = ""
+    val action: String = "",
+    val channelId: Long = ChannelRules.DEFAULT_ID
 ) {
     val whyLabel: String get() = FollowUpRules.typeLabel(type)
     val startedText: String get() = FollowUpRules.formatTime(startedAt)
@@ -250,7 +251,8 @@ class FollowUpController(
     private val store: FollowUpStore?,
     private val incognito: () -> Boolean = { false },
     private val clock: () -> Long = { System.currentTimeMillis() },
-    private val events: (Long) -> List<FollowUpEvent> = { emptyList() }
+    private val events: (Long) -> List<FollowUpEvent> = { emptyList() },
+    var channelId: Long = ChannelRules.DEFAULT_ID
 ) {
     fun isOff(): Boolean = incognito()
 
@@ -281,7 +283,7 @@ class FollowUpController(
                 sourceId = ev.sourceId, title = ev.title, nextStep = ev.nextStep,
                 message = FollowUpRules.messageFor(ev.type, ev.title), status = FollowUpRules.STATUS_OPEN,
                 createdAt = now, startedAt = if (ev.startedAt > 0L) ev.startedAt else now,
-                chat = ev.chat, action = ev.action
+                chat = ev.chat, action = ev.action, channelId = channelId
             )
             val saved = store.insertFollowUp(row)
             keys.add(saved.dedupeKey)
@@ -306,11 +308,12 @@ class FollowUpController(
         due(now)
         val all = store.allFollowUps()
         val settings = store.followUpSettings()
-        val filtered = if (botId > 0L) all.filter { it.botId == botId } else all
+        val inChannel = all.filter { (it.channelId.takeIf { c -> c > 0L } ?: ChannelRules.DEFAULT_ID) == channelId }
+        val filtered = if (botId > 0L) inChannel.filter { it.botId == botId } else inChannel
         val open = filtered.filter { it.status == FollowUpRules.STATUS_OPEN }
             .sortedWith(compareByDescending<FollowUpRow> { it.startedAt }.thenByDescending { it.id })
         val today = FollowUpRules.dayKey(now)
-        val dailyUsed = all.count { FollowUpRules.dayKey(it.createdAt) == today }
+        val dailyUsed = inChannel.count { FollowUpRules.dayKey(it.createdAt) == today }
         val capLine = if (dailyUsed >= FollowUpRules.DAILY_MAX) "Daily limit: $dailyUsed of ${FollowUpRules.DAILY_MAX} used today across all bots. More follow-ups wait until tomorrow."
         else "Daily limit: $dailyUsed of ${FollowUpRules.DAILY_MAX} used today across all bots."
         return FollowUpState(
@@ -334,6 +337,7 @@ class FollowUpController(
     fun snooze(id: Long, choice: String, now: Long = clock()): FollowUpResult {
         if (isOff() || store == null) return FollowUpResult(false, FollowUpRules.OFF_LINE)
         val row = store.allFollowUps().firstOrNull { it.id == id } ?: return FollowUpResult(false, "Follow-up not found.")
+        if ((row.channelId.takeIf { c -> c > 0L } ?: ChannelRules.DEFAULT_ID) != channelId) return FollowUpResult(false, "That follow-up is in another channel.")
         if (row.status != FollowUpRules.STATUS_OPEN && row.status != FollowUpRules.STATUS_SNOOZED) return FollowUpResult(false, "This follow-up is closed.")
         val until = FollowUpRules.snoozeUntil(now, choice)
         val updated = store.updateFollowUp(row.copy(status = FollowUpRules.STATUS_SNOOZED, snoozedUntil = until, decidedAt = now))
@@ -343,6 +347,7 @@ class FollowUpController(
     fun drop(id: Long, now: Long = clock()): FollowUpResult {
         if (isOff() || store == null) return FollowUpResult(false, FollowUpRules.OFF_LINE)
         val row = store.allFollowUps().firstOrNull { it.id == id } ?: return FollowUpResult(false, "Follow-up not found.")
+        if ((row.channelId.takeIf { c -> c > 0L } ?: ChannelRules.DEFAULT_ID) != channelId) return FollowUpResult(false, "That follow-up is in another channel.")
         val updated = store.updateFollowUp(row.copy(status = FollowUpRules.STATUS_DROPPED, droppedAt = now, decidedAt = now))
         return FollowUpResult(true, "Dropped. It will not come back.", updated = updated)
     }
@@ -350,6 +355,7 @@ class FollowUpController(
     fun doIt(id: Long, now: Long = clock(), resultLine: String? = null): FollowUpResult {
         if (isOff() || store == null) return FollowUpResult(false, FollowUpRules.OFF_LINE)
         val row = store.allFollowUps().firstOrNull { it.id == id } ?: return FollowUpResult(false, "Follow-up not found.")
+        if ((row.channelId.takeIf { c -> c > 0L } ?: ChannelRules.DEFAULT_ID) != channelId) return FollowUpResult(false, "That follow-up is in another channel.")
         if (row.status != FollowUpRules.STATUS_OPEN && row.status != FollowUpRules.STATUS_SNOOZED) return FollowUpResult(false, "This follow-up is closed.")
         val line = resultLine?.trim().orEmpty().ifBlank { row.nextStep.ifBlank { "Done." } }
         val updated = store.updateFollowUp(row.copy(status = FollowUpRules.STATUS_DONE, doneAt = now, decidedAt = now, resultLine = line))
@@ -394,11 +400,13 @@ class FollowUpsActivity : RookScreen("Follow-ups") {
         controller = FollowUpController(
             store = db,
             incognito = { mode == Mode.ABLITERATED },
+            channelId = ChannelPrefs.current(this),
             events = { now ->
+                val ch = ChannelPrefs.current(this)
                 FollowUpRules.eventsFrom(
                     runs = if (mode == Mode.ABLITERATED) emptyList() else db.runs(100),
                     approvals = if (mode == Mode.ABLITERATED) emptyList() else db.approvals(),
-                    alarms = if (mode == Mode.ABLITERATED) emptyList() else PrefsAlarmStore(this).loadAll(),
+                    alarms = if (mode == Mode.ABLITERATED) emptyList() else PrefsAlarmStore(this).loadAll().filter { it.channelId == ch },
                     messages = if (mode == Mode.ABLITERATED) emptyList() else db.followUpMessages(),
                     now = now
                 )

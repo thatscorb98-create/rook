@@ -96,6 +96,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var abliteratedButton: Button
     private lateinit var abliteratedResetButton: ImageButton
     private lateinit var scheduledButton: ImageButton
+    private lateinit var channelButton: TextView
+    private var activeChannelId: Long = ChannelRules.DEFAULT_ID
     private lateinit var filesButton: ImageButton
     private lateinit var modeSwitch: View
     private lateinit var modePill: TextView
@@ -411,6 +413,8 @@ class MainActivity : AppCompatActivity() {
         settingsButton = findViewById(R.id.settingsButton)
         paletteButton = findViewById(R.id.paletteButton)
         paletteButton.setOnClickListener { openPalette() }
+        channelButton = findViewById(R.id.channelButton)
+        channelButton.setOnClickListener { openChannelsDialog() }
         approvalsButton = findViewById(R.id.approvalsButton)
         approvalsBadge = findViewById(R.id.approvalsBadge)
         speakerButton = findViewById(R.id.speakerButton)
@@ -445,6 +449,7 @@ class MainActivity : AppCompatActivity() {
             visibility = View.GONE
         }
         alarmEngine = AlarmBridge.engine(this)
+        alarmEngine.activeChannelId = ChannelPrefs.current(this)
         openTaskBar = findViewById(R.id.openTaskBar)
         openTaskText = findViewById(R.id.openTaskText)
         openTaskContinue = findViewById(R.id.openTaskContinue)
@@ -488,9 +493,16 @@ class MainActivity : AppCompatActivity() {
         lrwStore = LrwStore(File(filesDir, "lrw"), incognito = { store.isIncognito() }, mirror = db)
         JobApp.context = applicationContext
         activeBot = BotRules.resolveActive(db.bots(), BotPrefs.active(this))
-        memory = MemoryService(db, incognito = { store.isIncognito() }, botId = activeBot.id)
+        activeChannelId = ChannelPrefs.current(this)
+        if (store.isIncognito()) activeChannelId = ChannelRules.DEFAULT_ID
+        try {
+            db.ensureDefaultChannel(System.currentTimeMillis())
+            if (db.channel(activeChannelId) == null) { activeChannelId = ChannelRules.DEFAULT_ID; if (!store.isIncognito()) ChannelPrefs.set(this, activeChannelId) }
+        } catch (e: Exception) { activeChannelId = ChannelRules.DEFAULT_ID }
+        alarmEngine.activeChannelId = activeChannelId
+        memory = MemoryService(db, incognito = { store.isIncognito() }, botId = activeBot.id, channelId = activeChannelId)
         if (!store.isIncognito() && store.mode == Mode.NORMAL) {
-            try { memory.activeSessionId = db.ensureSession(activeBot.id, System.currentTimeMillis()) } catch (e: Exception) { }
+            try { memory.activeSessionId = db.ensureSessionInChannel(activeBot.id, activeChannelId, System.currentTimeMillis()) } catch (e: Exception) { }
         }
         GitHubSession.store = PrefsGitHubStore(this)
         GitHubSession.store?.let { DebugGitHubSeed.apply(this, it) }
@@ -764,7 +776,7 @@ class MainActivity : AppCompatActivity() {
                 val sched = RoutineScheduler(db, RoutineWorkManagerOps, abliterated = { store.isIncognito() })
                 kotlinx.coroutines.runBlocking { sched.save(r) }
             } else {
-                JobScheduler(db, WorkManagerOps, fastTest = debugJobFast()).schedule(whenText, what)
+                JobScheduler(db, WorkManagerOps, fastTest = debugJobFast()).also { it.channelId = activeChannelId }.schedule(whenText, what)
             }
         }
         JobBridge.permissionFn = { ensureJobNotificationPermission() }
@@ -2902,7 +2914,7 @@ class MainActivity : AppCompatActivity() {
     /** Pulls cards saved by a background run into the open chat. Never sends anything. */
     private fun syncDraftItemsFromDb() {
         if (store.mode != Mode.NORMAL || store.isIncognito() || isFinishing || isDestroyed) return
-        val cards = try { db.draftCardsFor(activeBot.id, memory.activeSessionId) } catch (e: Exception) { return }
+        val cards = try { db.draftCardsFor(activeBot.id, memory.activeSessionId, activeChannelId) } catch (e: Exception) { return }
         if (cards.isEmpty()) return
         var changed = false
         for (c in cards) {
@@ -2922,8 +2934,9 @@ class MainActivity : AppCompatActivity() {
 
     private fun draftSinkFor(botId: Long, sessionId: Long = 0L): (DraftCard) -> Unit = { card ->
         try {
-            val sid = if (card.sessionId > 0L) card.sessionId else if (sessionId > 0L) sessionId else db.ensureLatestSessionForBot(botId, System.currentTimeMillis())
-            val saved = card.copy(botId = botId, sessionId = sid)
+            val ch = activeChannelId
+            val sid = if (card.sessionId > 0L) card.sessionId else if (sessionId > 0L) sessionId else db.ensureLatestSessionForBot(botId, System.currentTimeMillis(), ch)
+            val saved = card.copy(botId = botId, sessionId = sid, channelId = ch)
             db.saveDraftCard(saved)
             SyncHooks.saved()
             runOnUiThread {
@@ -2935,7 +2948,7 @@ class MainActivity : AppCompatActivity() {
     private fun deliverPendingResults(targetId: Long = -1L) {
         if (store.isIncognito() || deliveringResults) return
         deliverPendingRoutineRuns()
-        val pending = db.pendingResults()
+        val pending = db.pendingResultsForChannel(activeChannelId)
         if (pending.isEmpty()) {
             if (targetId > 0) {
                 val r = db.result(targetId) ?: return
@@ -3125,7 +3138,7 @@ class MainActivity : AppCompatActivity() {
             val allBots = db.bots().filter { !it.archived }
             val waitingMenu = try { db.waitingApprovals() } catch (e: Exception) { emptyList() }
             val runsMenu = try { db.runs(30) } catch (e: Exception) { emptyList() }
-            val allSessions = try { db.sessions(false) } catch (e: Exception) { emptyList<ChatSession>() }
+            val allSessions = try { db.sessionsInChannel(activeChannelId, false) } catch (e: Exception) { emptyList<ChatSession>() }
             val sections = ChatOrgRules.organizeBots(allBots, includeHidden = false)
             list.addView(sectionTitle("Bots"))
             if (sections.isEmpty()) {
@@ -3881,10 +3894,11 @@ class MainActivity : AppCompatActivity() {
     private fun paletteItems(): List<CommandPaletteEntry> {
         val ab = store.isIncognito()
         val bots = if (ab) emptyList() else try { db.bots() } catch (e: Exception) { emptyList() }
-        val sessions = if (ab) emptyList() else try { db.sessions(false) } catch (e: Exception) { emptyList() }
+        val sessions = if (ab) emptyList() else try { db.sessionsInChannel(activeChannelId, false) } catch (e: Exception) { emptyList() }
         val skills = if (ab) emptyList() else try { db.allSkills() } catch (e: Exception) { emptyList() }
         val teams = if (ab) emptyList() else try { db.teams() } catch (e: Exception) { emptyList() }
-        return CommandPaletteRules.buildItems(bots, sessions, skills, teams, paletteScreens(), ab)
+        val channels = if (ab) emptyList() else try { db.channels() } catch (e: Exception) { emptyList() }
+        return CommandPaletteRules.buildItems(bots, sessions, skills, teams, paletteScreens(), ab, channels)
     }
 
     private fun openPalette() {
@@ -4060,6 +4074,11 @@ class MainActivity : AppCompatActivity() {
         closePalette()
         val id = entry.id
         when {
+            id.startsWith("channel:") -> {
+                if (store.isIncognito()) return
+                val chId = ChannelRules.idFromEntry(id) ?: return
+                switchChannel(chId)
+            }
             id.startsWith("bot:") -> {
                 if (store.isIncognito()) return
                 val botId = id.removePrefix("bot:").toLongOrNull() ?: return
@@ -4217,6 +4236,203 @@ class MainActivity : AppCompatActivity() {
         refreshOpenTasks()
     }
 
+    // ---- Piece 85: channels ----
+    private fun activeChannel(): Channel = runCatching { db.channel(activeChannelId) }.getOrNull() ?: Channel(ChannelRules.DEFAULT_ID, ChannelRules.DEFAULT_NAME)
+
+    private fun updateChannelButton() {
+        if (!::channelButton.isInitialized) return
+        val p = Palettes.forMode(store.mode)
+        val d = resources.displayMetrics.density
+        if (store.isIncognito()) {
+            channelButton.text = "Channels off"
+            channelButton.background = Ui.rounded(d, p.cardTop, p.cardStroke, 1f, 10f)
+            channelButton.setTextColor(p.textPrimary)
+            channelButton.contentDescription = ChannelRules.ABL_OFF
+        } else {
+            val ch = activeChannel()
+            channelButton.text = ch.name + " \u25be"
+            channelButton.background = Ui.gradient(d, 0xFFFFF7E6.toInt(), 0xFFFFF7E6.toInt(), 0xFF1F2A44.toInt(), 1f, 10f)
+            channelButton.setTextColor(0xFF1F2A44.toInt())
+            channelButton.contentDescription = "Channel: ${ch.name}. ${ChannelRules.VISIBILITY_LINE}"
+        }
+    }
+
+    private fun switchChannel(id: Long) {
+        if (store.isIncognito()) {
+            Toast.makeText(this, ChannelRules.ABL_OFF, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (busy) {
+            Toast.makeText(this, "Wait for the current task to finish first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val ch = runCatching { db.channel(id) }.getOrNull() ?: return
+        val now = System.currentTimeMillis()
+        closeInChatBrowser()
+        db.touchChannel(id, now)
+        activeChannelId = id
+        ChannelPrefs.set(this, id)
+        memory.activeChannelId = id
+        alarmEngine.activeChannelId = id
+        memory.activeSessionId = try { db.ensureSessionInChannel(activeBot.id, id, now) } catch (e: Exception) { 0L }
+        closeSideMenu()
+        loadActiveChat()
+        adapter.bind(store.items())
+        refreshOpenTasks()
+        updateBotTitle()
+        updateAlarmBanner()
+        Toast.makeText(this, "Switched to ${ch.name}. ${ChannelRules.VISIBILITY_LINE}", Toast.LENGTH_LONG).show()
+    }
+
+    private fun channelEditDialog(existing: Channel?) {
+        if (store.isIncognito()) return
+        val d = resources.displayMetrics.density
+        fun dpi(v: Int) = (v * d).toInt()
+        val navy = 0xFF1F2A44.toInt()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dpi(20), dpi(8), dpi(20), 0) }
+        box.addView(TextView(this).apply { text = "Channel name"; textSize = 12.5f; setTextColor(0xFF5B6478.toInt()) })
+        val name = EditText(this).apply {
+            hint = "Rook build"
+            setText(existing?.name ?: "")
+            isSingleLine = true
+            textSize = 15f
+            setTextColor(navy)
+        }
+        box.addView(name)
+        box.addView(TextView(this).apply { text = "About this channel (the bot sees this in every chat here)"; textSize = 12.5f; setTextColor(0xFF5B6478.toInt()); setPadding(0, dpi(10), 0, 0) })
+        val about = EditText(this).apply {
+            hint = "Short notes for the bot about this subject"
+            setText(existing?.instructions ?: "")
+            textSize = 15f
+            minLines = 3
+            maxLines = 6
+            setTextColor(navy)
+        }
+        box.addView(about)
+        val notice = TextView(this).apply {
+            text = if (existing == null) ChannelRules.SYNC_NOTE else "Chats, memory, drafted cards, follow-ups, alarms and scheduled runs in this channel never show in another channel."
+            textSize = 12f; setTextColor(0xFF5B6478.toInt()); setPadding(0, dpi(10), 0, 0)
+        }
+        box.addView(notice)
+        val dlg = android.app.AlertDialog.Builder(this)
+            .setTitle(if (existing == null) "New channel" else "Edit channel")
+            .setView(box)
+            .setPositiveButton("Save", null)
+            .setNegativeButton("Cancel", null)
+            .show()
+        dlg.getButton(android.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val rawName = name.text.toString()
+            val all = runCatching { db.channels() }.getOrDefault(emptyList())
+            val err = ChannelRules.validateName(rawName, all, existing?.id ?: -1L)
+            if (err.isNotEmpty()) { name.error = err; return@setOnClickListener }
+            val now = System.currentTimeMillis()
+            if (existing == null) {
+                val id = runCatching { db.createChannel(ChannelRules.cleanName(rawName), about.text.toString(), now) }.getOrDefault(ChannelRules.DEFAULT_ID)
+                dlg.dismiss()
+                if (id > 0L) switchChannel(id)
+            } else {
+                runCatching { db.updateChannel(existing.id, ChannelRules.cleanName(rawName), about.text.toString(), now) }
+                dlg.dismiss()
+                updateChannelButton()
+                if (existing.id == activeChannelId) {
+                    Toast.makeText(this, "Saved. The bot now sees: ${ChannelRules.aboutLine(activeChannel().copy(name = ChannelRules.cleanName(rawName), instructions = about.text.toString()))}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun openChannelsDialog() {
+        if (store.isIncognito()) {
+            Ui.bottomSheet(this, Palettes.forMode(store.mode), "Channels are off", ChannelRules.ABL_OFF + " Nothing is read or written in Abliterated mode.", "Got it")
+            return
+        }
+        val d = resources.displayMetrics.density
+        fun dpi(v: Int) = (v * d).toInt()
+        val cream = 0xFFFFF7E6.toInt()
+        val navy = 0xFF1F2A44.toInt()
+        val rowFill = 0xFFFFFDF7.toInt()
+        val badgeFill = 0xFFF1E2BF.toInt()
+        val dlg = Dialog(this)
+        val outer = FrameLayout(this).apply { setPadding(dpi(12), dpi(12), dpi(12), dpi(12)) }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.gradient(d, cream, cream, navy, 2f, 18f)
+            setPadding(dpi(12), dpi(10), dpi(12), dpi(10))
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(TextView(this).apply {
+            text = "Channels"; textSize = 18f; setTypeface(typeface, Typeface.BOLD); setTextColor(navy)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val close = TextView(this).apply {
+            text = "Close"; textSize = 14f; setTypeface(typeface, Typeface.BOLD); setTextColor(navy)
+            setPadding(dpi(10), dpi(8), dpi(4), dpi(8)); isClickable = true
+            contentDescription = "Close channels"
+            setOnClickListener { dlg.dismiss() }
+        }
+        header.addView(close)
+        card.addView(header)
+        val ch = activeChannel()
+        card.addView(TextView(this).apply {
+            text = "Active: ${ch.name}. ${ChannelRules.VISIBILITY_LINE}"
+            textSize = 12.5f; setTextColor(0xFF3A4660.toInt()); setPadding(0, dpi(2), 0, dpi(8))
+            tag = "channels_visibility"
+        })
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = true; clipToPadding = false }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val all = runCatching { db.channels() }.getOrDefault(emptyList())
+        for (item in ChannelRules.recentFirst(all)) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dpi(10), dpi(9), dpi(10), dpi(9))
+                background = Ui.gradient(d, rowFill, rowFill, navy, 1.25f, 12f)
+                isClickable = true
+                tag = "channel_row_${item.id}"
+                contentDescription = "Channel ${item.name}"
+                setOnClickListener { dlg.dismiss(); if (item.id != activeChannelId) switchChannel(item.id) else updateChannelButton() }
+            }
+            val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            top.addView(TextView(this).apply {
+                text = item.name; textSize = 15.5f; setTypeface(typeface, Typeface.BOLD); setTextColor(navy)
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val badge = if (item.id == activeChannelId) "Active" else if (item.lastUsedAt > 0L) "Recent" else ""
+            if (badge.isNotEmpty()) {
+                top.addView(TextView(this).apply {
+                    text = badge; textSize = 11f; setTypeface(typeface, Typeface.BOLD); setTextColor(navy)
+                    setPadding(dpi(7), dpi(2), dpi(7), dpi(2))
+                    background = Ui.rounded(d, badgeFill, navy, 1f, 10f)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dpi(6) })
+            }
+            row.addView(top)
+            row.addView(TextView(this).apply {
+                text = ChannelRules.aboutLine(item)
+                textSize = 12.5f; setTextColor(0xFF3A4660.toInt()); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, dpi(3), 0, 0)
+            })
+            list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpi(7) })
+        }
+        card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0).apply { weight = 1f; height = dpi(300) })
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dpi(8), 0, 0) }
+        fun actionButton(label: String, tag: String, click: () -> Unit): TextView = TextView(this).apply {
+            text = label; textSize = 13.5f; setTypeface(typeface, Typeface.BOLD); setTextColor(navy)
+            gravity = Gravity.CENTER; setPadding(dpi(10), dpi(10), dpi(10), dpi(10))
+            background = Ui.gradient(d, badgeFill, badgeFill, navy, 1.25f, 12f)
+            isClickable = true; this.tag = tag; contentDescription = label
+            setOnClickListener { click() }
+        }
+        val newBtn = actionButton("New channel", "channel_new") { dlg.dismiss(); channelEditDialog(null) }
+        val editBtn = actionButton("About this channel", "channel_edit") { dlg.dismiss(); channelEditDialog(activeChannel()) }
+        actions.addView(newBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dpi(4) })
+        actions.addView(editBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = dpi(4) })
+        card.addView(actions)
+        outer.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        dlg.setContentView(outer)
+        dlg.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0x99000000.toInt()))
+        dlg.show()
+        dlg.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    }
+
     /** Bottom bar New chat: fresh chat for the active bot. Saved past chats are kept. */
     private fun startNewChat() {
         if (busy) {
@@ -4255,8 +4471,9 @@ class MainActivity : AppCompatActivity() {
         if (botId != activeBot.id) {
             BotPrefs.setActive(this, botId)
             activeBot = activeBotNow()
-            memory = MemoryService(db, incognito = { store.isIncognito() }, botId = activeBot.id)
+            memory = MemoryService(db, incognito = { store.isIncognito() }, botId = activeBot.id, channelId = activeChannelId)
         }
+        if (runCatching { db.session(sessionId)?.channelId }.getOrNull() != activeChannelId) return
         memory.openSession(sessionId)
         loadActiveChat()
         adapter.notifyDataSetChanged()
@@ -4283,7 +4500,7 @@ class MainActivity : AppCompatActivity() {
                                 db.deleteSession(s.id)
                                 if (wasActive) {
                                     memory.activeSessionId = 0L
-                                    memory.activeSessionId = db.ensureSession(activeBot.id, System.currentTimeMillis())
+                                    memory.activeSessionId = db.ensureSessionInChannel(activeBot.id, activeChannelId, System.currentTimeMillis())
                                     loadActiveChat()
                                     adapter.notifyDataSetChanged()
                                     updateBotTitle()
@@ -4326,7 +4543,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openChatsDialog() {
-        val sessions = runCatching { db.sessions(false) }.getOrDefault(emptyList())
+        val sessions = runCatching { db.sessionsInChannel(activeChannelId, false) }.getOrDefault(emptyList())
         val ctx = this
         val list = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), dp(8)) }
         val now = System.currentTimeMillis()
@@ -4435,13 +4652,13 @@ class MainActivity : AppCompatActivity() {
         store.history().clear()
         store.items().clear()
         if (!store.isIncognito() && memory.activeSessionId <= 0L) {
-            try { memory.activeSessionId = db.ensureSession(activeBot.id, System.currentTimeMillis()) } catch (e: Exception) { }
+            try { memory.activeSessionId = db.ensureSessionInChannel(activeBot.id, activeChannelId, System.currentTimeMillis()) } catch (e: Exception) { }
         }
         if (!store.isIncognito() && memory.activeSessionId > 0L) { try { db.markSessionRead(memory.activeSessionId) } catch (e: Exception) { } }
         adapter.findQuery = ""
         val saved = memory.recentMessages(40)
         val draftCards = if (!store.isIncognito() && store.mode == Mode.NORMAL) {
-            try { db.draftCardsFor(activeBot.id, memory.activeSessionId) } catch (e: Exception) { emptyList() }
+            try { db.draftCardsFor(activeBot.id, memory.activeSessionId, activeChannelId) } catch (e: Exception) { emptyList() }
         } else emptyList()
         if (saved.isEmpty() && draftCards.isEmpty()) {
             val hi = if (activeBot.id == BotRules.ROOK_ID) greeting
@@ -4497,8 +4714,8 @@ class MainActivity : AppCompatActivity() {
         val wanted = BotRules.resolveActive(db.bots(), BotPrefs.active(this))
         if (wanted.id != activeBot.id && !busy && !store.isIncognito()) {
             activeBot = wanted
-            memory = MemoryService(db, incognito = { store.isIncognito() }, botId = activeBot.id)
-            if (!store.isIncognito()) { try { memory.activeSessionId = db.ensureSession(activeBot.id, System.currentTimeMillis()) } catch (e: Exception) { } }
+            memory = MemoryService(db, incognito = { store.isIncognito() }, botId = activeBot.id, channelId = activeChannelId)
+            if (!store.isIncognito()) { try { memory.activeSessionId = db.ensureSessionInChannel(activeBot.id, activeChannelId, System.currentTimeMillis()) } catch (e: Exception) { } }
             loadActiveChat()
             adapter.bind(store.items())
             refreshOpenTasks()
@@ -4520,6 +4737,7 @@ class MainActivity : AppCompatActivity() {
         val sess = if (store.isIncognito()) null else runCatching { memory.currentSession() }.getOrNull()
         val suffix = if (sess != null && sess.title.isNotBlank() && sess.title != "New chat") " · ${sess.title}" else ""
         titleText.text = if (store.isIncognito()) "Rook" else activeBot.name + suffix
+        updateChannelButton()
         updateModelText()
         if (::botAvatarText.isInitialized) {
             val p = Palettes.forMode(store.mode)
@@ -5261,7 +5479,7 @@ class MainActivity : AppCompatActivity() {
                             val target = db.bot(piece.targetBotId) ?: throw IllegalStateException("Bot ${piece.targetName} is no longer active.")
                             if (target.archived) throw IllegalStateException("Bot ${target.name} is archived.")
                             if (store.mode != Mode.NORMAL || store.isIncognito()) throw IllegalStateException("Abliterated mode never runs handed-out pieces.")
-                            val targetMemory = MemoryService(db, incognito = { store.isIncognito() }, botId = target.id)
+                            val targetMemory = MemoryService(db, incognito = { store.isIncognito() }, botId = target.id, channelId = activeChannelId)
                             val givenText = StringBuilder(piece.text)
                             for (name in piece.files) {
                                 if (!DelegationRules.isTextFile(name)) continue

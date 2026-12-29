@@ -5,8 +5,8 @@ import java.util.Date
 import java.util.Locale
 import org.json.JSONObject
 
-data class Fact(val id: Long, val text: String, val learnedAt: Long, val source: String)
-data class TaskItem(val id: Long, val text: String, val status: String, val done: String, val updatedAt: Long)
+data class Fact(val id: Long, val text: String, val learnedAt: Long, val source: String, val channelId: Long = ChannelRules.DEFAULT_ID)
+data class TaskItem(val id: Long, val text: String, val status: String, val done: String, val updatedAt: Long, val channelId: Long = ChannelRules.DEFAULT_ID)
 data class Note(val id: Long, val text: String, val createdAt: Long)
 
 object TaskStatus {
@@ -40,6 +40,22 @@ interface MemoryBackend {
     fun recentMessagesFor(botId: Long, limit: Int): List<ChatMessage> = recentMessages(limit)
     fun recentMessagesInSession(sessionId: Long, limit: Int): List<ChatMessage> = emptyList()
 
+    // Piece 85: channels. Defaults keep older fakes working with one Main channel.
+    fun channels(): List<Channel> = listOf(Channel(ChannelRules.DEFAULT_ID, ChannelRules.DEFAULT_NAME))
+    fun channel(id: Long): Channel? = channels().firstOrNull { it.id == id }
+    fun ensureDefaultChannel(at: Long): Long = ChannelRules.DEFAULT_ID
+    fun createChannel(name: String, instructions: String, at: Long): Long = ChannelRules.DEFAULT_ID
+    fun updateChannel(id: Long, name: String, instructions: String, at: Long): Boolean = false
+    fun touchChannel(id: Long, at: Long) {}
+    fun addFactForChannel(botId: Long, channelId: Long, text: String, source: String, at: Long): Long = addFactFor(botId, text, source, at)
+    fun factsForChannel(botId: Long, channelId: Long): List<Fact> = factsFor(botId)
+    fun addTaskForChannel(botId: Long, channelId: Long, text: String, at: Long): Long = addTaskFor(botId, text, at)
+    fun openTasksForChannel(botId: Long, channelId: Long): List<TaskItem> = openTasksFor(botId)
+    fun sessionsInChannel(channelId: Long, includeHidden: Boolean = false): List<ChatSession> = sessions(includeHidden)
+    fun ensureSessionInChannel(botId: Long, channelId: Long, at: Long): Long = ensureSession(botId, at)
+    fun createSessionInChannel(botId: Long, channelId: Long, title: String, at: Long): Long = createSession(botId, title, at)
+    fun recentMessagesForChannel(botId: Long, channelId: Long, limit: Int): List<ChatMessage> = recentMessagesFor(botId, limit)
+
     // Piece 74: named chat sessions and bot sidebar organisation. Defaults keep older fakes working.
     fun sessions(includeHidden: Boolean = false): List<ChatSession> = emptyList()
     fun session(id: Long): ChatSession? = null
@@ -66,10 +82,10 @@ interface MemoryBackend {
 }
 
 class InMemoryBackend : MemoryBackend {
-    private data class StoredFact(val id: Long, val text: String, val source: String, val at: Long)
-    private data class StoredTask(val id: Long, var text: String, var status: String, var done: String, var at: Long)
+    private data class StoredFact(val id: Long, val text: String, val source: String, val at: Long, val channelId: Long = ChannelRules.DEFAULT_ID)
+    private data class StoredTask(val id: Long, var text: String, var status: String, var done: String, var at: Long, val channelId: Long = ChannelRules.DEFAULT_ID)
     private data class StoredMessage(val role: String, val content: String, val sessionId: Long = 0L)
-    private data class StoredSession(val id: Long, val botId: Long, var title: String, var pinned: Boolean = false, var hidden: Boolean = false, var unread: Int = 0, val createdAt: Long, var updatedAt: Long, var lastLine: String = "")
+    private data class StoredSession(val id: Long, val botId: Long, var title: String, var pinned: Boolean = false, var hidden: Boolean = false, var unread: Int = 0, val createdAt: Long, var updatedAt: Long, var lastLine: String = "", val channelId: Long = ChannelRules.DEFAULT_ID)
     private data class StoredNote(val id: Long, val text: String, val at: Long)
 
     private val factList = mutableListOf<StoredFact>()
@@ -81,31 +97,66 @@ class InMemoryBackend : MemoryBackend {
     private var factSeq = 0L
     private var taskSeq = 0L
     private var noteSeq = 0L
+    private val channelList = mutableListOf(Channel(ChannelRules.DEFAULT_ID, ChannelRules.DEFAULT_NAME))
+    private var channelSeq = 1L
 
-    override fun addFact(text: String, source: String, at: Long): Long {
+    override fun channels(): List<Channel> = ChannelRules.recentFirst(channelList.map { it.copy() })
+    override fun channel(id: Long): Channel? = channelList.firstOrNull { it.id == id }?.copy()
+    override fun ensureDefaultChannel(at: Long): Long { if (channelList.none { it.id == ChannelRules.DEFAULT_ID }) channelList.add(Channel(ChannelRules.DEFAULT_ID, ChannelRules.DEFAULT_NAME, createdAt = at, updatedAt = at)); return ChannelRules.DEFAULT_ID }
+    override fun createChannel(name: String, instructions: String, at: Long): Long {
+        val clean = ChannelRules.cleanName(name).ifBlank { ChannelRules.DEFAULT_NAME }
+        if (channelList.any { it.name.equals(clean, true) }) return ChannelRules.DEFAULT_ID
+        val id = ++channelSeq
+        channelList.add(Channel(id, clean, ChannelRules.cleanAbout(instructions), at, at, 0L))
+        return id
+    }
+    override fun updateChannel(id: Long, name: String, instructions: String, at: Long): Boolean {
+        val i = channelList.indexOfFirst { it.id == id }
+        if (i < 0) return false
+        val cur = channelList[i]
+        val clean = ChannelRules.cleanName(name).ifBlank { cur.name }
+        channelList[i] = cur.copy(name = clean, instructions = ChannelRules.cleanAbout(instructions), updatedAt = at)
+        return true
+    }
+    override fun touchChannel(id: Long, at: Long) {
+        val i = channelList.indexOfFirst { it.id == id }
+        if (i >= 0) channelList[i] = channelList[i].copy(lastUsedAt = at, updatedAt = maxOf(channelList[i].updatedAt, at))
+    }
+
+    override fun addFact(text: String, source: String, at: Long): Long = addFactForChannel(BotRules.ROOK_ID, ChannelRules.DEFAULT_ID, text, source, at)
+    override fun addFactFor(botId: Long, text: String, source: String, at: Long): Long = addFactForChannel(botId, ChannelRules.DEFAULT_ID, text, source, at)
+    override fun addFactForChannel(botId: Long, channelId: Long, text: String, source: String, at: Long): Long {
         val id = ++factSeq
-        factList.add(StoredFact(id, text, source, at))
+        factList.add(StoredFact(id, text, source, at, channelId))
         return id
     }
 
-    override fun facts(): List<Fact> =
-        factList.sortedWith(compareByDescending<StoredFact> { it.at }.thenByDescending { it.id })
-            .map { Fact(it.id, it.text, it.at, it.source) }
+    override fun facts(): List<Fact> = factsForChannel(BotRules.ROOK_ID, ChannelRules.DEFAULT_ID)
+    override fun factsFor(botId: Long): List<Fact> = factsForChannel(botId, ChannelRules.DEFAULT_ID)
+    override fun factsForChannel(botId: Long, channelId: Long): List<Fact> =
+        factList.filter { it.channelId == channelId && (botId <= 0L || true) }
+            .filter { it.text.isNotBlank() }
+            .sortedWith(compareByDescending<StoredFact> { it.at }.thenByDescending { it.id })
+            .map { Fact(it.id, it.text, it.at, it.source, it.channelId) }
 
     override fun deleteFact(id: Long) {
         factList.removeAll { it.id == id }
     }
 
-    override fun addTask(text: String, at: Long): Long {
+    override fun addTask(text: String, at: Long): Long = addTaskForChannel(BotRules.ROOK_ID, ChannelRules.DEFAULT_ID, text, at)
+    override fun addTaskFor(botId: Long, text: String, at: Long): Long = addTaskForChannel(botId, ChannelRules.DEFAULT_ID, text, at)
+    override fun addTaskForChannel(botId: Long, channelId: Long, text: String, at: Long): Long {
         val id = ++taskSeq
-        taskList.add(StoredTask(id, text, TaskStatus.OPEN, "", at))
+        taskList.add(StoredTask(id, text, TaskStatus.OPEN, "", at, channelId))
         return id
     }
 
-    override fun openTasks(): List<TaskItem> =
-        taskList.filter { TaskStatus.isOpen(it.status) }
+    override fun openTasks(): List<TaskItem> = openTasksForChannel(BotRules.ROOK_ID, ChannelRules.DEFAULT_ID)
+    override fun openTasksFor(botId: Long): List<TaskItem> = openTasksForChannel(botId, ChannelRules.DEFAULT_ID)
+    override fun openTasksForChannel(botId: Long, channelId: Long): List<TaskItem> =
+        taskList.filter { TaskStatus.isOpen(it.status) && it.channelId == channelId }
             .sortedWith(compareByDescending<StoredTask> { it.at }.thenByDescending { it.id })
-            .map { TaskItem(it.id, it.text, it.status, it.done, it.at) }
+            .map { TaskItem(it.id, it.text, it.status, it.done, it.at, it.channelId) }
 
     override fun updateTask(id: Long, status: String, done: String, at: Long) {
         val t = taskList.firstOrNull { it.id == id } ?: return
@@ -136,20 +187,30 @@ class InMemoryBackend : MemoryBackend {
     override fun sessions(includeHidden: Boolean): List<ChatSession> = sessionList
         .filter { includeHidden || !it.hidden }
         .sortedWith(compareByDescending<StoredSession> { it.pinned }.thenByDescending { it.updatedAt }.thenByDescending { it.id })
-        .map { ChatSession(it.id, it.botId, it.title, it.pinned, it.hidden, it.unread, it.createdAt, it.updatedAt, it.lastLine) }
+        .map { ChatSession(it.id, it.botId, it.title, it.pinned, it.hidden, it.unread, it.createdAt, it.updatedAt, it.lastLine, it.channelId) }
 
-    override fun session(id: Long): ChatSession? = sessionList.firstOrNull { it.id == id }?.let { ChatSession(it.id, it.botId, it.title, it.pinned, it.hidden, it.unread, it.createdAt, it.updatedAt, it.lastLine) }
+    override fun session(id: Long): ChatSession? = sessionList.firstOrNull { it.id == id }?.let { ChatSession(it.id, it.botId, it.title, it.pinned, it.hidden, it.unread, it.createdAt, it.updatedAt, it.lastLine, it.channelId) }
 
-    override fun ensureSession(botId: Long, at: Long): Long {
-        val existing = sessionList.filter { it.botId == botId && !it.hidden }.maxByOrNull { it.updatedAt }
+    override fun ensureSession(botId: Long, at: Long): Long = ensureSessionInChannel(botId, ChannelRules.DEFAULT_ID, at)
+    override fun ensureSessionInChannel(botId: Long, channelId: Long, at: Long): Long {
+        val existing = sessionList.filter { it.botId == botId && it.channelId == channelId && !it.hidden }.maxByOrNull { it.updatedAt }
         if (existing != null) return existing.id
-        return createSession(botId, "New chat", at)
+        return createSessionInChannel(botId, channelId, "New chat", at)
     }
 
-    override fun createSession(botId: Long, title: String, at: Long): Long {
+    override fun createSession(botId: Long, title: String, at: Long): Long = createSessionInChannel(botId, ChannelRules.DEFAULT_ID, title, at)
+    override fun createSessionInChannel(botId: Long, channelId: Long, title: String, at: Long): Long {
         val id = ++sessionSeq
-        sessionList.add(StoredSession(id, botId, title.ifBlank { "New chat" }, false, false, 0, at, at))
+        sessionList.add(StoredSession(id, botId, title.ifBlank { "New chat" }, false, false, 0, at, at, "", channelId))
         return id
+    }
+    override fun sessionsInChannel(channelId: Long, includeHidden: Boolean): List<ChatSession> = sessionList
+        .filter { it.channelId == channelId && (includeHidden || !it.hidden) }
+        .sortedWith(compareByDescending<StoredSession> { it.pinned }.thenByDescending { it.updatedAt }.thenByDescending { it.id })
+        .map { ChatSession(it.id, it.botId, it.title, it.pinned, it.hidden, it.unread, it.createdAt, it.updatedAt, it.lastLine, it.channelId) }
+    override fun recentMessagesForChannel(botId: Long, channelId: Long, limit: Int): List<ChatMessage> {
+        val ids = sessionList.filter { it.botId == botId && it.channelId == channelId }.map { it.id }.toSet()
+        return messageList.filter { it.sessionId in ids }.takeLast(limit).map { ChatMessage(it.role, it.content) }
     }
 
     override fun renameSession(id: Long, title: String, at: Long) { sessionList.firstOrNull { it.id == id }?.let { it.title = title.trim().take(ChatOrgRules.MAX_TITLE).ifBlank { "New chat" }; it.updatedAt = at } }
@@ -203,10 +264,13 @@ class MemoryService(
     private val backend: MemoryBackend,
     private val incognito: () -> Boolean = { false },
     val botId: Long = BotRules.ROOK_ID,
+    channelId: Long = ChannelRules.DEFAULT_ID,
     private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
     /** Piece 74: the session that new messages go into. 0 means the active chat is not session-scoped yet. */
     var activeSessionId: Long = 0L
+    /** Piece 85: the channel this service reads and writes. Always Main unless the UI switches. */
+    var activeChannelId: Long = channelId.takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID
 
     fun isIncognito(): Boolean = incognito()
 
@@ -263,13 +327,15 @@ class MemoryService(
         return saved
     }
 
+    private fun channelKey(): Long = activeChannelId.takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID
+
     fun remember(text: String, source: String = "chat"): String {
         if (incognito()) return "Not saved: incognito mode writes nothing to memory."
         val clean = text.trim().replace(Regex("\\s+"), " ").take(MAX_FACT_CHARS)
         if (clean.isEmpty()) return "Nothing to remember: the text was empty."
-        val existing = backend.factsFor(botId).firstOrNull { it.text.equals(clean, ignoreCase = true) }
+        val existing = backend.factsForChannel(botId, channelKey()).firstOrNull { it.text.equals(clean, ignoreCase = true) }
         if (existing != null) return "Already remembered: $clean"
-        backend.addFactFor(botId, clean, source, clock())
+        backend.addFactForChannel(botId, channelKey(), clean, source, clock())
         SyncHooks.saved()
         return "Remembered: $clean"
     }
@@ -277,7 +343,7 @@ class MemoryService(
     fun recall(query: String): List<String> {
         if (incognito()) return emptyList()
         val q = tokens(query).distinct()
-        val ranked = rankFacts(backend.factsFor(botId), query)
+        val ranked = rankFacts(backend.factsForChannel(botId, channelKey()), query)
         val hits = if (q.isEmpty()) ranked else ranked.filter { f -> tokens(f.text).any { it in q } }
         return hits.take(RECALL_LIMIT).map { it.text }
     }
@@ -289,10 +355,11 @@ class MemoryService(
         return hits.joinToString("\n") { "- $it" }
     }
 
-    fun facts(): List<Fact> = if (incognito()) emptyList() else backend.factsFor(botId)
+    fun facts(): List<Fact> = if (incognito()) emptyList() else backend.factsForChannel(botId, channelKey())
 
     fun deleteFact(id: Long): Boolean {
         if (incognito()) return false
+        if (backend.factsForChannel(botId, channelKey()).none { it.id == id }) return false
         backend.deleteFact(id)
         SyncHooks.saved()
         return true
@@ -303,7 +370,7 @@ class MemoryService(
         if (incognito()) return null
         val clean = text.trim()
         if (clean.isEmpty()) return null
-        return backend.addTaskFor(botId, clean.take(MAX_TASK_CHARS), clock())
+        return backend.addTaskForChannel(botId, channelKey(), clean.take(MAX_TASK_CHARS), clock())
     }
 
     fun touchTask(id: Long?, status: String, step: String) {
@@ -316,25 +383,25 @@ class MemoryService(
         backend.updateTask(id, status, summary.take(300), clock())
     }
 
-    fun openTasks(): List<TaskItem> = if (incognito()) emptyList() else backend.openTasksFor(botId)
+    fun openTasks(): List<TaskItem> = if (incognito()) emptyList() else backend.openTasksForChannel(botId, channelKey())
 
     fun saveMessage(role: String, content: String) {
         if (incognito()) return
         var sid = activeSessionId
-        if (sid <= 0L) { sid = backend.ensureSession(botId, clock()); activeSessionId = sid }
+        if (sid <= 0L) { sid = backend.ensureSessionInChannel(botId, channelKey(), clock()); activeSessionId = sid }
         backend.addMessageForSession(botId, sid, role, content.take(MAX_MESSAGE_CHARS), clock())
     }
 
     fun recentMessages(limit: Int = 40): List<ChatMessage> =
         if (incognito()) emptyList()
         else if (activeSessionId > 0L) backend.recentMessagesInSession(activeSessionId, limit)
-        else backend.recentMessagesFor(botId, limit)
+        else backend.recentMessagesForChannel(botId, channelKey(), limit)
 
-    fun sessions(includeHidden: Boolean = false): List<ChatSession> = if (incognito()) emptyList() else backend.sessions(includeHidden)
+    fun sessions(includeHidden: Boolean = false): List<ChatSession> = if (incognito()) emptyList() else backend.sessionsInChannel(channelKey(), includeHidden)
     fun currentSession(): ChatSession? = if (incognito() || activeSessionId <= 0L) null else backend.session(activeSessionId)
     fun newSession(): Long {
         if (incognito()) return 0L
-        val id = backend.createSession(botId, "New chat", clock())
+        val id = backend.createSessionInChannel(botId, channelKey(), "New chat", clock())
         activeSessionId = id
         return id
     }
@@ -351,10 +418,10 @@ class MemoryService(
     /** One short line per session so a new session can catch up fast. */
     fun logSession() {
         if (incognito()) return
-        val msgs = backend.recentMessagesFor(botId, 1000)
+        val msgs = backend.recentMessagesForChannel(botId, channelKey(), 1000)
         if (msgs.isEmpty()) return
         val lastUser = msgs.lastOrNull { it.role == "user" }?.content?.replace(Regex("\\s+"), " ")?.take(80) ?: ""
-        val open = backend.openTasksFor(botId).size
+        val open = backend.openTasksForChannel(botId, channelKey()).size
         val line = "Session: ${msgs.size} messages, $open open task(s), last ask: $lastUser"
         backend.addNote(line, clock())
     }
@@ -362,19 +429,21 @@ class MemoryService(
     /** System prompt addition for the start of every turn. Empty in incognito mode. */
     fun promptBlock(query: String): String {
         if (incognito()) return ""
-        val facts = rankFacts(backend.factsFor(botId), query).take(PROMPT_FACTS)
-        val tasks = backend.openTasksFor(botId).take(PROMPT_TASKS)
-        if (facts.isEmpty() && tasks.isEmpty()) return ""
+        val facts = rankFacts(backend.factsForChannel(botId, channelKey()), query).take(PROMPT_FACTS)
+        val tasks = backend.openTasksForChannel(botId, channelKey()).take(PROMPT_TASKS)
+        val channel = backend.channel(channelKey()) ?: Channel(ChannelRules.DEFAULT_ID, ChannelRules.DEFAULT_NAME)
         val sb = StringBuilder()
+        val hasChannelBlock = channel.id != ChannelRules.DEFAULT_ID || channel.instructions.isNotBlank()
+        if (hasChannelBlock) sb.append(ChannelRules.promptBlock(channel)).append('\n')
         if (facts.isNotEmpty()) {
-            sb.append("What you remember about Corbin (most relevant first):\n")
+            sb.append(if (hasChannelBlock) "What you remember in this channel (most relevant first):\n" else "What you remember about Corbin (most relevant first):\n")
             for (f in facts) {
                 sb.append("- ").append(f.text)
                 sb.append(" (learned ").append(day(f.learnedAt)).append(", from ").append(f.source).append(")\n")
             }
         }
         if (tasks.isNotEmpty()) {
-            sb.append("Open tasks from earlier (not finished yet):\n")
+            sb.append(if (hasChannelBlock) "Open tasks from this channel (not finished yet):\n" else "Open tasks from earlier (not finished yet):\n")
             for (t in tasks) {
                 sb.append("- [").append(t.status).append("] ").append(t.text)
                 if (t.done.isNotBlank()) sb.append(" (last step: ").append(t.done).append(")")

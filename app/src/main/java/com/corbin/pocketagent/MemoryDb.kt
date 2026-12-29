@@ -13,8 +13,9 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     private val appContext = context.applicationContext
 
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE facts (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, learned_at INTEGER NOT NULL, source TEXT NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1)")
-        db.execSQL("CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, status TEXT NOT NULL, done TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1)")
+        db.execSQL("CREATE TABLE facts (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, learned_at INTEGER NOT NULL, source TEXT NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1, channel_id INTEGER NOT NULL DEFAULT 1)")
+        db.execSQL("CREATE TABLE tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, status TEXT NOT NULL, done TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1, channel_id INTEGER NOT NULL DEFAULT 1)")
+        createChannelsTable(db)
         db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, created_at INTEGER NOT NULL)")
         createJobs(db)
@@ -36,6 +37,17 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createDraftCardsTable(db)
         createMachinesTable(db)
         createHandoffsTable(db)
+    }
+
+    /** Piece 85: channels plus scoped rows. Old rows move to Main (id 1) with their ids kept. */
+    private fun createChannelsTable(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS channels (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, instructions TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, last_used_at INTEGER NOT NULL DEFAULT 0)")
+        val now = System.currentTimeMillis()
+        db.execSQL("INSERT OR IGNORE INTO channels (id, name, instructions, created_at, updated_at, last_used_at) VALUES (1, 'Main', '', ?, ?, 0)", arrayOf<Any>(now, now))
+    }
+
+    private fun addChannelColumn(db: SQLiteDatabase, table: String) {
+        try { db.execSQL("ALTER TABLE $table ADD COLUMN channel_id INTEGER NOT NULL DEFAULT 1") } catch (e: Exception) { }
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -188,6 +200,25 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
                 )
             } catch (e: Exception) { }
         }
+        // Piece 85: channels. Every old row lands in Main (id 1), ids and history stay.
+        if (oldVersion < 37) {
+            createChannelsTable(db)
+            addChannelColumn(db, "facts")
+            addChannelColumn(db, "tasks")
+            addChannelColumn(db, "chat_sessions")
+            addChannelColumn(db, "draft_cards")
+            addChannelColumn(db, "follow_ups")
+            addChannelColumn(db, "scheduled_jobs")
+            addChannelColumn(db, "job_results")
+            addChannelColumn(db, "routine_runs")
+            db.execSQL("UPDATE facts SET channel_id = 1 WHERE channel_id IS NULL OR channel_id = 0")
+            db.execSQL("UPDATE tasks SET channel_id = 1 WHERE channel_id IS NULL OR channel_id = 0")
+            db.execSQL("UPDATE chat_sessions SET channel_id = 1 WHERE channel_id IS NULL OR channel_id = 0")
+            db.execSQL("UPDATE draft_cards SET channel_id = 1 WHERE channel_id IS NULL OR channel_id = 0")
+            db.execSQL("UPDATE follow_ups SET channel_id = 1 WHERE channel_id IS NULL OR channel_id = 0")
+            db.execSQL("UPDATE scheduled_jobs SET channel_id = 1 WHERE channel_id IS NULL OR channel_id = 0")
+            db.execSQL("UPDATE job_results SET channel_id = 1 WHERE channel_id IS NULL OR channel_id = 0")
+        }
         // Piece 79: per-connector account lists. Old single-account fields stay where they are.
         if (oldVersion < 32) createConnectorAccountsTable(db)
         // Piece 80: per-bot model and provider allowlists. Empty means the global list and every provider.
@@ -211,7 +242,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         db.execSQL("CREATE TABLE IF NOT EXISTS bots (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, job TEXT NOT NULL DEFAULT '', color TEXT NOT NULL DEFAULT 'blue', archived INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, notify INTEGER NOT NULL DEFAULT 1, lead INTEGER NOT NULL DEFAULT 0, model TEXT NOT NULL DEFAULT '', deny_apps TEXT NOT NULL DEFAULT '', deny_vault TEXT NOT NULL DEFAULT '', deny_tools TEXT NOT NULL DEFAULT '', instructions TEXT NOT NULL DEFAULT '', paused INTEGER NOT NULL DEFAULT 0, auto_review TEXT NOT NULL DEFAULT 'off', follow_up_auto_send INTEGER NOT NULL DEFAULT 0, peer_open INTEGER NOT NULL DEFAULT 1, section TEXT NOT NULL DEFAULT 'Bots', pinned INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, bot_order INTEGER NOT NULL DEFAULT 0, always_allow TEXT NOT NULL DEFAULT '', allowed_models TEXT NOT NULL DEFAULT '', allowed_providers TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE TABLE IF NOT EXISTS skills (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL, when_to_use TEXT NOT NULL DEFAULT '', steps TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS bot_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL, session_id INTEGER NOT NULL DEFAULT 0)")
-        db.execSQL("CREATE TABLE IF NOT EXISTS chat_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, title TEXT NOT NULL DEFAULT 'New chat', pinned INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS chat_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, title TEXT NOT NULL DEFAULT 'New chat', pinned INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, unread INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, channel_id INTEGER NOT NULL DEFAULT 1)")
         db.execSQL("CREATE TABLE IF NOT EXISTS group_threads (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, bot_ids TEXT NOT NULL, created_at INTEGER NOT NULL, everyone_replies INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE TABLE IF NOT EXISTS group_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, thread_id INTEGER NOT NULL, bot_id INTEGER NOT NULL DEFAULT 0, sender_name TEXT NOT NULL, color TEXT NOT NULL DEFAULT 'blue', text TEXT NOT NULL, is_user INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE TABLE IF NOT EXISTS file_meta (name TEXT PRIMARY KEY, bot_id INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)")
@@ -229,7 +260,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     /** Piece 81: chat draft, sent, discarded and secret cards. No secret value is ever stored here. */
     private fun createDraftCardsTable(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS draft_cards (id TEXT PRIMARY KEY, bot_id INTEGER NOT NULL DEFAULT 1, session_id INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', target TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', action_json TEXT NOT NULL DEFAULT '{}', receipt TEXT NOT NULL DEFAULT '', hint TEXT NOT NULL DEFAULT '', raw TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS draft_cards (id TEXT PRIMARY KEY, bot_id INTEGER NOT NULL DEFAULT 1, session_id INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', target TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', action_json TEXT NOT NULL DEFAULT '{}', receipt TEXT NOT NULL DEFAULT '', hint TEXT NOT NULL DEFAULT '', raw TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, channel_id INTEGER NOT NULL DEFAULT 1)")
     }
 
     private fun createTeamsTables(db: SQLiteDatabase) {
@@ -366,34 +397,38 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     private fun createJobs(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS scheduled_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, unique_name TEXT NOT NULL UNIQUE, when_text TEXT NOT NULL, what_text TEXT NOT NULL, run_at INTEGER NOT NULL, periodic INTEGER NOT NULL, interval_minutes INTEGER NOT NULL, next_run_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)")
-        db.execSQL("CREATE TABLE IF NOT EXISTS job_results (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL, job_text TEXT NOT NULL, result_text TEXT NOT NULL, created_at INTEGER NOT NULL, delivered INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS scheduled_jobs (id INTEGER PRIMARY KEY AUTOINCREMENT, unique_name TEXT NOT NULL UNIQUE, when_text TEXT NOT NULL, what_text TEXT NOT NULL, run_at INTEGER NOT NULL, periodic INTEGER NOT NULL, interval_minutes INTEGER NOT NULL, next_run_at INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL, channel_id INTEGER NOT NULL DEFAULT 1)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS job_results (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL, job_text TEXT NOT NULL, result_text TEXT NOT NULL, created_at INTEGER NOT NULL, delivered INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, channel_id INTEGER NOT NULL DEFAULT 1)")
     }
 
-    override fun addJob(uniqueName: String, whenText: String, what: String, runAt: Long, periodic: Boolean, intervalMinutes: Long, nextRunAt: Long, at: Long): Long {
+    override fun addJob(uniqueName: String, whenText: String, what: String, runAt: Long, periodic: Boolean, intervalMinutes: Long, nextRunAt: Long, at: Long): Long = addJobForChannel(uniqueName, whenText, what, runAt, periodic, intervalMinutes, nextRunAt, at, ChannelRules.DEFAULT_ID)
+
+    private fun readJob(c: Cursor): ScheduledJob = ScheduledJob(
+        c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getLong(4),
+        c.getInt(5) != 0, c.getLong(6), c.getLong(7), c.getInt(8) != 0, c.getLong(9), c.getLong(10)
+    )
+
+    override fun addJobForChannel(uniqueName: String, whenText: String, what: String, runAt: Long, periodic: Boolean, intervalMinutes: Long, nextRunAt: Long, at: Long, channelId: Long): Long {
         val v = ContentValues().apply {
             put("unique_name", uniqueName); put("when_text", whenText); put("what_text", what)
             put("run_at", runAt); put("periodic", if (periodic) 1 else 0); put("interval_minutes", intervalMinutes)
-            put("next_run_at", nextRunAt); put("active", 1); put("created_at", at)
+            put("next_run_at", nextRunAt); put("active", 1); put("created_at", at); put("channel_id", channelId.takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID)
         }
         return writableDatabase.insert("scheduled_jobs", null, v)
     }
 
-    private fun readJob(c: Cursor): ScheduledJob = ScheduledJob(
-        c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getLong(4),
-        c.getInt(5) != 0, c.getLong(6), c.getLong(7), c.getInt(8) != 0, c.getLong(9)
-    )
+    override fun activeJobs(): List<ScheduledJob> = activeJobsForChannel(ChannelRules.DEFAULT_ID)
 
-    override fun activeJobs(): List<ScheduledJob> {
+    override fun activeJobsForChannel(channelId: Long): List<ScheduledJob> {
         val out = mutableListOf<ScheduledJob>()
-        readableDatabase.query("scheduled_jobs", arrayOf("id", "unique_name", "when_text", "what_text", "run_at", "periodic", "interval_minutes", "next_run_at", "active", "created_at"), "active = 1", null, null, null, "created_at DESC, id DESC").use { c ->
+        readableDatabase.query("scheduled_jobs", arrayOf("id", "unique_name", "when_text", "what_text", "run_at", "periodic", "interval_minutes", "next_run_at", "active", "created_at", "channel_id"), "active = 1 AND channel_id = ?", arrayOf(channelId.toString()), null, null, "created_at DESC, id DESC").use { c ->
             while (c.moveToNext()) out.add(readJob(c))
         }
         return out
     }
 
     override fun job(id: Long): ScheduledJob? {
-        readableDatabase.query("scheduled_jobs", arrayOf("id", "unique_name", "when_text", "what_text", "run_at", "periodic", "interval_minutes", "next_run_at", "active", "created_at"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
+        readableDatabase.query("scheduled_jobs", arrayOf("id", "unique_name", "when_text", "what_text", "run_at", "periodic", "interval_minutes", "next_run_at", "active", "created_at", "channel_id"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
             return if (c.moveToFirst()) readJob(c) else null
         }
     }
@@ -414,21 +449,25 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         writableDatabase.update("scheduled_jobs", v, "id = ?", arrayOf(id.toString()))
     }
 
-    override fun addResult(jobId: Long, jobText: String, resultText: String, at: Long): Long {
+    override fun addResult(jobId: Long, jobText: String, resultText: String, at: Long): Long = addResultForChannel(jobId, jobText, resultText, at, ChannelRules.DEFAULT_ID)
+
+    override fun addResultForChannel(jobId: Long, jobText: String, resultText: String, at: Long, channelId: Long): Long {
         val v = ContentValues().apply {
             put("job_id", jobId); put("job_text", jobText); put("result_text", resultText)
-            put("created_at", at); put("delivered", 0); put("notified", 0)
+            put("created_at", at); put("delivered", 0); put("notified", 0); put("channel_id", channelId.takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID)
         }
         return writableDatabase.insert("job_results", null, v)
     }
 
     private fun readResult(c: Cursor): JobResult = JobResult(
-        c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getLong(4), c.getInt(5) != 0, c.getInt(6) != 0
+        c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getLong(4), c.getInt(5) != 0, c.getInt(6) != 0, c.getLong(7)
     )
 
-    override fun pendingResults(): List<JobResult> {
+    override fun pendingResults(): List<JobResult> = pendingResultsForChannel(ChannelRules.DEFAULT_ID)
+
+    override fun pendingResultsForChannel(channelId: Long): List<JobResult> {
         val out = mutableListOf<JobResult>()
-        readableDatabase.query("job_results", arrayOf("id", "job_id", "job_text", "result_text", "created_at", "delivered", "notified"), "delivered = 0", null, null, null, "created_at ASC, id ASC").use { c ->
+        readableDatabase.query("job_results", arrayOf("id", "job_id", "job_text", "result_text", "created_at", "delivered", "notified", "channel_id"), "delivered = 0 AND channel_id = ?", arrayOf(channelId.toString()), null, null, "created_at ASC, id ASC").use { c ->
             while (c.moveToNext()) out.add(readResult(c))
         }
         return out
@@ -450,21 +489,69 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         writableDatabase.update("job_results", v, "id = ?", arrayOf(id.toString()))
     }
 
-    override fun addFact(text: String, source: String, at: Long): Long = addFactFor(BotRules.ROOK_ID, text, source, at)
+    // ---------- Piece 85: channels ----------
+    private fun readChannel(c: Cursor): Channel = Channel(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), c.getLong(4), c.getLong(5))
 
-    override fun addFactFor(botId: Long, text: String, source: String, at: Long): Long {
+    override fun channels(): List<Channel> {
+        val out = mutableListOf<Channel>()
+        try {
+            readableDatabase.query("channels", arrayOf("id", "name", "instructions", "created_at", "updated_at", "last_used_at"), null, null, null, null, "id ASC").use { c ->
+                while (c.moveToNext()) out.add(readChannel(c))
+            }
+        } catch (e: Exception) { }
+        if (out.isEmpty()) return listOf(Channel(ChannelRules.DEFAULT_ID, ChannelRules.DEFAULT_NAME))
+        return ChannelRules.recentFirst(out)
+    }
+
+    override fun channel(id: Long): Channel? = channels().firstOrNull { it.id == id }
+
+    override fun ensureDefaultChannel(at: Long): Long {
+        createChannelsTable(writableDatabase)
+        return ChannelRules.DEFAULT_ID
+    }
+
+    override fun createChannel(name: String, instructions: String, at: Long): Long {
+        createChannelsTable(writableDatabase)
+        val clean = ChannelRules.cleanName(name).ifBlank { ChannelRules.DEFAULT_NAME }
+        val existing = writableDatabase.rawQuery("SELECT id FROM channels WHERE lower(name) = lower(?) LIMIT 1", arrayOf(clean)).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+        if (existing > 0L) return existing
         val v = ContentValues().apply {
-            put("text", text); put("learned_at", at); put("source", source); put("bot_id", botId)
+            put("name", clean); put("instructions", ChannelRules.cleanAbout(instructions)); put("created_at", at); put("updated_at", at); put("last_used_at", 0L)
+        }
+        return writableDatabase.insert("channels", null, v)
+    }
+
+    override fun updateChannel(id: Long, name: String, instructions: String, at: Long): Boolean {
+        if (id <= 0L) return false
+        val clean = ChannelRules.cleanName(name).ifBlank { ChannelRules.DEFAULT_NAME }
+        val v = ContentValues().apply { put("name", clean); put("instructions", ChannelRules.cleanAbout(instructions)); put("updated_at", at) }
+        return writableDatabase.update("channels", v, "id = ?", arrayOf(id.toString())) > 0
+    }
+
+    override fun touchChannel(id: Long, at: Long) {
+        try {
+            val v = ContentValues().apply { put("last_used_at", at); put("updated_at", at) }
+            writableDatabase.update("channels", v, "id = ?", arrayOf(id.toString()))
+        } catch (e: Exception) { }
+    }
+
+    override fun addFact(text: String, source: String, at: Long): Long = addFactFor(BotRules.ROOK_ID, text, source, at)
+    override fun addFactFor(botId: Long, text: String, source: String, at: Long): Long = addFactForChannel(botId, ChannelRules.DEFAULT_ID, text, source, at)
+
+    override fun addFactForChannel(botId: Long, channelId: Long, text: String, source: String, at: Long): Long {
+        val v = ContentValues().apply {
+            put("text", text); put("learned_at", at); put("source", source); put("bot_id", botId); put("channel_id", channelId.takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID)
         }
         return writableDatabase.insert("facts", null, v)
     }
 
     override fun facts(): List<Fact> = factsFor(BotRules.ROOK_ID)
+    override fun factsFor(botId: Long): List<Fact> = factsForChannel(botId, ChannelRules.DEFAULT_ID)
 
-    override fun factsFor(botId: Long): List<Fact> {
+    override fun factsForChannel(botId: Long, channelId: Long): List<Fact> {
         val out = mutableListOf<Fact>()
-        readableDatabase.query("facts", arrayOf("id", "text", "learned_at", "source"), "bot_id = ?", arrayOf(botId.toString()), null, null, "learned_at DESC, id DESC").use { c ->
-            while (c.moveToNext()) out.add(Fact(c.getLong(0), c.getString(1), c.getLong(2), c.getString(3)))
+        readableDatabase.query("facts", arrayOf("id", "text", "learned_at", "source", "channel_id"), "bot_id = ? AND channel_id = ?", arrayOf(botId.toString(), channelId.toString()), null, null, "learned_at DESC, id DESC").use { c ->
+            while (c.moveToNext()) out.add(Fact(c.getLong(0), c.getString(1), c.getLong(2), c.getString(3), c.getLong(4)))
         }
         return out
     }
@@ -474,23 +561,25 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     override fun addTask(text: String, at: Long): Long = addTaskFor(BotRules.ROOK_ID, text, at)
+    override fun addTaskFor(botId: Long, text: String, at: Long): Long = addTaskForChannel(botId, ChannelRules.DEFAULT_ID, text, at)
 
-    override fun addTaskFor(botId: Long, text: String, at: Long): Long {
+    override fun addTaskForChannel(botId: Long, channelId: Long, text: String, at: Long): Long {
         val v = ContentValues().apply {
-            put("text", text); put("status", TaskStatus.OPEN); put("done", ""); put("updated_at", at); put("bot_id", botId)
+            put("text", text); put("status", TaskStatus.OPEN); put("done", ""); put("updated_at", at); put("bot_id", botId); put("channel_id", channelId.takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID)
         }
         return writableDatabase.insert("tasks", null, v)
     }
 
     override fun openTasks(): List<TaskItem> = openTasksFor(BotRules.ROOK_ID)
+    override fun openTasksFor(botId: Long): List<TaskItem> = openTasksForChannel(botId, ChannelRules.DEFAULT_ID)
 
-    override fun openTasksFor(botId: Long): List<TaskItem> {
+    override fun openTasksForChannel(botId: Long, channelId: Long): List<TaskItem> {
         val out = mutableListOf<TaskItem>()
         readableDatabase.query(
-            "tasks", arrayOf("id", "text", "status", "done", "updated_at"),
-            "bot_id = ? AND status IN (?, ?)", arrayOf(botId.toString(), TaskStatus.OPEN, TaskStatus.WORKING), null, null, "updated_at DESC, id DESC"
+            "tasks", arrayOf("id", "text", "status", "done", "updated_at", "channel_id"),
+            "bot_id = ? AND channel_id = ? AND status IN (?, ?)", arrayOf(botId.toString(), channelId.toString(), TaskStatus.OPEN, TaskStatus.WORKING), null, null, "updated_at DESC, id DESC"
         ).use { c ->
-            while (c.moveToNext()) out.add(TaskItem(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getLong(4)))
+            while (c.moveToNext()) out.add(TaskItem(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), c.getLong(4), c.getLong(5)))
         }
         return out
     }
@@ -536,42 +625,49 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         return out
     }
 
-    override fun sessions(includeHidden: Boolean): List<ChatSession> {
+    override fun sessions(includeHidden: Boolean): List<ChatSession> = sessionsInChannel(ChannelRules.DEFAULT_ID, includeHidden)
+
+    override fun sessionsInChannel(channelId: Long, includeHidden: Boolean): List<ChatSession> {
         val out = mutableListOf<ChatSession>()
-        val where = if (includeHidden) null else "hidden = 0"
-        readableDatabase.query("chat_sessions", arrayOf("id", "bot_id", "title", "pinned", "hidden", "unread", "created_at", "updated_at"), where, null, null, null, "pinned DESC, updated_at DESC, id DESC").use { c ->
+        val where = if (includeHidden) "channel_id = ?" else "channel_id = ? AND hidden = 0"
+        readableDatabase.query("chat_sessions", arrayOf("id", "bot_id", "title", "pinned", "hidden", "unread", "created_at", "updated_at", "channel_id"), where, arrayOf(channelId.toString()), null, null, "pinned DESC, updated_at DESC, id DESC").use { c ->
             while (c.moveToNext()) {
                 val id = c.getLong(0)
                 var last = ""
                 readableDatabase.rawQuery("SELECT content FROM bot_messages WHERE session_id = ? ORDER BY id DESC LIMIT 1", arrayOf(id.toString())).use { m ->
                     if (m.moveToFirst()) last = m.getString(0)
                 }
-                out.add(ChatSession(id, c.getLong(1), c.getString(2), c.getInt(3) != 0, c.getInt(4) != 0, c.getInt(5), c.getLong(6), c.getLong(7), last))
+                out.add(ChatSession(id, c.getLong(1), c.getString(2), c.getInt(3) != 0, c.getInt(4) != 0, c.getInt(5), c.getLong(6), c.getLong(7), last, c.getLong(8)))
             }
         }
         return out
     }
 
     override fun session(id: Long): ChatSession? {
-        readableDatabase.query("chat_sessions", arrayOf("id", "bot_id", "title", "pinned", "hidden", "unread", "created_at", "updated_at"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
+        readableDatabase.query("chat_sessions", arrayOf("id", "bot_id", "title", "pinned", "hidden", "unread", "created_at", "updated_at", "channel_id"), "id = ?", arrayOf(id.toString()), null, null, null).use { c ->
             if (!c.moveToFirst()) return null
             var last = ""
             readableDatabase.rawQuery("SELECT content FROM bot_messages WHERE session_id = ? ORDER BY id DESC LIMIT 1", arrayOf(id.toString())).use { m -> if (m.moveToFirst()) last = m.getString(0) }
-            return ChatSession(c.getLong(0), c.getLong(1), c.getString(2), c.getInt(3) != 0, c.getInt(4) != 0, c.getInt(5), c.getLong(6), c.getLong(7), last)
+            return ChatSession(c.getLong(0), c.getLong(1), c.getString(2), c.getInt(3) != 0, c.getInt(4) != 0, c.getInt(5), c.getLong(6), c.getLong(7), last, c.getLong(8))
         }
     }
 
-    override fun ensureSession(botId: Long, at: Long): Long {
-        readableDatabase.rawQuery("SELECT id FROM chat_sessions WHERE bot_id = ? AND hidden = 0 ORDER BY updated_at DESC, id DESC LIMIT 1", arrayOf(botId.toString())).use { c ->
+    override fun ensureSession(botId: Long, at: Long): Long = ensureSessionInChannel(botId, ChannelRules.DEFAULT_ID, at)
+
+    override fun ensureSessionInChannel(botId: Long, channelId: Long, at: Long): Long {
+        readableDatabase.rawQuery("SELECT id FROM chat_sessions WHERE bot_id = ? AND channel_id = ? AND hidden = 0 ORDER BY updated_at DESC, id DESC LIMIT 1", arrayOf(botId.toString(), channelId.toString())).use { c ->
             if (c.moveToFirst()) return c.getLong(0)
         }
-        return createSession(botId, "New chat", at)
+        return createSessionInChannel(botId, channelId, "New chat", at)
     }
 
-    override fun createSession(botId: Long, title: String, at: Long): Long {
+    override fun createSession(botId: Long, title: String, at: Long): Long = createSessionInChannel(botId, ChannelRules.DEFAULT_ID, title, at)
+
+    override fun createSessionInChannel(botId: Long, channelId: Long, title: String, at: Long): Long {
         val v = ContentValues().apply {
             put("bot_id", botId); put("title", title.trim().take(ChatOrgRules.MAX_TITLE).ifBlank { "New chat" })
             put("pinned", 0); put("hidden", 0); put("unread", 0); put("created_at", at); put("updated_at", at)
+            put("channel_id", channelId.takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID)
         }
         return writableDatabase.insert("chat_sessions", null, v)
     }
@@ -641,6 +737,18 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         val out = mutableListOf<ChatMessage>()
         readableDatabase.query(
             "bot_messages", arrayOf("role", "content", "created_at"), "bot_id = ?", arrayOf(botId.toString()), null, null, "id DESC", limit.toString()
+        ).use { c: Cursor ->
+            while (c.moveToNext()) out.add(ChatMessage(c.getString(0), c.getString(1), at = c.getLong(2)))
+        }
+        out.reverse()
+        return out
+    }
+
+    override fun recentMessagesForChannel(botId: Long, channelId: Long, limit: Int): List<ChatMessage> {
+        val out = mutableListOf<ChatMessage>()
+        readableDatabase.rawQuery(
+            "SELECT m.role, m.content, m.created_at FROM bot_messages m JOIN chat_sessions s ON s.id = m.session_id WHERE m.bot_id = ? AND s.channel_id = ? ORDER BY m.id DESC LIMIT ?",
+            arrayOf(botId.toString(), channelId.toString(), limit.toString())
         ).use { c: Cursor ->
             while (c.moveToNext()) out.add(ChatMessage(c.getString(0), c.getString(1), at = c.getLong(2)))
         }
@@ -2328,7 +2436,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     // ---------- Piece 76: proactive follow-ups ----------
     private fun createFollowUpTables(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS follow_ups (id INTEGER PRIMARY KEY AUTOINCREMENT, dedupe_key TEXT NOT NULL UNIQUE, type TEXT NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', source_id INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '', next_step TEXT NOT NULL DEFAULT '', message TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL DEFAULT 0, started_at INTEGER NOT NULL DEFAULT 0, snoozed_until INTEGER NOT NULL DEFAULT 0, decided_at INTEGER NOT NULL DEFAULT 0, done_at INTEGER NOT NULL DEFAULT 0, dropped_at INTEGER NOT NULL DEFAULT 0, result_line TEXT NOT NULL DEFAULT '', chat TEXT NOT NULL DEFAULT 'Chat', action TEXT NOT NULL DEFAULT '')")
+        db.execSQL("CREATE TABLE IF NOT EXISTS follow_ups (id INTEGER PRIMARY KEY AUTOINCREMENT, dedupe_key TEXT NOT NULL UNIQUE, type TEXT NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', source_id INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '', next_step TEXT NOT NULL DEFAULT '', message TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL DEFAULT 0, started_at INTEGER NOT NULL DEFAULT 0, snoozed_until INTEGER NOT NULL DEFAULT 0, decided_at INTEGER NOT NULL DEFAULT 0, done_at INTEGER NOT NULL DEFAULT 0, dropped_at INTEGER NOT NULL DEFAULT 0, result_line TEXT NOT NULL DEFAULT '', chat TEXT NOT NULL DEFAULT 'Chat', action TEXT NOT NULL DEFAULT '', channel_id INTEGER NOT NULL DEFAULT 1)")
         db.execSQL("CREATE INDEX IF NOT EXISTS follow_ups_status ON follow_ups(status)")
         db.execSQL("CREATE TABLE IF NOT EXISTS follow_up_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     }
@@ -2337,10 +2445,11 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         id = c.getLong(0), dedupeKey = c.getString(1), type = c.getString(2), botId = c.getLong(3), botName = c.getString(4),
         sourceId = c.getLong(5), title = c.getString(6), nextStep = c.getString(7), message = c.getString(8), status = c.getString(9),
         createdAt = c.getLong(10), startedAt = c.getLong(11), snoozedUntil = c.getLong(12), decidedAt = c.getLong(13),
-        doneAt = c.getLong(14), droppedAt = c.getLong(15), resultLine = c.getString(16), chat = c.getString(17), action = c.getString(18)
+        doneAt = c.getLong(14), droppedAt = c.getLong(15), resultLine = c.getString(16), chat = c.getString(17), action = c.getString(18),
+        channelId = c.getLong(19)
     )
 
-    private val followUpCols = arrayOf("id", "dedupe_key", "type", "bot_id", "bot_name", "source_id", "title", "next_step", "message", "status", "created_at", "started_at", "snoozed_until", "decided_at", "done_at", "dropped_at", "result_line", "chat", "action")
+    private val followUpCols = arrayOf("id", "dedupe_key", "type", "bot_id", "bot_name", "source_id", "title", "next_step", "message", "status", "created_at", "started_at", "snoozed_until", "decided_at", "done_at", "dropped_at", "result_line", "chat", "action", "channel_id")
 
     override fun allFollowUps(): List<FollowUpRow> {
         val out = mutableListOf<FollowUpRow>()
@@ -2359,7 +2468,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
             put("message", row.message.take(1000)); put("status", row.status); put("created_at", row.createdAt)
             put("started_at", row.startedAt); put("snoozed_until", row.snoozedUntil); put("decided_at", row.decidedAt)
             put("done_at", row.doneAt); put("dropped_at", row.droppedAt); put("result_line", row.resultLine.take(1000))
-            put("chat", row.chat); put("action", row.action)
+            put("chat", row.chat); put("action", row.action); put("channel_id", row.channelId.takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID)
         }
         val id = try { writableDatabase.insertWithOnConflict("follow_ups", null, v, SQLiteDatabase.CONFLICT_IGNORE) } catch (e: Exception) { -1L }
         return if (id > 0L) row.copy(id = id) else row
@@ -2414,14 +2523,14 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     // ---------- Piece 81: draft cards ----------
 
-    private val draftCols = arrayOf("id", "bot_id", "session_id", "kind", "status", "target", "subject", "body", "action_json", "receipt", "hint", "raw", "created_at", "updated_at")
+    private val draftCols = arrayOf("id", "bot_id", "session_id", "kind", "status", "target", "subject", "body", "action_json", "receipt", "hint", "raw", "created_at", "updated_at", "channel_id")
 
     private fun readDraftCard(c: Cursor): DraftCard = DraftCard(
         id = c.getString(0), botId = c.getLong(1), sessionId = c.getLong(2),
         kind = c.getString(3), status = c.getString(4), target = c.getString(5),
         subject = c.getString(6), body = c.getString(7), actionJson = c.getString(8),
         receipt = c.getString(9), hint = c.getString(10), raw = c.getString(11),
-        createdAt = c.getLong(12), updatedAt = c.getLong(13)
+        createdAt = c.getLong(12), updatedAt = c.getLong(13), channelId = c.getLong(14)
     )
 
     fun saveDraftCard(card: DraftCard) {
@@ -2430,7 +2539,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
             put("kind", card.kind); put("status", card.status); put("target", card.target)
             put("subject", card.subject); put("body", card.body); put("action_json", card.actionJson)
             put("receipt", card.receipt); put("hint", card.hint); put("raw", card.raw)
-            put("created_at", card.createdAt); put("updated_at", card.updatedAt)
+            put("created_at", card.createdAt); put("updated_at", card.updatedAt); put("channel_id", card.channelId.takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID)
         }
         writableDatabase.insertWithOnConflict("draft_cards", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
@@ -2441,10 +2550,10 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         }
     }
 
-    fun draftCardsFor(botId: Long, sessionId: Long): List<DraftCard> {
+    fun draftCardsFor(botId: Long, sessionId: Long, channelId: Long = ChannelRules.DEFAULT_ID): List<DraftCard> {
         val out = mutableListOf<DraftCard>()
-        val where = if (sessionId > 0L) "bot_id = ? AND session_id = ?" else "bot_id = ?"
-        val args = if (sessionId > 0L) arrayOf(botId.toString(), sessionId.toString()) else arrayOf(botId.toString())
+        val where = if (sessionId > 0L) "bot_id = ? AND channel_id = ? AND session_id = ?" else "bot_id = ? AND channel_id = ?"
+        val args = if (sessionId > 0L) arrayOf(botId.toString(), channelId.toString(), sessionId.toString()) else arrayOf(botId.toString(), channelId.toString())
         readableDatabase.query("draft_cards", draftCols, where, args, null, null, "created_at ASC, id ASC").use { c ->
             while (c.moveToNext()) out.add(readDraftCard(c))
         }
@@ -2463,21 +2572,21 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         writableDatabase.delete("draft_cards", "id = ?", arrayOf(id))
     }
 
-    fun latestSessionIdForBot(botId: Long): Long {
-        readableDatabase.rawQuery("SELECT id FROM chat_sessions WHERE bot_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1", arrayOf(botId.toString())).use { c ->
+    fun latestSessionIdForBot(botId: Long, channelId: Long = ChannelRules.DEFAULT_ID): Long {
+        readableDatabase.rawQuery("SELECT id FROM chat_sessions WHERE bot_id = ? AND channel_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1", arrayOf(botId.toString(), channelId.toString())).use { c ->
             if (c.moveToFirst()) return c.getLong(0)
         }
         return 0L
     }
 
-    fun ensureLatestSessionForBot(botId: Long, now: Long): Long {
-        val existing = latestSessionIdForBot(botId)
+    fun ensureLatestSessionForBot(botId: Long, now: Long, channelId: Long = ChannelRules.DEFAULT_ID): Long {
+        val existing = latestSessionIdForBot(botId, channelId)
         if (existing > 0L) return existing
-        return createSession(botId, "New chat", now)
+        return createSessionInChannel(botId, channelId, "New chat", now)
     }
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 36
+        private const val VERSION = 37
     }
 }

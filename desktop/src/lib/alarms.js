@@ -247,6 +247,7 @@ function normalizeAlarm(raw) {
     lastWakeResult: String(x.lastWakeResult || ''),
     lastWakeError: String(x.lastWakeError || ''),
     exactBlocked: !!x.exactBlocked,
+    channelId: Number(x.channelId) > 0 ? Number(x.channelId) : 1,
   };
 }
 
@@ -757,7 +758,9 @@ class AlarmService {
     onWake = () => {},
     isAbliterated = () => false,
     bots = () => [],
+    channelId = () => 1,
   } = {}) {
+    this._channelId = channelId;
     this.filePath = filePath;
     this.clock = clock;
     this._set = setTimer || ((fn, ms) => setTimeout(fn, ms));
@@ -775,6 +778,7 @@ class AlarmService {
   }
 
   isOff() { return !!this.isAbliterated(); }
+  _channel() { try { return Number(this._channelId()) || 1; } catch (e) { return 1; } }
 
   load() {
     if (this._loaded) return this._loaded;
@@ -988,7 +992,7 @@ class AlarmService {
   create(spec, opts = {}) {
     if (this.isOff()) return { ok: false, error: ABL_REFUSAL };
     const now = Number(opts.now) || this.clock();
-    const a = normalizeAlarm({ ...spec, id: this._nextId(), createdAt: now, enabled: true });
+    const a = normalizeAlarm({ ...spec, id: this._nextId(), createdAt: now, enabled: true, channelId: Number(spec.channelId) > 0 ? Number(spec.channelId) : this._channel() });
     if (!a.label) return { ok: false, error: 'Say what the alarm is for.' };
     if (a.label.length > 200) return { ok: false, error: 'Keep the label short (200 letters or less).' };
     if (a.kind === 'once') {
@@ -1123,7 +1127,9 @@ class AlarmService {
   state() {
     const off = this.isOff();
     const now = this.clock();
+    const ch = this._channel();
     const list = off ? [] : this.alarms()
+      .filter((a) => (Number(a.channelId) > 0 ? Number(a.channelId) : 1) === ch)
       .slice()
       .sort((a, b) => {
         const an = a.enabled ? (this._dueAt(a) || Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;

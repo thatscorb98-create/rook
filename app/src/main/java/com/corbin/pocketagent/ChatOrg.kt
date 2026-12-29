@@ -15,7 +15,8 @@ data class ChatSession(
     val unread: Int = 0,
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L,
-    val lastLine: String = ""
+    val lastLine: String = "",
+    val channelId: Long = ChannelRules.DEFAULT_ID
 )
 
 data class BotSection(val name: String, val bots: List<Bot>)

@@ -268,8 +268,9 @@ function nextWeekly(now, jsDay, hour, minute) {
  * All side effects are injectable so unit tests can run without Electron.
  */
 class TimerService {
-  constructor({ store, incognito = () => false, clock = () => Date.now(), setTimer = null, clearTimer = null, notify = () => {} } = {}) {
+  constructor({ store, incognito = () => false, clock = () => Date.now(), setTimer = null, clearTimer = null, notify = () => {}, channelId = () => 1 } = {}) {
     this.store = store;
+    this._channelId = channelId;
     this.incognito = incognito;
     this.clock = clock;
     this._set = setTimer || ((fn, ms) => setTimeout(fn, ms));
@@ -279,6 +280,7 @@ class TimerService {
   }
 
   isOff() { return !!this.incognito(); }
+  _channel() { try { return Number(this._channelId()) || 1; } catch (e) { return 1; } }
 
   _clearOne(id) {
     const h = this.handles.get(Number(id));
@@ -363,6 +365,7 @@ class TimerService {
       enabled: true,
       createdAt: now,
       lastFiredAt: 0,
+      channelId: this._channel(),
     };
     const saved = this.store.addTimer(timer);
     this._arm(saved);
@@ -371,7 +374,8 @@ class TimerService {
 
   list() {
     if (this.isOff()) return [];
-    const all = this.store.timers();
+    const ch = this._channel();
+    const all = this.store.timers().filter((t) => (Number(t.channelId) > 0 ? Number(t.channelId) : 1) === ch);
     return all.sort((a, b) => {
       const an = a.enabled ? (Number(a.nextFireAt) || Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
       const bn = b.enabled ? (Number(b.nextFireAt) || Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER;
@@ -389,6 +393,7 @@ class TimerService {
       nextFireAt: Number(t.nextFireAt) || 0,
       nextText: t.enabled ? TimerRules.formatTime(t.nextFireAt) : '',
       repeat: t.kind !== 'once',
+      channelId: Number(t.channelId) > 0 ? Number(t.channelId) : 1,
     }));
   }
 

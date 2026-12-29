@@ -72,6 +72,7 @@ const Handoffs = require('../lib/handoffs');
 const { HandoffService } = require('../lib/handoff-service');
 const Permissions = require('../lib/bot-permissions');
 const ChatOrg = require('../lib/chat-org');
+const Channels = require('../lib/channels');
 const { LocationRules, PageRules } = Pages;
 
 const VERSION = require('../../package.json').version;
@@ -95,6 +96,9 @@ function docsDir() {
 }
 
 const store = new Memory.MemoryFile(appDataDir());
+store.load();
+const channelState = { activeChannelId: Number(store.load().activeChannelId) || Channels.DEFAULT_ID };
+function currentChannelId() { return mode === ABLITERATED ? 0 : channelState.activeChannelId; }
 const marketplaceStore = new Marketplace.MarketplaceStore(path.join(appDataDir(), 'marketplace.json'));
 
 function marketplaceSkillsFor(db, botId) {
@@ -133,7 +137,7 @@ const files = new Files.FileStore({
   incognito: () => mode === ABLITERATED,
 });
 let mainSessionId = 0;
-const memory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, activeSessionId: () => mainSessionId });
+const memory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, activeSessionId: () => mainSessionId, channelId: () => channelState.activeChannelId });
 const runQueue = new RunQueue.RunQueue(store, { desktop: true });
 
 // ---- Piece 82: machine heartbeat, peer heartbeats and lost-machine stops. ----
@@ -460,6 +464,7 @@ function saveLocation(city) {
 const timerService = new Timers.TimerService({
   store,
   incognito: () => mode === ABLITERATED,
+  channelId: () => channelState.activeChannelId,
   notify: ({ title, body }) => {
     try {
       if (!Notification.isSupported()) return;
@@ -850,6 +855,7 @@ const alarmService = new Alarms.AlarmService({
   filePath: path.join(appDataDir(), 'alarms.json'),
   clock: () => Date.now(),
   isAbliterated: () => mode === ABLITERATED,
+  channelId: () => channelState.activeChannelId,
   bots: () => activeBots(),
   onWake: (alarm, ring) => enqueueAlarmWake(alarm, ring),
   onRing: (ring, list) => {
@@ -985,6 +991,7 @@ approvalInbox = new ApprovalInbox.ApprovalInboxService({
 const followUpsService = new FollowUps.FollowUpService({
   store: new FollowUps.FollowUpStore({ memoryFile: store }),
   incognito: () => mode === ABLITERATED,
+  channelId: () => channelState.activeChannelId,
   alarms: () => { try { return alarmService.state().alarms || []; } catch (e) { return []; } },
   onDo: (row) => {
     const action = String((row && row.action) || '');
@@ -1789,6 +1796,7 @@ function state() {
     version: VERSION,
     busy,
     activeSessionId: mainSessionId,
+    channels: channelsPayload(),
     chat: displayItems(),
     runs: mode === ABLITERATED ? [] : runQueue.recent(50),
     machines: machineListUi(),
@@ -2175,6 +2183,7 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
   const targetMemory = new Memory.MemoryService(store, {
     incognito: () => mode === ABLITERATED,
     botId: Number(bot.id),
+    channelId: () => channelState.activeChannelId,
   });
   if (mode === ABLITERATED) throw new Error('Abliterated mode never runs handed-out pieces.');
   const taskMessage = Delegation.DelegationRules.contextMessage(piece.callerName, piece.task, piece.text, piece.files);
@@ -2932,7 +2941,7 @@ async function runGroupTurn(threadId, text) {
     const askBot = async (bot, incoming, team, opts = {}) => {
       sendEvent({ type: 'groupThinking', threadId: tid, botId: Number(bot.id), name: bot.name, color: bot.color || 'blue' });
       try {
-        const botMemory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, botId: Number(bot.id) });
+        const botMemory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, botId: Number(bot.id), channelId: () => channelState.activeChannelId });
         const skills = typeof botMemory.skills === 'function' ? botMemory.skills() : [];
         const system = Prompt.groupSystem(bot, botMemory.promptBlock(incoming), skills, bots.filter((b) => Number(b.id) !== Number(bot.id)),
           Math.max(0, Groups.GroupRules.MAX_HANDOFFS - team.handoffs.length), historyBlock);
@@ -2996,7 +3005,7 @@ async function runGroupTurn(threadId, text) {
     };
     const remember = async (bot, reply) => {
       try {
-        const botMemory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, botId: Number(bot.id) });
+        const botMemory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, botId: Number(bot.id), channelId: () => channelState.activeChannelId });
         botMemory.remember(`In group "${group.name}" I said: ` + String(reply).replace(/\s+/g, ' ').slice(0, 120), 'group');
         syncService.requestSync();
       } catch (e) { /* memory note is best effort */ }
@@ -3167,7 +3176,7 @@ const TEAM_SELF_APPROVING = ['gmail_send', 'mail_send', 'send_sms', 'request_pay
 
 async function teamAskBot(team, rules, bot, prompt, eps, signal, onStep) {
   const overlay = Teams.overlayBot(bot, rules);
-  const botMemory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, botId: Number(bot.id) });
+  const botMemory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, botId: Number(bot.id), channelId: () => channelState.activeChannelId });
   botMemory.permissionBot = () => overlay;
   const skills = typeof botMemory.listSkills === 'function' ? botMemory.listSkills() : [];
   const others = teamMembersOf(store.load(), team).filter((b) => Number(b.id) !== Number(bot.id)).map(teamPublicBot);
@@ -3365,15 +3374,16 @@ function chatsPayload(opts = {}) {
   const db = store.load();
   const bots = Array.isArray(db.bots) ? db.bots : [];
   const botId = Number(opts.botId) || 0;
+  const channelId = channelState.activeChannelId;
   const includeHidden = !!opts.includeHidden;
   const sessionsOut = (HasSessions(db) ? db.sessions : [])
-    .filter((s) => (!botId || Number(s.botId) === botId) && (includeHidden || !s.hidden))
+    .filter((s) => (Number(s.channelId) || Channels.DEFAULT_ID) === channelId && (!botId || Number(s.botId) === botId) && (includeHidden || !s.hidden))
     .map((s) => {
       const bot = bots.find((b) => Number(b.id) === Number(s.botId)) || { name: 'Rook', color: 'blue' };
       const msgs = db.messages.filter((m) => Number(m.sessionId) === Number(s.id)).sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0) || a.id - b.id);
       const last = msgs[msgs.length - 1];
       return {
-        id: Number(s.id), botId: Number(s.botId) || 1, botName: bot.name || 'Bot', botColor: bot.color || 'blue',
+        id: Number(s.id), botId: Number(s.botId) || 1, channelId: Number(s.channelId) || Channels.DEFAULT_ID, botName: bot.name || 'Bot', botColor: bot.color || 'blue',
         title: s.title || 'New chat', pinned: !!s.pinned, hidden: !!s.hidden, unread: Math.max(0, Math.trunc(Number(s.unread) || 0)),
         createdAt: Number(s.createdAt) || 0, updatedAt: Number(s.updatedAt) || Number(s.createdAt) || 0,
         lastLine: last ? ChatOrg.oneLine(last.content, 90) : 'No messages yet.', lastAt: last ? Number(last.createdAt) || 0 : Number(s.updatedAt) || 0,
@@ -3381,9 +3391,39 @@ function chatsPayload(opts = {}) {
       };
     });
   return {
-    ok: true, incognito: false, sessions: sessionsOut, activeSessionId: mainSessionId,
+    ok: true, incognito: false, sessions: sessionsOut, activeSessionId: mainSessionId, activeChannelId: channelId,
     botSections: Array.isArray(db.botSections) && db.botSections.length ? db.botSections : ChatOrg.DEFAULT_SECTIONS,
   };
+}
+
+// Piece 85: channels list and switch. Abliterated returns off and never reads a channel.
+function channelsPayload() {
+  if (mode === ABLITERATED) {
+    return { ok: true, off: true, channels: [], activeChannelId: 0, visibilityLine: Channels.VISIBILITY_LINE, abliteratedLine: Channels.ABL_OFF, syncNote: Channels.SYNC_NOTE };
+  }
+  const rows = memory.channels();
+  const active = rows.find((c) => c.id === channelState.activeChannelId) || rows.find((c) => c.id === Channels.DEFAULT_ID) || rows[0] || null;
+  if (active && active.id !== channelState.activeChannelId) {
+    channelState.activeChannelId = active.id;
+    store.load().activeChannelId = active.id;
+    store.save();
+  }
+  return { ok: true, off: false, channels: rows, activeChannelId: channelState.activeChannelId, visibilityLine: Channels.VISIBILITY_LINE, syncNote: Channels.SYNC_NOTE };
+}
+function switchChannelState(id) {
+  const ch = memory.channel(id);
+  if (!ch) return { ok: false, error: 'That channel is gone.' };
+  memory.touchChannel(ch.id);
+  const db = store.load();
+  db.activeChannelId = ch.id;
+  store.save();
+  channelState.activeChannelId = ch.id;
+  mainSessionId = 0;
+  ensureMainSession();
+  loadNormalSession();
+  sendEvent({ type: 'chatSessionsUpdated' });
+  sendEvent({ type: 'channelsUpdated', channels: channelsPayload() });
+  return { ok: true, channel: ch, ...channelsPayload(), ...chatsPayload({ includeHidden: true }), chat: displayItems(), activeSessionId: mainSessionId };
 }
 function HasSessions(db) { return Array.isArray(db.sessions); }
 
@@ -3487,6 +3527,26 @@ function registerIpc() {
   });
 
   // Piece 74: named chat sessions, delete keeps memory, and bot sidebar organisation.
+  ipcMain.handle('rook:channelsGet', () => channelsPayload());
+  ipcMain.handle('rook:channelCreate', (e, { name, instructions } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Channels.ABL_OFF };
+    const r = memory.createChannel(name, instructions || '');
+    if (!r.ok) return { ...r, ...channelsPayload() };
+    sendEvent({ type: 'channelsUpdated', channels: channelsPayload() });
+    return { ok: true, channel: r.channel, ...channelsPayload() };
+  });
+  ipcMain.handle('rook:channelUpdate', (e, { id, name, instructions } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Channels.ABL_OFF };
+    const r = memory.updateChannel(Number(id), name, instructions || '');
+    if (!r.ok) return { ...r, ...channelsPayload() };
+    sendEvent({ type: 'channelsUpdated', channels: channelsPayload() });
+    return { ok: true, channel: r.channel, ...channelsPayload() };
+  });
+  ipcMain.handle('rook:channelSwitch', (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Channels.ABL_OFF };
+    if (busy) return { ok: false, error: 'Wait for the current task to finish first.' };
+    return switchChannelState(Number(id));
+  });
   ipcMain.handle('rook:chatsList', (e, opts = {}) => chatsPayload(opts || {}));
   ipcMain.handle('rook:chatNew', (e, { botId } = {}) => {
     if (mode === ABLITERATED) return { ok: false, error: 'Chats are off in Abliterated mode.' };
@@ -3746,15 +3806,16 @@ function registerIpc() {
     const facts = memory.facts().map((f) => ({ id: f.id, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const tasks = memory.openTasks().map((t) => ({ id: t.id, text: t.text, status: t.status, done: t.done, updatedAt: t.updatedAt }));
     const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused, autoReview: String(b.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!b.followUpAutoSend, peerOpen: b.peerOpen !== false, alwaysAllow: String(b.alwaysAllow || ''), allowedModels: String(b.allowedModels || ''), allowedProviders: String(b.allowedProviders || ''), lastModelUsed: lastModelUsedFor(b.id), lastModelHeader: ModelAllowlist.headerLine(lastModelUsedFor(b.id), mode === ABLITERATED), section: String(b.section || 'Bots'), pinned: !!b.pinned, hidden: !!b.hidden, order: Number(b.order) || 0 }));
-    const botFacts = inc ? [] : (Array.isArray(db.facts) ? db.facts : []).map((f) => ({ id: f.id, botId: Number(f.botId) || 1, text: f.text, learnedAt: f.learnedAt, source: f.source }));
+    const chNow = channelState.activeChannelId;
+    const botFacts = inc ? [] : (Array.isArray(db.facts) ? db.facts : []).filter((f) => (Number(f.channelId) || Channels.DEFAULT_ID) === chNow).map((f) => ({ id: f.id, botId: Number(f.botId) || 1, channelId: Number(f.channelId) || Channels.DEFAULT_ID, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const skills = inc ? [] : (db.skills || []).map((x) => ({ id: x.id, botId: x.botId, name: x.name, whenToUse: x.whenToUse, steps: x.steps, updatedAt: x.updatedAt }));
     const chats = syncService.chatsSummary();
     const handoffs = inc ? [] : syncService.delegationRecords();
     const listedFiles = files.newestFirst().map((f) => ({ name: path.basename(f), path: f, bytes: fs.statSync(f).size, createdAt: fs.statSync(f).mtimeMs }));
     const fileRecords = inc ? [] : (Array.isArray(db.files) ? db.files : []);
-    const sessions = inc ? [] : (Array.isArray(db.sessions) ? db.sessions : []).map((s) => ({ ...s }));
+    const sessions = inc ? [] : (Array.isArray(db.sessions) ? db.sessions : []).filter((s) => (Number(s.channelId) || Channels.DEFAULT_ID) === chNow).map((s) => ({ ...s, channelId: Number(s.channelId) || Channels.DEFAULT_ID }));
     const botSections = inc ? [] : (Array.isArray(db.botSections) && db.botSections.length ? db.botSections : ChatOrg.DEFAULT_SECTIONS);
-    return { facts, botFacts, tasks, bots, skills, chats, handoffs, files: listedFiles, fileRecords, runs: inc ? [] : runQueue.recent(50), sessions, botSections, path: path.join(appDataDir(), 'memory.json'), syncFolder: path.join(appDataDir(), 'sync'), incognito: inc };
+    return { facts, botFacts, tasks, bots, skills, chats, handoffs, files: listedFiles, fileRecords, runs: inc ? [] : runQueue.recent(50), sessions, channels: channelsPayload(), channelId: inc ? 0 : chNow, botSections, path: path.join(appDataDir(), 'memory.json'), syncFolder: path.join(appDataDir(), 'sync'), incognito: inc };
   });
 
   ipcMain.handle('rook:botPermissionOptions', () => {
@@ -4429,7 +4490,7 @@ function registerIpc() {
     if (mode === ABLITERATED) return { ok: false, error: 'Bot chats are off in Abliterated mode.' };
     const bot = activeBots().find((b) => Number(b.id) === Number(botId));
     if (!bot) return { ok: false, error: 'That bot is not in the bot list yet. Sync with the phone first.' };
-    const botMemory = new Memory.MemoryService(store, { incognito: () => false, botId: Number(bot.id) });
+    const botMemory = new Memory.MemoryService(store, { incognito: () => false, botId: Number(bot.id), channelId: () => channelState.activeChannelId });
     const all = chatsPayload({ botId: Number(bot.id), includeHidden: true }).sessions || [];
     let chosen = Number(sessionId) ? all.find((s) => Number(s.id) === Number(sessionId)) : null;
     if (!chosen) chosen = all.find((s) => !s.hidden && Number(s.id) === Number(mainSessionId)) || all.find((s) => !s.hidden) || all[0] || null;

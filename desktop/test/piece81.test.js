@@ -116,7 +116,7 @@ test('piece 81 edit changes what is sent and Send makes the real call and a plai
     let sentCard = null;
     const svc = new Drafts.DraftSendService({
       memory: e.memory,
-      clock: () => new Date(2026, 11, 29, 17, 12).getTime(),
+      clock: () => new Date(2027, 0, 1, 17, 12).getTime(),
       sendEmail: async (card) => { sentCard = card; return { ok: true }; },
     });
     const out = await svc.send(edited);
@@ -141,7 +141,7 @@ test('piece 81 Slack send uses the connection path and calendar send uses its se
     const svc = new Drafts.DraftSendService({
       memory: e.memory,
       connections,
-      clock: () => new Date(2026, 11, 29, 17, 12).getTime(),
+      clock: () => new Date(2027, 0, 1, 17, 12).getTime(),
       sendCalendar: async (card) => ({ ok: true }),
     });
     const sentSlack = await svc.send(s.draftCard);
@@ -167,7 +167,7 @@ test('piece 81 a real send error becomes plain words and the card can retry', as
     let tries = 0;
     const svc = new Drafts.DraftSendService({
       memory: e.memory,
-      clock: () => new Date(2026, 11, 29, 17, 12).getTime(),
+      clock: () => new Date(2027, 0, 1, 17, 12).getTime(),
       sendSlack: async () => { tries += 1; return tries === 1 ? { ok: false, error: '{"error":{"message":"Slack said no"}}' } : { ok: true }; },
     });
     const bad = await svc.send(r.draftCard);
@@ -221,7 +221,7 @@ test('piece 81 secret card masks the value and never writes it to chat, memory o
     let vaultPayload = null;
     const svc = new Drafts.DraftSendService({
       memory: e.memory,
-      clock: () => new Date(2026, 11, 29, 17, 12).getTime(),
+      clock: () => new Date(2027, 0, 1, 17, 12).getTime(),
       vault: { add: (p) => { vaultPayload = p; return { ok: true, login: { id: 1 } }; } },
     });
     const saved = await svc.saveSecret(r.draftCard, secretValue);
@@ -273,7 +273,7 @@ test('piece 81 sent and discarded cards show receipts after reload', async () =>
     const e = makeEnv(t);
     const a = await e.runner.run({ name: 'gmail_send', args: { to: 'one@b.test', subject: 'S', body: 'Sent body' } });
     const b = await e.runner.run({ name: 'slack_send', args: { channel: 'general', text: 'Discard body' } });
-    const svc = new Drafts.DraftSendService({ memory: e.memory, clock: () => new Date(2026, 11, 29, 17, 12).getTime(), sendEmail: async () => ({ ok: true }) });
+    const svc = new Drafts.DraftSendService({ memory: e.memory, clock: () => new Date(2027, 0, 1, 17, 12).getTime(), sendEmail: async () => ({ ok: true }) });
     const sent = await svc.send(a.draftCard);
     const discarded = Drafts.markDiscarded(b.draftCard, 2000);
     e.memory.saveDraftCard(discarded, { force: true });
@@ -348,8 +348,8 @@ test('piece 81 schema 16 migration adds draftCards and keeps existing data', () 
     fs.writeFileSync(path.join(t.userData, 'memory.json'), JSON.stringify(old));
     const store = new M.MemoryFile(t.userData);
     const db = store.load();
-    assert.equal(M.SCHEMA_VERSION, 18);
-    assert.equal(db.schema, 18);
+    assert.equal(M.SCHEMA_VERSION, 19);
+    assert.equal(db.schema, 19);
     assert.ok(Array.isArray(db.draftCards));
     assert.equal(db.draftCards.length, 0);
     assert.equal(db.messages[0].content, 'Hello old chat');
@@ -357,6 +357,6 @@ test('piece 81 schema 16 migration adds draftCards and keeps existing data', () 
     assert.equal(db.bots[0].name, 'Rook');
     assert.equal(db.myDetails.name, 'Corbin');
     const disk = JSON.parse(fs.readFileSync(path.join(t.userData, 'memory.json'), 'utf8'));
-    assert.equal(disk.schema, 18);
+    assert.equal(disk.schema, 19);
   } finally { t.cleanup(); }
 });

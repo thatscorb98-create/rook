@@ -204,8 +204,8 @@ test('piece 80 schema 15 migration gives every existing bot the empty list and k
     ],
   };
   const db = Memory.normalize(old);
-  assert.equal(Memory.SCHEMA_VERSION, 18);
-  assert.equal(db.schema, 18);
+  assert.equal(Memory.SCHEMA_VERSION, 19);
+  assert.equal(db.schema, 19);
   for (const bot of db.bots) {
     assert.equal(bot.allowedModels, '');
     assert.equal(bot.allowedProviders, '');
@@ -261,7 +261,7 @@ test('piece 80 model used for the last step and Options controls are wired', () 
   assert.match(app, /botSelectedModel/);
   assert.match(preload, /modelAllowlistText/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.64.0');
+  assert.equal(pkg.version, '0.65.0');
 });
 
 test('piece 80 provider options list providers in plain words', () => {

@@ -2,6 +2,15 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.81.0 / desktop 0.65.0 (Piece 85) - channels: separate places so one topic never mixes with another
+
+- A channel is a named place for one subject such as Rook build, Court case or Finances. Each channel has its own chats, memory facts and tasks, about text, draft cards, follow-ups, alarms, timers and scheduled jobs. A row created in one channel never shows up in another.
+- The channel name sits in the top bar on phone and desktop. Tapping it opens the channel list with cream cards, navy outlines and the plain line saying what a bot can see in this channel. Recent channels come first. The command palette also has a Channels section and jumps straight to any channel.
+- Create a channel and edit its about text in the list. The bot always sees the about text for the active channel in its system prompt, plus only that channel's facts and tasks. The same bots work across channels; one bot in Court case cannot recall Finances facts. Abliterated mode shows Channels off, never lists or reads any channel, writes nothing and still deletes temp files on exit.
+- Phone DB 37 adds a channels table and channel_id columns on facts, tasks, chat_sessions, draft_cards, follow_ups, scheduled_jobs, job_results and routine_runs. Desktop schema 19 adds channels, activeChannelId and channelId on facts, tasks, sessions, draftCards, timers, routines and followUps. Old rows move to Main (id 1); chat ids, message links and history are kept.
+- Real gaps kept safe and named: sync still carries only the Main channel's existing fields, and group chats, teams, approvals, Vault, files and the background run queue stay global rather than pretending to be scoped. Channels stay on this device; the new-channel card says so.
+- Automated tests cover the memory fence (same bot, two channels, different facts, prompts, tasks, sessions and Abliterated) and the migration. Phone 1.81.0 (versionCode 106), desktop 0.65.0.
+
 ## 1.80.0 / desktop 0.64.0 (Piece 84) - one command palette that jumps anywhere in Rook
 
 - A command palette now finds and opens real things on this device: bots, chats, teams, screens (Settings and each section), saved skills and the main actions (New chat, Start a job, New bot, Approvals, Vault, Alarms, Library, Marketplace, Toggle mode).

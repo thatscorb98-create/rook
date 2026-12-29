@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.65.0': [
+    "Channels are here: named places for one subject such as Rook build, Court case or Finances. Each channel has its own chats, its own memory, its own about text and its own drafted cards, follow-ups, alarms and scheduled runs. Nothing from one channel shows in another.",
+    "Click the channel name in the top bar to open the list, or find any channel in the command palette. Recent channels come first. Create a channel and add a short about text; the bot always sees that text in this channel, and the screen says plainly that a bot sees only this channel's chats and memory.",
+    "The same bots work in every channel, but one bot in Court case cannot see Finances memory. Existing chats move into the default channel Main with their ids and history kept. Abliterated mode keeps channels off, reads and writes nothing, and deletes its temp files as before. Channels stay on this device; sync carries only Main for now. memory.json schema 19 adds channels and channelId on scoped rows. Desktop 0.65.0, phone 1.81.0 (versionCode 106)."
+  ],
   '0.62.0': [
     "Rook knows every machine it runs on: this laptop, this phone and paired copies. Each entry shows the name you set, the platform, the app version, when it was last seen and whether it can run a long job. A machine appears only after a real heartbeat; a machine that is away shows Not reachable and is not offered for work.",
     "Every job now carries its machine: this device, a chosen machine, or auto. Auto sends work that needs local files or a long run to a reachable laptop and keeps quick work here, and says the real reason in one plain line. The job card shows which machine is doing it small and plain.",

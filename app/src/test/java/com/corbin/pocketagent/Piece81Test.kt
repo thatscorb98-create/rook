@@ -344,12 +344,12 @@ class Piece81Test {
         assertEquals(DraftCards.DISCARD_LINE, discardReloaded.receipt)
 
         val main = File("src/main/java/com/corbin/pocketagent/MainActivity.kt").readText()
-        assertTrue(main.contains("draftCardsFor(activeBot.id, memory.activeSessionId)"))
+        assertTrue(main.contains("draftCardsFor(activeBot.id, memory.activeSessionId, activeChannelId)"))
         assertTrue(main.contains("mergedChatItems(saved, draftCards)"))
         assertTrue(main.contains("saveDraftCard(card)"))
         val db = File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
         assertTrue(db.contains("fun saveDraftCard(card: DraftCard)"))
-        assertTrue(db.contains("fun draftCardsFor(botId: Long, sessionId: Long)"))
+        assertTrue(db.contains("fun draftCardsFor(botId: Long, sessionId: Long, channelId: Long = ChannelRules.DEFAULT_ID)"))
         assertTrue(db.contains("status TEXT NOT NULL DEFAULT 'draft'"))
         assertTrue(db.contains("receipt TEXT NOT NULL DEFAULT ''"))
     }
@@ -388,7 +388,7 @@ class Piece81Test {
     @Test
     fun migrationAddsDraftTableKeepsOldDataAndVersion() {
         val db = File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("private const val VERSION = 36"))
+        assertTrue(db.contains("private const val VERSION = 37"))
         assertTrue(db.contains("if (oldVersion < 34) createDraftCardsTable(db)"))
         assertTrue(db.contains("id TEXT PRIMARY KEY"))
         assertTrue(db.contains("action_json TEXT NOT NULL DEFAULT '{}'"))
@@ -401,8 +401,8 @@ class Piece81Test {
         assertTrue(db.contains("CREATE TABLE IF NOT EXISTS connector_accounts"))
         assertTrue(db.contains("writableDatabase.delete(\"draft_cards\"") || db.contains("delete(\"draft_cards\""))
         val gradle = File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: File("app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 105"))
-        assertTrue(gradle.contains("versionName = \"1.80.0\""))
+        assertTrue(gradle.contains("versionCode = 106"))
+        assertTrue(gradle.contains("versionName = \"1.81.0\""))
         val notes = File("src/main/java/com/corbin/pocketagent/ReleaseNotes.kt").readText()
         assertTrue(notes.contains("\"1.77.0\""))
         assertTrue(notes.contains("draft card"))

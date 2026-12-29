@@ -56,6 +56,7 @@ class AlarmsActivity : RookScreen("Alarms") {
 
     override fun onCreateScreen() {
         engine = AlarmBridge.engine(this)
+        engine.activeChannelId = ChannelPrefs.current(this)
         renderNow()
     }
 
