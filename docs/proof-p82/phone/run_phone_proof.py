@@ -147,6 +147,13 @@ def tap_id(res_id):
 
 
 def hide_keyboard():
+    # Only press back when the keyboard is really shown; otherwise back would leave the app.
+    try:
+        out = adb("shell", "dumpsys", "input_method", check=False)
+        if "mInputShown=true" not in out and "mImeVisible=true" not in out:
+            return
+    except Exception:
+        return
     adb("shell", "input", "keyevent", "4")
     time.sleep(0.6)
 
@@ -282,7 +289,6 @@ def main():
     # The scripted laptop peer now stops its heartbeat. The waiting laptop job must become a lost card once.
     post("/peers/lost")
     wait_scroll_text("Corbin laptop went away during this job.", timeout=60, down=True)
-    hide_keyboard()
     if not scroll_to_text("Retry here", max_swipes=12, down=True):
         raise RuntimeError("Retry here button missing")
     if not find_text("Retry there"):
