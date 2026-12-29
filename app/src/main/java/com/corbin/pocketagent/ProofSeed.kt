@@ -168,9 +168,20 @@ object ProofSeed {
     /** Proof builds only: keep the seeded live run for Two after process-start recovery. */
     fun keepLiveRun(db: MemoryDb) {
         if (BuildConfig.MOCK_BASE_URL.isBlank()) return
+        val ctx = JobApp.context ?: return
+        val now = System.currentTimeMillis()
+        try { MachineRuntime.local(ctx, db, now) } catch (e: Exception) { }
+        // Piece 82 proof: one real-looking job assigned to the scripted laptop peer. It stops when that peer's heartbeat goes stale.
+        try {
+            if (db.runs(100).none { it.prompt == "Read the local files on the laptop" }) {
+                db.addRunAssigned(BotRules.ROOK_ID, "Rook", "Read the local files on the laptop", "proof-laptop", now - 60_000L,
+                    "laptop-corbin", "Corbin laptop", "laptop-corbin",
+                    "Corbin laptop was picked because this job needs local files.", RunQueueStatus.RUNNING)
+            }
+        } catch (e: Exception) { }
         val two = db.bots().firstOrNull { it.name == "Two" } ?: return
         if (db.findActiveRun(two.id, "Check the shop hours") != null) return
-        val id = db.addRun(two.id, "Two", "Check the shop hours", "chat", System.currentTimeMillis())
+        val id = db.addRun(two.id, "Two", "Check the shop hours", "chat", now)
         db.updateRunProgress(id, 4, "checking the shop hours")
     }
 

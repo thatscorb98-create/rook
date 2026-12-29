@@ -43,7 +43,12 @@ data class RunRecord(
     val source: String,
     val actionLog: String = "",
     val kind: String = "run",
-    val videoJson: String = ""
+    val videoJson: String = "",
+    val machineId: String = "",
+    val machineName: String = "",
+    val machineChoice: String = "auto",
+    val machineReason: String = "",
+    val machineLost: Boolean = false
 )
 
 interface VideoRunStore {
@@ -64,6 +69,13 @@ interface RunQueueStore {
     fun markRunNotified(id: Long)
     fun markRunDelivered(id: Long)
     fun clearRuns()
+    fun saveMachine(m: Machine) {}
+    fun machine(id: String): Machine? = null
+    fun allMachines(): List<Machine> = emptyList()
+    fun updateRunMachine(id: Long, machineId: String, machineName: String, machineChoice: String, machineReason: String) {}
+    fun markRunMachineLost(id: Long, result: String, finishedAt: Long) { finishRun(id, RunQueueStatus.INTERRUPTED, result, finishedAt, true) }
+    fun addRunAssigned(botId: Long, botName: String, prompt: String, source: String, startedAt: Long, machineId: String, machineName: String, machineChoice: String, machineReason: String, status: String = RunQueueStatus.QUEUED): Long = addRun(botId, botName, prompt, source, startedAt)
+    fun restartRun(id: Long, machineId: String, machineName: String, machineChoice: String, machineReason: String, at: Long) { updateRunMachine(id, machineId, machineName, machineChoice, machineReason) }
 }
 
 object RunQueueStatus {
@@ -145,6 +157,7 @@ object RunQueueRules {
     fun recover(store: RunQueueStore, now: Long, enqueue: (RunRecord) -> Unit): List<RunRecord> {
         val changed = ArrayList<RunRecord>()
         for (r in store.activeRuns()) {
+            if (r.source == "proof-laptop") continue
             if (RunWorkerGuard.isActive(r.id)) continue
             if (r.status == RunQueueStatus.QUEUED) {
                 enqueue(r)

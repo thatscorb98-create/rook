@@ -16,7 +16,15 @@ contextBridge.exposeInMainWorld('rook', {
   send: (text, attachments, retry) => ipcRenderer.invoke('rook:send', { text, attachments, retry: !!retry }),
   stop: () => ipcRenderer.invoke('rook:stop'),
   runs: () => ipcRenderer.invoke('rook:runs'),
-  runRetry: (id) => ipcRenderer.invoke('rook:runRetry', { id }),
+  runRetry: (id, where) => ipcRenderer.invoke('rook:runRetry', where ? { id, where } : { id }),
+  machines: () => ipcRenderer.invoke('rook:machines'),
+  machineRefresh: () => ipcRenderer.invoke('rook:machineRefresh'),
+  machineRename: (id, name) => ipcRenderer.invoke('rook:machineRename', { id, name }),
+  machineRemove: (id) => ipcRenderer.invoke('rook:machineRemove', { id }),
+  machineText: () => {
+    const M = require('../lib/machines');
+    return { LINES: M.LINES, STALE_MS: M.STALE_MS, APP_VERSION: M.APP_VERSION };
+  },
   runText: RunQueue.RULES,
   runRowLine: (run) => RunQueue.rowLine(run, true),
   runOneLine: (text, max) => RunQueue.oneLine(text, max),

@@ -54,6 +54,7 @@ object OptionsMap {
     const val TARGET_BOT_FOLLOWUPS = "bot_followups"
     const val TARGET_SETTINGS_APP = "settings_app"
     const val TARGET_SYNC = "sync"
+    const val TARGET_MACHINES = "machines"
     const val TARGET_SHARED_PAGES = "shared_pages"
     const val TARGET_SKILLS = "skills"
     const val TARGET_BOT_CHAT = "bot_chat"
@@ -136,6 +137,7 @@ object OptionsMap {
         OptionRow("look", "Look and Abliterated", "Normal black-blue or Abliterated dark red. Use the buttons on the chat screen.", TARGET_CHAT),
         OptionRow("updates", "Updates and What's new", "Update card and What's new card appear at the top of chat.", TARGET_CHAT),
         OptionRow("sync", "Sync", "Last sync time and Sync now.", TARGET_SYNC),
+        OptionRow("machines", "Machines", "This phone, your laptop and other paired copies. Pick which one runs a job.", TARGET_MACHINES),
         OptionRow("my-details", "My details", "Saved name, email, phone, date, time and party size for booking forms.", TARGET_MY_DETAILS),
         OptionRow("payment-card", "Payment card", "Saved card, encrypted like the Vault. Only the last 4 are shown.", TARGET_PAYMENT_CARD),
         OptionRow("data-wipe", "Data and wipe", "Delete Rook's files. Abliterated chat wipes when you leave it or close the app.", TARGET_FILES),

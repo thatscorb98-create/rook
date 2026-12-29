@@ -10,6 +10,7 @@ import org.json.JSONObject
 
 /** SQLite storage in the app's own folder. No account, no sign-in, no cloud. */
 class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION), MemoryBackend, JobStore, AutomationStore, RoutineStore, ApprovalStore, TimerStore, AutoRuleStore, ProviderBackend, RunQueueStore, VideoRunStore, FollowUpStore, AlwaysAllowStore {
+    private val appContext = context.applicationContext
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE facts (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, learned_at INTEGER NOT NULL, source TEXT NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1)")
@@ -33,6 +34,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createFollowUpTables(db)
         createConnectorAccountsTable(db)
         createDraftCardsTable(db)
+        createMachinesTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -156,6 +158,22 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         }
         // Piece 81: draft cards stored with the chat. New table only; old tables stay.
         if (oldVersion < 34) createDraftCardsTable(db)
+        // Piece 82: machine list and the machine that owns each job. Old jobs move to this phone.
+        if (oldVersion < 35) {
+            createMachinesTable(db)
+            try {
+                db.execSQL("ALTER TABLE run_queue ADD COLUMN machine_id TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE run_queue ADD COLUMN machine_name TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE run_queue ADD COLUMN machine_choice TEXT NOT NULL DEFAULT 'auto'")
+                db.execSQL("ALTER TABLE run_queue ADD COLUMN machine_reason TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE run_queue ADD COLUMN machine_lost INTEGER NOT NULL DEFAULT 0")
+            } catch (e: Exception) { }
+            val ownId = MachineIdentity.id(appContext)
+            val ownName = MachineIdentity.name(appContext)
+            try {
+                db.execSQL("UPDATE run_queue SET machine_id = ?, machine_name = ?, machine_choice = 'this' WHERE machine_id IS NULL OR machine_id = '' OR machine_id = 'this'", arrayOf(ownId, ownName))
+            } catch (e: Exception) { }
+        }
         // Piece 79: per-connector account lists. Old single-account fields stay where they are.
         if (oldVersion < 32) createConnectorAccountsTable(db)
         // Piece 80: per-bot model and provider allowlists. Empty means the global list and every provider.
@@ -1994,7 +2012,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     private fun createRunQueueTable(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS run_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', prompt TEXT NOT NULL, started_at INTEGER NOT NULL, step INTEGER NOT NULL DEFAULT 0, last_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued', result TEXT NOT NULL DEFAULT '', finished_at INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'chat', action_log TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'run', video_json TEXT NOT NULL DEFAULT '')")
+        db.execSQL("CREATE TABLE IF NOT EXISTS run_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', prompt TEXT NOT NULL, started_at INTEGER NOT NULL, step INTEGER NOT NULL DEFAULT 0, last_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued', result TEXT NOT NULL DEFAULT '', finished_at INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'chat', action_log TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'run', video_json TEXT NOT NULL DEFAULT '', machine_id TEXT NOT NULL DEFAULT '', machine_name TEXT NOT NULL DEFAULT '', machine_choice TEXT NOT NULL DEFAULT 'auto', machine_reason TEXT NOT NULL DEFAULT '', machine_lost INTEGER NOT NULL DEFAULT 0)")
         db.execSQL("CREATE INDEX IF NOT EXISTS run_queue_status ON run_queue(status)")
     }
 
@@ -2003,10 +2021,15 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         c.getString(7), c.getString(8), c.getLong(9), c.getInt(10) != 0, c.getInt(11) != 0, c.getInt(12) != 0, c.getString(13),
         try { c.getString(14) ?: "" } catch (e: Exception) { "" },
         try { c.getString(15) ?: "run" } catch (e: Exception) { "run" },
-        try { c.getString(16) ?: "" } catch (e: Exception) { "" }
+        try { c.getString(16) ?: "" } catch (e: Exception) { "" },
+        try { c.getString(17) ?: "" } catch (e: Exception) { "" }.ifBlank { "this" },
+        try { c.getString(18) ?: "" } catch (e: Exception) { "" },
+        try { c.getString(19) ?: "auto" } catch (e: Exception) { "auto" },
+        try { c.getString(20) ?: "" } catch (e: Exception) { "" },
+        try { c.getInt(21) != 0 } catch (e: Exception) { false }
     )
 
-    private val runCols = arrayOf("id", "bot_id", "bot_name", "prompt", "started_at", "step", "last_note", "status", "result", "finished_at", "notified", "delivered", "away", "source", "action_log", "kind", "video_json")
+    private val runCols = arrayOf("id", "bot_id", "bot_name", "prompt", "started_at", "step", "last_note", "status", "result", "finished_at", "notified", "delivered", "away", "source", "action_log", "kind", "video_json", "machine_id", "machine_name", "machine_choice", "machine_reason", "machine_lost")
 
 
     override fun addVideoRun(botId: Long, botName: String, prompt: String, source: String, startedAt: Long, status: String, videoJson: String): Long {
@@ -2053,8 +2076,82 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
             put("bot_id", botId); put("bot_name", botName); put("prompt", prompt); put("started_at", startedAt)
             put("step", 0); put("last_note", ""); put("status", RunQueueStatus.QUEUED); put("result", "")
             put("finished_at", 0L); put("notified", 0); put("delivered", 0); put("away", 0); put("source", source)
+            put("machine_id", MachineIdentity.id(appContext)); put("machine_name", MachineIdentity.name(appContext))
+            put("machine_choice", "this"); put("machine_reason", "This job was started on this phone."); put("machine_lost", 0)
         }
         return writableDatabase.insert("run_queue", null, v)
+    }
+
+    override fun addRunAssigned(botId: Long, botName: String, prompt: String, source: String, startedAt: Long, machineId: String, machineName: String, machineChoice: String, machineReason: String, status: String): Long {
+        val v = ContentValues().apply {
+            put("bot_id", botId); put("bot_name", botName); put("prompt", prompt); put("started_at", startedAt)
+            put("step", 0); put("last_note", ""); put("status", status); put("result", "")
+            put("finished_at", 0L); put("notified", 0); put("delivered", 0); put("away", 0); put("source", source)
+            put("machine_id", machineId); put("machine_name", machineName)
+            put("machine_choice", machineChoice); put("machine_reason", machineReason); put("machine_lost", 0)
+        }
+        return writableDatabase.insert("run_queue", null, v)
+    }
+
+    override fun updateRunMachine(id: Long, machineId: String, machineName: String, machineChoice: String, machineReason: String) {
+        val v = ContentValues().apply {
+            put("machine_id", machineId); put("machine_name", machineName)
+            put("machine_choice", machineChoice); put("machine_reason", machineReason); put("machine_lost", 0)
+        }
+        writableDatabase.update("run_queue", v, "id = ?", arrayOf(id.toString()))
+    }
+
+    override fun restartRun(id: Long, machineId: String, machineName: String, machineChoice: String, machineReason: String, at: Long) {
+        val v = ContentValues().apply {
+            put("status", RunQueueStatus.QUEUED); put("result", ""); put("finished_at", 0L)
+            put("away", 0); put("delivered", 0); put("step", 0); put("last_note", "")
+            put("machine_id", machineId); put("machine_name", machineName)
+            put("machine_choice", machineChoice); put("machine_reason", machineReason); put("machine_lost", 0)
+        }
+        writableDatabase.update("run_queue", v, "id = ?", arrayOf(id.toString()))
+    }
+
+    override fun markRunMachineLost(id: Long, result: String, finishedAt: Long) {
+        val v = ContentValues().apply {
+            put("status", RunQueueStatus.INTERRUPTED); put("result", result.take(8000)); put("finished_at", finishedAt)
+            put("away", 1); put("machine_lost", 1); put("delivered", 0)
+        }
+        writableDatabase.update("run_queue", v, "id = ? AND status IN (?, ?)", arrayOf(id.toString(), RunQueueStatus.QUEUED, RunQueueStatus.RUNNING))
+    }
+
+    private fun createMachinesTable(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS machines (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', platform TEXT NOT NULL DEFAULT 'phone', app_version TEXT NOT NULL DEFAULT '', last_seen INTEGER NOT NULL DEFAULT 0, can_long INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, name_updated_at INTEGER NOT NULL DEFAULT 0)")
+    }
+
+    private fun readMachine(c: Cursor): Machine = Machine(
+        id = c.getString(0), name = c.getString(1), platform = c.getString(2), appVersion = c.getString(3),
+        lastSeen = c.getLong(4), canLong = c.getInt(5) != 0, updatedAt = c.getLong(6),
+        deleted = c.getInt(7) != 0, nameUpdatedAt = c.getLong(8)
+    )
+
+    override fun saveMachine(m: Machine) {
+        val c = MachineRules.normalize(m)
+        val v = ContentValues().apply {
+            put("id", c.id); put("name", c.name); put("platform", c.platform); put("app_version", c.appVersion)
+            put("last_seen", c.lastSeen); put("can_long", if (c.canLong) 1 else 0); put("updated_at", c.updatedAt)
+            put("deleted", if (c.deleted) 1 else 0); put("name_updated_at", c.nameUpdatedAt)
+        }
+        writableDatabase.insertWithOnConflict("machines", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    override fun machine(id: String): Machine? {
+        if (id.isBlank()) return null
+        readableDatabase.query("machines", arrayOf("id", "name", "platform", "app_version", "last_seen", "can_long", "updated_at", "deleted", "name_updated_at"), "id = ?", arrayOf(id), null, null, null, "1").use { c ->
+            return if (c.moveToFirst()) readMachine(c) else null
+        }
+    }
+
+    override fun allMachines(): List<Machine> {
+        val out = mutableListOf<Machine>()
+        readableDatabase.query("machines", arrayOf("id", "name", "platform", "app_version", "last_seen", "can_long", "updated_at", "deleted", "name_updated_at"), null, null, null, null, "updated_at DESC, id ASC").use { c ->
+            while (c.moveToNext()) out.add(readMachine(c))
+        }
+        return out
     }
 
     override fun run(id: Long): RunRecord? {
@@ -2271,6 +2368,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 34
+        private const val VERSION = 35
     }
 }

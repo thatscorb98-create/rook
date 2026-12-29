@@ -514,7 +514,9 @@ class ToolRunner(
     /** Piece 81: called when a model asks to send email/Slack/calendar or for a secret; becomes a waiting card. */
     private val onDraftCard: ((DraftCard) -> Unit)? = null,
     /** Piece 81: chat session that owns drafts made by this tool runner. 0 means the latest session. */
-    private val draftSessionId: Long = 0L
+    private val draftSessionId: Long = 0L,
+    /** Piece 82: one plain line from the real machine and job record. Null uses the app database. */
+    private val machineAnswer: (() -> String)? = null
 ) {
     private val preApproved = mutableSetOf<String>()
     private fun permissionNow(): Bot? = permissionBot ?: memory.permissionBot()
@@ -664,6 +666,12 @@ class ToolRunner(
         return try {
             val bot = permissionNow()
             BotPermissions.blockedLine(bot, call.name)?.let { return blockedResult(it) }
+            if (call.name == "which_machine") {
+                val line = try { machineAnswer?.invoke() } catch (e: Exception) { null }
+                    ?: try { JobApp.context?.let { c -> MachineRuntime.answerFor(c, MemoryDb(c)) } } catch (e: Exception) { null }
+                    ?: "No job has run yet."
+                return ToolResult(line, true)
+            }
             // Piece 81: outbound content never leaves from a model call. Hold it as a waiting card.
             val draftNow = System.currentTimeMillis()
             val draftBotId = bot?.id ?: BotRules.ROOK_ID
@@ -1822,7 +1830,7 @@ class ToolRunner(
                     }
                 }
                 else -> ToolResult(
-                    "Error: unknown tool '${call.name}'. Available tools: open_url, read_page, click, type_into, upload_file, scroll, wait_for, go_back, describe_screen, spawn_agent, send_message, read_inbox, delegate_to_bot, join_delegations, peer_bot, remember, recall, make_file, make_image, make_video, write_file, list_files, share_file, attach_files, notify, ask, set_clock_alarm, set_alarm, list_alarms, cancel_alarm, set_timer, list_timers, cancel_timer, schedule_job, read_screen, tap_text, tap_xy, swipe, back, home, recents, open_app, read_sheet, summarize_sheet, read_image, extract_text, gmail_search, gmail_read, gmail_send, gmail_draft, calendar_list, calendar_create, calendar_update, calendar_delete, gcal_list, gcal_create, gcal_update, gcal_delete, drive_list, drive_search, drive_read, drive_download, drive_upload, drive_create_folder, drive_share_link, search_contacts, send_sms, open_sms_draft, share_message, create_task, list_tasks, pause_task, resume_task, run_task_now, delete_task, task_history, use_skill, save_skill, list_skills, github_list_repos, github_read_file, github_list_issues, github_read_issue, github_read_pull, github_create_issue, github_comment, github_close_issue, mcp_list_tools, mcp_call, request_payment, cloud_run, web_search, stripe_payment_link, stripe_list_payments, stripe_get_payment, stripe_refund, mail_inbox, mail_read, mail_draft, mail_send, lrw_workspace_read, lrw_save_lead, lrw_make_demo, lrw_open_demo, lrw_save_draft, lrw_note, vault_get, ask_secret.",
+                    "Error: unknown tool '${call.name}'. Available tools: open_url, read_page, click, type_into, upload_file, scroll, wait_for, go_back, describe_screen, spawn_agent, send_message, read_inbox, delegate_to_bot, join_delegations, peer_bot, remember, recall, make_file, make_image, make_video, write_file, list_files, share_file, attach_files, notify, ask, set_clock_alarm, set_alarm, list_alarms, cancel_alarm, set_timer, list_timers, cancel_timer, schedule_job, read_screen, tap_text, tap_xy, swipe, back, home, recents, open_app, read_sheet, summarize_sheet, read_image, extract_text, gmail_search, gmail_read, gmail_send, gmail_draft, calendar_list, calendar_create, calendar_update, calendar_delete, gcal_list, gcal_create, gcal_update, gcal_delete, drive_list, drive_search, drive_read, drive_download, drive_upload, drive_create_folder, drive_share_link, search_contacts, send_sms, open_sms_draft, share_message, create_task, list_tasks, pause_task, resume_task, run_task_now, delete_task, task_history, use_skill, save_skill, list_skills, github_list_repos, github_read_file, github_list_issues, github_read_issue, github_read_pull, github_create_issue, github_comment, github_close_issue, mcp_list_tools, mcp_call, request_payment, cloud_run, web_search, stripe_payment_link, stripe_list_payments, stripe_get_payment, stripe_refund, mail_inbox, mail_read, mail_draft, mail_send, lrw_workspace_read, lrw_save_lead, lrw_make_demo, lrw_open_demo, lrw_save_draft, lrw_note, vault_get, ask_secret, which_machine.",
                     false
                 )
             }

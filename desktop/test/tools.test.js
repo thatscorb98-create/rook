@@ -210,7 +210,7 @@ test('unknown tools and phone-only tools are refused with the desktop tool list'
       const r = await runner.run({ name, args: {} });
       assert.equal(r.ok, false, name + ' should be refused on desktop');
       assert.match(r.text, /unknown tool/);
-      assert.match(r.text, /open_url, read_page, describe_screen, click, type_into, select_option, toggle_checkbox, scroll, wait_for, go_back, screenshot, remember, recall, list_files, read_file, write_file, make_file, make_image, open_file/);
+      assert.match(r.text, /open_url, read_page, describe_screen, click, type_into, select_option, toggle_checkbox, scroll, wait_for, go_back, screenshot, remember, recall, which_machine, list_files, read_file, write_file, make_file, make_image, open_file/);
     }
     // Piece 81: a direct email send call from the model becomes a waiting draft card, never an unknown-tool error or a send.
     const mail = await runner.run({ name: 'gmail_send', args: { to: 'owner@shop.test', subject: 'Hello', body: 'Full body.' } });

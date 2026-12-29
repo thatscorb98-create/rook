@@ -248,7 +248,7 @@ class DelegationTest {
         assertTrue(SyncRules.isReservedTaskRecord("dlg-p1"))
         assertFalse(SyncRules.isControlRecord("dlg-p1"))
         assertTrue(SyncRules.isReservedTaskRecord("ctl-order-1"))
-        assertEquals(11, SyncRules.KINDS.size)
+        assertEquals(12, SyncRules.KINDS.size)
         assertTrue(SyncRules.KINDS.contains("drafts"))
         assertTrue(SyncRules.KINDS.contains("rules"))
         assertTrue(SyncRules.KINDS.contains("library"))

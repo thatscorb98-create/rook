@@ -21,7 +21,7 @@ const Connections = require('./connections');
 const BotPeer = require('./bot-peer');
 const ConnectorAccounts = require('./connector-accounts');
 
-const TOOL_NAMES = ['open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'make_video', 'delegate_to_bot', 'join_delegations', 'peer_bot', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
+const TOOL_NAMES = ['open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot', 'remember', 'recall', 'which_machine', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'make_video', 'delegate_to_bot', 'join_delegations', 'peer_bot', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
 const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, Drafts.SECRET_TOOL, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL, Permissions.VAULT_USE_TOOL, Bookings.BookingRules.BOOKING_TOOL, Bookings.BookingRules.PAYMENT_TOOL, ...Connections.TOOL_NAMES])];
 
 const IMAGE_EDIT_SYSTEM =
@@ -140,7 +140,7 @@ async function rewriteEditPrompt(instruction, sourceBytes, mime, { keys = null, 
 }
 
 class ToolRunner {
-  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, videoStart = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, connections = null, vault = null, payment = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null, peer = null, userRequest = '', chatKey = 'chat', accountMemory = null, onDraftCard = null, draftBotId = 0, draftSessionId = 0 }) {
+  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, videoStart = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, connections = null, vault = null, payment = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null, peer = null, userRequest = '', chatKey = 'chat', accountMemory = null, onDraftCard = null, draftBotId = 0, draftSessionId = 0, machineAnswer = null }) {
     this.memory = memory;
     this.files = files;
     this.readers = readers;
@@ -172,6 +172,7 @@ class ToolRunner {
     this.onDraftCard = typeof onDraftCard === 'function' ? onDraftCard : null;
     this.draftBotId = Number(draftBotId) || 0;
     this.draftSessionId = Number(draftSessionId) || 0;
+    this.machineAnswer = typeof machineAnswer === 'function' ? machineAnswer : null;
     this.approve = approve;
     this.openDemo = openDemo;
     this.vault = vault;
@@ -698,6 +699,13 @@ class ToolRunner {
         }
         case 'recall': {
           return { text: this.memory.recallText(String(a.query || '')), ok: true };
+        }
+        case 'which_machine': {
+          if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) {
+            return { text: 'Abliterated mode keeps no job or machine record.', ok: false };
+          }
+          const line = this.machineAnswer ? this.machineAnswer() : 'No job has run yet. This device is This laptop.';
+          return { text: String(line || '').trim(), ok: true };
         }
         case 'save_result': {
           const text = String(a.text != null ? a.text : (a.result != null ? a.result : '')).trim();

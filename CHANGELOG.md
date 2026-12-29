@@ -2,6 +2,15 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.78.0 / desktop 0.62.0 (Piece 82) - pick the machine that runs the job
+
+- Rook now keeps a real machine list: this phone, this laptop and any other copy that has sent a real heartbeat. Each row shows the name you set, the platform, the app version, when it was last seen and whether it can run a long job now. Only paired, seen machines appear; Rook never invents one.
+- Every machine has two plain states. A fresh heartbeat shows Reachable now with the time and the machine is offered for work. A machine that is off or quiet is shown as Not reachable with its last-seen time and is not offered for work.
+- Any job can carry a machine choice: this device, a named machine or auto. Auto sends work that needs local files or a long run to a reachable laptop and keeps a quick job on the phone, with one plain line saying why. A job card shows the machine that did the work, and asking "which machine is this on" answers from the real run record in one line.
+- If the chosen machine goes away during a job, the job stops once and the card says it went away, with Retry here or Retry there. Nothing runs on both machines at once. One job runs on one machine.
+- Machines sync newest-wins, including renames and removals. A removed machine stays removed and never comes back from a later heartbeat. Removing removes only the entry, not files or memory on that machine. Passwords and keys never leave the machine where they were entered.
+- Phone DB 35 adds the machines table and machine fields on jobs; desktop memory schema 17 adds machines and localMachineId; old fields stay and existing jobs get the current device as their machine. Phone 1.78.0 (versionCode 103), desktop 0.62.0. Proof used two local scripted peers; no real second machine was used, and a job sent to another real machine waits because remote execution is not wired yet.
+
 ## 1.77.0 / desktop 0.61.0 (Piece 81) - draft cards you can read and send
 
 - When Rook writes an email, a Slack message or a calendar event, it arrives as a cream card with a navy outline in the chat: the kind, the real recipient, channel or time, the subject when there is one, and the full body in a readable box. Nothing sits sideways at 390x844.

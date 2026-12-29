@@ -39,7 +39,7 @@ object SyncRules {
     const val FALLBACK_KEY = "rook-sync-key-v1-4f8a2c91d7b35e60" // used when the build secret is absent
 
     /** One file per kind, in this order. */
-    val KINDS = listOf("chats", "messages", "memory", "bots", "skills", "tasks", "files", "library", "rules", "groups", "drafts")
+    val KINDS = listOf("chats", "messages", "memory", "bots", "skills", "tasks", "files", "library", "rules", "groups", "drafts", "machines")
     /** Reserved check-in settings record shares the groups kind with group definitions. */
     const val CHECKIN_RECORD_ID = "settings-checkin"
     fun isCheckinRecord(id: String): Boolean = id == CHECKIN_RECORD_ID
@@ -701,6 +701,32 @@ class SyncDbMirror(
                     }
                     sweep(records, kind, ids, present, now)
                 }
+                "machines" -> {
+                    // Piece 82: machine entries (with tombstones) and the running job's machine, newest-wins.
+                    val present = HashSet<String>()
+                    val machines = db.allMachines()
+                    for (m in machines) {
+                        val localId = "m-" + m.id
+                        present.add(localId)
+                        val recId = ids.recordFor(kind, localId) ?: SyncRules.recordId(deviceId, kind, localId).also { ids.set(kind, localId, it) }
+                        val data = MachineRules.toJson(m).put("type", "machine")
+                        upsert(records, kind, recId, data, m.updatedAt.coerceAtLeast(1L), now)
+                    }
+                    for (run in db.runs(30)) {
+                        if (run.machineId.isBlank()) continue
+                        val localId = "job-" + MachineRules.jobKey(run.botId, run.prompt)
+                        present.add(localId)
+                        val recId = ids.recordFor(kind, localId) ?: SyncRules.recordId(deviceId, kind, localId).also { ids.set(kind, localId, it) }
+                        val data = JSONObject().apply {
+                            put("type", "job"); put("botId", run.botId); put("prompt", run.prompt)
+                            put("machineId", run.machineId); put("machineName", run.machineName)
+                            put("machineChoice", run.machineChoice); put("machineReason", run.machineReason)
+                            put("status", run.status); put("updatedAt", maxOf(run.finishedAt, run.startedAt))
+                        }
+                        upsert(records, kind, recId, data, maxOf(run.finishedAt, run.startedAt, 1L), now)
+                    }
+                    sweep(records, kind, ids, present, now)
+                }
                 "drafts" -> {
                     val cards = db.allDraftCards()
                     val present = HashSet<String>()
@@ -738,6 +764,35 @@ class SyncDbMirror(
     fun apply(kind: String, rec: SyncRecord, ids: SyncIds) {
         val d = rec.data
         when (kind) {
+            "machines" -> {
+                val type = d.optString("type", if (rec.id.startsWith("job-")) "job" else "machine")
+                if (type == "job") {
+                    val botId = d.optLong("botId", BotRules.ROOK_ID)
+                    val prompt = d.optString("prompt")
+                    val target = db.runs(200).firstOrNull { it.botId == botId && it.prompt == prompt } ?: return
+                    if (rec.updatedAt < maxOf(target.finishedAt, target.startedAt)) return
+                    db.updateRunMachine(target.id, d.optString("machineId", target.machineId), d.optString("machineName", target.machineName), d.optString("machineChoice", target.machineChoice), d.optString("machineReason", target.machineReason))
+                    return
+                }
+                val localId = ids.localFor(kind, rec.id)
+                val id = d.optString("id").trim().ifBlank { rec.id.removePrefix("m-") }.ifBlank { localId?.removePrefix("m-") ?: "" }
+                if (id.isBlank()) return
+                val old = db.machine(id)
+                if (old != null && old.deleted) return // removed stays removed, even against newer heartbeats
+                if (rec.deleted || d.optBoolean("deleted", false)) {
+                    val base = old ?: MachineRules.fromJson(JSONObject(d.toString()).put("id", id))
+                    if (base != null) db.saveMachine(MachineRules.remove(base, maxOf(rec.updatedAt, d.optLong("updatedAt", rec.updatedAt))))
+                    ids.set(kind, "m-$id", rec.id)
+                    return
+                }
+                val incoming = MachineRules.fromJson(JSONObject(d.toString()).put("id", id).put("updatedAt", rec.updatedAt)) ?: return
+                if (incoming.deleted) return
+                val merged = MachineRules.mergeNewest(old, incoming, rec.updatedAt)
+                if (old == null || merged != old) {
+                    db.saveMachine(merged)
+                    ids.set(kind, "m-$id", rec.id)
+                }
+            }
             "drafts" -> {
                 val localId = ids.localFor(kind, rec.id)
                 val cardId = d.optString("id").trim().ifBlank { localId ?: rec.id }

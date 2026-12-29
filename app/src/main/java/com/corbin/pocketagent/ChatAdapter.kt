@@ -57,6 +57,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
     var onOpenHandoff: ((Long) -> Unit)? = null
 
     /** Piece 81: draft card actions. Only Send sends; Edit saves the new body. */
+    var onMachineRetry: ((Long, Boolean) -> Unit)? = null
     var onDraftEdit: ((String, String) -> Unit)? = null
     var onDraftSend: ((String) -> Unit)? = null
     var onDraftDiscard: ((String) -> Unit)? = null
@@ -520,9 +521,46 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                     visionSwitch.visibility = View.GONE
                     visionSwitch.setOnClickListener(null)
                 }
-                val tryAgain = holder.itemView.findViewById<Button>(R.id.agentTryAgain)
-                tryAgain.visibility = if (item.tryAgain) View.VISIBLE else View.GONE
-                if (item.tryAgain) {
+                val machineView = holder.itemView.findViewById<TextView>(R.id.agentMachine)
+                if (item.machineLine.isNotBlank()) {
+                    machineView.visibility = View.VISIBLE
+                    machineView.text = item.machineLine
+                    machineView.setTextColor(palette.textSecondary)
+                } else {
+                    machineView.visibility = View.GONE
+                }
+                val retryRow = holder.itemView.findViewById<LinearLayout>(R.id.agentRetryRow)
+                val retryNote = holder.itemView.findViewById<TextView>(R.id.agentMachineNote)
+                val ordinaryTry = holder.itemView.findViewById<Button>(R.id.agentTryAgain)
+                if (item.machineLost && item.retryRunId > 0L) {
+                    retryRow.visibility = View.VISIBLE
+                    ordinaryTry.visibility = View.GONE
+                    val here = holder.itemView.findViewById<Button>(R.id.agentRetryHere)
+                    val there = holder.itemView.findViewById<Button>(R.id.agentRetryThere)
+                    here.text = MachineRules.RETRY_HERE
+                    there.text = MachineRules.RETRY_THERE
+                    Ui.quietButton(here, palette, density, 12f)
+                    here.setTextColor(palette.accentTop)
+                    here.isEnabled = true
+                    here.alpha = 1f
+                    here.setOnClickListener { onMachineRetry?.invoke(item.retryRunId, true) }
+                    Ui.quietButton(there, palette, density, 12f)
+                    there.isEnabled = item.retryThereEnabled
+                    there.alpha = if (item.retryThereEnabled) 1f else 0.45f
+                    there.setTextColor(palette.accentTop)
+                    there.setOnClickListener { if (item.retryThereEnabled) onMachineRetry?.invoke(item.retryRunId, false) }
+                    if (item.machineNote.isNotBlank()) {
+                        retryNote.visibility = View.VISIBLE
+                        retryNote.text = item.machineNote
+                        retryNote.setTextColor(palette.textSecondary)
+                    } else retryNote.visibility = View.GONE
+                } else {
+                    retryRow.visibility = View.GONE
+                    retryNote.visibility = View.GONE
+                }
+                val tryAgain = ordinaryTry
+                tryAgain.visibility = if (item.tryAgain && !(item.machineLost && item.retryRunId > 0L)) View.VISIBLE else View.GONE
+                if (tryAgain.visibility == View.VISIBLE) {
                     tryAgain.text = if (item.retryRunId > 0L) RunQueueRules.RETRY_LABEL else "Try again"
                     Ui.quietButton(tryAgain, palette, density, 12f)
                     tryAgain.setTextColor(palette.accentTop)

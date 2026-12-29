@@ -231,11 +231,11 @@ class Piece76Test {
 
     @Test fun filesAreWiredForPiece76() {
         val db = java.io.File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("VERSION = 34"))
+        assertTrue(db.contains("VERSION = 35"))
         assertTrue(db.contains("CREATE TABLE IF NOT EXISTS follow_ups"))
         val gradle = java.io.File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: java.io.File("app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 102"))
-        assertTrue(gradle.contains("versionName = \"1.77.0\""))
+        assertTrue(gradle.contains("versionCode = 103"))
+        assertTrue(gradle.contains("versionName = \"1.78.0\""))
         val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains(".FollowUpsActivity"))
     }

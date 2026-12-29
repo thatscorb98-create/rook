@@ -204,6 +204,27 @@ class MainActivity : AppCompatActivity() {
             mainHandler.postDelayed(this, 900)
         }
     }
+    /** Piece 82: real heartbeat poll and lost-machine check while the app is open. */
+    private val machinePoll = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            if (!store.isIncognito() && store.mode == Mode.NORMAL) {
+                try { MachineRuntime.local(this@MainActivity, db) } catch (e: Exception) { }
+                if (BuildConfig.MOCK_BASE_URL.isNotBlank()) {
+                    Thread {
+                        try {
+                            MachineRuntime.refreshProofPeers(db)
+                            MachineRuntime.checkLostRuns(db)
+                        } catch (e: Exception) { }
+                        mainHandler.post { if (!isFinishing && !isDestroyed) refreshBackgroundRuns() }
+                    }.start()
+                } else {
+                    try { MachineRuntime.checkLostRuns(db) } catch (e: Exception) { }
+                }
+            }
+            mainHandler.postDelayed(this, 1800)
+        }
+    }
     private val runStepIndex = HashMap<Long, Int>()
     private var runUiBotId: Long = -1L
 
@@ -450,6 +471,7 @@ class MainActivity : AppCompatActivity() {
         fileStore = FileStore(docsDir, File(cacheDir, "incognito_files")) { store.isIncognito() }
         db = MemoryDb(this)
         ProofSeed.maybeSeed(this, db)
+        if (!store.isIncognito()) { try { MachineRuntime.local(this, db) } catch (e: Exception) { } }
         lrwStore = LrwStore(File(filesDir, "lrw"), incognito = { store.isIncognito() }, mirror = db)
         JobApp.context = applicationContext
         activeBot = BotRules.resolveActive(db.bots(), BotPrefs.active(this))
@@ -565,6 +587,32 @@ class MainActivity : AppCompatActivity() {
         adapter.onApprovalDecide = { id, approve -> decideApproval(id, approve) }
         adapter.onApprovalAlways = { id -> decideApproval(id, true, always = true) }
         adapter.onOpenHandoff = { botId -> openHandoffChat(botId) }
+        adapter.onMachineRetry = { id, here ->
+            val old = findRunForMachineRetry(id)
+            if (old != null && !busy) {
+                val now = System.currentTimeMillis()
+                val current = MachineRuntime.local(this, db, now)
+                val list = MachineRuntime.all(this, db, now)
+                val own = list.firstOrNull { it.id == current.id } ?: current
+                val target = if (here) own else db.machine(old.machineId)
+                if (here || (target != null && !target.deleted && MachineRules.reachable(target, now))) {
+                    val t = target!!
+                    val next = MachineRules.retryOn(old, t, now, if (here) MachineRules.CHOICE_THIS else old.machineChoice.ifBlank { t.id })
+                    db.restartRun(old.id, next.machineId, next.machineName, next.machineChoice, next.machineReason, now)
+                    store.items().removeAll { it is UiItem.Agent && it.retryRunId == id }
+                    runStepIndex.clear()
+                    if (next.machineId == own.id) RunWorker.enqueue(applicationContext, old.id)
+                    store.items().add(UiItem.Step("working in the background", StepState.RUNNING, note = RunQueueRules.RUNNING_LINE))
+                    runStepIndex[old.id] = store.items().size - 1
+                    adapter.notifyDataSetChanged()
+                    scrollToBottom()
+                    mainHandler.removeCallbacks(runPoll)
+                    mainHandler.postDelayed(runPoll, 900)
+                } else {
+                    Toast.makeText(this, (target?.name ?: "That machine") + " is not reachable now.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
         adapter.onDraftEdit = { id, body ->
             findDraftCard(id)?.let { card ->
                 persistDraftUpdate(DraftCards.edit(card, body, System.currentTimeMillis()))
@@ -946,6 +994,11 @@ class MainActivity : AppCompatActivity() {
         if (store.mode == Mode.NORMAL && !store.isIncognito()) mainHandler.postDelayed(runPoll, 900)
         mainHandler.removeCallbacks(resultPoll)
         mainHandler.postDelayed(resultPoll, 1500)
+        if (!store.isIncognito() && store.mode == Mode.NORMAL) {
+            try { MachineRuntime.local(this, db) } catch (e: Exception) { }
+            mainHandler.removeCallbacks(machinePoll)
+            mainHandler.postDelayed(machinePoll, 250)
+        }
         if (!store.isIncognito()) {
             SyncManager.pull()
             mainHandler.removeCallbacks(syncPoll)
@@ -1002,6 +1055,8 @@ class MainActivity : AppCompatActivity() {
         BrowserBridge.previewLauncher = null
         mainHandler.removeCallbacks(lrwPoll)
         mainHandler.removeCallbacks(runPoll)
+        mainHandler.removeCallbacks(machinePoll)
+        adapter.onMachineRetry = null
         adapter.onBrowserTakeOver = null
         adapter.onBrowserDone = null
         adapter.onBrowserExpand = null
@@ -2308,6 +2363,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        // Piece 82 proof builds only: open the machine list directly from adb.
+        if (intent.getBooleanExtra("proof_machines", false) && BuildConfig.MOCK_BASE_URL.isNotBlank()) {
+            startActivity(Intent(this, MachinesActivity::class.java).putExtra("mode", store.mode.name))
+            return
+        }
         // Piece 80 proof builds only: open one bot's settings screen directly from adb.
         if (intent.getBooleanExtra("proof_bot_settings", false) && BuildConfig.MOCK_BASE_URL.isNotBlank()) {
             val proofBot = intent.getLongExtra("bot_id", -1L)
@@ -2585,7 +2645,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Starts one durable background run for this bot. Never starts a second copy of the same active run. */
-    private fun startBackgroundRun(prompt: String, shownText: String, botId: Long = activeBot.id, botName: String = activeBot.name): Long {
+    private fun startBackgroundRun(prompt: String, shownText: String, botId: Long = activeBot.id, botName: String = activeBot.name, machineChoiceOverride: String? = null): Long {
         val existing = db.findActiveRun(botId, prompt)
         if (existing != null) {
             if (runUiBotId == botId) {
@@ -2595,10 +2655,28 @@ class MainActivity : AppCompatActivity() {
             }
             return existing.id
         }
-        val id = db.addRun(botId, botName, prompt, "chat", System.currentTimeMillis())
-        RunWorker.enqueue(applicationContext, id)
+        if (store.isIncognito()) {
+            val id = db.addRun(botId, botName, prompt, "chat", System.currentTimeMillis())
+            RunWorker.enqueue(applicationContext, id)
+            return id
+        }
+        val now = System.currentTimeMillis()
+        val current = MachineRuntime.local(this, db, now)
+        val machines = MachineRuntime.all(this, db, now)
+        val choice = machineChoiceOverride ?: MachineRules.parseChoice(prompt, machines, current.id)
+        val pick = MachineRules.pick(prompt, machines, current.id, now, choice, MachineRules.needsLocalFiles(prompt), MachineRules.isLongRun(prompt))
+        if (!pick.ok) {
+            store.items().add(UiItem.Agent(pick.error.ifBlank { MachineRules.NO_MACHINE_LINE }, true))
+            adapter.notifyDataSetChanged()
+            scrollToBottom()
+            return -1L
+        }
+        val id = db.addRunAssigned(botId, botName, prompt, "chat", now, pick.machineId, pick.name, choice, pick.reason)
+        val isLocal = pick.machineId == current.id
+        if (isLocal) RunWorker.enqueue(applicationContext, id)
         if (runUiBotId != botId) { runUiBotId = botId; runStepIndex.clear() }
-        store.items().add(UiItem.Step("working in the background", StepState.RUNNING, note = RunQueueRules.RUNNING_LINE))
+        val label = if (isLocal) "working in the background" else "waiting for ${pick.name}"
+        store.items().add(UiItem.Step(label, StepState.RUNNING, note = RunQueueRules.RUNNING_LINE))
         runStepIndex[id] = store.items().size - 1
         adapter.notifyDataSetChanged()
         scrollToBottom()
@@ -2613,20 +2691,29 @@ class MainActivity : AppCompatActivity() {
         if (runUiBotId != activeBot.id) { runUiBotId = activeBot.id; runStepIndex.clear() }
         syncDraftItemsFromDb()
         val list = try { db.runs(30).filter { it.botId == activeBot.id }.sortedBy { it.startedAt } } catch (e: Exception) { return }
+        val now = System.currentTimeMillis()
+        val current = try { MachineRuntime.local(this, db, now) } catch (e: Exception) { MachineRules.newLocal(now, BuildConfig.VERSION_NAME) }
+        val machines = try { MachineRuntime.all(this, db, now) } catch (e: Exception) { listOf(current) }
         var changed = false
         for (r in list) {
             val idx = runStepIndex[r.id]
             val active = r.status == RunQueueStatus.QUEUED || r.status == RunQueueStatus.RUNNING
+            val machineName = MachineRules.machineNameFor(r, machines, current)
+            val machineLine = if (r.machineId.isNotBlank() || r.machineName.isNotBlank()) "On $machineName" else ""
+            val machine = MachineRules.resolveMachine(r, machines, current)
+            val thereEnabled = machine != null && MachineRules.reachable(machine, now) && machine.id != current.id
+            val machineNote = if (r.machineLost && !thereEnabled) "$machineName is not reachable now." else ""
             if (active) {
-                val label = r.lastNote.ifBlank { "working in the background" }
+                val label = if (r.machineId.isNotBlank() && r.machineId != current.id) "waiting for $machineName" else r.lastNote.ifBlank { "working in the background" }
+                val note = if (machineLine.isNotBlank()) "$machineLine · ${RunQueueRules.RUNNING_LINE}" else RunQueueRules.RUNNING_LINE
                 if (idx != null && idx in store.items().indices && store.items()[idx] is UiItem.Step) {
                     val cur = store.items()[idx] as UiItem.Step
-                    if (cur.label != label || cur.note != RunQueueRules.RUNNING_LINE) {
-                        store.items()[idx] = cur.copy(label = label, note = RunQueueRules.RUNNING_LINE)
+                    if (cur.label != label || cur.note != note) {
+                        store.items()[idx] = cur.copy(label = label, note = note)
                         adapter.notifyItemChanged(idx)
                     }
                 } else if (idx == null) {
-                    store.items().add(UiItem.Step(label, StepState.RUNNING, note = RunQueueRules.RUNNING_LINE))
+                    store.items().add(UiItem.Step(label, StepState.RUNNING, note = note))
                     runStepIndex[r.id] = store.items().size - 1
                     changed = true
                     scrollToBottom()
@@ -2635,8 +2722,9 @@ class MainActivity : AppCompatActivity() {
                 updateModelText()
                 val text = RunQueueRules.chatCardText(r, desktop = false)
                 val card = if (r.status == RunQueueStatus.INTERRUPTED)
-                    UiItem.Agent(text, isError = true, tryAgain = true, retryRunId = r.id)
-                else UiItem.Agent(text)
+                    UiItem.Agent(text, isError = true, tryAgain = true, retryRunId = r.id, at = r.finishedAt,
+                        machineLine = machineLine, machineLost = r.machineLost, retryThereEnabled = thereEnabled, machineNote = machineNote)
+                else UiItem.Agent(text, at = r.finishedAt, machineLine = machineLine)
                 if (idx != null && idx in store.items().indices) store.items()[idx] = card
                 else store.items().add(card)
                 runStepIndex.remove(r.id)
@@ -2684,6 +2772,8 @@ class MainActivity : AppCompatActivity() {
         }
         return out
     }
+
+    private fun findRunForMachineRetry(id: Long): RunRecord? = try { db.run(id) } catch (e: Exception) { null }
 
     private fun findDraftCard(id: String): DraftCard? {
         val item = store.items().firstOrNull { it is UiItem.Draft && it.card.id == id } as? UiItem.Draft

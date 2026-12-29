@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.78.0" to listOf(
+            "Rook now knows every machine it runs on: this phone, your Windows laptop and other copies that have really sent a heartbeat. Each row shows the name you set, the platform, the app version, when it was last seen and whether it can run a long job now. A machine that is off or not seen for a while says Not reachable and is not offered for work.",
+            "Any job can carry a machine choice: this device, another machine or auto. Auto picks a reachable laptop for local files or a long run, and keeps a quick job on the phone, and says the real reason in one plain line. Each job card shows which machine is doing it small in the card, and asking which machine this is on answers from the real record. If that machine goes away during a job, the job stops once with a plain line and Retry here or Retry there. No job runs on two machines at once.",
+            "Rename or remove a machine in Settings > Machines. Renames and removals sync newest-wins and a removed machine does not come back. Removing only removes the entry, never files or memory on that machine. Passwords and keys stay on the machine where they were entered. Phone DB 35 adds machines and machine fields on jobs; old jobs move to this phone. Desktop 0.62.0, phone 1.78.0 (versionCode 103)."
+        ),
         "1.77.0" to listOf(
             "Outbound drafts now arrive as real cards in chat. When Rook writes an email, a Slack message or a calendar event, the card shows the kind, the real recipient, channel or time, the subject when it has one, and the full body in a box you can read. It sits in the chat like any other message.",
             "Each draft card has Edit, Send and Discard. Edit makes the body editable in place with Save and Cancel and the edited words are what get sent. Send does the real thing and turns the card into a plain receipt line such as sent to michael@mareinandbradley.com at 5:12; if the real send fails the card shows the plain reason with a Retry button. Discard greys the card and leaves it there, and it never sends. No card ever sends itself.",

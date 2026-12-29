@@ -136,6 +136,7 @@ class OptionsActivity : RookScreen("Settings") {
             OptionsMap.TARGET_MODELS -> launch(ModelsActivity::class.java)
             OptionsMap.TARGET_ADD_PROVIDER -> launch(ProviderFormActivity::class.java)
             OptionsMap.TARGET_SETTINGS_AI, OptionsMap.TARGET_SETTINGS_APP, OptionsMap.TARGET_SYNC -> launch(SettingsActivity::class.java)
+            OptionsMap.TARGET_MACHINES -> launch(MachinesActivity::class.java)
             OptionsMap.TARGET_VAULT -> launch(VaultActivity::class.java)
             OptionsMap.TARGET_BOOKINGS -> launch(BookingsActivity::class.java)
             OptionsMap.TARGET_PAYMENTS -> launch(PaymentsActivity::class.java)

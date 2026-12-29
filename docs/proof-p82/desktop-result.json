@@ -1,0 +1,100 @@
+{
+  "ok": true,
+  "checks": {
+    "machineList": "This laptopThis deviceWindows laptop · app 0.62.0Reachable now · last seen 12:48 PMCan run a long job nowOffered for work now.RenameRemoveCorbin laptopWindows laptop · app 0.62.0Reachable now · last seen 12:48 PMCan run a long job nowOffered for work now.RenameRemoveSpare tabletPhone · app 1.78.0Not reachable · last seen 10 min agoCannot run a long job right nowNot offered for work while it is away.RenameRemove",
+    "staleTabletOffered": "false",
+    "jobCard": "Check the weatherdone: It is sunny and 72 degrees.On This laptopThis laptop was picked because this job is quick.",
+    "jobMachineLine": "On This laptop",
+    "lostCard": "Corbin laptop went away during this job. Nothing is running on either machine now.On Corbin laptopRetry hereRetry thereCorbin laptop is not reachable now.",
+    "lostCardCount": 1,
+    "retryThereDisabled": true,
+    "retryNote": "Corbin laptop is not reachable now.",
+    "layoutProblems": []
+  },
+  "shots": [
+    {
+      "name": "machine-list-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "machine-list-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "job-card-machine-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "job-card-machine-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "lost-machine-retry-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "lost-machine-retry-1280x800.png",
+      "w": 1280,
+      "h": 800
+    }
+  ],
+  "info": {
+    "peerMode": "two local scripted peers only",
+    "runs": [
+      {
+        "id": 1,
+        "botId": 1,
+        "botName": "Rook",
+        "prompt": "Read the local files on the laptop",
+        "startedAt": 1798548503852,
+        "step": 1,
+        "lastNote": "reading the local files on the laptop",
+        "status": "interrupted",
+        "result": "Corbin laptop went away during this job. Nothing is running on either machine now.",
+        "finishedAt": 1798548512756,
+        "away": true,
+        "retried": false,
+        "source": "chat",
+        "kind": "run",
+        "video": null,
+        "actionLog": [],
+        "machineId": "laptop-corbin",
+        "machineName": "Corbin laptop",
+        "machineChoice": "laptop-corbin",
+        "machineReason": "Corbin laptop was picked because this job needs local files.",
+        "machineLost": true,
+        "updatedAt": 1798548512756
+      },
+      {
+        "id": 2,
+        "botId": 1,
+        "botName": "Rook",
+        "prompt": "Check the weather",
+        "startedAt": 1798548509650,
+        "step": 1,
+        "lastNote": "running in the background",
+        "status": "done",
+        "result": "It is sunny and 72 degrees.",
+        "finishedAt": 1798548509655,
+        "away": false,
+        "retried": false,
+        "source": "chat",
+        "kind": "run",
+        "video": null,
+        "actionLog": [],
+        "machineId": "desk-548860b2",
+        "machineName": "This laptop",
+        "machineChoice": "auto",
+        "machineReason": "This laptop was picked because this job is quick.",
+        "machineLost": false,
+        "updatedAt": 1798548509655
+      }
+    ]
+  },
+  "layoutProblems": []
+}

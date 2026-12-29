@@ -1,6 +1,9 @@
 'use strict';
 // Piece 62: durable run queue for desktop. Same wording and states as the phone.
 // Stored in memory.json (schema 5) and written atomically by MemoryFile.save().
+// Piece 82 (schema 17): each run carries its machine.
+
+const Machines = require('./machines');
 
 const STATUS = {
   QUEUED: 'queued',
@@ -74,8 +77,10 @@ function chatCardText(run, desktop = true) {
   return r.away ? keptGoingLine(desktop) + '\n\n' + raw : raw;
 }
 
-function normalizeRun(r) {
+function normalizeRun(r, defaults = {}) {
   const x = r && typeof r === 'object' ? r : {};
+  const machineId = String(x.machineId || defaults.machineId || Machines.LOCAL_MACHINE_ID).trim();
+  const machineName = String(x.machineName || defaults.machineName || (machineId === (defaults.machineId || Machines.LOCAL_MACHINE_ID) ? Machines.LOCAL_DEFAULT_NAME : '')).trim();
   return {
     id: Number(x.id) || 0,
     botId: Number(x.botId) || 1,
@@ -93,6 +98,12 @@ function normalizeRun(r) {
     kind: x.kind === 'video' ? 'video' : 'run',
     video: (x.video && typeof x.video === 'object') ? { ...x.video } : null,
     actionLog: Array.isArray(x.actionLog) ? x.actionLog.slice(-200).map((a) => ({ at: Number(a && a.at) || 0, action: String((a && a.action) || ''), ok: !!(a && a.ok), line: String((a && a.line) || '').slice(0, 300), label: String((a && a.label) || '').slice(0, 80) })) : [],
+    machineId,
+    machineName,
+    machineChoice: String(x.machineChoice || 'this'),
+    machineReason: String(x.machineReason || ''),
+    machineLost: !!x.machineLost,
+    updatedAt: Number(x.updatedAt) || Number(x.startedAt) || 0,
   };
 }
 
@@ -129,11 +140,18 @@ class RunQueue {
     return this.rows().find((r) => (r.status === STATUS.QUEUED || r.status === STATUS.RUNNING) && Number(r.botId) === Number(botId || 1) && r.prompt.trim() === clean) || null;
   }
 
-  add({ botId = 1, botName = 'Rook', prompt, source = 'chat', startedAt = this.clock(), kind = 'run', status = STATUS.QUEUED, video = null, result = '', lastNote = '' } = {}) {
+  add({ botId = 1, botName = 'Rook', prompt, source = 'chat', startedAt = this.clock(), kind = 'run', status = STATUS.QUEUED, video = null, result = '', lastNote = '', machineId = '', machineName = '', machineChoice = 'auto', machineReason = '', machineLost = false } = {}) {
     const db = this.db();
     if (!Array.isArray(db.runQueue)) db.runQueue = [];
     const id = this.store.nextId(db.runQueue, 'runs');
-    const row = normalizeRun({ id, botId, botName, prompt, source, startedAt, status, kind, video, result, lastNote });
+    const localId = String(db.localMachineId || Machines.LOCAL_MACHINE_ID);
+    const local = (Array.isArray(db.machines) ? db.machines : []).find((m) => m && m.id === localId);
+    const row = normalizeRun({
+      id, botId, botName, prompt, source, startedAt, status, kind, video, result, lastNote,
+      machineId: machineId || localId,
+      machineName: machineName || (local && local.name) || Machines.LOCAL_DEFAULT_NAME,
+      machineChoice, machineReason, machineLost, updatedAt: startedAt,
+    }, { machineId: localId, machineName: (local && local.name) || Machines.LOCAL_DEFAULT_NAME });
     db.runQueue.push(row);
     this.store.save();
     return row;
@@ -143,7 +161,7 @@ class RunQueue {
     const db = this.db();
     const i = db.runQueue.findIndex((r) => Number(r.id) === Number(id));
     if (i < 0) return null;
-    db.runQueue[i] = normalizeRun({ ...db.runQueue[i], ...patch });
+    db.runQueue[i] = normalizeRun({ ...db.runQueue[i], ...patch, updatedAt: Number(patch && patch.updatedAt) || this.clock() });
     this.store.save();
     return normalizeRun(db.runQueue[i]);
   }
@@ -189,6 +207,27 @@ class RunQueue {
     if (!row) return null;
     this.update(id, { retried: true });
     return row;
+  }
+
+  /** Piece 82: stop a run whose chosen machine went away. Never starts another copy. */
+  markMachineLost(id, machineName, now = this.clock()) {
+    const row = this.row(id);
+    if (!row || (row.status !== STATUS.QUEUED && row.status !== STATUS.RUNNING)) return null;
+    const lost = Machines.markLost(row, machineName || row.machineName, now);
+    return this.update(id, {
+      status: STATUS.INTERRUPTED, result: lost.result, machineLost: true,
+      machineName: lost.machineName, finishedAt: now, away: true, updatedAt: now,
+    });
+  }
+
+  /** Piece 82: retry a lost job here or there, on one reachable machine only. */
+  retryOn(id, machine, where = 'here', now = this.clock()) {
+    const row = this.row(id);
+    if (!row) return { ok: false, error: 'That job is gone.' };
+    const next = Machines.retryOn(row, machine, now, where);
+    if (!next.ok) return next;
+    const saved = this.update(id, next.run);
+    return { ok: true, run: saved };
   }
 }
 

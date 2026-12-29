@@ -67,6 +67,7 @@ const ConnectorAccounts = require('../lib/connector-accounts');
 const BotModel = require('../lib/bot-model');
 const ModelAllowlist = require('../lib/model-allowlist');
 const Drafts = require('../lib/drafts');
+const Machines = require('../lib/machines');
 const Permissions = require('../lib/bot-permissions');
 const ChatOrg = require('../lib/chat-org');
 const { LocationRules, PageRules } = Pages;
@@ -132,6 +133,99 @@ const files = new Files.FileStore({
 let mainSessionId = 0;
 const memory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, activeSessionId: () => mainSessionId });
 const runQueue = new RunQueue.RunQueue(store, { desktop: true });
+
+// ---- Piece 82: machine heartbeat, peer heartbeats and lost-machine stops. ----
+let machineTimer = null;
+let proofMachineSeeded = false;
+function localMachineId() { return String(store.load().localMachineId || ''); }
+function machinePeersUrl() {
+  const explicit = String(process.env.ROOK_MACHINE_PEERS_URL || '').trim();
+  if (explicit) return explicit;
+  const base = String(process.env.ROOK_DRAFT_SEND_BASE || '').trim();
+  if (base) return base.replace(/\/$/, '') + '/peers';
+  return '';
+}
+function machineListUi(now = Date.now()) {
+  if (mode === ABLITERATED) return { ok: true, off: true, line: Machines.LINES.ABLITERATED, rows: [], currentId: '', now };
+  const id = localMachineId();
+  const rows = Machines.listRows(memory.allMachines(), id, now);
+  return { ok: true, off: false, rows, currentId: id, now, removeNote: Machines.LINES.REMOVE_NOTE };
+}
+function latestRunRecord() {
+  const rows = runQueue.rows().filter((r) => r && r.kind !== 'video').sort((a, b) => (Number(b.startedAt) || 0) - (Number(a.startedAt) || 0) || (Number(b.id) || 0) - (Number(a.id) || 0));
+  return rows[0] || null;
+}
+function machineAnswer() { return Machines.answerLine(latestRunRecord(), memory.allMachines(), localMachineId(), Date.now()); }
+function checkLostMachineRuns(now = Date.now()) {
+  if (mode === ABLITERATED) return false;
+  const id = localMachineId();
+  const all = memory.allMachines();
+  let changed = false;
+  for (const r of runQueue.active()) {
+    if (!r || r.kind === 'video') continue;
+    if (!r.machineId || r.machineId === id) continue;
+    const m = all.find((x) => x && x.id === r.machineId);
+    const name = r.machineName || (m && m.name) || 'The machine';
+    if (!m || !Machines.isOffered(m, now)) {
+      const saved = runQueue.markMachineLost(r.id, name, now);
+      if (saved) changed = true;
+    }
+  }
+  if (changed) {
+    sendEvent({ type: 'runsUpdated', runs: runQueue.recent(50), machines: machineListUi(now) });
+  }
+  return changed;
+}
+function applyMachineHeartbeat(now = Date.now()) {
+  if (mode === ABLITERATED) return;
+  memory.heartbeatLocal({ now });
+  checkLostMachineRuns(now);
+}
+async function refreshProofPeers() {
+  if (mode === ABLITERATED) return;
+  const url = machinePeersUrl();
+  if (!url) return;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return;
+    const data = await res.json();
+    const now = Date.now();
+    for (const p of (Array.isArray(data.peers) ? data.peers : [])) {
+      if (!p || !p.id || !p.name || !Number(p.lastSeen)) continue;
+      const beat = Machines.heartbeat({ id: String(p.id), name: String(p.name), platform: String(p.platform || ''), appVersion: String(p.appVersion || ''), canLong: !!p.canLong, lastSeen: Number(p.lastSeen), updatedAt: Number(p.updatedAt) || Number(p.lastSeen) }, now, {
+        id: String(p.id), name: String(p.name), platform: String(p.platform || ''), appVersion: String(p.appVersion || ''), canLong: !!p.canLong,
+      });
+      if (!beat) continue;
+      beat.lastSeen = Number(p.lastSeen);
+      beat.updatedAt = Number(p.updatedAt) || beat.updatedAt;
+      memory.mergeMachine(beat, now);
+    }
+    checkLostMachineRuns(now);
+    if (!proofMachineSeeded) {
+      const laptop = memory.allMachines().find((m) => m && m.id === 'laptop-corbin' && !m.deleted && Machines.isOffered(m, now));
+      if (laptop) {
+        proofMachineSeeded = true;
+        try {
+          const row = runQueue.add({ botId: 1, botName: 'Rook', prompt: 'Read the local files on the laptop', source: 'chat', startedAt: now, machineId: laptop.id, machineName: laptop.name, machineChoice: laptop.id, machineReason: laptop.name + ' was picked because this job needs local files.', status: RunQueue.STATUS.RUNNING, lastNote: 'reading the local files on the laptop' });
+          if (row) runQueue.update(row.id, { status: RunQueue.STATUS.RUNNING, step: 1, lastNote: 'reading the local files on the laptop' });
+        } catch (e) { /* proof seed never blocks */ }
+        sendEvent({ type: 'runsUpdated', runs: runQueue.recent(50) });
+      }
+    }
+    sendEvent({ type: 'machinesUpdated', state: machineListUi(now) });
+  } catch (e) { /* local proof peer server may be off */ }
+}
+function startMachineHeartbeat() {
+  applyMachineHeartbeat();
+  if (machineTimer) { clearInterval(machineTimer); machineTimer = null; }
+  const proof = !!machinePeersUrl();
+  machineTimer = setInterval(() => {
+    if (mode !== NORMAL) return;
+    applyMachineHeartbeat();
+    if (machinePeersUrl()) refreshProofPeers().catch(() => {});
+  }, proof ? 1000 : 30000);
+  if (proof) refreshProofPeers().catch(() => {});
+}
 
 /** Piece 77: read-only peer lookup for the current bot. Uses the same memory file and run queue. */
 function peerOpsFor(botId, botName) {
@@ -1646,6 +1740,7 @@ function state() {
     activeSessionId: mainSessionId,
     chat: displayItems(),
     runs: mode === ABLITERATED ? [] : runQueue.recent(50),
+    machines: machineListUi(),
     handoffs: mode === ABLITERATED ? [] : syncService.delegationRecords(),
     keys: st,
     localModel: localModel.info(),
@@ -2222,6 +2317,43 @@ async function runTurn(text, attachments, retry, opts = {}) {
     sendEvent({ type: 'error', text: 'that run is already running in the background.' });
     return { ok: false, error: 'that run is already running in the background.' };
   }
+  // Piece 82: every job chooses a real machine. Auto quick work stays here; file/long work goes to a reachable laptop.
+  let machinePick = null;
+  if (isNormal && !lrwMode) {
+    const machineNow = Date.now();
+    memory.heartbeatLocal({ now: machineNow });
+    const localId = localMachineId();
+    const existingRow = opts.queueRowId ? runQueue.row(opts.queueRowId) : null;
+    if (existingRow && existingRow.machineId) {
+      machinePick = { ok: true, machineId: existingRow.machineId, name: existingRow.machineName, reason: existingRow.machineReason, choice: existingRow.machineChoice || 'this' };
+    } else {
+      const all = memory.allMachines();
+      const spoken = modelText || shownText || 'Read the attached file';
+      const choice = opts.machineChoice || Machines.parseChoice(spoken, all.filter((m) => m && !m.deleted && m.lastSeen > 0));
+      machinePick = Machines.pick(spoken, all, localId, machineNow, choice, {});
+      if (!machinePick.ok) {
+        sendEvent({ type: 'error', text: machinePick.error });
+        return { ok: false, error: machinePick.error };
+      }
+      if (machinePick.machineId !== localId && !opts.triggerRun) {
+        let row = null;
+        try {
+          row = runQueue.add({
+            botId: runBotId, botName: (rookBot && rookBot.name) || runBotName, prompt: shownText || 'Read the attached file',
+            source: opts.source || 'chat', machineId: machinePick.machineId, machineName: machinePick.name,
+            machineChoice: machinePick.choice || 'auto', machineReason: machinePick.reason, status: RunQueue.STATUS.QUEUED,
+          });
+          memory.saveMessage('user', shownText || 'Read the attached file', undefined, mainSessionId);
+        } catch (e) { /* keep the plain reply */ }
+        const line = 'Sent this job to ' + machinePick.name + '. Waiting for that machine.';
+        memory.saveMessage('assistant', line, undefined, mainSessionId);
+        sendEvent({ type: 'final', text: line, meta: { job: '', steps: [], machine: machinePick.name } });
+        sendEvent({ type: 'runsUpdated', runs: runQueue.recent(50), machines: machineListUi() });
+        sendEvent({ type: 'done' });
+        return { ok: true, text: line, queuedRemote: true, runId: row ? row.id : 0 };
+      }
+    }
+  }
   busy = true;
   abort = new AbortController();
   const taskId = isNormal ? memory.startTask(shownText || 'Read the attached file') : null;
@@ -2233,7 +2365,11 @@ async function runTurn(text, attachments, retry, opts = {}) {
       queueRow = runQueue.row(opts.queueRowId);
       if (queueRow) runQueue.start(queueRow.id, RunQueue.RULES.RUNNING_LINE);
     } else {
-      queueRow = runQueue.add({ botId: runBotId, botName: (rookBot && rookBot.name) || runBotName, prompt: shownText || 'Read the attached file', source: opts.source || 'chat' });
+      queueRow = runQueue.add({
+        botId: runBotId, botName: (rookBot && rookBot.name) || runBotName, prompt: shownText || 'Read the attached file', source: opts.source || 'chat',
+        machineId: machinePick ? machinePick.machineId : '', machineName: machinePick ? machinePick.name : '',
+        machineChoice: machinePick ? (machinePick.choice || 'auto') : 'auto', machineReason: machinePick ? machinePick.reason : '',
+      });
       runQueue.start(queueRow.id, RunQueue.RULES.RUNNING_LINE);
     }
   }
@@ -2275,6 +2411,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
     onDraftCard: onToolDraftCard(runBotId),
     draftBotId: runBotId,
     draftSessionId: draftSessionForBot(runBotId),
+    machineAnswer,
     timers: null,
     onBlocked: (line) => logPermissionBlock(line),
   });
@@ -2332,6 +2469,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
     onDraftCard: onToolDraftCard(runBotId),
     draftBotId: runBotId,
     draftSessionId: draftSessionForBot(runBotId),
+    machineAnswer,
     approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Chat' }),
     web: webBrowser,
     hasVision: () => eps.some((e) => e.supportsImages),
@@ -3439,11 +3577,48 @@ function registerIpc() {
 
   ipcMain.handle('rook:runs', () => (mode === ABLITERATED ? [] : runQueue.recent(50)));
 
-  ipcMain.handle('rook:runRetry', async (e, { id } = {}) => {
+  ipcMain.handle('rook:machines', () => machineListUi());
+  ipcMain.handle('rook:machineRefresh', async () => {
+    if (mode !== NORMAL) return machineListUi();
+    applyMachineHeartbeat();
+    await refreshProofPeers();
+    return machineListUi();
+  });
+  ipcMain.handle('rook:machineRename', (e, { id, name } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: Machines.LINES.ABLITERATED, state: machineListUi() };
+    const r = memory.renameMachine(String(id || ''), name);
+    if (r.ok) { try { syncService.requestSync(); } catch (err) { /* best effort */ } sendEvent({ type: 'machinesUpdated', state: machineListUi() }); }
+    return { ...r, state: machineListUi() };
+  });
+  ipcMain.handle('rook:machineRemove', (e, { id } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: Machines.LINES.ABLITERATED, state: machineListUi() };
+    const r = memory.removeMachine(String(id || ''));
+    if (r.ok) { try { syncService.requestSync(); } catch (err) { /* best effort */ } sendEvent({ type: 'machinesUpdated', state: machineListUi() }); }
+    return { ...r, state: machineListUi() };
+  });
+
+  ipcMain.handle('rook:runRetry', async (e, { id, where } = {}) => {
     if (mode !== NORMAL) return { ok: false, error: 'Abliterated mode never keeps or reruns a background run.' };
     if (busy) return { ok: false, error: 'Wait for the current task to finish first.' };
     const old = runQueue.row(id);
     if (!old) return { ok: false, error: 'that run is gone.' };
+    if (old.machineLost && (where === 'here' || where === 'there')) {
+      const now = Date.now();
+      memory.heartbeatLocal({ now });
+      const all = memory.allMachines();
+      const localId = localMachineId();
+      const target = where === 'here' ? all.find((m) => m && m.id === localId) : all.find((m) => m && m.id === old.machineId);
+      const r = runQueue.retryOn(old.id, target, where, now);
+      if (!r.ok) return { ok: false, error: r.error };
+      sendEvent({ type: 'runsUpdated', runs: runQueue.recent(50), machines: machineListUi(now) });
+      if (where === 'there' && r.run.machineId !== localId) {
+        const line = 'Sent this job to ' + r.run.machineName + '. Waiting for that machine.';
+        sendEvent({ type: 'final', text: line, meta: { job: '', steps: [], machine: r.run.machineName } });
+        sendEvent({ type: 'done' });
+        return { ok: true, text: line, queuedRemote: true };
+      }
+      return runTurn(old.prompt, [], true, { retryRun: true, queueRowId: r.run.id, machineChoice: 'this' });
+    }
     runQueue.retry(old.id);
     return runTurn(old.prompt, [], true, { retryRun: true });
   });
@@ -5274,6 +5449,7 @@ app.on('before-quit', (e) => {
   if (mode === NORMAL) {
     for (const r of runQueue.active()) runQueue.finish(r.id, RunQueue.STATUS.INTERRUPTED, RunQueue.RULES.DESKTOP_STOPPED, { away: true });
   }
+  if (machineTimer) { clearInterval(machineTimer); machineTimer = null; }
   if (lrwTimer) { clearInterval(lrwTimer); lrwTimer = null; }
   if (groupCheckTimer) { clearInterval(groupCheckTimer); groupCheckTimer = null; }
   stopTriggersTimer();
@@ -5307,6 +5483,7 @@ app.whenReady().then(() => {
   createTray();
   createWindow();
   startLrwTimer();
+  startMachineHeartbeat();
   startTriggersTimer();
   if (mode === NORMAL) { triggerService.syncListener().catch(() => {}); setTimeout(() => { try { drainTriggerRuns(); } catch (e) { /* ignore */ } }, 0); }
   // Re-arm saved timers on every app start so they survive restarts.

@@ -15,11 +15,12 @@ const { writeFileAtomic } = require('./atomic');
 const { AlwaysAllowRules } = require('./always-allow');
 const ConnectorAccounts = require('./connector-accounts');
 const Drafts = require('./drafts');
+const Machines = require('./machines');
 
 const SyncRules = {
   REPO_NAME: 'pocket-agent-sync',
   REMOTE_DIR: 'store',
-  KINDS: ['chats', 'messages', 'memory', 'bots', 'skills', 'tasks', 'files', 'library', 'rules', 'providers', 'groups', 'drafts'],
+  KINDS: ['chats', 'messages', 'memory', 'bots', 'skills', 'tasks', 'files', 'library', 'rules', 'providers', 'groups', 'drafts', 'machines'],
   CHECKIN_RECORD_ID: 'settings-checkin',
   INTERVAL_MS: 60000,
   RETRY_MS: 15000,
@@ -643,6 +644,46 @@ class DesktopMirror {
           this.upsert(records, kind, recId, data, c.updatedAt, now);
         }
         this.sweep(records, kind, ids, present, now);
+      } else if (kind === 'machines') {
+        // Piece 82: machine list and running job's machine travel newest-wins. No secret values ever live here.
+        const ownId = String(db.localMachineId || '');
+        const rows = Array.isArray(db.machines) ? db.machines : [];
+        const present = new Set();
+        for (const raw of rows) {
+          const m = Machines.normalizeMachine(raw, { now, localId: ownId });
+          if (!m) continue;
+          const localId = 'm-' + m.id;
+          present.add(localId);
+          const recId = ids.recordFor(kind, localId) || SyncRules.recordId(deviceId, kind, localId);
+          ids.set(kind, localId, recId);
+          const stamp = m.deleted ? Math.max(m.updatedAt || 0, now) : Math.max(m.updatedAt || 0, m.lastSeen || 0, 1);
+          const data = {
+            type: 'machine', id: m.id, name: m.name, platform: m.platform, appVersion: m.appVersion,
+            lastSeen: m.lastSeen, canLong: !!m.canLong, deleted: !!m.deleted,
+            nameUpdatedAt: m.nameUpdatedAt || 0, updatedAt: stamp,
+          };
+          this.upsert(records, kind, recId, data, stamp, now);
+        }
+        const runs = (Array.isArray(db.runQueue) ? db.runQueue : [])
+          .filter((r) => r && typeof r === 'object' && r.kind !== 'video')
+          .sort((a, b) => (Number(a.startedAt) || 0) - (Number(b.startedAt) || 0) || (Number(a.id) || 0) - (Number(b.id) || 0))
+          .slice(-20);
+        for (const raw of runs) {
+          const r = raw || {};
+          const key = 'job-' + (Number(r.botId) || ROOK_ID) + '-' + SyncJson.sha256(String(r.prompt || '').trim().toLowerCase()).slice(0, 12);
+          present.add(key);
+          const recId = ids.recordFor(kind, key) || SyncRules.recordId(deviceId, kind, key);
+          ids.set(kind, key, recId);
+          const stamp = Math.max(1, Number(r.updatedAt) || Number(r.startedAt) || now);
+          const data = {
+            type: 'job', jobKey: key, botId: Number(r.botId) || ROOK_ID, prompt: String(r.prompt || ''),
+            machineId: String(r.machineId || ''), machineName: String(r.machineName || ''),
+            machineChoice: String(r.machineChoice || 'auto'), machineReason: String(r.machineReason || ''),
+            status: String(r.status || 'queued'), updatedAt: stamp,
+          };
+          this.upsert(records, kind, recId, data, stamp, now);
+        }
+        this.sweep(records, kind, ids, present, now);
       } else if (kind === 'chats') {
         // One chat record per bot: its newest user message is the title.
         const bots = Array.isArray(db.bots) && db.bots.length ? db.bots : [{ id: ROOK_ID, name: 'Rook', createdAt: now }];
@@ -980,6 +1021,41 @@ class DesktopMirror {
         db.draftCards[idx] = card;
       } else db.draftCards.push(card);
       ids.set(kind, id, rec.id);
+      changed = true;
+    } else if (kind === 'machines') {
+      if (!Array.isArray(db.machines)) db.machines = [];
+      if (d.type === 'job') {
+        const key = String(d.jobKey || rec.id || '').trim();
+        if (!key || rec.deleted) return;
+        const rows = Array.isArray(db.runQueue) ? db.runQueue : [];
+        const match = rows.find((r) => {
+          if (!r || r.kind === 'video') return false;
+          const k = 'job-' + (Number(r.botId) || ROOK_ID) + '-' + SyncJson.sha256(String(r.prompt || '').trim().toLowerCase()).slice(0, 12);
+          return k === key;
+        });
+        if (match && Number(rec.updatedAt || 0) > Number(match.updatedAt || match.startedAt || 0)) {
+          match.machineId = String(d.machineId || match.machineId || '');
+          match.machineName = String(d.machineName || match.machineName || '');
+          match.machineChoice = String(d.machineChoice || match.machineChoice || 'auto');
+          match.machineReason = String(d.machineReason || match.machineReason || '');
+          match.updatedAt = Number(rec.updatedAt) || Date.now();
+          changed = true;
+        }
+        return;
+      }
+      const id = String(d.id || (localId || '').replace(/^m-/, '')).trim();
+      if (!id) return;
+      let incoming = Machines.normalizeMachine({
+        ...d, id, deleted: !!(d.deleted || rec.deleted),
+        updatedAt: Math.max(Number(rec.updatedAt) || 0, Number(d.updatedAt) || 0, 1),
+      }, { now: Date.now(), localId: db.localMachineId });
+      if (!incoming) return;
+      if (rec.deleted || d.deleted) incoming = { ...incoming, deleted: true, updatedAt: Math.max(incoming.updatedAt, Number(rec.updatedAt) || 1) };
+      const idx = db.machines.findIndex((m) => m && m.id === id);
+      const merged = idx >= 0 ? Machines.mergeNewest(db.machines[idx], incoming, Date.now()) : incoming;
+      if (!merged) return;
+      if (idx >= 0) db.machines[idx] = merged; else db.machines.push(merged);
+      ids.set(kind, 'm-' + id, rec.id);
       changed = true;
     } else if (kind === 'files') {
       if (!Array.isArray(db.files)) db.files = [];

@@ -128,6 +128,7 @@ Desktop rules (Rook for Windows, these come first):
   - open_url and read_page drive the real browser card on the desktop: open the page, then read it, fill fields and click with the same web tools. If a page needs a sign-in, the card asks Corbin and waits.
   - remember: {"text": "one short line"} Saves one durable fact in Rook's memory on this laptop (Normal mode only).
   - recall: {"query": "words"} Searches saved facts.
+  - which_machine: {} Answers "which machine is this on" from the real job record in one plain line. Call this when Corbin asks which machine a job is on.
   - list_files: {} Lists files in Rook's folder under Documents (Documents/Rook).
   - read_file: {"name": "notes.txt"} Reads a file in Rook's folder or a full path Corbin gives you. Reads text, md, csv, xlsx, pdf, docx and images.
   - write_file: {"name": "notes.txt", "text": "..."} Writes a text file in Rook's folder (Documents/Rook). In Abliterated mode it goes to the temporary incognito folder.

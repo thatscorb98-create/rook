@@ -14,7 +14,10 @@ const ChatOrg = require('./chat-org');
 const { AlwaysAllowRules } = require('./always-allow');
 const ConnectorAccounts = require('./connector-accounts');
 const Drafts = require('./drafts');
+const Machines = require('./machines');
+const crypto = require('node:crypto');
 
+// Schema 17 (piece 82): adds machines and localMachineId; runQueue rows carry their machine.
 // Schema 16 (piece 81): adds draftCards (draft cards for email, Slack, calendar and secrets).
 // Schema 15 (piece 80): adds per-bot model and provider allowlists (blank means the global list).
 // Schema 14 (piece 79): adds per-connector account lists and defaults (metadata only; tokens stay in connections.json).
@@ -27,13 +30,20 @@ const Drafts = require('./drafts');
 // Schema 7 (piece 68): adds myDetails, bookings and payments (no card secrets ever stored here).
 // Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 16;
+const SCHEMA_VERSION = 17;
 const ROOK_ID = 1;
 const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, peerOpen: true, alwaysAllow: '', allowedModels: '', allowedProviders: '', section: '', pinned: false, hidden: false, order: 0 };
 
 function emptyStore(now = Date.now()) {
+  const localMachineId = 'desk-' + crypto.randomBytes(4).toString('hex');
   return {
     schema: SCHEMA_VERSION,
+    localMachineId,
+    machines: [Machines.normalizeMachine({
+      id: localMachineId, name: Machines.LOCAL_DEFAULT_NAME, platform: 'desktop',
+      appVersion: Machines.APP_VERSION, lastSeen: 0, canLong: true, updatedAt: now,
+      deleted: false, nameUpdatedAt: 0,
+    }, { now, localId: localMachineId })],
     bots: [{ ...ROOK_BOT, createdAt: now }],
     facts: [],
     tasks: [],
@@ -73,8 +83,24 @@ function normalize(store, now = Date.now()) {
   const out = store && typeof store === 'object' ? store : {};
   const base = emptyStore(now);
   const botsRaw = Array.isArray(out.bots) && out.bots.length ? out.bots : base.bots;
+  let localMachineId = String(out.localMachineId || '').trim();
+  if (!/^[A-Za-z0-9_-]{4,80}$/.test(localMachineId)) localMachineId = 'desk-' + crypto.randomBytes(4).toString('hex');
+  const machineRows = (Array.isArray(out.machines) ? out.machines : [])
+    .map((m) => Machines.normalizeMachine(m, { now, localId: localMachineId }))
+    .filter(Boolean);
+  // This laptop always has a real machine entry. It becomes reachable only after a real heartbeat.
+  if (!machineRows.some((m) => m.id === localMachineId)) {
+    machineRows.unshift(Machines.normalizeMachine({
+      id: localMachineId, name: Machines.LOCAL_DEFAULT_NAME, platform: 'desktop',
+      appVersion: Machines.APP_VERSION, lastSeen: 0, canLong: true, updatedAt: now,
+      deleted: false, nameUpdatedAt: 0,
+    }, { now, localId: localMachineId }));
+  }
+  const ownMachine = machineRows.find((m) => m.id === localMachineId && !m.deleted) || { name: Machines.LOCAL_DEFAULT_NAME };
   const merged = {
     schema: SCHEMA_VERSION,
+    localMachineId,
+    machines: machineRows,
     // Older bot rows have no model or permission fields: blank model means shared chain, blank deny lists mean all allowed.
     bots: botsRaw.map((b) => ({
       ...b,
@@ -129,7 +155,8 @@ function normalize(store, now = Date.now()) {
     teamRuns: Array.isArray(out.teamRuns) ? out.teamRuns : [],
     teamMessages: Array.isArray(out.teamMessages) ? out.teamMessages : [],
     // Piece 62 migration: old memory.json (schema 4 and older) starts with an empty durable run queue.
-    runQueue: Array.isArray(out.runQueue) ? out.runQueue.map(normalizeRun) : [],
+    // Piece 82 migration: old jobs get this laptop as their machine.
+    runQueue: Array.isArray(out.runQueue) ? out.runQueue.map((r) => normalizeRun(r, { machineId: localMachineId, machineName: ownMachine.name })) : [],
     // Piece 76 migration: older memory.json starts with no follow-ups and quiet hours off.
     followUps: Array.isArray(out.followUps) ? out.followUps.filter((r) => r && typeof r === 'object').map((r) => ({ ...r })) : [],
     followUpSettings: (() => {
@@ -777,6 +804,83 @@ class MemoryService {
     this.db().connectorAccounts = r.state; this.store.save();
     return r;
   }
+  // ---- Piece 82: machines. Only real heartbeats make a machine; secrets never live here. ----
+  allMachines() {
+    if (this.isIncognito()) return [];
+    const db = this.db();
+    const ownId = String(db.localMachineId || '');
+    return (Array.isArray(db.machines) ? db.machines : []).map((m) => Machines.normalizeMachine(m, { now: this.clock(), localId: ownId })).filter(Boolean);
+  }
+  machines(now = this.clock()) {
+    if (this.isIncognito()) return [];
+    const ownId = String(this.db().localMachineId || '');
+    return this.allMachines().filter((m) => !m.deleted).map((m) => ({ ...m, current: m.id === ownId, reachable: Machines.isOffered(m, now) }));
+  }
+  machine(id) {
+    if (this.isIncognito()) return null;
+    const want = String(id || '');
+    return this.allMachines().find((m) => m.id === want) || null;
+  }
+  saveMachine(machine, { force = false } = {}) {
+    if (this.isIncognito()) return null;
+    const db = this.db();
+    if (!Array.isArray(db.machines)) db.machines = [];
+    const ownId = String(db.localMachineId || '');
+    const next = Machines.normalizeMachine(machine, { now: this.clock(), localId: ownId });
+    if (!next && !force) return null;
+    if (!next && force) return null;
+    const i = db.machines.findIndex((m) => m && m.id === next.id);
+    if (i >= 0) db.machines[i] = force ? next : Machines.mergeNewest(db.machines[i], next, this.clock());
+    else db.machines.push(next);
+    this.store.save();
+    return force ? next : (i >= 0 ? db.machines[i] : next);
+  }
+  heartbeatLocal(opts = {}) {
+    if (this.isIncognito()) return null;
+    const db = this.db();
+    const ownId = String(db.localMachineId || '');
+    const cur = (Array.isArray(db.machines) ? db.machines : []).find((m) => m && m.id === ownId) || null;
+    const beat = Machines.heartbeat(cur || { id: ownId }, opts.now || this.clock(), {
+      id: ownId, localId: ownId, name: (cur && cur.name) || Machines.LOCAL_DEFAULT_NAME,
+      platform: 'desktop', appVersion: opts.appVersion || Machines.APP_VERSION, canLong: true,
+    });
+    return this.saveMachine(beat, { force: true });
+  }
+  renameMachine(id, name) {
+    if (this.isIncognito()) return { ok: false, error: Machines.LINES.ABLITERATED };
+    const db = this.db();
+    const i = (Array.isArray(db.machines) ? db.machines : []).findIndex((m) => m && m.id === String(id));
+    if (i < 0) return { ok: false, error: 'That machine is gone.' };
+    const next = Machines.renameMachine(db.machines[i], name, this.clock());
+    if (!next || !Machines.trimName(name)) return { ok: false, error: 'Type a name first.' };
+    db.machines[i] = next;
+    this.store.save();
+    return { ok: true, machine: next };
+  }
+  removeMachine(id) {
+    if (this.isIncognito()) return { ok: false, error: Machines.LINES.ABLITERATED };
+    const db = this.db();
+    const i = (Array.isArray(db.machines) ? db.machines : []).findIndex((m) => m && m.id === String(id));
+    if (i < 0) return { ok: false, error: 'That machine is gone.' };
+    if (String(id) === String(db.localMachineId || '')) return { ok: false, error: 'This device stays in the list while Rook runs on it.' };
+    db.machines[i] = Machines.removeMachine(db.machines[i], this.clock());
+    this.store.save();
+    return { ok: true, line: Machines.LINES.REMOVE_NOTE };
+  }
+  mergeMachine(remote, now = this.clock()) {
+    if (this.isIncognito()) return null;
+    const db = this.db();
+    if (!Array.isArray(db.machines)) db.machines = [];
+    const incoming = Machines.normalizeMachine(remote, { now, localId: db.localMachineId });
+    if (!incoming) return null;
+    const i = db.machines.findIndex((m) => m && m.id === incoming.id);
+    const merged = i >= 0 ? Machines.mergeNewest(db.machines[i], incoming, now) : incoming;
+    if (!merged) return null;
+    if (i >= 0) db.machines[i] = merged; else db.machines.push(merged);
+    this.store.save();
+    return merged;
+  }
+
   connectorAccountRemove(connector, accountId) {
     if (this.isIncognito()) return { ok: false, error: ConnectorAccounts.ABL_OFF };
     const r = ConnectorAccounts.removeAccount(this.connectorAccounts(), connector, accountId, this.clock());

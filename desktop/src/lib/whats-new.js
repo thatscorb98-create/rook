@@ -6,6 +6,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.62.0': [
+    "Rook knows every machine it runs on: this laptop, this phone and paired copies. Each entry shows the name you set, the platform, the app version, when it was last seen and whether it can run a long job. A machine appears only after a real heartbeat; a machine that is away shows Not reachable and is not offered for work.",
+    "Every job now carries its machine: this device, a chosen machine, or auto. Auto sends work that needs local files or a long run to a reachable laptop and keeps quick work here, and says the real reason in one plain line. The job card shows which machine is doing it small and plain.",
+    "If the chosen machine goes away during a job, the job stops with a plain line and Retry here or Retry there. It never runs twice on two machines. You can ask which machine this is on and Rook answers from the real job record in one line.",
+    "Rename or remove a machine in Settings > Machines. Renames and removals sync newest-wins and a removed machine does not come back. Removing only removes the entry; files and data on that machine stay where they are. Passwords and keys never leave the machine they were entered on. memory.json schema 17 adds machines and keeps old fields; old jobs get this laptop as their machine. Desktop 0.62.0, phone 1.78.0 (versionCode 103)."
+  ],
   '0.61.0': [
     "Draft cards you can read and send arrive in the chat. When Rook writes an email, a Slack message or a calendar event, it shows a cream card with a navy outline in the message flow: the kind, the real recipient, channel or time, the subject when there is one, and the full body in a readable box. Edit, Send and Discard sit on the card; Edit changes the body in place and those words are what get sent.",
     "Nothing goes out without a tap. A direct send tool call from the model becomes a waiting draft card and says plainly that it waits for your tap. Send makes the real call and turns the card into a plain receipt line like sent to someone at 5:12; a real error shows in plain words with Retry. Discard greys the card and never sends. Always allow still works for other actions and never auto-confirms a draft card.",

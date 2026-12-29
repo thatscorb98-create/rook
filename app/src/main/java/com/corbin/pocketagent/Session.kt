@@ -7,7 +7,8 @@ sealed class UiItem {
     data class Agent(
         val text: String, val isError: Boolean = false, val offerSkill: Boolean = false,
         val tryAgain: Boolean = false, val retryRunId: Long = 0L,
-        val visionOfferKey: String = "", val visionOfferLabel: String = "", val visionOfferPrompt: String = "", val at: Long = 0L
+        val visionOfferKey: String = "", val visionOfferLabel: String = "", val visionOfferPrompt: String = "", val at: Long = 0L,
+        val machineLine: String = "", val machineLost: Boolean = false, val retryThereEnabled: Boolean = false, val machineNote: String = ""
     ) : UiItem()
     data class Step(
         val label: String,

@@ -1419,3 +1419,35 @@ body.abliterated .browser-card { background: var(--card); border-color: var(--ca
 .draft-card.is-discarded .draft-target, .draft-card.is-discarded .draft-subject, .draft-card.is-discarded .draft-body { color: #555E70; border-color: #B5B2A8; background: #F0EEE8; }
 .draft-receipt-line { margin-top: 10px; padding: 8px 2px; color: #D8E0EE; font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; word-break: break-word; }
 body.mode-abliterated .draft-receipt-line { color: #E8D6D8; }
+
+/* Piece 82: machines list and job cards */
+.machines-title { margin: 0 0 8px; font-size: 22px; color: #FFF7E6; }
+.machines-lead { margin: 0 0 12px; color: #C9D4E8; line-height: 1.45; }
+.machines-actions { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.machine-list { display: flex; flex-direction: column; gap: 10px; }
+.machine-row { padding: 14px; border: 1px solid #1F2A44; border-radius: 14px; background: #0B1324; overflow-wrap: anywhere; }
+.machine-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 3px; }
+.machine-name { font-size: 16px; font-weight: 700; color: #FFF7E6; }
+.machine-current { font-size: 11px; padding: 2px 7px; border-radius: 8px; color: #1F2A44; background: #FFE7B8; }
+.machine-meta { font-size: 12px; color: #9FB0CC; margin-bottom: 5px; }
+.machine-status { font-size: 13px; font-weight: 600; }
+.machine-status.reachable { color: #9BE7B0; }
+.machine-status.stale { color: #F3B5A8; }
+.machine-long { font-size: 12px; color: #C9D4E8; margin-top: 3px; }
+.machine-offered, .machine-not-offered { font-size: 12px; margin-top: 4px; }
+.machine-offered { color: #9FD5FF; }
+.machine-not-offered { color: #D4A5A5; }
+.machine-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.machine-rename-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.machine-rename-input { flex: 1 1 140px; min-width: 0; padding: 8px 10px; border-radius: 9px; border: 1px solid #5B6B8C; background: #0A1020; color: #FFF7E6; font-size: 13px; }
+.machines-remove-note { margin-top: 12px; font-size: 12px; line-height: 1.45; }
+.job-card { margin: 8px 0 10px 35px; max-width: calc(100% - 45px); padding: 11px 13px; border-radius: 14px; background: #101A30; border: 1px solid #2B3A5A; color: #E8EEF9; overflow-wrap: anywhere; }
+.job-prompt { font-size: 13.5px; font-weight: 600; color: #FFF7E6; }
+.job-status { font-size: 12px; color: #C9D4E8; margin-top: 3px; }
+.job-machine { font-size: 11.5px; color: #9FD5FF; margin-top: 5px; }
+.job-reason { font-size: 11.5px; color: #A9B8D0; margin-top: 2px; }
+.run-card.lost-machine { border-color: #F0A38F; }
+.run-machine { font-size: 11.5px; color: #9FD5FF; margin-top: 6px; }
+.run-retry-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px; }
+.run-retry-note { font-size: 11.5px; color: #F3B5A8; margin-top: 6px; }
+.job-card, .run-card.lost-machine, .machine-row { box-sizing: border-box; }

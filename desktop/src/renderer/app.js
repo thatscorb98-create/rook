@@ -2981,12 +2981,101 @@ function renderChat(items) {
     for (const h of currentHandoffs) {
       if (Number(h.callerBotId) === 1) addHandoffLine(h);
     }
-    for (const r of runRows) {
-      if (r.status === 'interrupted' && !r.retried) addInterruptedRunCard(r);
-    }
+    addRunCardsToChat(runRows);
   }
   if (chatOrgUi.findOpen) applyChatFindHighlights(false);
   scrollToBottom();
+}
+
+function addRunCardsToChat(rows) {
+  const list = Array.isArray(rows) ? rows.filter((r) => r && r.kind !== 'video') : [];
+  for (const r of list) {
+    if (r.status === 'interrupted' && !r.retried) {
+      if (r.machineLost) addLostMachineCard(r); else addInterruptedRunCard(r);
+    }
+  }
+  // Small job cards with the machine that did the work, newest last.
+  const jobRows = list
+    .filter((r) => !(r.status === 'interrupted' && !r.retried) && r.machineName)
+    .sort((a, b) => (Number(a.startedAt) || 0) - (Number(b.startedAt) || 0) || (Number(a.id) || 0) - (Number(b.id) || 0))
+    .slice(-4);
+  for (const r of jobRows) {
+    const card = el('div', 'job-card');
+    card.dataset.runId = String(r.id);
+    card.dataset.prompt = String(r.prompt || '');
+    card.dataset.machine = String(r.machineName || '');
+    card.appendChild(el('div', 'job-prompt', window.rook.runOneLine ? window.rook.runOneLine(r.prompt, 90) : String(r.prompt || '')));
+    card.appendChild(el('div', 'job-status', window.rook.runRowLine ? window.rook.runRowLine(r) : String(r.status || '')));
+    card.appendChild(el('div', 'job-machine', 'On ' + String(r.machineName || 'This laptop')));
+    if (r.machineReason) card.appendChild(el('div', 'job-reason', String(r.machineReason)));
+    $('messages').appendChild(card);
+  }
+}
+
+async function refreshRunCards() {
+  try { const rows = await window.rook.runs(); runRows = Array.isArray(rows) ? rows : []; } catch (e) { /* keep rows */ }
+  if (mode === 'NORMAL' && currentView === 'chat') {
+    $('messages').querySelectorAll('.job-card, .run-card-row').forEach((n) => n.remove());
+    addRunCardsToChat(runRows);
+    scrollToBottom();
+  }
+  if (currentView === 'machines') renderMachines();
+}
+
+async function doMachineRetry(r, where, row) {
+  if (busy) { toast('Wait for the current task to finish first.'); return; }
+  oldRunStatus();
+  if (row) row.remove();
+  if (where === 'here') setBusy(true);
+  const st = el('div', 'run-status running', (window.rook.runText || {}).RUNNING_LINE || 'running in the background');
+  st.id = 'runStatusLine';
+  if (where === 'here') { $('messages').appendChild(st); scrollToBottom(); }
+  let res;
+  try { res = await window.rook.runRetry(r.id, where); } catch (e) { res = { ok: false, error: 'Could not retry that job.' }; }
+  if (!res || !res.ok) {
+    if (where === 'here') { setBusy(false); oldRunStatus(); }
+    toast((res && res.error) || 'Could not retry that job.');
+    return;
+  }
+  await refreshRunCards();
+}
+
+function addLostMachineCard(r) {
+  const row = el('div', 'bubble-row agent run-card-row');
+  const b = el('div', 'bubble agent-bubble run-card lost-machine');
+  b.dataset.runId = String(r.id);
+  b.appendChild(el('p', 'bubble-text', r.result || (String(r.machineName || 'The machine') + ' went away during this job. Nothing is running on either machine now.')));
+  b.appendChild(el('div', 'run-machine', 'On ' + String(r.machineName || 'that machine')));
+  const acts = el('div', 'run-retry-actions');
+  const here = el('button', 'primary-btn run-retry-btn run-retry-here', 'Retry here');
+  here.type = 'button';
+  here.dataset.runId = String(r.id);
+  here.onclick = () => doMachineRetry(r, 'here', row);
+  const there = el('button', 'mini-btn run-retry-btn run-retry-there', 'Retry there');
+  there.type = 'button';
+  there.dataset.runId = String(r.id);
+  there.disabled = true;
+  there.onclick = () => doMachineRetry(r, 'there', row);
+  acts.appendChild(here); acts.appendChild(there);
+  b.appendChild(acts);
+  const note = el('div', 'run-retry-note', '');
+  b.appendChild(note);
+  // Offer Retry there only while that machine has a real fresh heartbeat.
+  (async () => {
+    let st = null;
+    try { st = await window.rook.machines(); } catch (e) { st = null; }
+    const m = st && Array.isArray(st.rows) ? st.rows.find((x) => x.id === r.machineId) : null;
+    if (m && m.offered) {
+      there.disabled = false;
+      note.textContent = m.name + ' is reachable now.';
+    } else {
+      there.disabled = true;
+      note.textContent = (r.machineName || (m && m.name) || 'That machine') + ' is not reachable now.';
+    }
+  })();
+  row.appendChild(b);
+  $('messages').appendChild(row);
+  return row;
 }
 
 function addInterruptedRunCard(r) {
@@ -3309,8 +3398,15 @@ function handleEvent(ev) {
     autoGrow();
     markLastAgentRetry();
     if (mode === 'NORMAL') refreshChatList();
+    if (mode === 'NORMAL') refreshRunCards();
     if (currentView === 'hub' && hubArea === 'bots') renderHub('bots');
     if (pendingBotChat != null) { const id = pendingBotChat; pendingBotChat = null; openBotChat(id); }
+  } else if (ev.type === 'runsUpdated') {
+    if (Array.isArray(ev.runs)) runRows = ev.runs;
+    if (currentView === 'machines') renderMachines(ev.machines || undefined);
+    else refreshRunCards();
+  } else if (ev.type === 'machinesUpdated') {
+    if (currentView === 'machines') renderMachines(ev.state || undefined);
   } else if (ev.type === 'chatSessionsUpdated') {
     refreshChatList();
     if (currentView === 'hub' && hubArea === 'bots') renderHub('bots');
@@ -3442,7 +3538,7 @@ function showView(view) {
   // Piece 44: an area tab opens its hub. Feature views still open directly from a hub card.
   if (String(view).startsWith('hub-')) {
     currentView = 'hub';
-    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'followups', 'botFollowups', 'bookings', 'payments']) {
+    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'followups', 'botFollowups', 'bookings', 'payments', 'machines']) {
       if ($(v + 'View')) $(v + 'View').classList.toggle('hidden', v !== 'hub');
     }
     botChat = null;
@@ -3456,7 +3552,7 @@ function showView(view) {
     return;
   }
   currentView = view;
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'followups', 'botFollowups', 'bookings', 'payments']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'followups', 'botFollowups', 'bookings', 'payments', 'machines']) {
     if ($(v + 'View')) $(v + 'View').classList.toggle('hidden', v !== view);
   }
   if (view === 'botFollowups') { const fv = $('followupsView'); if (fv) fv.classList.remove('hidden'); }
@@ -3480,6 +3576,7 @@ function showView(view) {
   if (view === 'vault') renderVault();
   if (view === 'bookings') renderBookings();
   if (view === 'payments') renderPayments();
+  if (view === 'machines') renderMachines();
   if (view === 'models') renderModels();
   if (view === 'rules') { rulesUi.checkin = null; renderRules(); }
   if (view === 'approvals') renderApprovals();
@@ -3490,6 +3587,115 @@ function showView(view) {
   if (view !== 'teamChat') { teamChatUi.thinking = null; }
   if (view !== 'workflows' && wfState.poll) { clearInterval(wfState.poll); wfState.poll = null; }
   if (view !== 'workflows' && wfState.raf) { cancelAnimationFrame(wfState.raf); wfState.raf = null; }
+}
+
+// ---- Piece 82: machines list and job machine cards ----
+let machinesUiState = null;
+function machineRowNode(m) {
+  const card = el('div', 'card machine-row');
+  card.dataset.machineId = String(m.id || '');
+  card.dataset.offered = m.offered ? 'true' : 'false';
+  const head = el('div', 'machine-head');
+  head.appendChild(el('div', 'machine-name', String(m.name || '')));
+  if (m.current) head.appendChild(el('span', 'machine-current', 'This device'));
+  card.appendChild(head);
+  card.appendChild(el('div', 'machine-meta', (m.platform === 'desktop' ? 'Windows laptop' : m.platform === 'phone' ? 'Phone' : m.platform || 'Machine') + (m.appVersion ? ' · app ' + m.appVersion : '')));
+  const st = el('div', 'machine-status ' + (m.offered ? 'reachable' : 'stale'), String(m.statusLine || ''));
+  card.appendChild(st);
+  card.appendChild(el('div', 'machine-long', String(m.longLine || '')));
+  if (!m.offered) {
+    card.appendChild(el('div', 'machine-not-offered', 'Not offered for work while it is away.'));
+  } else {
+    card.appendChild(el('div', 'machine-offered', 'Offered for work now.'));
+  }
+  const acts = el('div', 'machine-actions');
+  const rename = el('button', 'mini-btn machine-rename', 'Rename');
+  rename.type = 'button';
+  rename.dataset.machineAction = 'rename';
+  rename.onclick = () => {
+    if (card.querySelector('.machine-rename-row')) return;
+    const row = el('div', 'machine-rename-row');
+    const input = document.createElement('input');
+    input.className = 'machine-rename-input';
+    input.type = 'text';
+    input.maxLength = 60;
+    input.value = m.name || '';
+    input.setAttribute('aria-label', 'Machine name');
+    const save = el('button', 'primary-btn machine-rename-save', 'Save');
+    save.type = 'button';
+    const cancel = el('button', 'mini-btn machine-rename-cancel', 'Cancel');
+    cancel.type = 'button';
+    cancel.onclick = () => row.remove();
+    save.onclick = async () => {
+      const name = String(input.value || '').trim();
+      if (!name) { toast('Type a name first.'); return; }
+      save.disabled = true;
+      let r;
+      try { r = await window.rook.machineRename(m.id, name); } catch (e) { r = { ok: false, error: 'Could not rename that machine.' }; }
+      if (r && r.ok) await renderMachines('Renamed to ' + name + '.');
+      else { save.disabled = false; toast((r && r.error) || 'Could not rename that machine.'); }
+    };
+    row.appendChild(input); row.appendChild(save); row.appendChild(cancel);
+    card.appendChild(row);
+    input.focus();
+  };
+  acts.appendChild(rename);
+  const remove = el('button', 'mini-btn machine-remove', 'Remove');
+  remove.type = 'button';
+  remove.dataset.machineAction = 'remove';
+  remove.disabled = !!m.current;
+  if (m.current) remove.title = 'This device stays in the list while Rook runs on it.';
+  remove.onclick = async () => {
+    if (m.current) return;
+    remove.disabled = true;
+    let r;
+    try { r = await window.rook.machineRemove(m.id); } catch (e) { r = { ok: false, error: 'Could not remove that machine.' }; }
+    if (r && r.ok) await renderMachines('Removed ' + m.name + '. Files and data on that machine stay where they are.');
+    else { remove.disabled = false; toast((r && r.error) || 'Could not remove that machine.'); }
+  };
+  acts.appendChild(remove);
+  card.appendChild(acts);
+  return card;
+}
+
+async function renderMachines(stateOrMessage, maybeMessage) {
+  const body = $('machinesBody');
+  if (!body) return;
+  let st = stateOrMessage && typeof stateOrMessage === 'object' && Array.isArray(stateOrMessage.rows) ? stateOrMessage : null;
+  let message = st ? (maybeMessage || '') : (typeof stateOrMessage === 'string' ? stateOrMessage : '');
+  if (!st) {
+    try { st = await window.rook.machines(); } catch (e) { st = { ok: false, error: 'Could not read the machine list.' }; }
+  }
+  machinesUiState = st;
+  if (currentView !== 'machines') return;
+  body.innerHTML = '';
+  body.appendChild(el('h2', 'machines-title', 'Machines'));
+  body.appendChild(el('p', 'page-lead machines-lead', 'Every machine Rook runs on, with its real heartbeat. Only paired copies that have been seen show up here. A machine that is away is shown but not offered for work.'));
+  if (!st || st.ok === false) {
+    body.appendChild(el('div', 'card machine-off-line', (st && st.error) || 'Could not read the machine list.'));
+    return;
+  }
+  if (st.off) {
+    body.appendChild(el('div', 'card machine-off-line', st.line || 'Machines are off in Abliterated mode. Nothing is heartbeat or saved.'));
+    return;
+  }
+  if (message) body.appendChild(el('p', 'status-ok machines-message', message));
+  const refresh = el('div', 'machines-actions');
+  const refreshBtn = el('button', 'mini-btn machine-refresh', 'Refresh');
+  refreshBtn.type = 'button';
+  refreshBtn.onclick = async () => {
+    let next;
+    try { next = await window.rook.machineRefresh(); } catch (e) { next = null; }
+    await renderMachines(next || 'Could not refresh the machine list.');
+  };
+  refresh.appendChild(refreshBtn);
+  body.appendChild(refresh);
+  const list = el('div', 'machine-list');
+  const rows = Array.isArray(st.rows) ? st.rows : [];
+  if (!rows.length) list.appendChild(el('div', 'card machine-empty', 'No machines yet. A machine appears after a real heartbeat.'));
+  for (const m of rows) list.appendChild(machineRowNode(m));
+  body.appendChild(list);
+  body.appendChild(el('p', 'muted machines-remove-note', st.removeNote || 'Removing a machine removes only its entry here. Files and data on that machine stay where they are.'));
 }
 
 function dashMetric(parent, label, value, key, reason, sub) {
