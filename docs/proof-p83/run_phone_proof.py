@@ -240,9 +240,22 @@ def scroll_to_text(target, max_swipes=21, down=True):
 
 def send_prompt(prompt):
     tap_id("input")
+    time.sleep(0.8)
     adb("shell", "input", "text", prompt.replace(" ", "%s"))
-    time.sleep(0.6)
+    time.sleep(1.0)
+    # Make sure the text really landed in the input before tapping Send.
+    typed = ""
+    for _ in range(3):
+        ns = current_nodes()
+        typed = " ".join(n["text"] for n in ns if n["text"])
+        if "handoff-proof" in typed.lower():
+            break
+        adb("shell", "input", "text", prompt.replace(" ", "%s"))
+        time.sleep(0.8)
+    if "handoff-proof" not in typed.lower():
+        raise RuntimeError("prompt text did not appear in the input field: " + typed[-300:])
     tap_desc("Send", exact=True)
+    time.sleep(0.5)
 
 
 def get_json(path):
@@ -361,6 +374,9 @@ def main():
         try:
             ns = current_nodes()
             ts = [n["text"] for n in ns if n["text"]]
+            RECENT_TEXTS.append({"at": int(time.time() * 1000), "texts": ts[-80:]})
+            if len(RECENT_TEXTS) > 300:
+                del RECENT_TEXTS[:100]
             joined = "\n".join(ts)
             low = joined.lower()
             # Waiting state card with queued time.

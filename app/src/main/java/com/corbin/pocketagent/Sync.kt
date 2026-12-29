@@ -809,7 +809,12 @@ class SyncDbMirror(
                 if (incoming.id.isBlank() || incoming.targetMachineId.isBlank()) return
                 val old = db.handoff(incoming.id)
                 val merged = HandoffRules.mergeNewest(old, incoming)
-                if (old == null || merged != old) db.saveHandoff(merged)
+                if (old == null || merged != old) {
+                    db.saveHandoff(merged)
+                    if (old == null || old.state != merged.state) {
+                        try { HandoffRuntime.logState(merged, maxOf(merged.updatedAt, rec.updatedAt)) } catch (e: Exception) { }
+                    }
+                }
                 ids.set(kind, incoming.id, rec.id)
             }
             "drafts" -> {

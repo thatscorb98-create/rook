@@ -174,7 +174,7 @@ async function launch(appDir, config) {
     XDG_CONFIG_HOME: config,
     ROOK_UPDATE_CHECK: '0',
     ROOK_PROOF_KEEP_RUNS: '1',
-    ROOK_HANDOFF_POLL_MS: '600',
+    ROOK_HANDOFF_POLL_MS: '5000',
     ROOK_GITHUB_API_BASE: `http://127.0.0.1:${MOCK_PORT}/github`,
     GOOGLE_GEMINI_API_KEY: 'proof-local-key',
     NVIDIA_API_KEY: 'proof-local-key',
