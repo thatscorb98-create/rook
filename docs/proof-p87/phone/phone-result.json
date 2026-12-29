@@ -1,0 +1,142 @@
+{
+  "ok": true,
+  "shots": [
+    {
+      "name": "chat-record-button.png",
+      "w": 1072,
+      "h": 2321
+    },
+    {
+      "name": "chat-recording-active.png",
+      "w": 1072,
+      "h": 2321
+    },
+    {
+      "name": "routine-screen.png",
+      "w": 1072,
+      "h": 2321
+    },
+    {
+      "name": "routine-screen-second-channel.png",
+      "w": 1072,
+      "h": 2321
+    }
+  ],
+  "checks": {
+    "seeded": {
+      "channels": [
+        [
+          1,
+          "Main"
+        ],
+        [
+          2,
+          "Court case"
+        ]
+      ],
+      "mainRoutineNames": [
+        "Read my notes file"
+      ],
+      "courtRoutines": 0
+    },
+    "chatInitial": {
+      "record": "\u25cf Record",
+      "recordDesc": "Record a routine",
+      "routines": "Routines",
+      "recordSizeDp": [
+        183.2,
+        41.9
+      ],
+      "routinesSizeDp": [
+        183.2,
+        41.9
+      ],
+      "bounds": {
+        "record": [
+          44,
+          1940,
+          525,
+          2050
+        ],
+        "routines": [
+          547,
+          1940,
+          1028,
+          2050
+        ],
+        "inputBar": [
+          44,
+          2067,
+          1028,
+          2222
+        ]
+      },
+      "overlapButtons": false,
+      "overlapInputBar": false,
+      "problems": [],
+      "overflow": []
+    },
+    "chatRecording": {
+      "record": "\u25a0 Stop",
+      "recordDesc": "Stop recording and save routine",
+      "routines": "Routines",
+      "recordSizeDp": [
+        183.2,
+        41.9
+      ],
+      "routinesSizeDp": [
+        183.2,
+        41.9
+      ],
+      "bounds": {
+        "record": [
+          44,
+          1940,
+          525,
+          2050
+        ],
+        "routines": [
+          547,
+          1940,
+          1028,
+          2050
+        ],
+        "inputBar": [
+          44,
+          2067,
+          1028,
+          2222
+        ]
+      },
+      "overlapButtons": false,
+      "overlapInputBar": false,
+      "problems": [],
+      "overflow": []
+    },
+    "routineScreen": {
+      "hasTitle": true,
+      "hasRoutineName": true,
+      "hasStep1": true,
+      "hasStep2": true,
+      "hasStep2Line": true,
+      "hasLimit": true,
+      "hasApproval": true,
+      "hasEditedInput": true,
+      "hasAsk": true,
+      "hasAskPrompt": true
+    },
+    "routineButtons": {
+      "buttonCount": 3,
+      "buttonMinHeightDp": 48.0,
+      "overlapToOtherButtons": [],
+      "overflow": []
+    },
+    "courtScreen": {
+      "hasEmptyState": true,
+      "hasMainRoutine": false,
+      "hasLimit": true,
+      "overflow": []
+    }
+  },
+  "note": "Real proof APK on Android API 35 emulator at 1072x2321 density 440 (about 389.8 x 844 dp). One real taught routine with the same live-recorded steps was seeded into the real SQLite DB after the app created schema 38; the Record/Stop and Routines UI was driven by real taps. No live model provider was called."
+}
