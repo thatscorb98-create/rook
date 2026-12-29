@@ -432,6 +432,7 @@ object RunQueueRecovery {
                 RunQueueRules.recover(db, System.currentTimeMillis()) { r ->
                     RunWorker.enqueue(app, r.id)
                 }
+                ProofSeed.keepLiveRun(db)
             } catch (e: Exception) {
                 Log.i(RunWorker.TAG, "RUN RECOVER failed: ${e.message}")
             }

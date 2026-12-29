@@ -21,7 +21,7 @@ object ProofSeed {
     fun maybeSeed(context: Context, db: MemoryDb) {
         if (BuildConfig.MOCK_BASE_URL.isBlank()) return
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean("seeded", false)) return
+        if (prefs.getBoolean("seeded", false)) { keepLiveRun(db); return }
         prefs.edit().putBoolean("seeded", true).apply()
 
         val now = System.currentTimeMillis()
@@ -152,6 +152,16 @@ object ProofSeed {
             store.recordAdded("bot", "Scout", "gallery", listOf("Scout"), now - 20 * day)
             store.recordShared("bot", "Writer", "writer.rookbot", 1, "")
         } catch (e: Exception) { }
+        keepLiveRun(db)
+    }
+
+    /** Proof builds only: keep the seeded live run for Two after process-start recovery. */
+    fun keepLiveRun(db: MemoryDb) {
+        if (BuildConfig.MOCK_BASE_URL.isBlank()) return
+        val two = db.bots().firstOrNull { it.name == "Two" } ?: return
+        if (db.findActiveRun(two.id, "Check the shop hours") != null) return
+        val id = db.addRun(two.id, "Two", "Check the shop hours", "chat", System.currentTimeMillis())
+        db.updateRunProgress(id, 4, "checking the shop hours")
     }
 
     private fun seedSession(db: MemoryDb, botId: Long, title: String, at: Long, unread: Int, lines: List<Pair<String, String>>) {
