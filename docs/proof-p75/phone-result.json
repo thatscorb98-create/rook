@@ -27,7 +27,13 @@
     "vault",
     "library",
     "settings",
-    "about"
+    "about",
+    "followups-list",
+    "followups-card",
+    "followups-buttons",
+    "followups-snooze",
+    "followups-drop",
+    "followups-cap"
   ],
   "wmSize": "Physical size: 1080x2400\nOverride size: 1080x2340",
   "wmDensity": "Physical density: 420\nOverride density: 440",
