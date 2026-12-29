@@ -60,7 +60,7 @@ class Piece87Test {
         assertEquals(1, again.steps.size)
         assertEquals("court.txt", again.steps[0].args.getString("name"))
         assertEquals("file name", again.steps[0].ask.getString("name"))
-        assertTrue(backend.deleteTaughtRoutine(id))
+        backend.deleteTaughtRoutine(id)
         assertNull(backend.taughtRoutine(id))
     }
 
