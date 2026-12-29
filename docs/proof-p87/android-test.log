@@ -19,10 +19,10 @@ Daemon will be stopped at the end of the build
 	service#androidx.work.impl.foreground.SystemForegroundService@android:foregroundServiceType was tagged at AndroidManifest.xml:0 to replace other declarations but no other declaration present
 
 > Task :app:processDebugManifest
-> Task :app:processDebugManifestForPackage
-> Task :app:javaPreCompileDebug
 > Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebug
 > Task :app:javaPreCompileDebugUnitTest
+> Task :app:processDebugManifestForPackage
 > Task :app:processDebugResources
 > Task :app:compileDebugKotlin
 w: file:///home/runner/work/rook/rook/app/src/main/java/com/corbin/pocketagent/AlarmRingActivity.kt:58:20 'var statusBarColor: Int' is deprecated. Deprecated in Java.
@@ -54,9 +54,11 @@ w: file:///home/runner/work/rook/rook/app/src/test/java/com/corbin/pocketagent/P
 > Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
 > Task :app:processDebugUnitTestJavaRes
 > Task :app:testDebugUnitTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798577180453.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798577654515.json
 
-BUILD SUCCESSFUL in 2m 47s
+BUILD SUCCESSFUL in 4m 59s
 24 actionable tasks: 24 executed
 
 EXIT_CODE=0
+
+TEST_SUMMARY files=94 tests=796 failures=0 errors=0 skipped=0
