@@ -54,6 +54,7 @@ const BotTemplates = require('../lib/bot-templates');
 const Marketplace = require('../lib/marketplace');
 const AutoReview = require('../lib/auto-review');
 const ApprovalInbox = require('../lib/approval-inbox');
+const FollowUps = require('../lib/follow-ups');
 const ModelCenter = require('../lib/models-center');
 const Groups = require('../lib/groups');
 const Teams = require('../lib/teams');
@@ -633,6 +634,23 @@ approvalInbox = new ApprovalInbox.ApprovalInboxService({
   onAsk: (record) => openApprovalWindow(record),
   onSettle: (record) => closeApprovalWindowForRecord(record.id),
   onChange: () => sendEvent({ type: 'approvalsUpdated' }),
+});
+
+// Piece 76: proactive follow-ups from real events only. Abliterated reads and writes none.
+const followUpsService = new FollowUps.FollowUpService({
+  store: new FollowUps.FollowUpStore({ memoryFile: store }),
+  incognito: () => mode === ABLITERATED,
+  alarms: () => { try { return alarmService.state().alarms || []; } catch (e) { return []; } },
+  onDo: (row) => {
+    const action = String((row && row.action) || '');
+    if (action.startsWith('approval:')) {
+      const id = Number(action.split(':')[1]) || 0;
+      const r = approvalInbox && approvalInbox.approve(id);
+      if (r && r.ok) { syncService.requestSync(); return r.text || 'Approved. The action will run now.'; }
+    }
+    return (row && row.nextStep) || 'Done.';
+  },
+  onChange: () => { if (mode === NORMAL) sendEvent({ type: 'followUpsUpdated' }); },
 });
 
 async function askApproval(order, details, ctx) {
@@ -4507,6 +4525,41 @@ function registerIpc() {
     const r = approvalInbox.dismiss(id);
     if (r.ok) syncService.requestSync();
     return { ...r, state: approvalInbox.state() };
+  });
+
+  // Piece 76: proactive follow-ups. Sync reads real events only; Abliterated returns off and writes nothing.
+  ipcMain.handle('rook:followUpsGet', (e, { botId } = {}) => {
+    followUpsService.sync();
+    const st = followUpsService.state(Number(botId) || 0);
+    if (!st.off) {
+      const db = store.load();
+      const bots = Array.isArray(db.bots) ? db.bots : [];
+      const names = {};
+      for (const b of bots) names[Number(b.id)] = b.name || 'Rook';
+      st.botNames = names;
+      if (Number(botId) > 0) st.title = `Follow-ups for ${names[Number(botId)] || 'this bot'}`;
+    }
+    return st;
+  });
+  ipcMain.handle('rook:followUpDo', (e, { id } = {}) => {
+    const r = followUpsService.doIt(id);
+    if (r && r.ok) syncService.requestSync();
+    return { ...r, state: followUpsService.state() };
+  });
+  ipcMain.handle('rook:followUpSnooze', (e, { id, choice } = {}) => {
+    const r = followUpsService.snooze(id, choice);
+    if (r && r.ok) syncService.requestSync();
+    return { ...r, state: followUpsService.state() };
+  });
+  ipcMain.handle('rook:followUpDrop', (e, { id } = {}) => {
+    const r = followUpsService.drop(id);
+    if (r && r.ok) syncService.requestSync();
+    return { ...r, state: followUpsService.state() };
+  });
+  ipcMain.handle('rook:followUpQuiet', (e, { enabled } = {}) => {
+    const r = followUpsService.setQuiet(!!enabled);
+    if (r && r.ok) syncService.requestSync();
+    return { ...r, state: followUpsService.state() };
   });
 
   // Piece 42: Auto Review rules and plain run log. Abliterated reads and writes nothing.

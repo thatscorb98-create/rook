@@ -1,0 +1,21 @@
+/* Piece 76: proactive follow-ups. Compact cards for 390 wide and 1280 desktop. */
+.follow-up-card { margin-top: 10px; }
+.follow-up-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.follow-up-head h3 { margin: 0 0 4px; font-size: 15px; }
+.follow-up-bot { font-size: 12px; white-space: nowrap; }
+.follow-up-message { margin: 3px 0 6px; line-height: 1.35; }
+.follow-up-why, .follow-up-started, .follow-up-next { font-size: 12.5px; line-height: 1.35; }
+.follow-up-actions { margin-top: 8px; gap: 6px; }
+.follow-up-actions button { min-height: 38px; padding: 6px 12px; }
+.follow-up-quiet { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+.follow-up-quiet input { width: 20px; height: 20px; }
+.follow-up-cap { margin-top: 4px; }
+.follow-up-stats { margin-top: 2px; font-size: 12px; }
+.follow-up-snooze-dialog { border-color: var(--accent, #3b82f6); }
+.follow-up-snooze-dialog .approval-actions { margin-top: 8px; }
+@media (max-width: 520px) {
+  .follow-up-card { padding: 10px 12px; }
+  .follow-up-actions button { flex: 1 1 0; min-width: 88px; }
+  .follow-up-head h3 { font-size: 14px; }
+  .follow-up-message { font-size: 13px; }
+}

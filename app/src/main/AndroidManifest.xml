@@ -356,6 +356,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".FollowUpsActivity"
+            android:exported="false"
+            android:label="Follow-ups"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".OptionsActivity"
             android:exported="false"
             android:label="Settings"

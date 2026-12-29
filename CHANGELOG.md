@@ -2,6 +2,13 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.72.0 / desktop 0.56.0 (Piece 76) - proactive follow-ups
+
+- Rook now keeps a small follow-up list per bot from real events only: a run that failed or hit its step limit, an approval still waiting after an hour, a draft you said yes to that was never sent, a reminder that rang with no answer, or a bot message saying it could not finish. Never invented from nothing, never the same follow-up twice, and at most two open follow-ups per bot.
+- Each follow-up card shows the bot's own message, why it is there, when it started and the next step, with Do it, Not now and Drop. Not now snoozes for 15 minutes, 1 hour or tomorrow; Drop is permanent and the item is kept out of view, not deleted.
+- A per-bot Follow-ups screen sits in each bot's settings (phone) and per-bot settings rows (desktop), and one combined list sits in Approvals. Quiet hours are off by default, the daily limit is 3 per day across all bots, and Abliterated writes and shows nothing.
+- Do it closes the follow-up and hands off to the real action: retry the failed run, approve the real waiting approval, or mark the item done so its result line lands normally. Real Electron proof at 390x844 and 1280x800 and real phone proof at 1080x2340 cover card, three buttons, combined list, snooze, drop and daily cap; see docs/proof-p76/REPORT.md.
+
 ## 1.71.0 / desktop 0.55.0 (Piece 75) - real phone proof
 
 - Manual GitHub Actions workflow Phone proof boots a real Android API 35 emulator (google_apis, x86_64, KVM, headless, no snapshot), sets 1080x2340 at density 440, installs the freshly built release APK and walks every screen with adb/uiautomator. It also runs after a successful Android build and never slows normal unit tests.

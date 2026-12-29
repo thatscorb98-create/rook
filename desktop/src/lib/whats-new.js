@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.56.0': [
+    "Proactive follow-ups from real events only: a failed run or step limit, an approval still waiting after an hour, a draft you said yes to that was never sent, a missed reminder, or a task the bot said it could not finish. Never invented from nothing, never the same follow-up twice, and at most two open per bot.",
+    "Each follow-up shows the bot's message, why it is there, when it started and the next step, with Do it, Not now and Drop. Not now snoozes for 15 minutes, 1 hour or tomorrow; Drop is permanent. Quiet hours are off by default, the daily limit is 3 across all bots, and Abliterated writes and shows nothing.",
+    "A per-bot Follow-ups screen sits in each bot's settings and a combined list sits in Approvals. Do it closes the follow-up and the real result lands in chat as normal. Desktop 0.56.0, phone 1.72.0 (versionCode 97)."
+  ],
   '0.55.0': [
     "Real phone proof now runs on a real Android 15 emulator in GitHub Actions. The manual phone-proof workflow installs the release APK, walks every screen with a scripted local model and saves one screenshot per screen at 1080x2340 (density 440). It fails if the emulator does not boot or a screen is missing.",
     "The real screen walk fixed small-phone layout problems in the What's new card, the composer above the keyboard, tap target sizes and low-contrast labels. Normal stays black-blue, Abliterated stays dark red and writes no sessions. Desktop 0.55.0, phone 1.71.0 (versionCode 96)."

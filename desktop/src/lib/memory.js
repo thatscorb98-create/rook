@@ -12,13 +12,14 @@ const { normalizeRun } = require('./run-queue');
 const Bookings = require('./bookings');
 const ChatOrg = require('./chat-org');
 
+// Schema 11 (piece 76): adds proactive follow-ups and their quiet-hours/daily-limit settings.
 // Schema 10 (piece 74): adds named chat sessions, bot sections/pin/hide/order and session_id on messages.
 // Schema 9 (piece 72): adds saved teams, team runs (history) and team thread messages.
 // Schema 8 (piece 69): runQueue rows carry kind and video job metadata; no video provider key is stored here.
 // Schema 7 (piece 68): adds myDetails, bookings and payments (no card secrets ever stored here).
 // Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 10;
+const SCHEMA_VERSION = 11;
 const ROOK_ID = 1;
 const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, section: '', pinned: false, hidden: false, order: 0 };
 
@@ -47,6 +48,8 @@ function emptyStore(now = Date.now()) {
     teamRuns: [],
     teamMessages: [],
     runQueue: [],
+    followUps: [],
+    followUpSettings: { quietEnabled: false, quietStart: 22, quietEnd: 7, dailyMax: 3 },
     vault: [],
     myDetails: { name: '', email: '', phone: '', date: '', time: '', partySize: '' },
     bookings: [],
@@ -111,6 +114,17 @@ function normalize(store, now = Date.now()) {
     teamMessages: Array.isArray(out.teamMessages) ? out.teamMessages : [],
     // Piece 62 migration: old memory.json (schema 4 and older) starts with an empty durable run queue.
     runQueue: Array.isArray(out.runQueue) ? out.runQueue.map(normalizeRun) : [],
+    // Piece 76 migration: older memory.json starts with no follow-ups and quiet hours off.
+    followUps: Array.isArray(out.followUps) ? out.followUps.filter((r) => r && typeof r === 'object').map((r) => ({ ...r })) : [],
+    followUpSettings: (() => {
+      const s = out.followUpSettings && typeof out.followUpSettings === 'object' ? out.followUpSettings : {};
+      return {
+        quietEnabled: !!s.quietEnabled,
+        quietStart: Number.isFinite(Number(s.quietStart)) ? ((Math.trunc(Number(s.quietStart)) % 24) + 24) % 24 : 22,
+        quietEnd: Number.isFinite(Number(s.quietEnd)) ? ((Math.trunc(Number(s.quietEnd)) % 24) + 24) % 24 : 7,
+        dailyMax: 3,
+      };
+    })(),
     // Piece 67 migration: older memory.json starts with an empty vault table. Secrets never live here.
     vault: Array.isArray(out.vault) ? out.vault : [],
     // Piece 68 migration: older memory.json starts with empty My details, bookings and payments.

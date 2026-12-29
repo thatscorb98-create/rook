@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.72.0" to listOf(
+            "Proactive follow-ups from real events only: a failed run or step limit, an approval still waiting after an hour, a draft you said yes to that was never sent, a missed reminder, or a task the bot said it could not finish. Never invented from nothing, never the same follow-up twice, and at most two open per bot.",
+            "Each follow-up shows the bot's message, why it is there, when it started and the next step, with Do it, Not now and Drop. Not now snoozes for 15 minutes, 1 hour or tomorrow; Drop is permanent. Quiet hours are off by default, the daily limit is 3 across all bots, and Abliterated writes and shows nothing.",
+            "Each bot's settings has its own Follow-ups screen, and Settings > Approvals > Follow-ups has the combined list. Do it closes the follow-up and the real result lands in chat as normal. Desktop 0.56.0, phone 1.72.0 (versionCode 97)."
+        ),
         "1.71.0" to listOf(
             "Real phone proof is here. A manual GitHub Actions workflow now boots a real Android 15 emulator, installs the release APK and walks every screen with a scripted local model, then saves one screenshot per screen at 1080x2340 (density 440). The workflow fails if the emulator cannot boot or any screen is missing from the shot set.",
             "The real screen walk found and fixed small-phone layout problems: the What's new card, the composer above the keyboard, small tap targets and low-contrast labels. Normal stays black-blue, Abliterated stays dark red and writes no sessions. Desktop 0.55.0, phone 1.71.0 (versionCode 96)."

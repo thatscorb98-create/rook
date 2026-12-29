@@ -413,6 +413,42 @@ def main():
     time.sleep(0.8)
     screenshot("about")
 
+    # Piece 76: proactive follow-ups from real seeded events only.
+    launch("FollowUpsActivity", [["--es", "mode", "NORMAL"]])
+    wait_text("Daily limit:", timeout=25)
+    wait_text("Book a table at the Italian place", timeout=10)
+    time.sleep(0.8)
+    screenshot("followups-list")
+
+    launch("FollowUpsActivity", [["--es", "mode", "NORMAL"], ["--el", "bot_id", "1"]])
+    wait_text("Follow-ups for Rook", timeout=20)
+    time.sleep(0.8)
+    screenshot("followups-card")
+
+    launch("FollowUpsActivity", [["--es", "mode", "NORMAL"], ["--el", "bot_id", "3"]])
+    wait_text("Follow-ups for Writer", timeout=20)
+    time.sleep(0.8)
+    screenshot("followups-buttons")
+
+    launch("FollowUpsActivity", [["--es", "mode", "NORMAL"]])
+    wait_text("Daily limit:", timeout=25)
+    tap_desc("Not now:")
+    wait_text("Snooze 1 hour", exact=True, timeout=15)
+    tap_text("Snooze 1 hour", exact=True)
+    wait_regex(r"Snoozed until")
+    time.sleep(0.8)
+    screenshot("followups-snooze")
+
+    tap_desc("Drop:")
+    wait_regex(r"Dropped")
+    time.sleep(0.8)
+    screenshot("followups-drop")
+
+    launch("FollowUpsActivity", [["--es", "mode", "NORMAL"]])
+    wait_regex(r"3 of 3")
+    time.sleep(0.8)
+    screenshot("followups-cap")
+
     result = {
         "ok": True,
         "shots": SHOTS,

@@ -50,6 +50,8 @@ object OptionsMap {
     const val TARGET_TASKS = "tasks"
     const val TARGET_RULES = "rules"
     const val TARGET_APPROVAL_INBOX = "approval_inbox"
+    const val TARGET_FOLLOWUPS = "followups"
+    const val TARGET_BOT_FOLLOWUPS = "bot_followups"
     const val TARGET_SETTINGS_APP = "settings_app"
     const val TARGET_SYNC = "sync"
     const val TARGET_SHARED_PAGES = "shared_pages"
@@ -122,6 +124,7 @@ object OptionsMap {
             OptionRow("tasks", "Tasks", "Background tasks Rook can run now, pause or resume.", TARGET_TASKS),
         ),
         AREA_APPROVALS to listOf(
+            OptionRow("follow-ups", "Follow-ups", "Open items left half done across all bots. Do it, Not now or Drop.", TARGET_FOLLOWUPS),
             OptionRow("approval-inbox", "Approval Inbox", "Everything waiting on you from every bot, plus kept history.", TARGET_APPROVAL_INBOX),
             OptionRow("approval-cards", "Approval cards", "When a bot stops to ask, answer the card in chat.", TARGET_CHAT),
             OptionRow("auto-review", "Auto Review rules", "Simple exact-match rules that decide before a card.", TARGET_RULES),
@@ -150,6 +153,7 @@ object OptionsMap {
         OptionRow("skills", "Skills", "Ways of working $botName can repeat.", TARGET_SKILLS),
         OptionRow("working-folder", "Working folder and Library", "Files, images, pages and results for $botName.", TARGET_BOT_LIBRARY),
         OptionRow("permissions", "Permissions", "Apps, Vault entries and tools $botName may use.", TARGET_BOT_PERMISSIONS),
+        OptionRow("followups", "Follow-ups", "Things $botName left half done, from real events only.", TARGET_BOT_FOLLOWUPS),
         OptionRow("apps", "Apps it can use", "Connected apps and MCP server.", TARGET_CONNECTORS),
         OptionRow("vault", "Vault access", "Saved logins this bot can use.", TARGET_VAULT),
         OptionRow("notify", "Notify me", if (isLead) "Notifications for $botName. The lead bot is marked here too." else "Notifications for $botName.", TARGET_BOT_NOTIFY),
@@ -162,7 +166,7 @@ object OptionsMap {
         for ((areaKey, list) in ROWS) if (list.any { it.target == target }) return areaKey
         if (SETTINGS_ROWS.any { it.target == target }) return AREA_SETTINGS
         return when (target) {
-            TARGET_BOT_CHAT, TARGET_BOT_LIBRARY, TARGET_BOT_PAGES, TARGET_BOT_SETTINGS, TARGET_BOT_NOTIFY, TARGET_BOT_PERMISSIONS, TARGET_SKILLS -> AREA_BOTS
+            TARGET_BOT_CHAT, TARGET_BOT_LIBRARY, TARGET_BOT_PAGES, TARGET_BOT_SETTINGS, TARGET_BOT_NOTIFY, TARGET_BOT_PERMISSIONS, TARGET_BOT_FOLLOWUPS, TARGET_SKILLS -> AREA_BOTS
             else -> null
         }
     }

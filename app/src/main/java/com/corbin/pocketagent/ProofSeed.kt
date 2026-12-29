@@ -120,6 +120,22 @@ object ProofSeed {
             store.save(ws)
         } catch (e: Exception) { }
 
+        // Piece 76: real source records for proactive follow-ups (never invented).
+        // Earliest real event first so the daily cap of 3 keeps three across three bots and blocks the fourth.
+        try {
+            db.addMessageFor(writer, "assistant", "Draft: Hi Sam, here is the short update you asked for. I can send it today.", now - 6 * 60 * 60 * 1000L)
+            db.addMessageFor(writer, "user", "yes send it", now - 5 * 60 * 60 * 1000L)
+            val failedRun = db.addRun(BotRules.ROOK_ID, "Rook", "Book a table at the Italian place", "chat", now - 2 * 60 * 60 * 1000L)
+            db.finishRun(failedRun, RunQueueStatus.FAILED, "the booking page timed out", now - 2 * 60 * 60 * 1000L, false)
+            val payload2 = JSONObject().put("action", "Send the venue invoice").put("target", "billing@example.com")
+                .put("detail", "Subject: Venue invoice. Body: Please find the invoice attached.").put("tool", "").put("args", JSONObject()).toString()
+            db.addApprovalFull("Send the venue invoice", "billing@example.com", payload2, now - 2 * 60 * 60 * 1000L, scout, "Scout", "Weekend errands", "medium")
+            val alarms = PrefsAlarmStore(context).loadAll().toMutableList()
+            val nextId = (alarms.maxOfOrNull { it.id } ?: 0L) + 1L
+            alarms.add(AlarmItem(id = nextId, type = "reminder", label = "Call the dentist", kind = "once", fireAt = now - 90 * 60 * 1000L, enabled = false, createdAt = now - 2 * 60 * 60 * 1000L, lastRangAt = now - 90 * 60 * 1000L, botId = runner, botName = "Errand runner"))
+            PrefsAlarmStore(context).saveAll(alarms)
+        } catch (e: Exception) { }
+
         // Marketplace history: one added and one shared pack.
         try {
             val store = MarketplaceStore(context)

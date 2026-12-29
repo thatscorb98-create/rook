@@ -158,6 +158,7 @@ class OptionsActivity : RookScreen("Settings") {
             OptionsMap.TARGET_ALARMS -> launch(AlarmsActivity::class.java)
             OptionsMap.TARGET_WORKFLOWS -> launch(WorkflowsActivity::class.java)
             OptionsMap.TARGET_CHECKIN, OptionsMap.TARGET_RULES -> launch(RulesActivity::class.java)
+            OptionsMap.TARGET_FOLLOWUPS -> launch(FollowUpsActivity::class.java)
             OptionsMap.TARGET_APPROVAL_INBOX -> launch(ApprovalInboxActivity::class.java)
             OptionsMap.TARGET_TASKS -> launch(TasksActivity::class.java)
             OptionsMap.TARGET_SHARED_PAGES -> launch(SharedPagesActivity::class.java)
@@ -487,6 +488,12 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         fu.addView(label("Saved when you tap Save bot above.", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
         addCard(fu)
 
+        // Piece 76: this bot's proactive follow-up list, from real events only.
+        val fuList = simpleLink("Open Follow-ups for this bot", "Things this bot left half done, with why, when it started and the next step.", "bot_followups_link") {
+            startActivity(Intent(this@BotSettingsActivity, FollowUpsActivity::class.java).putExtra("mode", mode.name).putExtra("bot_id", bot.id))
+        }
+        addCard(fuList)
+
         column.addView(label("Routines — Schedules, triggers, workflows and check-ins live in Automations.", 14f, palette.textSecondary).apply { layoutParams = gapTop(16) })
         val routineShortcut = simpleLink("Open Automations", "Alarms, triggers, workflows and the lead check-in in one tap.", "bot_routines") { startActivity(Intent(this@BotSettingsActivity, OptionsActivity::class.java).putExtra("mode", mode.name).putExtra("area", OptionsMap.AREA_AUTOMATIONS)) }
         addCard(routineShortcut)
@@ -677,11 +684,12 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             OptionsMap.TARGET_CONNECTORS -> ConnectorsActivity::class.java
             OptionsMap.TARGET_VAULT -> VaultActivity::class.java
             OptionsMap.TARGET_BOT_CHAT -> MainActivity::class.java
+            OptionsMap.TARGET_BOT_FOLLOWUPS -> FollowUpsActivity::class.java
             else -> return
         })
         i.putExtra("mode", mode.name)
         when (target) {
-            OptionsMap.TARGET_MEMORY, OptionsMap.TARGET_SKILLS, OptionsMap.TARGET_BOT_LIBRARY -> i.putExtra("bot_id", bot.id)
+            OptionsMap.TARGET_MEMORY, OptionsMap.TARGET_SKILLS, OptionsMap.TARGET_BOT_LIBRARY, OptionsMap.TARGET_BOT_FOLLOWUPS -> i.putExtra("bot_id", bot.id)
             OptionsMap.TARGET_BOT_CHAT -> i.action = "com.corbin.pocketagent.OPEN_BOT"
         }
         if (target == OptionsMap.TARGET_BOT_CHAT) {

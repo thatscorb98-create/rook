@@ -9,7 +9,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** SQLite storage in the app's own folder. No account, no sign-in, no cloud. */
-class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION), MemoryBackend, JobStore, AutomationStore, RoutineStore, ApprovalStore, TimerStore, AutoRuleStore, ProviderBackend, RunQueueStore, VideoRunStore {
+class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, NAME, null, VERSION), MemoryBackend, JobStore, AutomationStore, RoutineStore, ApprovalStore, TimerStore, AutoRuleStore, ProviderBackend, RunQueueStore, VideoRunStore, FollowUpStore {
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE facts (id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL, learned_at INTEGER NOT NULL, source TEXT NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1)")
@@ -30,6 +30,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createRunQueueTable(db)
         createBookingsTables(db)
         createTeamsTables(db)
+        createFollowUpTables(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -126,6 +127,8 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
                 db.execSQL("UPDATE bot_messages SET session_id = COALESCE((SELECT s.id FROM chat_sessions s WHERE s.bot_id = bot_messages.bot_id ORDER BY s.id LIMIT 1), 0) WHERE session_id = 0")
             } catch (e: Exception) { }
         }
+        // Piece 76: proactive follow-ups and their quiet-hours/daily-limit settings.
+        if (oldVersion < 29) createFollowUpTables(db)
         // Piece 67: Vault per bot, key/token entries, last used and encrypted vault_meta.
         if (oldVersion >= 9 && oldVersion < 24) {
             db.execSQL("ALTER TABLE vault_items ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1")
@@ -2011,8 +2014,94 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         writableDatabase.execSQL("UPDATE run_queue SET delivered = 0 WHERE status = ?", arrayOf(RunQueueStatus.INTERRUPTED))
     }
 
+    // ---------- Piece 76: proactive follow-ups ----------
+    private fun createFollowUpTables(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS follow_ups (id INTEGER PRIMARY KEY AUTOINCREMENT, dedupe_key TEXT NOT NULL UNIQUE, type TEXT NOT NULL, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', source_id INTEGER NOT NULL DEFAULT 0, title TEXT NOT NULL DEFAULT '', next_step TEXT NOT NULL DEFAULT '', message TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'open', created_at INTEGER NOT NULL DEFAULT 0, started_at INTEGER NOT NULL DEFAULT 0, snoozed_until INTEGER NOT NULL DEFAULT 0, decided_at INTEGER NOT NULL DEFAULT 0, done_at INTEGER NOT NULL DEFAULT 0, dropped_at INTEGER NOT NULL DEFAULT 0, result_line TEXT NOT NULL DEFAULT '', chat TEXT NOT NULL DEFAULT 'Chat', action TEXT NOT NULL DEFAULT '')")
+        db.execSQL("CREATE INDEX IF NOT EXISTS follow_ups_status ON follow_ups(status)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS follow_up_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    }
+
+    private fun readFollowUp(c: Cursor) = FollowUpRow(
+        id = c.getLong(0), dedupeKey = c.getString(1), type = c.getString(2), botId = c.getLong(3), botName = c.getString(4),
+        sourceId = c.getLong(5), title = c.getString(6), nextStep = c.getString(7), message = c.getString(8), status = c.getString(9),
+        createdAt = c.getLong(10), startedAt = c.getLong(11), snoozedUntil = c.getLong(12), decidedAt = c.getLong(13),
+        doneAt = c.getLong(14), droppedAt = c.getLong(15), resultLine = c.getString(16), chat = c.getString(17), action = c.getString(18)
+    )
+
+    private val followUpCols = arrayOf("id", "dedupe_key", "type", "bot_id", "bot_name", "source_id", "title", "next_step", "message", "status", "created_at", "started_at", "snoozed_until", "decided_at", "done_at", "dropped_at", "result_line", "chat", "action")
+
+    override fun allFollowUps(): List<FollowUpRow> {
+        val out = mutableListOf<FollowUpRow>()
+        try {
+            readableDatabase.query("follow_ups", followUpCols, null, null, null, null, "id ASC").use { c ->
+                while (c.moveToNext()) out.add(readFollowUp(c))
+            }
+        } catch (e: Exception) { }
+        return out
+    }
+
+    override fun insertFollowUp(row: FollowUpRow): FollowUpRow {
+        val v = ContentValues().apply {
+            put("dedupe_key", row.dedupeKey); put("type", row.type); put("bot_id", row.botId); put("bot_name", row.botName)
+            put("source_id", row.sourceId); put("title", row.title.take(300)); put("next_step", row.nextStep.take(300))
+            put("message", row.message.take(1000)); put("status", row.status); put("created_at", row.createdAt)
+            put("started_at", row.startedAt); put("snoozed_until", row.snoozedUntil); put("decided_at", row.decidedAt)
+            put("done_at", row.doneAt); put("dropped_at", row.droppedAt); put("result_line", row.resultLine.take(1000))
+            put("chat", row.chat); put("action", row.action)
+        }
+        val id = try { writableDatabase.insertWithOnConflict("follow_ups", null, v, SQLiteDatabase.CONFLICT_IGNORE) } catch (e: Exception) { -1L }
+        return if (id > 0L) row.copy(id = id) else row
+    }
+
+    override fun updateFollowUp(row: FollowUpRow): FollowUpRow? {
+        val v = ContentValues().apply {
+            put("status", row.status); put("snoozed_until", row.snoozedUntil); put("decided_at", row.decidedAt)
+            put("done_at", row.doneAt); put("dropped_at", row.droppedAt); put("result_line", row.resultLine.take(1000))
+        }
+        writableDatabase.update("follow_ups", v, "id = ?", arrayOf(row.id.toString()))
+        return row
+    }
+
+    override fun followUpSettings(): FollowUpSettings {
+        var quiet = FollowUpRules.DEFAULT_QUIET_ENABLED
+        var start = FollowUpRules.DEFAULT_QUIET_START
+        var end = FollowUpRules.DEFAULT_QUIET_END
+        try {
+            readableDatabase.query("follow_up_meta", arrayOf("key", "value"), null, null, null, null, null).use { c ->
+                while (c.moveToNext()) {
+                    when (c.getString(0)) {
+                        "quiet_enabled" -> quiet = c.getString(1) == "1"
+                        "quiet_start" -> start = c.getString(1).toIntOrNull() ?: start
+                        "quiet_end" -> end = c.getString(1).toIntOrNull() ?: end
+                    }
+                }
+            }
+        } catch (e: Exception) { }
+        return FollowUpSettings(quiet, start, end, FollowUpRules.DAILY_MAX)
+    }
+
+    override fun saveFollowUpSettings(settings: FollowUpSettings) {
+        try {
+            val db = writableDatabase
+            val vals = mapOf("quiet_enabled" to (if (settings.quietEnabled) "1" else "0"), "quiet_start" to settings.quietStart.toString(), "quiet_end" to settings.quietEnd.toString())
+            for ((k, v) in vals) {
+                db.execSQL("INSERT OR REPLACE INTO follow_up_meta (key, value) VALUES (?, ?)", arrayOf(k, v))
+            }
+        } catch (e: Exception) { }
+    }
+
+    fun followUpMessages(): List<FollowUpMessage> {
+        val out = mutableListOf<FollowUpMessage>()
+        try {
+            readableDatabase.rawQuery("SELECT m.id, m.bot_id, COALESCE(b.name, 'Rook'), m.role, m.content, m.created_at FROM bot_messages m LEFT JOIN bots b ON b.id = m.bot_id ORDER BY m.created_at ASC, m.id ASC LIMIT 400", null).use { c ->
+                while (c.moveToNext()) out.add(FollowUpMessage(c.getLong(0), c.getLong(1), c.getString(2), c.getString(3), c.getString(4), c.getLong(5)))
+            }
+        } catch (e: Exception) { }
+        return out
+    }
+
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 28
+        private const val VERSION = 29
     }
 }

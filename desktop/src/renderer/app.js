@@ -55,6 +55,7 @@ let hubArea = '';
 let approvalInboxState = null;
 let approvalsRenderSeq = 0;
 let botSettings = null;
+let followUpsBotId = 0;
 let runRows = [];
 let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null, template: 'blank', instructions: '', model: '', denyApps: new Set(), denyTools: new Set(), selectedId: null, query: '', showHidden: false };
 // Piece 74: chats list, find in chat, bot sidebar sections and live states.
@@ -1124,6 +1125,128 @@ async function refreshApprovalBadges() {
   return st;
 }
 
+function followUpStamp(ms) {
+  const d = new Date(Number(ms));
+  if (!ms || Number.isNaN(d.getTime())) return '';
+  const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()];
+  return `${mon} ${d.getDate()}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+async function renderFollowUps(message) {
+  const body = $('followupsBody');
+  if (!body) return;
+  let st = null;
+  try { st = await window.rook.followUpsGet(followUpsBotId || 0); } catch (e) { st = null; }
+  body.innerHTML = '';
+  if (!st) {
+    body.appendChild(el('h2', 'hub-title', 'Follow-ups'));
+    body.appendChild(el('div', 'card', 'Could not read follow-ups.'));
+    return;
+  }
+  body.appendChild(el('h2', 'hub-title', st.title || 'Follow-ups'));
+  if (st.off) {
+    const off = el('div', 'card p42-card');
+    off.id = 'followUpsOff';
+    off.appendChild(el('h3', null, st.line || 'Follow-ups: off'));
+    off.appendChild(el('p', 'muted', st.body || ''));
+    body.appendChild(off);
+    return;
+  }
+  body.appendChild(el('div', 'page-lead', st.lead || ''));
+  if (message) { const m = el('p', 'status-ok', message); m.id = 'followUpsStatus'; body.appendChild(m); }
+  const settings = el('div', 'card p42-card');
+  settings.id = 'followUpsSettings';
+  const quietRow = el('label', 'follow-up-quiet');
+  const cb = document.createElement('input');
+  cb.type = 'checkbox'; cb.id = 'followUpsQuiet'; cb.checked = !!st.quietEnabled;
+  cb.onchange = async () => {
+    let r = null;
+    try { r = await window.rook.followUpQuiet(cb.checked); } catch (e) { r = null; }
+    await renderFollowUps((r && r.ok) ? (r.quietEnabled ? 'Quiet hours on: 22:00 to 07:00.' : 'Quiet hours off.') : ((r && r.error) || 'Could not save quiet hours.'));
+  };
+  quietRow.appendChild(cb);
+  quietRow.appendChild(el('span', null, 'Quiet hours (22:00 to 07:00)'));
+  settings.appendChild(quietRow);
+  const cap = el('div', 'muted follow-up-cap', st.capLine || ''); cap.id = 'followUpsCap'; settings.appendChild(cap);
+  const stats = el('div', 'muted follow-up-stats', `Open: ${st.openCount || 0} · Snoozed: ${st.snoozedCount || 0} · Dropped: ${st.droppedCount || 0}`); stats.id = 'followUpsStats'; settings.appendChild(stats);
+  body.appendChild(settings);
+
+  if (!st.items || !st.items.length) {
+    const empty = el('div', 'card p42-card muted follow-ups-empty'); empty.id = 'followUpsEmpty';
+    empty.textContent = 'Nothing is waiting. Rook only makes a follow-up from a real event.';
+    body.appendChild(empty);
+    return;
+  }
+  const runAction = async (fn, okMsg) => {
+    let r = null;
+    try { r = await fn(); } catch (e) { r = { ok: false, error: 'Could not update the follow-up.' }; }
+    const msg = r && r.ok
+      ? (r.resultLine ? `${r.resultLine} Follow-up closed.` : (r.until ? `Snoozed until ${followUpStamp(r.until)}.` : (okMsg || 'Done.')))
+      : ((r && r.error) || 'Could not update the follow-up.');
+    await renderFollowUps(msg);
+  };
+  for (const rec of st.items) {
+    const card = el('div', 'card p42-card follow-up-card');
+    card.dataset.followUpId = String(rec.id);
+    card.dataset.botId = String(rec.botId);
+    card.dataset.type = rec.type;
+    const head = el('div', 'follow-up-head');
+    head.appendChild(el('h3', null, rec.nextStep ? `Next step: ${rec.nextStep}` : 'Follow-up'));
+    head.appendChild(el('span', 'muted follow-up-bot', (st.botNames && st.botNames[rec.botId]) || rec.botName || 'Rook'));
+    card.appendChild(head);
+    card.appendChild(el('p', 'follow-up-message', rec.message || ''));
+    card.appendChild(el('div', 'muted follow-up-why', 'Why: ' + (rec.whyLabel || '')));
+    card.appendChild(el('div', 'muted follow-up-started', 'Started: ' + (rec.startedText || '')));
+    card.appendChild(el('div', 'muted follow-up-next', 'Next step: ' + (rec.nextStep || '')));
+    const actions = el('div', 'approval-actions follow-up-actions');
+    const add = (key, label, fn, primary) => {
+      const b = el('button', primary ? 'primary-btn' : 'mini-btn', label);
+      b.type = 'button';
+      b.dataset.followUpAction = key;
+      b.dataset.followUpId = String(rec.id);
+      b.setAttribute('aria-label', `${label}: ${rec.title || 'follow-up'}`);
+      b.onclick = () => { if (key === 'notnow') showFollowUpSnooze(rec); else if (key === 'drop') runAction(() => window.rook.followUpDrop(rec.id), 'Dropped. It will not come back.'); else runAction(() => window.rook.followUpDo(rec.id)); };
+      actions.appendChild(b);
+    };
+    add('do', st.labels.doIt, null, true);
+    add('notnow', st.labels.notNow, null, false);
+    add('drop', st.labels.drop, null, false);
+    card.appendChild(actions);
+    body.appendChild(card);
+  }
+}
+
+function showFollowUpSnooze(rec) {
+  const old = document.getElementById('followUpSnoozeDialog');
+  if (old) old.remove();
+  const body = $('followupsBody');
+  if (!body) return;
+  const d = el('div', 'card p42-card follow-up-snooze-dialog');
+  d.id = 'followUpSnoozeDialog';
+  d.setAttribute('role', 'dialog');
+  d.setAttribute('aria-label', 'Not now: pick a time');
+  d.appendChild(el('h3', null, 'Not now: when should I come back?'));
+  d.appendChild(el('div', 'muted', rec.message || ''));
+  const row = el('div', 'approval-actions');
+  const choices = [['15m', 'Snooze 15 min'], ['1h', 'Snooze 1 hour'], ['tomorrow', 'Snooze Tomorrow']];
+  for (const [key, label] of choices) {
+    const b = el('button', 'mini-btn', label);
+    b.type = 'button'; b.dataset.snoozeChoice = key;
+    b.onclick = async () => {
+      let r = null;
+      try { r = await window.rook.followUpSnooze(rec.id, key); } catch (e) { r = null; }
+      await renderFollowUps((r && r.ok) ? `Snoozed until ${followUpStamp(r.until)}.` : ((r && r.error) || 'Could not snooze the follow-up.'));
+    };
+    row.appendChild(b);
+  }
+  const cancel = el('button', 'mini-btn', 'Cancel'); cancel.type = 'button'; cancel.id = 'followUpSnoozeCancel';
+  cancel.onclick = () => d.remove();
+  row.appendChild(cancel);
+  d.appendChild(row);
+  const settings = $('followUpsSettings');
+  if (settings && settings.parentNode === body) body.insertBefore(d, settings); else body.prepend(d);
+}
+
 async function renderApprovals(message) {
   const body = $('approvalsBody');
   if (!body) return;
@@ -2024,6 +2147,7 @@ function renderBotSettings() {
       else if (row.target === 'bot-permissions') { const pc = document.getElementById('botSetPermissions'); if (pc) pc.scrollIntoView({ block: 'start' }); }
       else if (row.target === 'apps') showView('hub-apps');
       else if (row.target === 'vault') showView('vault');
+      else if (row.target === 'bot-followups') { followUpsBotId = Number(bot.id); showView('botFollowups'); }
       else if (row.target === 'bot-notify') { const cb = document.getElementById('botSetNotify'); if (cb) { cb.scrollIntoView({ block: 'center' }); cb.focus(); } }
     }));
   }
@@ -2915,6 +3039,8 @@ function handleEvent(ev) {
     refreshApprovalBadges();
     if (currentView === 'approvals') renderApprovals();
     else if (currentView === 'hub' && hubArea === 'approvals') renderHub('approvals');
+  } else if (ev.type === 'followUpsUpdated') {
+    if (currentView === 'followups' || currentView === 'botFollowups') renderFollowUps();
   } else if (ev.type === 'sync') {
     syncState = ev.sync || syncState;
     if (ev.handoffs) currentHandoffs = ev.handoffs;
@@ -2987,8 +3113,8 @@ function showView(view) {
   // Piece 44: an area tab opens its hub. Feature views still open directly from a hub card.
   if (String(view).startsWith('hub-')) {
     currentView = 'hub';
-    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'bookings', 'payments']) {
-      $(v + 'View').classList.toggle('hidden', v !== 'hub');
+    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'followups', 'botFollowups', 'bookings', 'payments']) {
+      if ($(v + 'View')) $(v + 'View').classList.toggle('hidden', v !== 'hub');
     }
     botChat = null;
     document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === view));
@@ -3001,9 +3127,10 @@ function showView(view) {
     return;
   }
   currentView = view;
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'bookings', 'payments']) {
-    $(v + 'View').classList.toggle('hidden', v !== view);
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'followups', 'botFollowups', 'bookings', 'payments']) {
+    if ($(v + 'View')) $(v + 'View').classList.toggle('hidden', v !== view);
   }
+  if (view === 'botFollowups') { const fv = $('followupsView'); if (fv) fv.classList.remove('hidden'); }
   if (view !== 'botChat') { botChat = null; }
   const activeTab = window.rook && window.rook.tabForView ? window.rook.tabForView(view) : view;
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === activeTab));
@@ -3027,6 +3154,7 @@ function showView(view) {
   if (view === 'models') renderModels();
   if (view === 'rules') { rulesUi.checkin = null; renderRules(); }
   if (view === 'approvals') renderApprovals();
+  if (view === 'followups' || view === 'botFollowups') renderFollowUps();
   if (view === 'groups') renderGroups();
   if (view === 'teams') renderTeams();
   if (view !== 'groupChat') { groupChatUi.thinking = null; }

@@ -50,6 +50,7 @@ const AREA_ROWS = {
     { key: 'workshop', title: 'Local Reach Workshop', subtitle: 'Daily workspace run.', target: 'workshop' },
   ],
   approvals: [
+    { key: 'follow-ups', title: 'Follow-ups', subtitle: 'Open items left half done across all bots. Do it, Not now or Drop.', target: 'followups' },
     { key: 'approval-inbox', title: 'Approval Inbox', subtitle: 'Everything waiting on you from every bot, plus kept history.', target: 'approvals' },
     { key: 'approval-cards', title: 'Approval cards', subtitle: 'When a bot stops to ask, the card opens and waits for your yes.', target: 'chat' },
     { key: 'auto-review', title: 'Auto Review rules', subtitle: 'Simple exact-match rules that decide before a card appears.', target: 'rules' },
@@ -75,6 +76,7 @@ const BOT_SETTINGS_ROWS = [
   { key: 'library', title: 'Working folder and Library', subtitle: 'Files, images, pages and results for this bot.', target: 'bot-library' },
   { key: 'pages', title: 'Pages', subtitle: 'Published pages for this bot.', target: 'bot-pages' },
   { key: 'permissions', title: 'Permissions', subtitle: 'Apps, Vault entries and tools this bot may use.', target: 'bot-permissions' },
+  { key: 'followups', title: 'Follow-ups', subtitle: 'Things this bot left half done, from real events only.', target: 'bot-followups' },
   { key: 'apps', title: 'Apps it can use', subtitle: 'Connected apps and MCP server.', target: 'apps' },
   { key: 'vault', title: 'Vault access', subtitle: 'Saved logins this bot can use.', target: 'vault' },
 ];
@@ -154,7 +156,7 @@ function tabForView(view) {
   const map = {
     chat: 'chat', botChat: 'chat', groupChat: 'hub-bots', groups: 'hub-bots', teams: 'hub-bots', teamChat: 'hub-bots',
     bots: 'hub-bots', botSettings: 'hub-bots', marketplace: 'hub-bots', memory: 'hub-bots',
-    models: 'hub-ai', vault: 'hub-computer', library: 'hub-computer', workshop: 'hub-computer', dashboard: 'hub-computer', lrwWeek: 'hub-computer', lrwReport: 'hub-computer', timers: 'hub-automations', triggers: 'hub-automations', workflows: 'hub-automations', approvals: 'hub-approvals', rules: 'hub-approvals', settings: 'hub-settings',
+    models: 'hub-ai', vault: 'hub-computer', library: 'hub-computer', workshop: 'hub-computer', dashboard: 'hub-computer', lrwWeek: 'hub-computer', lrwReport: 'hub-computer', timers: 'hub-automations', triggers: 'hub-automations', workflows: 'hub-automations', approvals: 'hub-approvals', followups: 'hub-approvals', botFollowups: 'hub-approvals', rules: 'hub-approvals', settings: 'hub-settings',
   };
   return map[view] || view;
 }
@@ -164,7 +166,7 @@ function oldHome(view) {
     chat: 'Chat', groups: 'Bots > Group chats', teams: 'Bots > Teams', teamChat: 'Bots > Teams', memory: 'Bots > Memory / Computer > Files', timers: 'Automations > Alarms',
     library: 'Computer > Library', workshop: 'Computer / Automations > Local Reach Workshop', dashboard: 'Computer > Dashboard',
     workflows: 'Automations > Workflows', triggers: 'Automations > Triggers', vault: 'Computer > Vault', models: 'AI > Models',
-    approvals: 'Approvals > Approval Inbox', rules: 'Approvals > Auto Review rules and run log / Automations > Group lead check-in', settings: 'Settings',
+    approvals: 'Approvals > Approval Inbox', followups: 'Approvals > Follow-ups', botFollowups: 'Bots > Follow-ups', rules: 'Approvals > Auto Review rules and run log / Automations > Group lead check-in', settings: 'Settings',
   };
   return map[view] || '';
 }
