@@ -231,7 +231,6 @@ def main():
     tap_text("Always allow this", exact=True)
     wait_text(LINE_CHAT, timeout=40)
     time.sleep(1.0)
-    hide_keyboard()
     screenshot("chat-always-line")
     try:
         wait_text("Standup is on your calendar.", timeout=60)
