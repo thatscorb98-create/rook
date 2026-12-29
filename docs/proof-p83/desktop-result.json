@@ -26,8 +26,8 @@
   "checks": {
     "phoneResultOk": true,
     "card": {
-      "text": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the laptDoneOn Corbin laptopTaken from This phone.Saved handoff-proof.txt on Corbin laptop.File on Corbin laptop: /tmp/p83_desktop_proof/home/Rook/handoff-proof.txt",
-      "handoffId": "h-phone-67bd65e9-1798556629788-8634b7",
+      "text": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the laptop by…DoneOn Corbin laptopTaken from This phone.Saved handoff-proof.txt on Corbin laptop.File on Corbin laptop: /tmp/p83_desktop_proof/home/Rook/handoff-proof.txt",
+      "handoffId": "h-phone-4f3f9474-1798557540637-0af971",
       "state": "Done",
       "progress": "",
       "result": "Saved handoff-proof.txt on Corbin laptop.",
@@ -35,1368 +35,1373 @@
       "files": "File on Corbin laptop: /tmp/p83_desktop_proof/home/Rook/handoff-proof.txt",
       "buttons": []
     },
-    "cardText": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the laptDoneOn Corbin laptopTaken from This phone.Saved handoff-proof.txt on Corbin laptop.File on Corbin laptop: /tmp/p83_desktop_proof/home/Rook/handoff-proof.txt",
+    "cardText": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the laptop by…DoneOn Corbin laptopTaken from This phone.Saved handoff-proof.txt on Corbin laptop.File on Corbin laptop: /tmp/p83_desktop_proof/home/Rook/handoff-proof.txt",
     "realFilePath": "/tmp/p83_desktop_proof/home/Rook/handoff-proof.txt",
     "fileContent": "Made on the laptop by the handoff job.",
     "fileLineOnDesktop": "File on Corbin laptop: /tmp/p83_desktop_proof/home/Rook/handoff-proof.txt",
     "phoneRealFilePath": "/tmp/p83_desktop_proof/home/Rook/handoff-proof.txt",
     "stateLogLines": [
-      "[1798556646356] HANDOFF state id=h-phone-67bd65e9-1798556629788-8634b7 state=taken at=1798556634281 machine=Corbin laptop",
-      "[1798556646358] HANDOFF state id=h-phone-67bd65e9-1798556629788-8634b7 state=running at=1798556634281 machine=Corbin laptop",
-      "[1798556654700] HANDOFF state id=h-phone-67bd65e9-1798556629788-8634b7 state=done at=1798556654691 machine=Corbin laptop"
+      "[1798557553836] HANDOFF state id=h-phone-4f3f9474-1798557540637-0af971 state=taken at=1798557541781 machine=Corbin laptop",
+      "[1798557553837] HANDOFF state id=h-phone-4f3f9474-1798557540637-0af971 state=running at=1798557541781 machine=Corbin laptop",
+      "[1798557562302] HANDOFF state id=h-phone-4f3f9474-1798557540637-0af971 state=done at=1798557562300 machine=Corbin laptop"
     ],
     "syncAndModelEvents": [
       {
-        "at": 1798556666220,
-        "iso": "2026-12-29T15:04:26.220Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/library.json.enc",
-          "status": 200,
-          "sha": "0b3011d84e92",
-          "bytes": 1139
-        }
-      },
-      {
-        "at": 1798556666721,
-        "iso": "2026-12-29T15:04:26.721Z",
+        "at": 1798557567714,
+        "iso": "2026-12-29T15:19:27.714Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/chats.json.enc",
           "status": 200,
-          "sha": "958bd4e5a34c",
+          "sha": "fe5d16ed2498",
           "bytes": 1283
         }
       },
       {
-        "at": 1798556666728,
-        "iso": "2026-12-29T15:04:26.728Z",
+        "at": 1798557567715,
+        "iso": "2026-12-29T15:19:27.715Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/messages.json.enc",
           "status": 200,
-          "sha": "f50f44508374",
-          "bytes": 5227
+          "sha": "fba7168d0f5a",
+          "bytes": 5651
         }
       },
       {
-        "at": 1798556666731,
-        "iso": "2026-12-29T15:04:26.731Z",
+        "at": 1798557567717,
+        "iso": "2026-12-29T15:19:27.717Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/memory.json.enc",
           "status": 200,
-          "sha": "7f01e884e490",
+          "sha": "312cc984cf73",
           "bytes": 335
         }
       },
       {
-        "at": 1798556666735,
-        "iso": "2026-12-29T15:04:26.735Z",
+        "at": 1798557567718,
+        "iso": "2026-12-29T15:19:27.718Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/bots.json.enc",
           "status": 200,
-          "sha": "7268c6b9e748",
+          "sha": "5b935d39b94f",
           "bytes": 3599
         }
       },
       {
-        "at": 1798556666737,
-        "iso": "2026-12-29T15:04:26.737Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/rules.json.enc",
-          "status": 200,
-          "sha": "6fe0a956589f",
-          "bytes": 1031
-        }
-      },
-      {
-        "at": 1798556666740,
-        "iso": "2026-12-29T15:04:26.740Z",
+        "at": 1798557567719,
+        "iso": "2026-12-29T15:19:27.719Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/skills.json.enc",
           "status": 200,
-          "sha": "9530f637cf14",
+          "sha": "be4a371fb5d8",
           "bytes": 919
         }
       },
       {
-        "at": 1798556666741,
-        "iso": "2026-12-29T15:04:26.741Z",
+        "at": 1798557567720,
+        "iso": "2026-12-29T15:19:27.720Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/tasks.json.enc",
           "status": 200,
-          "sha": "875f9ccae53a",
-          "bytes": 9395
+          "sha": "6b3dc9c4fea8",
+          "bytes": 9423
         }
       },
       {
-        "at": 1798556666743,
-        "iso": "2026-12-29T15:04:26.743Z",
+        "at": 1798557567721,
+        "iso": "2026-12-29T15:19:27.721Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/files.json.enc",
           "status": 200,
-          "sha": "2989363e8a06",
+          "sha": "8705e5536239",
           "bytes": 95
         }
       },
       {
-        "at": 1798556666744,
-        "iso": "2026-12-29T15:04:26.744Z",
+        "at": 1798557567722,
+        "iso": "2026-12-29T15:19:27.722Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/library.json.enc",
           "status": 200,
-          "sha": "0b3011d84e92",
+          "sha": "5fe4b67f541a",
           "bytes": 1139
         }
       },
       {
-        "at": 1798556666745,
-        "iso": "2026-12-29T15:04:26.745Z",
+        "at": 1798557567723,
+        "iso": "2026-12-29T15:19:27.723Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/rules.json.enc",
           "status": 200,
-          "sha": "6fe0a956589f",
+          "sha": "a21448393062",
           "bytes": 1031
         }
       },
       {
-        "at": 1798556666747,
-        "iso": "2026-12-29T15:04:26.747Z",
+        "at": 1798557567724,
+        "iso": "2026-12-29T15:19:27.724Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/providers.json.enc",
           "status": 200,
-          "sha": "21905366eee7",
+          "sha": "e13e0d03a3c7",
           "bytes": 103
         }
       },
       {
-        "at": 1798556666748,
-        "iso": "2026-12-29T15:04:26.748Z",
+        "at": 1798557567725,
+        "iso": "2026-12-29T15:19:27.725Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/groups.json.enc",
           "status": 200,
-          "sha": "4a0dcceda6fc",
+          "sha": "0243848e590f",
           "bytes": 1975
         }
       },
       {
-        "at": 1798556666750,
-        "iso": "2026-12-29T15:04:26.750Z",
+        "at": 1798557567726,
+        "iso": "2026-12-29T15:19:27.726Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/drafts.json.enc",
           "status": 200,
-          "sha": "7c3aa26a95c7",
+          "sha": "a1e0a27a80c1",
           "bytes": 99
         }
       },
       {
-        "at": 1798556666751,
-        "iso": "2026-12-29T15:04:26.751Z",
+        "at": 1798557567727,
+        "iso": "2026-12-29T15:19:27.727Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/machines.json.enc",
           "status": 200,
-          "sha": "dbe0e9d567dc",
-          "bytes": 3899
+          "sha": "917bf94e5589",
+          "bytes": 3947
         }
       },
       {
-        "at": 1798556666752,
-        "iso": "2026-12-29T15:04:26.752Z",
+        "at": 1798557567728,
+        "iso": "2026-12-29T15:19:27.728Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/handoffs.json.enc",
           "status": 200,
-          "sha": "f55f2510ae33",
-          "bytes": 1587
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
         }
       },
       {
-        "at": 1798556667235,
-        "iso": "2026-12-29T15:04:27.235Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/groups.json.enc",
-          "status": 200,
-          "sha": "4a0dcceda6fc",
-          "bytes": 1975
-        }
-      },
-      {
-        "at": 1798556667315,
-        "iso": "2026-12-29T15:04:27.315Z",
+        "at": 1798557567944,
+        "iso": "2026-12-29T15:19:27.944Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/chats.json.enc",
           "status": 200,
-          "sha": "958bd4e5a34c",
+          "sha": "fe5d16ed2498",
           "bytes": 1283
         }
       },
       {
-        "at": 1798556667316,
-        "iso": "2026-12-29T15:04:27.316Z",
+        "at": 1798557567947,
+        "iso": "2026-12-29T15:19:27.947Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/messages.json.enc",
           "status": 200,
-          "sha": "f50f44508374",
-          "bytes": 5227
+          "sha": "fba7168d0f5a",
+          "bytes": 5651
         }
       },
       {
-        "at": 1798556667317,
-        "iso": "2026-12-29T15:04:27.317Z",
+        "at": 1798557567950,
+        "iso": "2026-12-29T15:19:27.950Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/memory.json.enc",
           "status": 200,
-          "sha": "7f01e884e490",
+          "sha": "312cc984cf73",
           "bytes": 335
         }
       },
       {
-        "at": 1798556667318,
-        "iso": "2026-12-29T15:04:27.318Z",
+        "at": 1798557567952,
+        "iso": "2026-12-29T15:19:27.952Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/bots.json.enc",
           "status": 200,
-          "sha": "7268c6b9e748",
+          "sha": "5b935d39b94f",
           "bytes": 3599
         }
       },
       {
-        "at": 1798556667319,
-        "iso": "2026-12-29T15:04:27.319Z",
+        "at": 1798557567954,
+        "iso": "2026-12-29T15:19:27.954Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/skills.json.enc",
           "status": 200,
-          "sha": "9530f637cf14",
+          "sha": "be4a371fb5d8",
           "bytes": 919
         }
       },
       {
-        "at": 1798556667320,
-        "iso": "2026-12-29T15:04:27.320Z",
+        "at": 1798557567956,
+        "iso": "2026-12-29T15:19:27.956Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/tasks.json.enc",
           "status": 200,
-          "sha": "875f9ccae53a",
-          "bytes": 9395
+          "sha": "6b3dc9c4fea8",
+          "bytes": 9423
         }
       },
       {
-        "at": 1798556667322,
-        "iso": "2026-12-29T15:04:27.322Z",
+        "at": 1798557567959,
+        "iso": "2026-12-29T15:19:27.959Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/files.json.enc",
           "status": 200,
-          "sha": "2989363e8a06",
+          "sha": "8705e5536239",
           "bytes": 95
         }
       },
       {
-        "at": 1798556667322,
-        "iso": "2026-12-29T15:04:27.322Z",
+        "at": 1798557567961,
+        "iso": "2026-12-29T15:19:27.961Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/library.json.enc",
           "status": 200,
-          "sha": "0b3011d84e92",
+          "sha": "5fe4b67f541a",
           "bytes": 1139
         }
       },
       {
-        "at": 1798556667323,
-        "iso": "2026-12-29T15:04:27.323Z",
+        "at": 1798557567963,
+        "iso": "2026-12-29T15:19:27.963Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/rules.json.enc",
           "status": 200,
-          "sha": "6fe0a956589f",
+          "sha": "a21448393062",
           "bytes": 1031
         }
       },
       {
-        "at": 1798556667324,
-        "iso": "2026-12-29T15:04:27.324Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/providers.json.enc",
-          "status": 200,
-          "sha": "21905366eee7",
-          "bytes": 103
-        }
-      },
-      {
-        "at": 1798556667325,
-        "iso": "2026-12-29T15:04:27.325Z",
+        "at": 1798557567965,
+        "iso": "2026-12-29T15:19:27.965Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/groups.json.enc",
           "status": 200,
-          "sha": "4a0dcceda6fc",
+          "sha": "0243848e590f",
           "bytes": 1975
         }
       },
       {
-        "at": 1798556667326,
-        "iso": "2026-12-29T15:04:27.326Z",
+        "at": 1798557567967,
+        "iso": "2026-12-29T15:19:27.967Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/drafts.json.enc",
           "status": 200,
-          "sha": "7c3aa26a95c7",
+          "sha": "a1e0a27a80c1",
           "bytes": 99
         }
       },
       {
-        "at": 1798556667327,
-        "iso": "2026-12-29T15:04:27.327Z",
+        "at": 1798557567969,
+        "iso": "2026-12-29T15:19:27.969Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/machines.json.enc",
           "status": 200,
-          "sha": "dbe0e9d567dc",
-          "bytes": 3899
+          "sha": "917bf94e5589",
+          "bytes": 3947
         }
       },
       {
-        "at": 1798556667328,
-        "iso": "2026-12-29T15:04:27.328Z",
+        "at": 1798557567971,
+        "iso": "2026-12-29T15:19:27.971Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/handoffs.json.enc",
           "status": 200,
-          "sha": "f55f2510ae33",
-          "bytes": 1587
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
         }
       },
       {
-        "at": 1798556667742,
-        "iso": "2026-12-29T15:04:27.742Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/drafts.json.enc",
-          "status": 200,
-          "sha": "7c3aa26a95c7",
-          "bytes": 99
-        }
-      },
-      {
-        "at": 1798556667917,
-        "iso": "2026-12-29T15:04:27.917Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/chats.json.enc",
-          "status": 200,
-          "sha": "958bd4e5a34c",
-          "bytes": 1283
-        }
-      },
-      {
-        "at": 1798556667919,
-        "iso": "2026-12-29T15:04:27.919Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/messages.json.enc",
-          "status": 200,
-          "sha": "f50f44508374",
-          "bytes": 5227
-        }
-      },
-      {
-        "at": 1798556667922,
-        "iso": "2026-12-29T15:04:27.922Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/memory.json.enc",
-          "status": 200,
-          "sha": "7f01e884e490",
-          "bytes": 335
-        }
-      },
-      {
-        "at": 1798556667925,
-        "iso": "2026-12-29T15:04:27.925Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/bots.json.enc",
-          "status": 200,
-          "sha": "7268c6b9e748",
-          "bytes": 3599
-        }
-      },
-      {
-        "at": 1798556667927,
-        "iso": "2026-12-29T15:04:27.927Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/skills.json.enc",
-          "status": 200,
-          "sha": "9530f637cf14",
-          "bytes": 919
-        }
-      },
-      {
-        "at": 1798556667929,
-        "iso": "2026-12-29T15:04:27.929Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/tasks.json.enc",
-          "status": 200,
-          "sha": "875f9ccae53a",
-          "bytes": 9395
-        }
-      },
-      {
-        "at": 1798556667931,
-        "iso": "2026-12-29T15:04:27.931Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/files.json.enc",
-          "status": 200,
-          "sha": "2989363e8a06",
-          "bytes": 95
-        }
-      },
-      {
-        "at": 1798556667933,
-        "iso": "2026-12-29T15:04:27.933Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/library.json.enc",
-          "status": 200,
-          "sha": "0b3011d84e92",
-          "bytes": 1139
-        }
-      },
-      {
-        "at": 1798556667934,
-        "iso": "2026-12-29T15:04:27.934Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/rules.json.enc",
-          "status": 200,
-          "sha": "6fe0a956589f",
-          "bytes": 1031
-        }
-      },
-      {
-        "at": 1798556667936,
-        "iso": "2026-12-29T15:04:27.936Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/providers.json.enc",
-          "status": 200,
-          "sha": "21905366eee7",
-          "bytes": 103
-        }
-      },
-      {
-        "at": 1798556667938,
-        "iso": "2026-12-29T15:04:27.938Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/groups.json.enc",
-          "status": 200,
-          "sha": "4a0dcceda6fc",
-          "bytes": 1975
-        }
-      },
-      {
-        "at": 1798556667942,
-        "iso": "2026-12-29T15:04:27.942Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/drafts.json.enc",
-          "status": 200,
-          "sha": "7c3aa26a95c7",
-          "bytes": 99
-        }
-      },
-      {
-        "at": 1798556667945,
-        "iso": "2026-12-29T15:04:27.945Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/machines.json.enc",
-          "status": 200,
-          "sha": "dbe0e9d567dc",
-          "bytes": 3899
-        }
-      },
-      {
-        "at": 1798556667948,
-        "iso": "2026-12-29T15:04:27.948Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/handoffs.json.enc",
-          "status": 200,
-          "sha": "f55f2510ae33",
-          "bytes": 1587
-        }
-      },
-      {
-        "at": 1798556668243,
-        "iso": "2026-12-29T15:04:28.243Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/machines.json.enc",
-          "status": 200,
-          "sha": "dbe0e9d567dc",
-          "bytes": 3899
-        }
-      },
-      {
-        "at": 1798556668516,
-        "iso": "2026-12-29T15:04:28.516Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/chats.json.enc",
-          "status": 200,
-          "sha": "958bd4e5a34c",
-          "bytes": 1283
-        }
-      },
-      {
-        "at": 1798556668517,
-        "iso": "2026-12-29T15:04:28.517Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/messages.json.enc",
-          "status": 200,
-          "sha": "f50f44508374",
-          "bytes": 5227
-        }
-      },
-      {
-        "at": 1798556668518,
-        "iso": "2026-12-29T15:04:28.518Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/memory.json.enc",
-          "status": 200,
-          "sha": "7f01e884e490",
-          "bytes": 335
-        }
-      },
-      {
-        "at": 1798556668519,
-        "iso": "2026-12-29T15:04:28.519Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/bots.json.enc",
-          "status": 200,
-          "sha": "7268c6b9e748",
-          "bytes": 3599
-        }
-      },
-      {
-        "at": 1798556668520,
-        "iso": "2026-12-29T15:04:28.520Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/skills.json.enc",
-          "status": 200,
-          "sha": "9530f637cf14",
-          "bytes": 919
-        }
-      },
-      {
-        "at": 1798556668521,
-        "iso": "2026-12-29T15:04:28.521Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/tasks.json.enc",
-          "status": 200,
-          "sha": "875f9ccae53a",
-          "bytes": 9395
-        }
-      },
-      {
-        "at": 1798556668522,
-        "iso": "2026-12-29T15:04:28.522Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/files.json.enc",
-          "status": 200,
-          "sha": "2989363e8a06",
-          "bytes": 95
-        }
-      },
-      {
-        "at": 1798556668523,
-        "iso": "2026-12-29T15:04:28.523Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/library.json.enc",
-          "status": 200,
-          "sha": "0b3011d84e92",
-          "bytes": 1139
-        }
-      },
-      {
-        "at": 1798556668524,
-        "iso": "2026-12-29T15:04:28.524Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/rules.json.enc",
-          "status": 200,
-          "sha": "6fe0a956589f",
-          "bytes": 1031
-        }
-      },
-      {
-        "at": 1798556668525,
-        "iso": "2026-12-29T15:04:28.525Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/providers.json.enc",
-          "status": 200,
-          "sha": "21905366eee7",
-          "bytes": 103
-        }
-      },
-      {
-        "at": 1798556668526,
-        "iso": "2026-12-29T15:04:28.526Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/groups.json.enc",
-          "status": 200,
-          "sha": "4a0dcceda6fc",
-          "bytes": 1975
-        }
-      },
-      {
-        "at": 1798556668527,
-        "iso": "2026-12-29T15:04:28.527Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/drafts.json.enc",
-          "status": 200,
-          "sha": "7c3aa26a95c7",
-          "bytes": 99
-        }
-      },
-      {
-        "at": 1798556668528,
-        "iso": "2026-12-29T15:04:28.528Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/machines.json.enc",
-          "status": 200,
-          "sha": "dbe0e9d567dc",
-          "bytes": 3899
-        }
-      },
-      {
-        "at": 1798556668529,
-        "iso": "2026-12-29T15:04:28.529Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/handoffs.json.enc",
-          "status": 200,
-          "sha": "f55f2510ae33",
-          "bytes": 1587
-        }
-      },
-      {
-        "at": 1798556668747,
-        "iso": "2026-12-29T15:04:28.747Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/handoffs.json.enc",
-          "status": 200,
-          "sha": "f55f2510ae33",
-          "bytes": 1587
-        }
-      },
-      {
-        "at": 1798556669116,
-        "iso": "2026-12-29T15:04:29.116Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/chats.json.enc",
-          "status": 200,
-          "sha": "958bd4e5a34c",
-          "bytes": 1283
-        }
-      },
-      {
-        "at": 1798556669117,
-        "iso": "2026-12-29T15:04:29.117Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/messages.json.enc",
-          "status": 200,
-          "sha": "f50f44508374",
-          "bytes": 5227
-        }
-      },
-      {
-        "at": 1798556669118,
-        "iso": "2026-12-29T15:04:29.118Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/memory.json.enc",
-          "status": 200,
-          "sha": "7f01e884e490",
-          "bytes": 335
-        }
-      },
-      {
-        "at": 1798556669119,
-        "iso": "2026-12-29T15:04:29.119Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/bots.json.enc",
-          "status": 200,
-          "sha": "7268c6b9e748",
-          "bytes": 3599
-        }
-      },
-      {
-        "at": 1798556669120,
-        "iso": "2026-12-29T15:04:29.120Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/skills.json.enc",
-          "status": 200,
-          "sha": "9530f637cf14",
-          "bytes": 919
-        }
-      },
-      {
-        "at": 1798556669121,
-        "iso": "2026-12-29T15:04:29.121Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/tasks.json.enc",
-          "status": 200,
-          "sha": "875f9ccae53a",
-          "bytes": 9395
-        }
-      },
-      {
-        "at": 1798556669122,
-        "iso": "2026-12-29T15:04:29.122Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/files.json.enc",
-          "status": 200,
-          "sha": "2989363e8a06",
-          "bytes": 95
-        }
-      },
-      {
-        "at": 1798556669123,
-        "iso": "2026-12-29T15:04:29.123Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/library.json.enc",
-          "status": 200,
-          "sha": "0b3011d84e92",
-          "bytes": 1139
-        }
-      },
-      {
-        "at": 1798556669124,
-        "iso": "2026-12-29T15:04:29.124Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/rules.json.enc",
-          "status": 200,
-          "sha": "6fe0a956589f",
-          "bytes": 1031
-        }
-      },
-      {
-        "at": 1798556669125,
-        "iso": "2026-12-29T15:04:29.125Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/providers.json.enc",
-          "status": 200,
-          "sha": "21905366eee7",
-          "bytes": 103
-        }
-      },
-      {
-        "at": 1798556669126,
-        "iso": "2026-12-29T15:04:29.126Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/groups.json.enc",
-          "status": 200,
-          "sha": "4a0dcceda6fc",
-          "bytes": 1975
-        }
-      },
-      {
-        "at": 1798556669127,
-        "iso": "2026-12-29T15:04:29.127Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/drafts.json.enc",
-          "status": 200,
-          "sha": "7c3aa26a95c7",
-          "bytes": 99
-        }
-      },
-      {
-        "at": 1798556669128,
-        "iso": "2026-12-29T15:04:29.128Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/machines.json.enc",
-          "status": 200,
-          "sha": "dbe0e9d567dc",
-          "bytes": 3899
-        }
-      },
-      {
-        "at": 1798556669129,
-        "iso": "2026-12-29T15:04:29.129Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/handoffs.json.enc",
-          "status": 200,
-          "sha": "f55f2510ae33",
-          "bytes": 1587
-        }
-      },
-      {
-        "at": 1798556669270,
-        "iso": "2026-12-29T15:04:29.270Z",
+        "at": 1798557567998,
+        "iso": "2026-12-29T15:19:27.998Z",
         "kind": "sync_put",
         "detail": {
           "path": "store/chats.json.enc",
           "status": 200,
-          "sha": "03b0d59f66d9",
+          "sha": "941c60a63488",
           "bytes": 1239,
           "created": false
         }
       },
       {
-        "at": 1798556669722,
-        "iso": "2026-12-29T15:04:29.722Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/chats.json.enc",
-          "status": 200,
-          "sha": "03b0d59f66d9",
-          "bytes": 1239
-        }
-      },
-      {
-        "at": 1798556669723,
-        "iso": "2026-12-29T15:04:29.723Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/messages.json.enc",
-          "status": 200,
-          "sha": "f50f44508374",
-          "bytes": 5227
-        }
-      },
-      {
-        "at": 1798556669725,
-        "iso": "2026-12-29T15:04:29.725Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/memory.json.enc",
-          "status": 200,
-          "sha": "7f01e884e490",
-          "bytes": 335
-        }
-      },
-      {
-        "at": 1798556669726,
-        "iso": "2026-12-29T15:04:29.726Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/bots.json.enc",
-          "status": 200,
-          "sha": "7268c6b9e748",
-          "bytes": 3599
-        }
-      },
-      {
-        "at": 1798556669727,
-        "iso": "2026-12-29T15:04:29.727Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/skills.json.enc",
-          "status": 200,
-          "sha": "9530f637cf14",
-          "bytes": 919
-        }
-      },
-      {
-        "at": 1798556669728,
-        "iso": "2026-12-29T15:04:29.728Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/tasks.json.enc",
-          "status": 200,
-          "sha": "875f9ccae53a",
-          "bytes": 9395
-        }
-      },
-      {
-        "at": 1798556669729,
-        "iso": "2026-12-29T15:04:29.729Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/files.json.enc",
-          "status": 200,
-          "sha": "2989363e8a06",
-          "bytes": 95
-        }
-      },
-      {
-        "at": 1798556669730,
-        "iso": "2026-12-29T15:04:29.730Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/library.json.enc",
-          "status": 200,
-          "sha": "0b3011d84e92",
-          "bytes": 1139
-        }
-      },
-      {
-        "at": 1798556669731,
-        "iso": "2026-12-29T15:04:29.731Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/rules.json.enc",
-          "status": 200,
-          "sha": "6fe0a956589f",
-          "bytes": 1031
-        }
-      },
-      {
-        "at": 1798556669732,
-        "iso": "2026-12-29T15:04:29.732Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/providers.json.enc",
-          "status": 200,
-          "sha": "21905366eee7",
-          "bytes": 103
-        }
-      },
-      {
-        "at": 1798556669733,
-        "iso": "2026-12-29T15:04:29.733Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/groups.json.enc",
-          "status": 200,
-          "sha": "4a0dcceda6fc",
-          "bytes": 1975
-        }
-      },
-      {
-        "at": 1798556669734,
-        "iso": "2026-12-29T15:04:29.734Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/drafts.json.enc",
-          "status": 200,
-          "sha": "7c3aa26a95c7",
-          "bytes": 99
-        }
-      },
-      {
-        "at": 1798556669735,
-        "iso": "2026-12-29T15:04:29.735Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/machines.json.enc",
-          "status": 200,
-          "sha": "dbe0e9d567dc",
-          "bytes": 3899
-        }
-      },
-      {
-        "at": 1798556669736,
-        "iso": "2026-12-29T15:04:29.736Z",
-        "kind": "sync_get",
-        "detail": {
-          "path": "store/handoffs.json.enc",
-          "status": 200,
-          "sha": "f55f2510ae33",
-          "bytes": 1587
-        }
-      },
-      {
-        "at": 1798556669775,
-        "iso": "2026-12-29T15:04:29.775Z",
-        "kind": "sync_put",
-        "detail": {
-          "path": "store/messages.json.enc",
-          "status": 200,
-          "sha": "94be82c92a5e",
-          "bytes": 6327,
-          "created": false
-        }
-      },
-      {
-        "at": 1798556670276,
-        "iso": "2026-12-29T15:04:30.276Z",
+        "at": 1798557568002,
+        "iso": "2026-12-29T15:19:28.002Z",
         "kind": "sync_put",
         "detail": {
           "path": "store/bots.json.enc",
           "status": 200,
-          "sha": "433f8d815299",
+          "sha": "106513146104",
           "bytes": 3503,
           "created": false
         }
       },
       {
-        "at": 1798556670320,
-        "iso": "2026-12-29T15:04:30.320Z",
+        "at": 1798557568005,
+        "iso": "2026-12-29T15:19:28.005Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/rules.json.enc",
+          "status": 200,
+          "sha": "b33995185ebe",
+          "bytes": 979,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557568008,
+        "iso": "2026-12-29T15:19:28.008Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "dadc8cf0bba2",
+          "bytes": 3947,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557568314,
+        "iso": "2026-12-29T15:19:28.314Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/chats.json.enc",
           "status": 200,
-          "sha": "03b0d59f66d9",
+          "sha": "941c60a63488",
           "bytes": 1239
         }
       },
       {
-        "at": 1798556670321,
-        "iso": "2026-12-29T15:04:30.321Z",
+        "at": 1798557568315,
+        "iso": "2026-12-29T15:19:28.315Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/messages.json.enc",
           "status": 200,
-          "sha": "94be82c92a5e",
-          "bytes": 6327
+          "sha": "fba7168d0f5a",
+          "bytes": 5651
         }
       },
       {
-        "at": 1798556670322,
-        "iso": "2026-12-29T15:04:30.322Z",
+        "at": 1798557568316,
+        "iso": "2026-12-29T15:19:28.316Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/memory.json.enc",
           "status": 200,
-          "sha": "7f01e884e490",
+          "sha": "312cc984cf73",
           "bytes": 335
         }
       },
       {
-        "at": 1798556670323,
-        "iso": "2026-12-29T15:04:30.323Z",
+        "at": 1798557568317,
+        "iso": "2026-12-29T15:19:28.317Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/bots.json.enc",
           "status": 200,
-          "sha": "433f8d815299",
+          "sha": "106513146104",
           "bytes": 3503
         }
       },
       {
-        "at": 1798556670324,
-        "iso": "2026-12-29T15:04:30.324Z",
+        "at": 1798557568318,
+        "iso": "2026-12-29T15:19:28.318Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/skills.json.enc",
           "status": 200,
-          "sha": "9530f637cf14",
+          "sha": "be4a371fb5d8",
           "bytes": 919
         }
       },
       {
-        "at": 1798556670325,
-        "iso": "2026-12-29T15:04:30.325Z",
+        "at": 1798557568319,
+        "iso": "2026-12-29T15:19:28.319Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/tasks.json.enc",
           "status": 200,
-          "sha": "875f9ccae53a",
-          "bytes": 9395
+          "sha": "6b3dc9c4fea8",
+          "bytes": 9423
         }
       },
       {
-        "at": 1798556670326,
-        "iso": "2026-12-29T15:04:30.326Z",
+        "at": 1798557568319,
+        "iso": "2026-12-29T15:19:28.319Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/files.json.enc",
           "status": 200,
-          "sha": "2989363e8a06",
+          "sha": "8705e5536239",
           "bytes": 95
         }
       },
       {
-        "at": 1798556670327,
-        "iso": "2026-12-29T15:04:30.327Z",
+        "at": 1798557568320,
+        "iso": "2026-12-29T15:19:28.320Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/library.json.enc",
           "status": 200,
-          "sha": "0b3011d84e92",
+          "sha": "5fe4b67f541a",
           "bytes": 1139
         }
       },
       {
-        "at": 1798556670328,
-        "iso": "2026-12-29T15:04:30.328Z",
+        "at": 1798557568321,
+        "iso": "2026-12-29T15:19:28.321Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/rules.json.enc",
           "status": 200,
-          "sha": "6fe0a956589f",
-          "bytes": 1031
+          "sha": "b33995185ebe",
+          "bytes": 979
         }
       },
       {
-        "at": 1798556670330,
-        "iso": "2026-12-29T15:04:30.330Z",
+        "at": 1798557568322,
+        "iso": "2026-12-29T15:19:28.322Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/providers.json.enc",
           "status": 200,
-          "sha": "21905366eee7",
+          "sha": "e13e0d03a3c7",
           "bytes": 103
         }
       },
       {
-        "at": 1798556670331,
-        "iso": "2026-12-29T15:04:30.331Z",
+        "at": 1798557568322,
+        "iso": "2026-12-29T15:19:28.322Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/groups.json.enc",
           "status": 200,
-          "sha": "4a0dcceda6fc",
+          "sha": "0243848e590f",
           "bytes": 1975
         }
       },
       {
-        "at": 1798556670332,
-        "iso": "2026-12-29T15:04:30.332Z",
+        "at": 1798557568323,
+        "iso": "2026-12-29T15:19:28.323Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/drafts.json.enc",
           "status": 200,
-          "sha": "7c3aa26a95c7",
+          "sha": "a1e0a27a80c1",
           "bytes": 99
         }
       },
       {
-        "at": 1798556670333,
-        "iso": "2026-12-29T15:04:30.333Z",
+        "at": 1798557568324,
+        "iso": "2026-12-29T15:19:28.324Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/machines.json.enc",
           "status": 200,
-          "sha": "dbe0e9d567dc",
-          "bytes": 3899
+          "sha": "dadc8cf0bba2",
+          "bytes": 3947
         }
       },
       {
-        "at": 1798556670334,
-        "iso": "2026-12-29T15:04:30.334Z",
+        "at": 1798557568325,
+        "iso": "2026-12-29T15:19:28.325Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/handoffs.json.enc",
           "status": 200,
-          "sha": "f55f2510ae33",
-          "bytes": 1587
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
         }
       },
       {
-        "at": 1798556670368,
-        "iso": "2026-12-29T15:04:30.368Z",
+        "at": 1798557568914,
+        "iso": "2026-12-29T15:19:28.914Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/chats.json.enc",
+          "status": 200,
+          "sha": "941c60a63488",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557568915,
+        "iso": "2026-12-29T15:19:28.915Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/messages.json.enc",
+          "status": 200,
+          "sha": "fba7168d0f5a",
+          "bytes": 5651
+        }
+      },
+      {
+        "at": 1798557568916,
+        "iso": "2026-12-29T15:19:28.916Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/memory.json.enc",
+          "status": 200,
+          "sha": "312cc984cf73",
+          "bytes": 335
+        }
+      },
+      {
+        "at": 1798557568917,
+        "iso": "2026-12-29T15:19:28.917Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/bots.json.enc",
+          "status": 200,
+          "sha": "106513146104",
+          "bytes": 3503
+        }
+      },
+      {
+        "at": 1798557568918,
+        "iso": "2026-12-29T15:19:28.918Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/skills.json.enc",
+          "status": 200,
+          "sha": "be4a371fb5d8",
+          "bytes": 919
+        }
+      },
+      {
+        "at": 1798557568919,
+        "iso": "2026-12-29T15:19:28.919Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/tasks.json.enc",
+          "status": 200,
+          "sha": "6b3dc9c4fea8",
+          "bytes": 9423
+        }
+      },
+      {
+        "at": 1798557568920,
+        "iso": "2026-12-29T15:19:28.920Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/files.json.enc",
+          "status": 200,
+          "sha": "8705e5536239",
+          "bytes": 95
+        }
+      },
+      {
+        "at": 1798557568921,
+        "iso": "2026-12-29T15:19:28.921Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/library.json.enc",
+          "status": 200,
+          "sha": "5fe4b67f541a",
+          "bytes": 1139
+        }
+      },
+      {
+        "at": 1798557568921,
+        "iso": "2026-12-29T15:19:28.921Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/rules.json.enc",
+          "status": 200,
+          "sha": "b33995185ebe",
+          "bytes": 979
+        }
+      },
+      {
+        "at": 1798557568922,
+        "iso": "2026-12-29T15:19:28.922Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/providers.json.enc",
+          "status": 200,
+          "sha": "e13e0d03a3c7",
+          "bytes": 103
+        }
+      },
+      {
+        "at": 1798557568923,
+        "iso": "2026-12-29T15:19:28.923Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/groups.json.enc",
+          "status": 200,
+          "sha": "0243848e590f",
+          "bytes": 1975
+        }
+      },
+      {
+        "at": 1798557568924,
+        "iso": "2026-12-29T15:19:28.924Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/drafts.json.enc",
+          "status": 200,
+          "sha": "a1e0a27a80c1",
+          "bytes": 99
+        }
+      },
+      {
+        "at": 1798557568924,
+        "iso": "2026-12-29T15:19:28.924Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "dadc8cf0bba2",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557568925,
+        "iso": "2026-12-29T15:19:28.925Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557568947,
+        "iso": "2026-12-29T15:19:28.947Z",
         "kind": "sync_put",
         "detail": {
           "path": "store/chats.json.enc",
           "status": 200,
-          "sha": "7a2e6114ca60",
+          "sha": "875ee291b0a9",
           "bytes": 1283,
           "created": false
         }
       },
       {
-        "at": 1798556670779,
-        "iso": "2026-12-29T15:04:30.779Z",
+        "at": 1798557568948,
+        "iso": "2026-12-29T15:19:28.948Z",
         "kind": "sync_put",
         "detail": {
-          "path": "store/machines.json.enc",
+          "path": "store/bots.json.enc",
           "status": 200,
-          "sha": "da843b4c8d5d",
-          "bytes": 3895,
+          "sha": "e9427bf4c0e0",
+          "bytes": 3599,
           "created": false
         }
       },
       {
-        "at": 1798556670922,
-        "iso": "2026-12-29T15:04:30.922Z",
+        "at": 1798557568949,
+        "iso": "2026-12-29T15:19:28.949Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/rules.json.enc",
+          "status": 200,
+          "sha": "b966dde6a222",
+          "bytes": 1031,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557568950,
+        "iso": "2026-12-29T15:19:28.950Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "f5a032622cf7",
+          "bytes": 3947,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557569515,
+        "iso": "2026-12-29T15:19:29.515Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/chats.json.enc",
           "status": 200,
-          "sha": "7a2e6114ca60",
+          "sha": "875ee291b0a9",
           "bytes": 1283
         }
       },
       {
-        "at": 1798556670923,
-        "iso": "2026-12-29T15:04:30.923Z",
+        "at": 1798557569516,
+        "iso": "2026-12-29T15:19:29.516Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/messages.json.enc",
           "status": 200,
-          "sha": "94be82c92a5e",
-          "bytes": 6327
+          "sha": "fba7168d0f5a",
+          "bytes": 5651
         }
       },
       {
-        "at": 1798556670925,
-        "iso": "2026-12-29T15:04:30.925Z",
+        "at": 1798557569517,
+        "iso": "2026-12-29T15:19:29.517Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/memory.json.enc",
           "status": 200,
-          "sha": "7f01e884e490",
+          "sha": "312cc984cf73",
           "bytes": 335
         }
       },
       {
-        "at": 1798556670926,
-        "iso": "2026-12-29T15:04:30.926Z",
+        "at": 1798557569517,
+        "iso": "2026-12-29T15:19:29.517Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/bots.json.enc",
           "status": 200,
-          "sha": "433f8d815299",
-          "bytes": 3503
+          "sha": "e9427bf4c0e0",
+          "bytes": 3599
         }
       },
       {
-        "at": 1798556670928,
-        "iso": "2026-12-29T15:04:30.928Z",
+        "at": 1798557569518,
+        "iso": "2026-12-29T15:19:29.518Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/skills.json.enc",
           "status": 200,
-          "sha": "9530f637cf14",
+          "sha": "be4a371fb5d8",
           "bytes": 919
         }
       },
       {
-        "at": 1798556670929,
-        "iso": "2026-12-29T15:04:30.929Z",
+        "at": 1798557569519,
+        "iso": "2026-12-29T15:19:29.519Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/tasks.json.enc",
           "status": 200,
-          "sha": "875f9ccae53a",
-          "bytes": 9395
+          "sha": "6b3dc9c4fea8",
+          "bytes": 9423
         }
       },
       {
-        "at": 1798556670930,
-        "iso": "2026-12-29T15:04:30.930Z",
+        "at": 1798557569520,
+        "iso": "2026-12-29T15:19:29.520Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/files.json.enc",
           "status": 200,
-          "sha": "2989363e8a06",
+          "sha": "8705e5536239",
           "bytes": 95
         }
       },
       {
-        "at": 1798556670931,
-        "iso": "2026-12-29T15:04:30.931Z",
+        "at": 1798557569520,
+        "iso": "2026-12-29T15:19:29.520Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/library.json.enc",
           "status": 200,
-          "sha": "0b3011d84e92",
+          "sha": "5fe4b67f541a",
           "bytes": 1139
         }
       },
       {
-        "at": 1798556670933,
-        "iso": "2026-12-29T15:04:30.933Z",
+        "at": 1798557569521,
+        "iso": "2026-12-29T15:19:29.521Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/rules.json.enc",
           "status": 200,
-          "sha": "6fe0a956589f",
+          "sha": "b966dde6a222",
           "bytes": 1031
         }
       },
       {
-        "at": 1798556670934,
-        "iso": "2026-12-29T15:04:30.934Z",
+        "at": 1798557569522,
+        "iso": "2026-12-29T15:19:29.522Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/providers.json.enc",
           "status": 200,
-          "sha": "21905366eee7",
+          "sha": "e13e0d03a3c7",
           "bytes": 103
         }
       },
       {
-        "at": 1798556670935,
-        "iso": "2026-12-29T15:04:30.935Z",
+        "at": 1798557569523,
+        "iso": "2026-12-29T15:19:29.523Z",
         "kind": "sync_get",
         "detail": {
           "path": "store/groups.json.enc",
           "status": 200,
-          "sha": "4a0dcceda6fc",
+          "sha": "0243848e590f",
           "bytes": 1975
+        }
+      },
+      {
+        "at": 1798557569524,
+        "iso": "2026-12-29T15:19:29.524Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/drafts.json.enc",
+          "status": 200,
+          "sha": "a1e0a27a80c1",
+          "bytes": 99
+        }
+      },
+      {
+        "at": 1798557569525,
+        "iso": "2026-12-29T15:19:29.525Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "f5a032622cf7",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557569525,
+        "iso": "2026-12-29T15:19:29.525Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557569738,
+        "iso": "2026-12-29T15:19:29.738Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/chats.json.enc",
+          "status": 200,
+          "sha": "875ee291b0a9",
+          "bytes": 1283
+        }
+      },
+      {
+        "at": 1798557569739,
+        "iso": "2026-12-29T15:19:29.739Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/messages.json.enc",
+          "status": 200,
+          "sha": "fba7168d0f5a",
+          "bytes": 5651
+        }
+      },
+      {
+        "at": 1798557569741,
+        "iso": "2026-12-29T15:19:29.741Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/memory.json.enc",
+          "status": 200,
+          "sha": "312cc984cf73",
+          "bytes": 335
+        }
+      },
+      {
+        "at": 1798557569742,
+        "iso": "2026-12-29T15:19:29.742Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/bots.json.enc",
+          "status": 200,
+          "sha": "e9427bf4c0e0",
+          "bytes": 3599
+        }
+      },
+      {
+        "at": 1798557569744,
+        "iso": "2026-12-29T15:19:29.744Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/skills.json.enc",
+          "status": 200,
+          "sha": "be4a371fb5d8",
+          "bytes": 919
+        }
+      },
+      {
+        "at": 1798557569745,
+        "iso": "2026-12-29T15:19:29.745Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/tasks.json.enc",
+          "status": 200,
+          "sha": "6b3dc9c4fea8",
+          "bytes": 9423
+        }
+      },
+      {
+        "at": 1798557569747,
+        "iso": "2026-12-29T15:19:29.747Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/files.json.enc",
+          "status": 200,
+          "sha": "8705e5536239",
+          "bytes": 95
+        }
+      },
+      {
+        "at": 1798557569748,
+        "iso": "2026-12-29T15:19:29.748Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/library.json.enc",
+          "status": 200,
+          "sha": "5fe4b67f541a",
+          "bytes": 1139
+        }
+      },
+      {
+        "at": 1798557569749,
+        "iso": "2026-12-29T15:19:29.749Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/rules.json.enc",
+          "status": 200,
+          "sha": "b966dde6a222",
+          "bytes": 1031
+        }
+      },
+      {
+        "at": 1798557569750,
+        "iso": "2026-12-29T15:19:29.750Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/groups.json.enc",
+          "status": 200,
+          "sha": "0243848e590f",
+          "bytes": 1975
+        }
+      },
+      {
+        "at": 1798557569752,
+        "iso": "2026-12-29T15:19:29.752Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/drafts.json.enc",
+          "status": 200,
+          "sha": "a1e0a27a80c1",
+          "bytes": 99
+        }
+      },
+      {
+        "at": 1798557569753,
+        "iso": "2026-12-29T15:19:29.753Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "f5a032622cf7",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557569754,
+        "iso": "2026-12-29T15:19:29.754Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557569776,
+        "iso": "2026-12-29T15:19:29.776Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "6d0a9bbf9118",
+          "bytes": 3947,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557570119,
+        "iso": "2026-12-29T15:19:30.119Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/chats.json.enc",
+          "status": 200,
+          "sha": "875ee291b0a9",
+          "bytes": 1283
+        }
+      },
+      {
+        "at": 1798557570121,
+        "iso": "2026-12-29T15:19:30.121Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/messages.json.enc",
+          "status": 200,
+          "sha": "fba7168d0f5a",
+          "bytes": 5651
+        }
+      },
+      {
+        "at": 1798557570126,
+        "iso": "2026-12-29T15:19:30.126Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/memory.json.enc",
+          "status": 200,
+          "sha": "312cc984cf73",
+          "bytes": 335
+        }
+      },
+      {
+        "at": 1798557570127,
+        "iso": "2026-12-29T15:19:30.127Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/bots.json.enc",
+          "status": 200,
+          "sha": "e9427bf4c0e0",
+          "bytes": 3599
+        }
+      },
+      {
+        "at": 1798557570129,
+        "iso": "2026-12-29T15:19:30.129Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/skills.json.enc",
+          "status": 200,
+          "sha": "be4a371fb5d8",
+          "bytes": 919
+        }
+      },
+      {
+        "at": 1798557570131,
+        "iso": "2026-12-29T15:19:30.131Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/tasks.json.enc",
+          "status": 200,
+          "sha": "6b3dc9c4fea8",
+          "bytes": 9423
+        }
+      },
+      {
+        "at": 1798557570132,
+        "iso": "2026-12-29T15:19:30.132Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/files.json.enc",
+          "status": 200,
+          "sha": "8705e5536239",
+          "bytes": 95
+        }
+      },
+      {
+        "at": 1798557570132,
+        "iso": "2026-12-29T15:19:30.132Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/library.json.enc",
+          "status": 200,
+          "sha": "5fe4b67f541a",
+          "bytes": 1139
+        }
+      },
+      {
+        "at": 1798557570133,
+        "iso": "2026-12-29T15:19:30.133Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/rules.json.enc",
+          "status": 200,
+          "sha": "b966dde6a222",
+          "bytes": 1031
+        }
+      },
+      {
+        "at": 1798557570134,
+        "iso": "2026-12-29T15:19:30.134Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/providers.json.enc",
+          "status": 200,
+          "sha": "e13e0d03a3c7",
+          "bytes": 103
+        }
+      },
+      {
+        "at": 1798557570134,
+        "iso": "2026-12-29T15:19:30.134Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/groups.json.enc",
+          "status": 200,
+          "sha": "0243848e590f",
+          "bytes": 1975
+        }
+      },
+      {
+        "at": 1798557570135,
+        "iso": "2026-12-29T15:19:30.135Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/drafts.json.enc",
+          "status": 200,
+          "sha": "a1e0a27a80c1",
+          "bytes": 99
+        }
+      },
+      {
+        "at": 1798557570136,
+        "iso": "2026-12-29T15:19:30.136Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "6d0a9bbf9118",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557570137,
+        "iso": "2026-12-29T15:19:30.137Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557570716,
+        "iso": "2026-12-29T15:19:30.716Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/chats.json.enc",
+          "status": 200,
+          "sha": "875ee291b0a9",
+          "bytes": 1283
+        }
+      },
+      {
+        "at": 1798557570717,
+        "iso": "2026-12-29T15:19:30.717Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/messages.json.enc",
+          "status": 200,
+          "sha": "fba7168d0f5a",
+          "bytes": 5651
+        }
+      },
+      {
+        "at": 1798557570718,
+        "iso": "2026-12-29T15:19:30.718Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/memory.json.enc",
+          "status": 200,
+          "sha": "312cc984cf73",
+          "bytes": 335
+        }
+      },
+      {
+        "at": 1798557570718,
+        "iso": "2026-12-29T15:19:30.718Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/bots.json.enc",
+          "status": 200,
+          "sha": "e9427bf4c0e0",
+          "bytes": 3599
+        }
+      },
+      {
+        "at": 1798557570719,
+        "iso": "2026-12-29T15:19:30.719Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/skills.json.enc",
+          "status": 200,
+          "sha": "be4a371fb5d8",
+          "bytes": 919
+        }
+      },
+      {
+        "at": 1798557570720,
+        "iso": "2026-12-29T15:19:30.720Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/tasks.json.enc",
+          "status": 200,
+          "sha": "6b3dc9c4fea8",
+          "bytes": 9423
+        }
+      },
+      {
+        "at": 1798557570721,
+        "iso": "2026-12-29T15:19:30.721Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/files.json.enc",
+          "status": 200,
+          "sha": "8705e5536239",
+          "bytes": 95
+        }
+      },
+      {
+        "at": 1798557570721,
+        "iso": "2026-12-29T15:19:30.721Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/library.json.enc",
+          "status": 200,
+          "sha": "5fe4b67f541a",
+          "bytes": 1139
+        }
+      },
+      {
+        "at": 1798557570722,
+        "iso": "2026-12-29T15:19:30.722Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/rules.json.enc",
+          "status": 200,
+          "sha": "b966dde6a222",
+          "bytes": 1031
+        }
+      },
+      {
+        "at": 1798557570723,
+        "iso": "2026-12-29T15:19:30.723Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/providers.json.enc",
+          "status": 200,
+          "sha": "e13e0d03a3c7",
+          "bytes": 103
+        }
+      },
+      {
+        "at": 1798557570723,
+        "iso": "2026-12-29T15:19:30.723Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/groups.json.enc",
+          "status": 200,
+          "sha": "0243848e590f",
+          "bytes": 1975
+        }
+      },
+      {
+        "at": 1798557570725,
+        "iso": "2026-12-29T15:19:30.725Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/drafts.json.enc",
+          "status": 200,
+          "sha": "a1e0a27a80c1",
+          "bytes": 99
+        }
+      },
+      {
+        "at": 1798557570726,
+        "iso": "2026-12-29T15:19:30.726Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "6d0a9bbf9118",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557570727,
+        "iso": "2026-12-29T15:19:30.727Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557570750,
+        "iso": "2026-12-29T15:19:30.750Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "ab2d8de3d1a1",
+          "bytes": 3947,
+          "created": false
         }
       }
     ],
     "desktopModelCalls": [
       {
-        "at": 1798556558237,
-        "iso": "2026-12-29T15:02:38.237Z",
+        "at": 1798557481801,
+        "iso": "2026-12-29T15:18:01.801Z",
         "channel": "desktop-gemini",
         "prompt": "Run the Local Reach Workshop money loop now.",
         "delayMs": 200
       },
       {
-        "at": 1798556558477,
-        "iso": "2026-12-29T15:02:38.477Z",
+        "at": 1798557482130,
+        "iso": "2026-12-29T15:18:02.130Z",
         "channel": "desktop-gemini",
         "prompt": "ACTION CHECK: Your last reply claimed an action happened, but no matching tool ran. Call the tool now: the matching tool (for example set_timer, make_file, write_file, remember, mail_send). Reply with one JSON tool call ",
         "delayMs": 200
       },
       {
-        "at": 1798556646373,
-        "iso": "2026-12-29T15:04:06.373Z",
+        "at": 1798557553847,
+        "iso": "2026-12-29T15:19:13.847Z",
         "channel": "desktop-gemini",
-        "prompt": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the lapt",
+        "prompt": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the laptop by the handoff job",
         "delayMs": 1200
       },
       {
-        "at": 1798556647681,
-        "iso": "2026-12-29T15:04:07.681Z",
+        "at": 1798557555196,
+        "iso": "2026-12-29T15:19:15.196Z",
         "channel": "desktop-gemini",
         "prompt": "TOOL RESULT (write_file {\"name\":\"handoff-proof.txt\",\"text\":\"Made on the laptop by the handoff job.\"}): Wrote handoff-proof.txt (38 bytes) to Rook's folder under Documents.  If the task is done, reply with your plain-text",
         "delayMs": 7000
@@ -1408,9 +1413,9 @@
     "note": "Real Electron desktop app and real Android release APK running at the same time, sharing only the local encrypted GitHub-contents sync channel. Local scripted model; no live provider.",
     "cardStates": [
       {
-        "at": 1798556646460,
-        "text": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the laptRunning on Corbin laptopRunning on Corbin laptop.On Corbin laptopTaken from This phone.Cancel",
-        "handoffId": "h-phone-67bd65e9-1798556629788-8634b7",
+        "at": 1798557554117,
+        "text": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the laptop by…Running on Corbin laptopRunning on Corbin laptop.On Corbin laptopTaken from This phone.Cancel",
+        "handoffId": "h-phone-4f3f9474-1798557540637-0af971",
         "state": "Running on Corbin laptop",
         "progress": "Running on Corbin laptop.",
         "result": "",
@@ -1421,9 +1426,9 @@
         ]
       },
       {
-        "at": 1798556648917,
-        "text": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the laptRunning on Corbin laptopsaving the handoff note on the laptopOn Corbin laptopTaken from This phone.Cancel",
-        "handoffId": "h-phone-67bd65e9-1798556629788-8634b7",
+        "at": 1798557556454,
+        "text": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the laptop by…Running on Corbin laptopsaving the handoff note on the laptopOn Corbin laptopTaken from This phone.Cancel",
+        "handoffId": "h-phone-4f3f9474-1798557540637-0af971",
         "state": "Running on Corbin laptop",
         "progress": "saving the handoff note on the laptop",
         "result": "",
@@ -1434,9 +1439,9 @@
         ]
       },
       {
-        "at": 1798556654725,
-        "text": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the laptDoneOn Corbin laptopTaken from This phone.Saved handoff-proof.txt on Corbin laptop.File on Corbin laptop: /tmp/p83_desktop_proof/home/Rook/handoff-proof.txt",
-        "handoffId": "h-phone-67bd65e9-1798556629788-8634b7",
+        "at": 1798557562428,
+        "text": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the laptop by…DoneOn Corbin laptopTaken from This phone.Saved handoff-proof.txt on Corbin laptop.File on Corbin laptop: /tmp/p83_desktop_proof/home/Rook/handoff-proof.txt",
+        "handoffId": "h-phone-4f3f9474-1798557540637-0af971",
         "state": "Done",
         "progress": "",
         "result": "Saved handoff-proof.txt on Corbin laptop.",
@@ -1446,11 +1451,11 @@
       }
     ],
     "desktopMachineBefore": {
-      "id": "desk-71f7a2e6",
+      "id": "desk-e4d327d7",
       "name": "This laptop",
       "rows": [
         {
-          "id": "desk-71f7a2e6",
+          "id": "desk-e4d327d7",
           "name": "This laptop",
           "current": true
         }
@@ -1459,45 +1464,45 @@
     "renameResult": {
       "ok": true,
       "machine": {
-        "id": "desk-71f7a2e6",
+        "id": "desk-e4d327d7",
         "name": "Corbin laptop",
         "platform": "desktop",
         "appVersion": "0.63.0",
-        "lastSeen": 1798556557962,
+        "lastSeen": 1798557481656,
         "canLong": true,
-        "updatedAt": 1798556560679,
+        "updatedAt": 1798557484247,
         "deleted": false,
-        "nameUpdatedAt": 1798556560679
+        "nameUpdatedAt": 1798557484247
       },
       "state": {
         "ok": true,
         "off": false,
         "rows": [
           {
-            "id": "desk-71f7a2e6",
+            "id": "desk-e4d327d7",
             "name": "Corbin laptop",
             "platform": "desktop",
             "appVersion": "0.63.0",
-            "lastSeen": 1798556557962,
+            "lastSeen": 1798557481656,
             "canLong": true,
-            "updatedAt": 1798556560679,
+            "updatedAt": 1798557484247,
             "deleted": false,
-            "nameUpdatedAt": 1798556560679,
+            "nameUpdatedAt": 1798557484247,
             "current": true,
             "reachable": true,
             "offered": true,
-            "statusLine": "Reachable now · last seen 3:02 PM",
+            "statusLine": "Reachable now · last seen 3:18 PM",
             "longLine": "Can run a long job now",
-            "rowLine": "Corbin laptop · Windows laptop · app 0.63.0 · Reachable now · last seen 3:02 PM · Can run a long job now"
+            "rowLine": "Corbin laptop · Windows laptop · app 0.63.0 · Reachable now · last seen 3:18 PM · Can run a long job now"
           }
         ],
-        "currentId": "desk-71f7a2e6",
-        "now": 1798556560684,
+        "currentId": "desk-e4d327d7",
+        "now": 1798557484248,
         "removeNote": "Removing a machine removes only its entry here. Files and data on that machine stay where they are."
       }
     },
     "desktopMachine": {
-      "id": "desk-71f7a2e6",
+      "id": "desk-e4d327d7",
       "name": "Corbin laptop",
       "platform": "desktop",
       "appVersion": "0.63.0"

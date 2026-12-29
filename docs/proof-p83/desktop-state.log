@@ -1,13 +1,13 @@
-[1798556557835] [3761:1229/150237.834394:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[1798556557835] [3761:1229/150237.834447:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[1798556557835] [3761:1229/150237.834546:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[1798556557835] [3761:1229/150237.834564:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[1798556557835] [3761:1229/150237.834575:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[1798556557845] DevTools listening on ws://127.0.0.1:9662/devtools/browser/18ba26de-3a0b-4264-8843-b6b341e2b33b
-[1798556557861] [3761:1229/150237.860248:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[1798556557898] [3761:1229/150237.898352:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
-[1798556558124] [3761:1229/150238.122922:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
-[1798556646356] HANDOFF state id=h-phone-67bd65e9-1798556629788-8634b7 state=taken at=1798556634281 machine=Corbin laptop
-[1798556646358] HANDOFF state id=h-phone-67bd65e9-1798556629788-8634b7 state=running at=1798556634281 machine=Corbin laptop
-[1798556654700] HANDOFF state id=h-phone-67bd65e9-1798556629788-8634b7 state=done at=1798556654691 machine=Corbin laptop
-[1798556671094] electron exit code=0 signal=
+[1798557481589] [3542:1229/151801.588902:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798557481589] [3542:1229/151801.588981:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798557481589] [3542:1229/151801.588993:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798557481589] [3542:1229/151801.589002:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798557481590] [3542:1229/151801.589009:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798557481599] DevTools listening on ws://127.0.0.1:9662/devtools/browser/a3daed34-84c8-413e-8bce-7fd3171597ed
+[1798557481607] [3542:1229/151801.607679:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798557481630] [3542:1229/151801.630201:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798557481751] [3542:1229/151801.751068:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[1798557553836] HANDOFF state id=h-phone-4f3f9474-1798557540637-0af971 state=taken at=1798557541781 machine=Corbin laptop
+[1798557553837] HANDOFF state id=h-phone-4f3f9474-1798557540637-0af971 state=running at=1798557541781 machine=Corbin laptop
+[1798557562302] HANDOFF state id=h-phone-4f3f9474-1798557540637-0af971 state=done at=1798557562300 machine=Corbin laptop
+[1798557570956] electron exit code=0 signal=
