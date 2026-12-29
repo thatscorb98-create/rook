@@ -1,0 +1,50 @@
+name: tmp-fix4
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Patch phone proof first launch
+        run: |
+          python3 - <<'PY'
+          p = 'docs/proof-p75/run_phone_proof.py'
+          s = open(p).read()
+          old = '''    adb("shell", "am", "force-stop", PKG)
+    adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+    time.sleep(1.0)
+    dismiss_anr()
+    # What's new card appears once after install/version change.
+    wait_text("What's new in Rook", timeout=45)
+'''
+          new = '''    def launch_main():
+        adb("shell", "am", "force-stop", PKG)
+        adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+        time.sleep(1.0)
+        dismiss_anr()
+
+    # Let package-added processing finish; on a fresh boot Android can relaunch the
+    # activity right after first start, which consumes the one-time What's new card.
+    time.sleep(4.0)
+    launch_main()
+    try:
+        wait_text("What's new in Rook", timeout=30)
+    except RuntimeError:
+        adb("shell", "pm", "clear", PKG)
+        time.sleep(2.0)
+        launch_main()
+        wait_text("What's new in Rook", timeout=45)
+'''
+          if old not in s:
+              raise SystemExit('target block not found')
+          open(p, 'w').write(s.replace(old, new, 1))
+          PY
+          git config user.name 'thatscorb98-create'
+          git config user.email 'thatscorb98@gmail.com'
+          git add docs/proof-p75/run_phone_proof.py
+          git commit -m 'Retry phone proof first launch after package settle [skip ci]'
+          git pull --rebase origin main
+          git push origin HEAD:main
