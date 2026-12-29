@@ -1,0 +1,26 @@
+name: tmp p77 phone2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply phone proof fix
+        run: |
+          set -eux
+          python3 - <<'PY'
+          import base64, gzip
+          s = 'H4sIAAAAAAAAA6VV32/bNhB+119xE/YgQRYt/7aFrUizLEiBpvUcA3sYhoAiTzZjWVRJKonR5n/fyXbtpkv80Aq2IJJ33308fne8NHoNE+wP8lHS4Z0ez1D2h1k3F7mYTMZ5pyOTsUwyMRl0J3CtS7jBCjojSJJ0+4NuknS8S4JJ4dIgZnWew2/5/uustmgsK7XBqtiwhXLLOmNCr994F9xhCvMaW0DIFygIqTuEZJB2RmmvD1FCj3dTZ3coXAr/TN/O/7j6F6YKBcJoBNVSlwiV0TpPYYXEqlD3CBZRAs8dGsi0dmBQ6Hs0G+Cl9MDo2pET0mrDSKH1vDiOPeBV1bZGtNdcle07fs/bRJL+JqNxpcUKHV9g6drnBDojChTLsJWDL9CByAOphW1vycTVaNBek8ctbb0xqjZw4vkCXYiIQBdyVaAFseTlAiUlBVRJCE7p0gZR2KI4EgtsxkEcep5UlOg4ppQCb/8w/eyHXT1VSnyEHh9PskGfsYR0M+nm0EmSYb/fZPUneHlRFP0Mt7MziEfj1hAieo+AhqLg1sK3dpDCudFcCm4Pc0EIn70Xz2lWl3/VWONsrydm0KK71GaO1tkgfNlL5RD8cq0lTg3mlin7NisUaZO0LwPaXRiCzHZQ70qaN3VFKxfYSNlsXkM9cKlJMWyv8EBmLbjZWIdrJmpjKC1ztcZrVRSK+NHGwED8pnH+W5sV5QnLTw1Kw6MFhikZwpMXvRRw2gj7hiqLNYX2nsgRCgV8hd97vWAq8Gdar8jOb4F//vHj/GspUn1mXKwWVIulBFOX1n8B5wkEd2IJATWJPx8FVo3wXz2d1yLW5bEB5JwKTKbw62dka7SWlPNEkZ/V0ekyzk6v7ysCB70c+zljYtIfjiV/XhGnEXayP23TaHvSJVVH2/dB21fU4QrSwTm3eDWfT2dIx2vdfjpMj5m706qkU/gdfPBZMwiaNn3r8NHZkBX6oSmEo3nTLm8/kfkH6rjH6VwbasKGolGngsB/WHIHyoJ70NQOVblojmE7KZUEt6QrgXpcKQ/TZGsFNeS9NTGMv6udIzyRSp9r89nybkfp/8Vx4L6z9b51953WBenD1oXz90Gaa2Lv9B2a0FSgpSMo2gQvgq3Rzjmg/LsQKB/+O2rgSH1JAl2Vbomg6dVcRY6R1kgBXpf1eyzxvP8AQJIHHXoHAAA='
+          open('/tmp/fix2.patch', 'wb').write(gzip.decompress(base64.b64decode(s)))
+          PY
+          git apply --check /tmp/fix2.patch
+          git apply /tmp/fix2.patch
+          git add app/src/main/java/com/corbin/pocketagent/BootReceiver.kt docs/proof-p75/mock_server.py
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Piece 77 phone proof: keep live seed after boot recovery and route peer replies'
+          git push origin HEAD:main
