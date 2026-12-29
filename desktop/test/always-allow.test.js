@@ -149,8 +149,8 @@ test('piece 78 rules survive restart and schema bump', () => {
     fs.writeFileSync(path.join(t.dir, 'memory.json'), JSON.stringify(old));
     const file = new Memory.MemoryFile(t.dir);
     const db = file.load();
-    assert.equal(Memory.SCHEMA_VERSION, 13);
-    assert.equal(db.schema, 13);
+    assert.equal(Memory.SCHEMA_VERSION, 14);
+    assert.equal(db.schema, 14);
     const two = db.bots.find((b) => b.id === 2);
     assert.equal(two.alwaysAllow, ruleRaw);
     assert.equal(AlwaysAllowRules.allowsForBot(two, detailsForRead()), true);
@@ -196,5 +196,5 @@ test('piece 78 third choice, Options list, Remove and Clear all are wired on des
   assert.match(app, /botSetAlwaysClear/);
   assert.match(app, /ev\.type === 'chatNotice'/);
   const pkg = require('../package.json');
-  assert.equal(pkg.version, '0.58.0');
+  assert.equal(pkg.version, '0.59.0');
 });

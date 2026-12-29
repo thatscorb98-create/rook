@@ -6,6 +6,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.59.0': [
+    "Connectors can hold more than one account now. Each connector keeps a list with a label, address or handle, when it was added, which account is default and whether this device is signed in. Slack, Microsoft Teams, X and GitHub each have their own list and default. Adding a second account never replaces or re-authorizes the first.",
+    "When a task needs a connector with two or more accounts, Rook asks one short plain line first, such as Which GitHub account: work (work@example.com) or personal (me@example.com)? Say it up front with a phrase like use work or my work github and Rook does not ask again. The answer is remembered for that chat only. With one account Rook never asks. Results say their source account in plain words.",
+    "Settings > Connections shows each connector with its accounts, Default marker, signed-in state, and Add account, Remove, Make default and Sign in buttons. Removing one account leaves the others signed in; removing the last turns that connector off. Account lists sync between devices, newest change wins, and a removed account stays removed. A signed-in session stays on the device that signed in, so the other device shows Not signed in with a one-tap Sign in.",
+    "Abliterated mode hides account lists and remembers no choice. memory.json schema 14 migrates the old single account into a one-item list marked default and keeps every old field. A connector holds at most 8 accounts. Desktop 0.59.0, phone 1.75.0 (versionCode 100)."
+  ],
   '0.58.0': [
     "Approval cards now have a third choice next to Approve and Deny: Always allow this. Tapping it approves this one and remembers that narrow kind of step for that bot, so harmless things you already said yes to stop asking.",
     "A rule is one bot, one tool and one scope when the tool has one, such as one folder or one calendar. The card shows the plain line before you tap: always allow Two to read files in Documents. Sending email or messages, posting, deleting, paying, spending, installing, changing settings, running commands and anything high risk are never remembered and always ask.",

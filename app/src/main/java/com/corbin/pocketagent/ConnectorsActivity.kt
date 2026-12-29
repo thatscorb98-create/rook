@@ -22,6 +22,8 @@ class ConnectorsActivity : RookScreen("Connectors") {
     private var mcpResult: String = ""
     private var mcpBusy: Boolean = false
     private var githubNote: String = ""
+    private var pendingGithubLabel: String = ""
+    private var pendingGithubAddress: String = ""
 
     override fun onCreateScreen() {
         val store = PrefsGitHubStore(this)
@@ -66,8 +68,10 @@ class ConnectorsActivity : RookScreen("Connectors") {
                         val token = connector.token()
                         if (token != null) {
                             val (login, scopes) = withContext(Dispatchers.IO) { try { GitHubClient(token).me() } catch (e: Exception) { "" to emptyList() } }
-                            if (login.isNotBlank()) connector.applyIdentity(login, scopes)
+                            if (login.isNotBlank()) { connector.applyIdentity(login, scopes); saveGithubAccount(login, scopes) }
                         }
+                    } else if (now is GitHubState.Connected) {
+                        saveGithubAccount(now.login, now.missingScopes)
                     }
                     renderNow()
                     break
@@ -84,11 +88,148 @@ class ConnectorsActivity : RookScreen("Connectors") {
 
     override fun renderNow() {
         column.removeAllViews()
+        renderAccounts()
         renderGitHub()
         renderGoogle()
         renderNotBuilt()
         renderMcp()
         renderPayment()
+    }
+
+    private fun accountMode(): Mode =
+        runCatching { Mode.valueOf(intent.getStringExtra("mode") ?: Mode.NORMAL.name) }.getOrDefault(Mode.NORMAL)
+
+    private fun recordGoogleAuth(email: String, wanted: String) {
+        if (email.isBlank()) return
+        val st = GoogleAuth.statusFor(this, email)
+        val local = email.substringBefore('@').ifBlank { email }
+        val cur = try { ConnectorAccountsService.state(this) } catch (e: Exception) { ConnectorAccounts.emptyState() }
+        if (st.hasGmail || wanted == "gmail") {
+            val existing = ConnectorAccounts.accountsFor(cur, "gmail").firstOrNull { it.address.equals(email, true) }
+            ConnectorAccountsService.add(this, "gmail", existing?.label ?: local, email, signedIn = st.connected && st.hasGmail)
+        }
+        if (st.hasDrive || wanted == "drive") {
+            val existing = ConnectorAccounts.accountsFor(cur, "drive").firstOrNull { it.address.equals(email, true) }
+            ConnectorAccountsService.add(this, "drive", existing?.label ?: local, email, signedIn = st.connected && st.hasDrive)
+        }
+    }
+
+    private fun signInAccount(connector: String, account: ConnectorAccount) {
+        if (accountMode() == Mode.ABLITERATED) { githubNote = ConnectionRules.ABL_OFF; renderNow(); return }
+        when (connector) {
+            "gmail" -> lifecycleScope.launch {
+                val r = GoogleAuth.authorize(this@ConnectorsActivity, GoogleScopes.GMAIL)
+                githubNote = when (r) {
+                    is AuthResult.Ok -> { recordGoogleAuth(r.email, "gmail"); "Connected Gmail as ${r.email}." }
+                    is AuthResult.Error -> r.message
+                }
+                renderNow()
+            }
+            "drive" -> lifecycleScope.launch {
+                val r = GoogleAuth.authorize(this@ConnectorsActivity, GoogleScopes.DRIVE_SCOPES)
+                githubNote = when (r) {
+                    is AuthResult.Ok -> { recordGoogleAuth(r.email, "drive"); "Connected Google Drive as ${r.email}." }
+                    is AuthResult.Error -> r.message
+                }
+                renderNow()
+            }
+            "github" -> {
+                pendingGithubLabel = account.label
+                pendingGithubAddress = account.address
+                beginFlow()
+            }
+        }
+    }
+
+    private fun renderAccounts() {
+        if (accountMode() == Mode.ABLITERATED) {
+            val c = card()
+            c.addView(label("Connector accounts", 17f, palette.textPrimary, true))
+            c.addView(label(ConnectorAccounts.ABL_PICKER, 14f, palette.textSecondary).apply { setPadding(0, dp(6), 0, 0) })
+            addCard(c)
+            return
+        }
+        val state = try { ConnectorAccountsService.state(this) } catch (e: Exception) { ConnectorAccounts.emptyState() }
+        for (connector in listOf("gmail", "drive", "github")) {
+            val c = card()
+            val title = when (connector) { "gmail" -> "Gmail accounts"; "drive" -> "Google Drive accounts"; else -> "GitHub accounts" }
+            c.addView(label(title, 17f, palette.textPrimary, true))
+            val list = ConnectorAccounts.accountsFor(state, connector)
+            if (list.isEmpty()) {
+                c.addView(label("No ${ConnectorAccounts.connectorNoun(connector)} yet. Add one to turn this connector on.", 13.5f, palette.textSecondary).apply { setPadding(0, dp(6), 0, 0) })
+            } else {
+                for (acct in list) {
+                    val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
+                    val def = if (acct.isDefault) " · Default" else ""
+                    val sign = if (acct.signedIn) "Signed in" else "Not signed in"
+                    row.addView(label(ConnectorAccounts.display(acct) + def, 14f, palette.textOnCard, true))
+                    row.addView(label(sign, 12.5f, if (acct.signedIn) palette.textSecondary else palette.errorText))
+                    if (!acct.signedIn) {
+                        val signBtn = button("Sign in", true)
+                        signBtn.setOnClickListener { signInAccount(connector, acct) }
+                        row.addView(signBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(6) })
+                    }
+                    val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(6), 0, 0) }
+                    if (!acct.isDefault) {
+                        val make = button("Make default", false)
+                        make.setOnClickListener {
+                            ConnectorAccountsService.makeDefault(this, connector, acct.id)
+                            githubNote = "${ConnectorAccounts.display(acct)} is now the default ${ConnectorAccounts.connectorNoun(connector)}."
+                            renderNow()
+                        }
+                        actions.addView(make, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                    }
+                    val rem = button("Remove", false)
+                    rem.setOnClickListener {
+                        ConnectorAccountsService.remove(this, connector, acct.id)
+                        githubNote = if (list.size <= 1) "${ConnectorAccounts.connectorLabel(connector)} removed and turned off." else "Removed ${ConnectorAccounts.display(acct)}. Other accounts stay signed in."
+                        renderNow()
+                    }
+                    actions.addView(rem, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { if (!acct.isDefault) marginStart = dp(8) })
+                    row.addView(actions)
+                    c.addView(row)
+                }
+            }
+            val add = button("Add account", true)
+            add.setOnClickListener {
+                if (connector == "gmail") lifecycleScope.launch {
+                    val r = GoogleAuth.authorize(this@ConnectorsActivity, GoogleScopes.GMAIL)
+                    githubNote = when (r) {
+                        is AuthResult.Ok -> { recordGoogleAuth(r.email, "gmail"); "Added Gmail account ${r.email}. Other accounts stay signed in." }
+                        is AuthResult.Error -> r.message
+                    }
+                    renderNow()
+                } else if (connector == "drive") lifecycleScope.launch {
+                    val r = GoogleAuth.authorize(this@ConnectorsActivity, GoogleScopes.DRIVE_SCOPES)
+                    githubNote = when (r) {
+                        is AuthResult.Ok -> { recordGoogleAuth(r.email, "drive"); "Added Google Drive account ${r.email}. Other accounts stay signed in." }
+                        is AuthResult.Error -> r.message
+                    }
+                    renderNow()
+                } else {
+                    pendingGithubLabel = ""; pendingGithubAddress = ""; beginFlow()
+                }
+            }
+            c.addView(add, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
+            addCard(c)
+        }
+        if (githubNote.isNotBlank()) {
+            val c = card()
+            c.addView(label(githubNote, 13f, palette.textSecondary))
+            addCard(c)
+        }
+    }
+
+    private fun saveGithubAccount(login: String, scopes: List<String>) {
+        if (login.isBlank()) return
+        val token = connector.token().orEmpty()
+        if (token.isNotBlank()) GitHubAccountVault.save(this, login, token, scopes.joinToString(" "))
+        val st = ConnectorAccountsService.state(this)
+        val existing = ConnectorAccounts.accountsFor(st, "github").firstOrNull { it.address.equals("@$login", true) }
+        val label = pendingGithubLabel.ifBlank { existing?.label ?: login }
+        val address = pendingGithubAddress.ifBlank { existing?.address ?: "@$login" }
+        ConnectorAccountsService.add(this, "github", label, address.ifBlank { "@$login" }, signedIn = true)
+        pendingGithubLabel = ""; pendingGithubAddress = ""
     }
 
     private fun renderGitHub() {
@@ -182,6 +323,8 @@ class ConnectorsActivity : RookScreen("Connectors") {
     }
 
     private fun beginFlow() {
+        val prev = connector.state
+        if (prev is GitHubState.Connected) connector.token()?.let { GitHubAccountVault.save(this, prev.login, it) }
         githubNote = ""
         githubNote = "Asking GitHub for a code..."
         renderNow()
@@ -210,7 +353,7 @@ class ConnectorsActivity : RookScreen("Connectors") {
                         val token = connector.token()
                         if (token != null) {
                             val login = withContext(Dispatchers.IO) { try { GitHubClient(token).whoAmI() } catch (e: Exception) { "" } }
-                            if (login.isNotBlank()) connector.setLogin(login)
+                            if (login.isNotBlank()) { connector.setLogin(login); saveGithubAccount(login, emptyList()) }
                         }
                     }
                     renderNow()
@@ -234,7 +377,7 @@ class ConnectorsActivity : RookScreen("Connectors") {
                 lifecycleScope.launch {
                     val r = GoogleAuth.authorize(this@ConnectorsActivity, GoogleScopes.WORKSPACE)
                     githubNote = when (r) {
-                        is AuthResult.Ok -> "Connected to Google" + (if (r.email.isNotBlank()) " as ${r.email}" else "") + ". Mail, Calendar and Drive now use this one account."
+                        is AuthResult.Ok -> { recordGoogleAuth(r.email, ""); "Connected to Google" + (if (r.email.isNotBlank()) " as ${r.email}" else "") + ". Mail, Calendar and Drive can use this account." }
                         is AuthResult.Error -> r.message
                     }
                     renderNow()
@@ -259,7 +402,7 @@ class ConnectorsActivity : RookScreen("Connectors") {
                 lifecycleScope.launch {
                     val r = GoogleAuth.authorize(this@ConnectorsActivity, add.ifEmpty { GoogleScopes.WORKSPACE })
                     githubNote = when (r) {
-                        is AuthResult.Ok -> "Connected to Google" + (if (r.email.isNotBlank()) " as ${r.email}" else "") + "."
+                        is AuthResult.Ok -> { recordGoogleAuth(r.email, ""); "Connected to Google" + (if (r.email.isNotBlank()) " as ${r.email}" else "") + "." }
                         is AuthResult.Error -> r.message
                     }
                     renderNow()

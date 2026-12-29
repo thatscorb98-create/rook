@@ -650,6 +650,15 @@ class SyncDbMirror(
                         }
                         upsert(records, kind, SyncRules.CHECKIN_RECORD_ID, data, cfg.updatedAt.coerceAtLeast(1L), now)
                     }
+                    // Piece 79: connector account lists and defaults sync as settings records; signedIn is never exported as true.
+                    val acctState = ConnectorAccounts.parse(db.connectorAccountsRaw())
+                    for (connector in ConnectorAccounts.KEYS) {
+                        val cs = acctState[connector] ?: ConnectorAccounts.emptyConnector()
+                        if (cs.accounts.isEmpty() && cs.updatedAt == 0L) continue
+                        val recId = ConnectorAccounts.RECORD_PREFIX + connector
+                        val data = ConnectorAccounts.syncRecord(acctState, connector)
+                        upsert(records, kind, recId, data, data.optLong("updatedAt", 1L).coerceAtLeast(1L), now)
+                    }
                 }
                 "skills" -> {
                     val rows = db.syncSkillRows()
@@ -850,6 +859,17 @@ class SyncDbMirror(
                 }
             }
             "groups" -> {
+                if (rec.id.startsWith(ConnectorAccounts.RECORD_PREFIX)) {
+                    if (rec.deleted) return
+                    val connector = rec.id.removePrefix(ConnectorAccounts.RECORD_PREFIX)
+                    if (connector !in ConnectorAccounts.KEYS) return
+                    val cur = ConnectorAccounts.parse(db.connectorAccountsRaw())
+                    val localSignedIn = ConnectorAccounts.accountsFor(cur, connector).filter { it.signedIn }.map { it.id }.toSet()
+                    val remote = JSONObject(d.toString()).put("connector", connector)
+                    val (changed, merged) = ConnectorAccounts.mergeRemote(cur, connector, remote, localSignedIn)
+                    if (changed) db.saveConnectorAccountsRaw(ConnectorAccounts.encode(merged))
+                    return
+                }
                 if (rec.id == SyncRules.CHECKIN_RECORD_ID) {
                     if (rec.deleted) return
                     val hour = d.optInt("hour", 8); val minute = d.optInt("minute", 0)

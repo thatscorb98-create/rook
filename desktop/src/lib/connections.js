@@ -211,6 +211,86 @@ class ConnectionsStore {
     return { ok: false, error: 'Unknown connection.' };
   }
 
+  // ---- Piece 79: per-account credentials. Old single-account fields stay untouched. ----
+  _raw() {
+    if (this.isAbliterated()) return {};
+    let j = {};
+    try { if (this.file && fs.existsSync(this.file)) j = JSON.parse(fs.readFileSync(this.file, 'utf8')) || {}; } catch (e) { j = {}; }
+    return j && typeof j === 'object' ? j : {};
+  }
+
+  _writeRaw(raw) {
+    if (this.isAbliterated()) return { ok: false, error: RULES.ABL_OFF };
+    if (!this._available()) return { ok: false, error: 'Encrypted storage is not available on this machine, so nothing was saved.' };
+    try {
+      if (!this.file) return { ok: true };
+      fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      const tmp = this.file + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(raw, null, 2), 'utf8');
+      fs.renameSync(tmp, this.file);
+      return { ok: true };
+    } catch (e) { return { ok: false, error: 'Could not save connections. Nothing was changed.' }; }
+  }
+
+  accountKey(connector, accountId) { return String(connector || '') + ':' + String(accountId || ''); }
+
+  accountBox(connector, accountId) {
+    const raw = this._raw();
+    const box = raw.accountTokens && typeof raw.accountTokens === 'object' ? raw.accountTokens[this.accountKey(connector, accountId)] : null;
+    if (!box || typeof box !== 'object') return null;
+    return {
+      slackToken: this._decrypt(box.slackTokenEnc), slackWorkspace: String(box.slackWorkspace || '').trim(),
+      teamsAccessToken: this._decrypt(box.teamsAccessTokenEnc), teamsRefreshToken: this._decrypt(box.teamsRefreshTokenEnc),
+      teamsExpiresAt: Number(box.teamsExpiresAt) || 0, teamsAccount: String(box.teamsAccount || '').trim(),
+      xApiKey: this._decrypt(box.xApiKeyEnc), xApiSecret: this._decrypt(box.xApiSecretEnc),
+      xAccessToken: this._decrypt(box.xAccessTokenEnc), xAccessSecret: this._decrypt(box.xAccessSecretEnc),
+      xHandle: String(box.xHandle || '').trim(),
+    };
+  }
+
+  hasAccount(connector, accountId) { return !!this.accountBox(connector, accountId); }
+
+  saveAccount(connector, accountId, patch = {}) {
+    if (this.isAbliterated()) return { ok: false, error: RULES.ABL_OFF };
+    if (!this._available()) return { ok: false, error: 'Encrypted storage is not available on this machine, so nothing was saved.' };
+    const raw = this._raw();
+    if (!raw.accountTokens || typeof raw.accountTokens !== 'object') raw.accountTokens = {};
+    const key = this.accountKey(connector, accountId);
+    const old = this.accountBox(connector, accountId) || {};
+    const cur = { ...old };
+    const p = patch && typeof patch === 'object' ? patch : {};
+    if (p.clearSlack) { cur.slackToken = ''; cur.slackWorkspace = ''; }
+    if (p.clearTeams) { cur.teamsAccessToken = ''; cur.teamsRefreshToken = ''; cur.teamsExpiresAt = 0; cur.teamsAccount = ''; }
+    if (p.clearX) { cur.xApiKey = ''; cur.xApiSecret = ''; cur.xAccessToken = ''; cur.xAccessSecret = ''; cur.xHandle = ''; }
+    if (p.slackWorkspace != null) cur.slackWorkspace = String(p.slackWorkspace).trim();
+    if (p.slackToken != null && String(p.slackToken).trim()) cur.slackToken = String(p.slackToken).trim();
+    if (p.teamsAccessToken != null && String(p.teamsAccessToken).trim()) cur.teamsAccessToken = String(p.teamsAccessToken).trim();
+    if (p.teamsRefreshToken != null && String(p.teamsRefreshToken).trim()) cur.teamsRefreshToken = String(p.teamsRefreshToken).trim();
+    if (p.teamsExpiresAt != null) cur.teamsExpiresAt = Number(p.teamsExpiresAt) || 0;
+    if (p.teamsAccount != null) cur.teamsAccount = String(p.teamsAccount).trim();
+    if (p.xApiKey != null && String(p.xApiKey).trim()) cur.xApiKey = String(p.xApiKey).trim();
+    if (p.xApiSecret != null && String(p.xApiSecret).trim()) cur.xApiSecret = String(p.xApiSecret).trim();
+    if (p.xAccessToken != null && String(p.xAccessToken).trim()) cur.xAccessToken = String(p.xAccessToken).trim();
+    if (p.xAccessSecret != null && String(p.xAccessSecret).trim()) cur.xAccessSecret = String(p.xAccessSecret).trim();
+    if (p.xHandle != null) cur.xHandle = String(p.xHandle).trim();
+    raw.accountTokens[key] = {
+      connector: String(connector || ''), updatedAt: Date.now(),
+      slackTokenEnc: this._encrypt(cur.slackToken || ''), slackWorkspace: cur.slackWorkspace || '',
+      teamsAccessTokenEnc: this._encrypt(cur.teamsAccessToken || ''), teamsRefreshTokenEnc: this._encrypt(cur.teamsRefreshToken || ''),
+      teamsExpiresAt: Number(cur.teamsExpiresAt) || 0, teamsAccount: cur.teamsAccount || '',
+      xApiKeyEnc: this._encrypt(cur.xApiKey || ''), xApiSecretEnc: this._encrypt(cur.xApiSecret || ''),
+      xAccessTokenEnc: this._encrypt(cur.xAccessToken || ''), xAccessSecretEnc: this._encrypt(cur.xAccessSecret || ''), xHandle: cur.xHandle || '',
+    };
+    return this._writeRaw(raw);
+  }
+
+  clearAccount(connector, accountId) {
+    if (this.isAbliterated()) return { ok: false, error: RULES.ABL_OFF };
+    const raw = this._raw();
+    if (raw.accountTokens && typeof raw.accountTokens === 'object') delete raw.accountTokens[this.accountKey(connector, accountId)];
+    return this._writeRaw(raw);
+  }
+
   status() {
     const d = this._read();
     const slack = !!d.slackToken;
@@ -308,6 +388,34 @@ class ConnectionsService {
     };
   }
 
+  // Piece 79: selected account context for one tool call. Null uses the legacy single account.
+  withAccount(connector, accountId, fn) {
+    const prev = this._active;
+    this._active = { connector: String(connector || ''), accountId: String(accountId || '') };
+    let out;
+    try { out = fn(); } catch (e) { this._active = prev; throw e; }
+    if (out && typeof out.then === 'function') return out.finally(() => { this._active = prev; });
+    this._active = prev;
+    return out;
+  }
+
+  _load() {
+    const base = this.store.load();
+    if (!this._active || !this._active.accountId) return base;
+    const box = this.store.accountBox(this._active.connector, this._active.accountId);
+    if (!box) return base;
+    return { ...base, ...box, teamsClientId: base.teamsClientId };
+  }
+
+  _save(patch = {}) {
+    if (this._active && this._active.accountId) {
+      const w = this.store.saveAccount(this._active.connector, this._active.accountId, patch);
+      if (!w.ok) return w;
+      return { ok: true, state: this.store.state() };
+    }
+    return this.store.save(patch);
+  }
+
   isOff() {
     try { return !!this.store.isAbliterated(); } catch (e) { return false; }
   }
@@ -374,7 +482,7 @@ class ConnectionsService {
     const chans = await this.slackCall('conversations.list', { token: tok, query: 'types=public_channel,private_channel&limit=1' });
     if (!chans.ok) return { ok: false, line: chans.line };
     const ws = String(workspace || '').trim() || String(auth.data.team || auth.data.team_id || '').trim() || 'your Slack workspace';
-    const saved = this.store.save({ slackToken: tok, slackWorkspace: ws });
+    const saved = this._save({ slackToken: tok, slackWorkspace: ws });
     if (!saved.ok) return { ok: false, line: saved.error || 'Could not save Slack.' };
     return { ok: true, line: RULES.SLACK_OK + ' Workspace: ' + ws + '.', state: saved.state };
   }
@@ -434,7 +542,7 @@ class ConnectionsService {
   }
 
   async slackWorkspace() {
-    const d = this.store.load();
+    const d = this._load();
     if (d.slackWorkspace) return d.slackWorkspace;
     const auth = await this.slackAuthTest(d.slackToken);
     return auth.ok ? auth.team : 'your Slack workspace';
@@ -464,7 +572,7 @@ class ConnectionsService {
   }
 
   async slackListChannels() {
-    const d = this.store.load();
+    const d = this._load();
     if (!d.slackToken) return { ok: false, text: RULES.SLACK_MISSING };
     const list = await this.slackChannels(d.slackToken);
     if (!list.ok) return { ok: false, text: list.line };
@@ -475,7 +583,7 @@ class ConnectionsService {
   }
 
   async slackReadChannel({ channel = '', limit = 10 } = {}) {
-    const d = this.store.load();
+    const d = this._load();
     if (!d.slackToken) return { ok: false, text: RULES.SLACK_MISSING };
     const ch = await this.resolveChannel(d.slackToken, channel);
     if (!ch.ok) return { ok: false, text: ch.line };
@@ -491,7 +599,7 @@ class ConnectionsService {
   }
 
   async slackReadThread({ channel = '', ts = '', limit = 30 } = {}) {
-    const d = this.store.load();
+    const d = this._load();
     if (!d.slackToken) return { ok: false, text: RULES.SLACK_MISSING };
     const threadTs = String(ts || '').trim();
     if (!threadTs) return { ok: false, text: 'Error: slack_read_thread needs the message timestamp (ts) from the channel or search result.' };
@@ -509,7 +617,7 @@ class ConnectionsService {
   }
 
   async slackSearch({ query = '', count = 20 } = {}) {
-    const d = this.store.load();
+    const d = this._load();
     if (!d.slackToken) return { ok: false, text: RULES.SLACK_MISSING };
     const q = String(query || '').trim();
     if (!q) return { ok: false, text: 'Error: slack_search needs a search phrase.' };
@@ -529,7 +637,7 @@ class ConnectionsService {
   }
 
   async slackUnread() {
-    const d = this.store.load();
+    const d = this._load();
     if (!d.slackToken) return { ok: false, text: RULES.SLACK_MISSING };
     const auth = await this.slackAuthTest(d.slackToken);
     if (!auth.ok) return { ok: false, text: auth.line };
@@ -560,7 +668,7 @@ class ConnectionsService {
   }
 
   async slackSend({ channel = '', text = '' } = {}) {
-    const d = this.store.load();
+    const d = this._load();
     if (this.isOff()) return { ok: false, text: RULES.ABL_OFF };
     if (!d.slackToken) return { ok: false, text: RULES.SLACK_MISSING };
     const msg = cleanText(text);
@@ -579,7 +687,7 @@ class ConnectionsService {
   }
 
   async slackReply({ channel = '', ts = '', text = '' } = {}) {
-    const d = this.store.load();
+    const d = this._load();
     if (this.isOff()) return { ok: false, text: RULES.ABL_OFF };
     if (!d.slackToken) return { ok: false, text: RULES.SLACK_MISSING };
     const threadTs = String(ts || '').trim();
@@ -599,7 +707,7 @@ class ConnectionsService {
   }
 
   async slackDm({ person = '', text = '' } = {}) {
-    const d = this.store.load();
+    const d = this._load();
     if (this.isOff()) return { ok: false, text: RULES.ABL_OFF };
     if (!d.slackToken) return { ok: false, text: RULES.SLACK_MISSING };
     const wanted = String(person || '').trim().replace(/^@+/, '').toLowerCase();
@@ -649,14 +757,14 @@ class ConnectionsService {
 
   async teamsDeviceStart({ clientId = '', tenant = 'common' } = {}) {
     if (this.isOff()) return { ok: false, line: RULES.ABL_OFF };
-    const d = this.store.load();
+    const d = this._load();
     const cid = String(clientId || '').trim() || d.teamsClientId;
     if (!cid) return { ok: false, line: RULES.TEAMS_CLIENT_MISSING };
     const base = this.bases.teamsAuth;
     const r = await this.form(base + '/devicecode', [['client_id', cid], ['scope', RULES.TEAMS_SCOPES.join(' ')]]);
     if (r.network) return { ok: false, line: RULES.TEAMS_NET };
     if (!r.ok || !r.data || !r.data.device_code) return { ok: false, line: this.teamsErrorLine(r.status, r.data) };
-    this.store.save({ teamsClientId: cid });
+    this._save({ teamsClientId: cid });
     return {
       ok: true,
       deviceCode: String(r.data.device_code || ''),
@@ -670,7 +778,7 @@ class ConnectionsService {
 
   async teamsDevicePoll({ deviceCode = '', clientId = '' } = {}) {
     if (this.isOff()) return { ok: false, line: RULES.ABL_OFF };
-    const d = this.store.load();
+    const d = this._load();
     const cid = String(clientId || '').trim() || d.teamsClientId;
     if (!cid) return { ok: false, line: RULES.TEAMS_CLIENT_MISSING };
     const code = String(deviceCode || '').trim();
@@ -692,7 +800,7 @@ class ConnectionsService {
     const me = await this.graph('/me', { token: access });
     if (!me.ok) return { ok: false, line: me.line };
     const account = String((me.data && (me.data.displayName || me.data.userPrincipalName || me.data.mail)) || 'your Microsoft account');
-    const saved = this.store.save({
+    const saved = this._save({
       teamsClientId: cid,
       teamsAccessToken: access,
       teamsRefreshToken: refresh,
@@ -704,7 +812,7 @@ class ConnectionsService {
   }
 
   async teamsToken() {
-    const d = this.store.load();
+    const d = this._load();
     const cid = d.teamsClientId;
     if (!d.teamsAccessToken && !d.teamsRefreshToken) return { ok: false, line: RULES.TEAMS_MISSING };
     if (d.teamsAccessToken && this.clock() < Number(d.teamsExpiresAt || 0) - 60000) return { ok: true, token: d.teamsAccessToken };
@@ -719,7 +827,7 @@ class ConnectionsService {
     const access = String(r.data.access_token || '');
     const refresh = String(r.data.refresh_token || d.teamsRefreshToken);
     const expiresIn = Number(r.data.expires_in) || 3600;
-    this.store.save({ teamsAccessToken: access, teamsRefreshToken: refresh, teamsExpiresAt: this.clock() + expiresIn * 1000 });
+    this._save({ teamsAccessToken: access, teamsRefreshToken: refresh, teamsExpiresAt: this.clock() + expiresIn * 1000 });
     return { ok: true, token: access };
   }
 
@@ -742,7 +850,7 @@ class ConnectionsService {
 
   async teamsTest() {
     if (this.isOff()) return { ok: false, line: RULES.ABL_OFF };
-    const d = this.store.load();
+    const d = this._load();
     if (!d.teamsAccessToken && !d.teamsRefreshToken) return { ok: false, line: d.teamsClientId ? RULES.TEAMS_MISSING : RULES.TEAMS_CLIENT_MISSING };
     const me = await this.graph('/me');
     if (!me.ok) return { ok: false, line: me.line };
@@ -869,7 +977,7 @@ class ConnectionsService {
 
   async teamsSend({ team = '', channel = '', chat = '', text = '' } = {}) {
     if (this.isOff()) return { ok: false, text: RULES.ABL_OFF };
-    const d = this.store.load();
+    const d = this._load();
     if (!d.teamsAccessToken && !d.teamsRefreshToken) return { ok: false, text: d.teamsClientId ? RULES.TEAMS_MISSING : RULES.TEAMS_CLIENT_MISSING };
     const msg = cleanText(text);
     if (!msg) return { ok: false, text: 'Error: teams_send needs the message text.' };
@@ -917,7 +1025,7 @@ class ConnectionsService {
   // ---------- X (documented API v2 + OAuth 1.0a user context) ----------
 
   xCreds() {
-    const d = this.store.load();
+    const d = this._load();
     return {
       apiKey: d.xApiKey, apiSecret: d.xApiSecret, accessToken: d.xAccessToken, accessSecret: d.xAccessSecret, handle: d.xHandle,
     };
@@ -959,7 +1067,7 @@ class ConnectionsService {
     const me = await this.xRequest('GET', '/users/me', { creds: c });
     if (!me.ok) return { ok: false, line: me.line };
     const handle = String((me.data.data && me.data.data.username) || '').trim();
-    const saved = this.store.save({ xApiKey: c.apiKey, xApiSecret: c.apiSecret, xAccessToken: c.accessToken, xAccessSecret: c.accessSecret, xHandle: handle });
+    const saved = this._save({ xApiKey: c.apiKey, xApiSecret: c.apiSecret, xAccessToken: c.accessToken, xAccessSecret: c.accessSecret, xHandle: handle });
     if (!saved.ok) return { ok: false, line: saved.error || 'Could not save X.' };
     return { ok: true, line: RULES.X_OK + (handle ? ' Signed in as @' + handle + '.' : ''), handle, state: saved.state };
   }
@@ -1101,8 +1209,11 @@ class ConnectionsService {
 
   handles(name) { return TOOL_NAMES.includes(String(name || '')); }
 
-  async runTool(name, args = {}, { approve = null, incognito = null } = {}) {
+  async runTool(name, args = {}, { approve = null, incognito = null, accountId = null } = {}) {
     const a = args && typeof args === 'object' ? args : {};
+    const connector = String(name || '').startsWith('slack_') ? 'slack' : String(name || '').startsWith('teams_') ? 'teams' : String(name || '').startsWith('x_') ? 'x' : '';
+    const prevActive = this._active;
+    if (connector && accountId) this._active = { connector, accountId: String(accountId) }; else this._active = prevActive;
     const off = incognito == null ? this.isOff() : !!incognito;
     if (off) {
       if (String(name).startsWith('slack_')) return { ok: false, text: RULES.ABL_SLACK };
@@ -1140,13 +1251,14 @@ class ConnectionsService {
       return { ok: false, text: 'That connection action failed. Check the connection in Settings > Connections and try again.' };
     } finally {
       this.approve = oldApprove;
+      this._active = prevActive;
     }
   }
 
   async test(service) {
     if (this.isOff()) return { ok: false, line: RULES.ABL_OFF };
     if (service === 'slack') {
-      const d = this.store.load();
+      const d = this._load();
       if (!d.slackToken) return { ok: false, line: RULES.SLACK_MISSING };
       const r = await this.slackAuthTest(d.slackToken);
       return { ok: r.ok, line: r.line };

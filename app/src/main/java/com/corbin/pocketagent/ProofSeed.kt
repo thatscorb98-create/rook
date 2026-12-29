@@ -152,6 +152,16 @@ object ProofSeed {
             store.recordAdded("bot", "Scout", "gallery", listOf("Scout"), now - 20 * day)
             store.recordShared("bot", "Writer", "writer.rookbot", 1, "")
         } catch (e: Exception) { }
+        // Piece 79 phone proof: two real Gmail accounts and two Drive accounts in the synced account list.
+        // Signed-in flags are overlaid from this device's real tokens, so the proof shows them as not signed in here.
+        try {
+            var st = ConnectorAccounts.emptyState()
+            st = ConnectorAccounts.addAccount(st, "gmail", "thatscorb98", "thatscorb98@gmail.com", false, idIn = "gmail:thatscorb98@gmail.com", now = now - 3000L).second
+            st = ConnectorAccounts.addAccount(st, "gmail", "corbinjs98", "corbinjs98@gmail.com", false, idIn = "gmail:corbinjs98@gmail.com", now = now - 2000L).second
+            st = ConnectorAccounts.addAccount(st, "drive", "thatscorb98", "thatscorb98@gmail.com", false, idIn = "drive:thatscorb98@gmail.com", now = now - 3000L).second
+            st = ConnectorAccounts.addAccount(st, "drive", "corbinjs98", "corbinjs98@gmail.com", false, idIn = "drive:corbinjs98@gmail.com", now = now - 2000L).second
+            db.saveConnectorAccountsRaw(ConnectorAccounts.encode(st))
+        } catch (e: Exception) { }
         keepLiveRun(db)
     }
 

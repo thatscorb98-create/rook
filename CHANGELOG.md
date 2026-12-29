@@ -2,6 +2,13 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.75.0 / desktop 0.59.0 (Piece 79) - more than one account per connector
+
+- Each connector holds an account list: label, address or handle, when it was added, which one is default and whether it is signed in on this device. The cap is 8 accounts per connector. Adding a second account never removes or re-authorizes the first.
+- When a task needs a connector with two or more accounts, Rook asks one plain line first, for example "Which email: thatscorb98 (thatscorb98@gmail.com) or corbinjs98 (corbinjs98@gmail.com)?". The answer is remembered for that chat only. An up-front phrase ("use corbinjs98", "the corbinjs98 one", "my work github") skips the question; an unknown phrase asks with the real list and never guesses.
+- Options > Connectors shows each connector's accounts with Default marked and buttons to add, remove or make default. Removing one keeps the others signed in; removing the last turns the connector off cleanly. On the other device synced accounts arrive as not signed in with a one-tap Sign in.
+- Saved items and tool results say which account they came from, and two accounts used in one task do not mix results. Account lists and defaults sync newest-wins like other settings. Abliterated shows no account lists and remembers nothing across the session. Phone DB 32 migrates an existing single account into a one-item list as default; desktop memory schema does the same. Phone 1.75.0 (versionCode 100), desktop 0.59.0.
+
 ## 1.74.0 / desktop 0.58.0 (Piece 78) - always allow approvals
 
 - Approval cards now have a third choice next to Approve and Deny: Always allow this. Tapping it approves this one and remembers that narrow kind of step for that bot, so harmless things you already said yes to stop asking.

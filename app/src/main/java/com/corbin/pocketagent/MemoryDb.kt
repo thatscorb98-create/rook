@@ -31,6 +31,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createBookingsTables(db)
         createTeamsTables(db)
         createFollowUpTables(db)
+        createConnectorAccountsTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -152,6 +153,8 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         if (oldVersion in 4 until 31) {
             db.execSQL("ALTER TABLE bots ADD COLUMN always_allow TEXT NOT NULL DEFAULT ''")
         }
+        // Piece 79: per-connector account lists. Old single-account fields stay where they are.
+        if (oldVersion < 32) createConnectorAccountsTable(db)
         // Piece 47: Approval Inbox provenance, risk, snooze and kept history.
         if (oldVersion in 6 until 16) {
             db.execSQL("ALTER TABLE approvals ADD COLUMN bot_id INTEGER NOT NULL DEFAULT 1")
@@ -178,6 +181,10 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     /** Per-bot Library items share the existing SQLite database. No new dependency. */
     private fun createLibraryTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS library_items (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, kind TEXT NOT NULL, title TEXT NOT NULL, ref TEXT NOT NULL DEFAULT '', preview TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT '', bytes INTEGER NOT NULL DEFAULT 0, mime TEXT NOT NULL DEFAULT '', chat_title TEXT NOT NULL DEFAULT '', turn_text TEXT NOT NULL DEFAULT '')")
+    }
+
+    private fun createConnectorAccountsTable(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS connector_accounts (connector TEXT PRIMARY KEY, accounts TEXT NOT NULL DEFAULT '[]', updated_at INTEGER NOT NULL DEFAULT 0)")
     }
 
     private fun createTeamsTables(db: SQLiteDatabase) {
@@ -686,6 +693,41 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
             if (alwaysAllow != null) put("always_allow", AlwaysAllowRules.encode(AlwaysAllowRules.parse(alwaysAllow)))
         }
         writableDatabase.update("bots", v, "id = ?", arrayOf(id.toString()))
+    }
+
+    /** Piece 79: full per-connector account state as one JSON object; old single fields are kept elsewhere. */
+    fun connectorAccountsRaw(): String {
+        val o = JSONObject()
+        readableDatabase.rawQuery("SELECT connector, accounts, updated_at FROM connector_accounts", null).use { c ->
+            while (c.moveToNext()) {
+                val connector = c.getString(0)
+                if (connector !in ConnectorAccounts.KEYS) continue
+                val arr = try { JSONArray(c.getString(1)) } catch (e: Exception) { JSONArray() }
+                o.put(connector, JSONObject().put("accounts", arr).put("updatedAt", c.getLong(2)))
+            }
+        }
+        for (k in ConnectorAccounts.KEYS) if (!o.has(k)) o.put(k, JSONObject().put("accounts", JSONArray()).put("updatedAt", 0L))
+        return o.toString()
+    }
+
+    fun saveConnectorAccountsRaw(raw: String) {
+        val state = ConnectorAccounts.normalizeState(try { JSONObject(raw) } catch (e: Exception) { JSONObject() })
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            for (k in ConnectorAccounts.KEYS) {
+                val list = state[k] ?: ConnectorAccounts.emptyConnector()
+                val arr = JSONArray()
+                for (a in list.accounts) arr.put(ConnectorAccounts.accountJson(a, includeSignedIn = true))
+                val v = ContentValues().apply {
+                    put("connector", k); put("accounts", arr.toString()); put("updated_at", list.updatedAt)
+                }
+                db.insertWithOnConflict("connector_accounts", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     override fun alwaysAllowRaw(botId: Long): String = try { bot(botId)?.alwaysAllow.orEmpty() } catch (e: Exception) { "" }
@@ -2137,6 +2179,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 31
+        private const val VERSION = 32
     }
 }

@@ -274,7 +274,9 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                     }
                     out
                 },
-                onSkillUsed = { name -> usedSkills.add(name) }
+                onSkillUsed = { name -> usedSkills.add(name) },
+                userRequest = run.prompt,
+                chatKey = "bot-${bot.id}"
             )
             val prior = memory.recentMessages(20).filter { it.role == "user" || it.role == "assistant" }.toMutableList()
             if (prior.none { it.role == "user" && it.content.trim() == run.prompt.trim() }) {

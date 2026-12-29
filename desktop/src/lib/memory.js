@@ -12,7 +12,9 @@ const { normalizeRun } = require('./run-queue');
 const Bookings = require('./bookings');
 const ChatOrg = require('./chat-org');
 const { AlwaysAllowRules } = require('./always-allow');
+const ConnectorAccounts = require('./connector-accounts');
 
+// Schema 14 (piece 79): adds per-connector account lists and defaults (metadata only; tokens stay in connections.json).
 // Schema 13 (piece 78): adds per-bot alwaysAllow rules for harmless step kinds.
 // Schema 12 (piece 77): adds per-bot peerOpen so one bot can ask another what it is doing (read only).
 // Schema 11 (piece 76): adds proactive follow-ups and their quiet-hours/daily-limit settings.
@@ -22,7 +24,7 @@ const { AlwaysAllowRules } = require('./always-allow');
 // Schema 7 (piece 68): adds myDetails, bookings and payments (no card secrets ever stored here).
 // Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 13;
+const SCHEMA_VERSION = 14;
 const ROOK_ID = 1;
 const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, peerOpen: true, alwaysAllow: '', section: '', pinned: false, hidden: false, order: 0 };
 
@@ -58,6 +60,7 @@ function emptyStore(now = Date.now()) {
     bookings: [],
     payments: [],
     checkin: { enabled: false, hour: 8, minute: 0, threadId: -1, updatedAt: 0 },
+    connectorAccounts: ConnectorAccounts.emptyState(),
     nextIds: {},
   };
 }
@@ -137,6 +140,8 @@ function normalize(store, now = Date.now()) {
     bookings: Array.isArray(out.bookings) ? out.bookings.map(normalizeBooking).filter(Boolean) : [],
     payments: Array.isArray(out.payments) ? out.payments.map(normalizePayment).filter(Boolean) : [],
     checkin: normalizeCheckin(out.checkin),
+    // Piece 79 migration: old single accounts become a one-item list with that account as default.
+    connectorAccounts: ConnectorAccounts.normalizeState(out.connectorAccounts || ConnectorAccounts.migrateLegacy(out.connectors)),
     nextIds: out.nextIds && typeof out.nextIds === 'object' ? out.nextIds : {},
   };
   if (!merged.bots.some((b) => b.id === ROOK_ID)) merged.bots.unshift({ ...ROOK_BOT, createdAt: now });
@@ -677,6 +682,58 @@ class MemoryService {
     db.payments.push(cleanRow);
     this.store.save();
     return cleanRow;
+  }
+
+  // ---- Piece 79: connector accounts (metadata only, never tokens). ----
+  connectorAccounts() {
+    if (this.isIncognito()) return ConnectorAccounts.emptyState();
+    return ConnectorAccounts.normalizeState(this.db().connectorAccounts);
+  }
+  saveConnectorAccounts(state) {
+    if (this.isIncognito()) return { ok: false, error: ConnectorAccounts.ABL_OFF, state: ConnectorAccounts.emptyState() };
+    const clean = ConnectorAccounts.normalizeState(state);
+    this.db().connectorAccounts = clean;
+    this.store.save();
+    return { ok: true, state: clean };
+  }
+  connectorAccountAdd(connector, input = {}) {
+    if (this.isIncognito()) return { ok: false, error: ConnectorAccounts.ABL_OFF };
+    const r = ConnectorAccounts.addAccount(this.connectorAccounts(), connector, input, this.clock());
+    if (!r.ok) return r;
+    this.db().connectorAccounts = r.state; this.store.save();
+    return r;
+  }
+  connectorAccountRemove(connector, accountId) {
+    if (this.isIncognito()) return { ok: false, error: ConnectorAccounts.ABL_OFF };
+    const r = ConnectorAccounts.removeAccount(this.connectorAccounts(), connector, accountId, this.clock());
+    if (!r.ok) return r;
+    this.db().connectorAccounts = r.state; this.store.save();
+    return r;
+  }
+  connectorAccountDefault(connector, accountId) {
+    if (this.isIncognito()) return { ok: false, error: ConnectorAccounts.ABL_OFF };
+    const r = ConnectorAccounts.makeDefault(this.connectorAccounts(), connector, accountId, this.clock());
+    if (!r.ok) return r;
+    this.db().connectorAccounts = r.state; this.store.save();
+    return r;
+  }
+  connectorAccountSignedIn(connector, accountId, signedIn) {
+    if (this.isIncognito()) return { ok: false, error: ConnectorAccounts.ABL_OFF };
+    const r = ConnectorAccounts.setSignedIn(this.connectorAccounts(), connector, accountId, signedIn, this.clock());
+    if (!r.ok) return r;
+    this.db().connectorAccounts = r.state; this.store.save();
+    return r;
+  }
+  migrateLegacyConnectorAccounts(legacy) {
+    if (this.isIncognito()) return ConnectorAccounts.emptyState();
+    const cur = this.connectorAccounts();
+    let changed = false;
+    const mig = ConnectorAccounts.migrateLegacy(legacy);
+    for (const k of ConnectorAccounts.KEYS) {
+      if (cur[k].accounts.length === 0 && mig[k].accounts.length > 0) { cur[k] = mig[k]; changed = true; }
+    }
+    if (changed) { this.db().connectorAccounts = cur; this.store.save(); }
+    return cur;
   }
 
   // Same format as MemoryService.promptBlock.

@@ -20,6 +20,14 @@ interface DriveOps {
     suspend fun upload(name: String, bytes: ByteArray): String
     suspend fun createFolder(name: String): String
     suspend fun shareLink(id: String): String
+    // Piece 79: account-aware calls. Test fakes keep the old methods and fall back to them.
+    suspend fun listFolderFor(accountEmail: String, folderId: String): String = listFolder(folderId)
+    suspend fun searchFor(accountEmail: String, name: String): String = search(name)
+    suspend fun readTextFor(accountEmail: String, id: String): String = readText(id)
+    suspend fun downloadFor(accountEmail: String, id: String): Pair<String, ByteArray> = download(id)
+    suspend fun uploadFor(accountEmail: String, name: String, bytes: ByteArray): String = upload(name, bytes)
+    suspend fun createFolderFor(accountEmail: String, name: String): String = createFolder(name)
+    suspend fun shareLinkFor(accountEmail: String, id: String): String = shareLink(id)
 }
 
 object DriveRules {
@@ -129,27 +137,35 @@ class DriveClient(
 object RealDriveOps : DriveOps {
     private fun context(): android.content.Context = JobApp.context ?: throw DriveException("Google Drive is not ready. Open the Rook app and try again.")
 
-    private suspend fun <T> withToken(what: String, block: suspend (DriveClient) -> T): T {
+    private suspend fun <T> withToken(what: String, accountEmail: String = "", block: suspend (DriveClient) -> T): T {
         val ctx = context()
-        var token = try { GoogleAuth.accessToken(ctx, GoogleScopes.DRIVE) } catch (e: OAuthException) { throw DriveException(e.message ?: "Google Drive is not connected.") }
+        val account = accountEmail.ifBlank { null }
+        var token = try { GoogleAuth.accessTokenFor(ctx, account, GoogleScopes.DRIVE) } catch (e: OAuthException) { throw DriveException(e.message ?: "Google Drive is not connected.") }
         var res = try { block(DriveClient(token)) } catch (e: DriveException) {
             if (!(e.message ?: "").contains("expired")) throw e
-            token = GoogleAuth.accessToken(ctx, GoogleScopes.DRIVE, forceRefresh = true)
+            token = GoogleAuth.accessTokenFor(ctx, account, GoogleScopes.DRIVE, forceRefresh = true)
             return block(DriveClient(token))
         }
         val text = res as? String
         if (text != null && text.startsWith("Error: Google sign-in expired")) {
-            token = GoogleAuth.accessToken(ctx, GoogleScopes.DRIVE, forceRefresh = true)
+            token = GoogleAuth.accessTokenFor(ctx, account, GoogleScopes.DRIVE, forceRefresh = true)
             res = block(DriveClient(token))
         }
         return res
     }
 
-    override suspend fun listFolder(folderId: String): String = try { withToken("Drive list") { it.listJson(DriveRules.listUrl(folderId), "Drive list") } } catch (e: Exception) { "Error: ${e.message}" }
-    override suspend fun search(name: String): String = try { withToken("Drive search") { it.listJson(DriveRules.searchUrl(name), "Drive search") } } catch (e: Exception) { "Error: ${e.message}" }
-    override suspend fun readText(id: String): String = try { withToken("Drive read") { it.readText(id) } } catch (e: Exception) { "Error: ${e.message}" }
-    override suspend fun download(id: String): Pair<String, ByteArray> = withToken("Drive download") { it.download(id, "drive-file") }
-    override suspend fun upload(name: String, bytes: ByteArray): String = try { withToken("Drive upload") { it.upload(name, bytes) } } catch (e: Exception) { "Error: ${e.message}" }
-    override suspend fun createFolder(name: String): String = try { withToken("Drive folder") { it.createFolder(name) } } catch (e: Exception) { "Error: ${e.message}" }
-    override suspend fun shareLink(id: String): String = try { withToken("Drive share link") { it.shareLink(id) } } catch (e: Exception) { "Error: ${e.message}" }
+    override suspend fun listFolder(folderId: String): String = listFolderFor("", folderId)
+    override suspend fun search(name: String): String = searchFor("", name)
+    override suspend fun readText(id: String): String = readTextFor("", id)
+    override suspend fun download(id: String): Pair<String, ByteArray> = downloadFor("", id)
+    override suspend fun upload(name: String, bytes: ByteArray): String = uploadFor("", name, bytes)
+    override suspend fun createFolder(name: String): String = createFolderFor("", name)
+    override suspend fun shareLink(id: String): String = shareLinkFor("", id)
+    override suspend fun listFolderFor(accountEmail: String, folderId: String): String = try { withToken("Drive list", accountEmail) { it.listJson(DriveRules.listUrl(folderId), "Drive list") } } catch (e: Exception) { "Error: ${e.message}" }
+    override suspend fun searchFor(accountEmail: String, name: String): String = try { withToken("Drive search", accountEmail) { it.listJson(DriveRules.searchUrl(name), "Drive search") } } catch (e: Exception) { "Error: ${e.message}" }
+    override suspend fun readTextFor(accountEmail: String, id: String): String = try { withToken("Drive read", accountEmail) { it.readText(id) } } catch (e: Exception) { "Error: ${e.message}" }
+    override suspend fun downloadFor(accountEmail: String, id: String): Pair<String, ByteArray> = withToken("Drive download", accountEmail) { it.download(id, "drive-file") }
+    override suspend fun uploadFor(accountEmail: String, name: String, bytes: ByteArray): String = try { withToken("Drive upload", accountEmail) { it.upload(name, bytes) } } catch (e: Exception) { "Error: ${e.message}" }
+    override suspend fun createFolderFor(accountEmail: String, name: String): String = try { withToken("Drive folder", accountEmail) { it.createFolder(name) } } catch (e: Exception) { "Error: ${e.message}" }
+    override suspend fun shareLinkFor(accountEmail: String, id: String): String = try { withToken("Drive share link", accountEmail) { it.shareLink(id) } } catch (e: Exception) { "Error: ${e.message}" }
 }

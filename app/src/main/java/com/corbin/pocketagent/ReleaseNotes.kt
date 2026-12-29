@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.75.0" to listOf(
+            "Connectors can hold more than one account now, up to 8 per connector. Each account shows its label, address or handle, when it was added, which one is default and whether it is signed in on this device. Adding a second account does not break or re-authorize the first.",
+            "When a task needs a connector with two or more accounts, Rook asks one short plain line before it acts, such as which email: thatscorb98 (thatscorb98@gmail.com) or corbinjs98 (corbinjs98@gmail.com). The answer is remembered for that chat only. If you say which account up front, such as use corbinjs98, the corbinjs98 one or my work github, Rook does not ask again. If the phrase matches nothing, it asks with the real list and never guesses. One account never asks.",
+            "Options shows each connector with its accounts, marks the default, and has Add account, Remove, Make default and Sign in for an account that is not signed in on this device. Removing one account leaves the others and their sign-in intact. Removing the last account turns that connector off cleanly. Saved results say which account they came from in plain words. Account lists and defaults sync; sessions belong to the device that signed in. Abliterated mode hides account lists and remembers nothing. Desktop 0.59.0, phone 1.75.0 (versionCode 100)."
+        ),
         "1.74.0" to listOf(
             "Approval cards now have a third choice next to Approve and Deny: Always allow this. Tapping it approves this one and remembers that narrow kind of step for that bot, so harmless things you already said yes to stop asking.",
             "A rule is one bot, one tool and one scope when the tool has one, such as one folder or one calendar. The card shows the plain line before you tap: always allow Two to read files in Documents. Sending email or messages, posting, deleting, paying, spending, installing, changing settings, running commands and anything high risk are never remembered and always ask.",

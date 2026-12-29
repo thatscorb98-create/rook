@@ -182,7 +182,7 @@ test('piece 68 memory schema 7 stores My details, bookings and payments only wit
     let now = 2000;
     const file = new Memory.MemoryFile(t.userData);
     const m = new Memory.MemoryService(file, { clock: () => now++ });
-    assert.equal(Memory.SCHEMA_VERSION, 13);
+    assert.equal(Memory.SCHEMA_VERSION, 14);
     assert.equal(m.saveMyDetails({ name: 'Corbin Hale', email: 'corbin@example.com', phone: '555-0100' }).ok, true);
     assert.equal(m.myDetails().email, 'corbin@example.com');
     const b = m.addBooking({ place: 'Harbor Bicycle Works', dateTime: '2027-01-15 at 10:30', what: 'Confirm booking', pageUrl: 'http://127.0.0.1/book.html', price: 'Price: $65.00' });
@@ -194,7 +194,7 @@ test('piece 68 memory schema 7 stores My details, bookings and payments only wit
     const disk = fs.readFileSync(path.join(t.userData, 'memory.json'), 'utf8');
     assert.equal(disk.includes('4242424242424242'), false);
     assert.equal(disk.includes('987'), false);
-    assert.equal(JSON.parse(disk).schema, 13);
+    assert.equal(JSON.parse(disk).schema, 14);
     assert.equal(m.bookings()[0].status, 'cancelled');
     assert.equal(m.payments()[0].merchant, 'Cedar Lane Market');
     const inc = new Memory.MemoryService(file, { incognito: () => true });

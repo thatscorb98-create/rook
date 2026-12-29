@@ -13,6 +13,7 @@ const crypto = require('node:crypto');
 const Groups = require('./groups');
 const { writeFileAtomic } = require('./atomic');
 const { AlwaysAllowRules } = require('./always-allow');
+const ConnectorAccounts = require('./connector-accounts');
 
 const SyncRules = {
   REPO_NAME: 'pocket-agent-sync',
@@ -614,6 +615,15 @@ class DesktopMirror {
         this.upsert(records, kind, SyncRules.CHECKIN_RECORD_ID, {
           enabled: !!c.enabled, hour, minute, threadId, threadRecordId, updatedAt: stamp,
         }, stamp, now);
+        // Piece 79: connector account lists and defaults sync as settings records; signedIn is never exported as true.
+        const acctState = ConnectorAccounts.normalizeState(db.connectorAccounts);
+        for (const connector of ConnectorAccounts.KEYS) {
+          const cs = acctState[connector];
+          if (!cs || (!cs.accounts.length && !cs.updatedAt)) continue;
+          const recId = 'settings-accounts-' + connector;
+          const data = ConnectorAccounts.syncRecord(acctState, connector);
+          this.upsert(records, kind, recId, data, Math.max(1, Number(data.updatedAt) || 1), now);
+        }
       } else if (kind === 'chats') {
         // One chat record per bot: its newest user message is the title.
         const bots = Array.isArray(db.bots) && db.bots.length ? db.bots : [{ id: ROOK_ID, name: 'Rook', createdAt: now }];
@@ -862,7 +872,17 @@ class DesktopMirror {
     } else if (kind === 'groups') {
       if (!Array.isArray(db.groups)) db.groups = [];
       if (!Array.isArray(db.groupMessages)) db.groupMessages = [];
-      if (rec.id === SyncRules.CHECKIN_RECORD_ID) {
+      if (String(rec.id || '').startsWith('settings-accounts-')) {
+        const connector = String(rec.id).slice('settings-accounts-'.length);
+        if (ConnectorAccounts.KEYS.includes(connector)) {
+          const cur = ConnectorAccounts.normalizeState(db.connectorAccounts);
+          // Overlay this device's own signed-in account ids; remote lists always arrive signedIn false.
+          const localSignedIn = cur[connector].accounts.filter((a) => a.signedIn).map((a) => a.id);
+          const remote = { ...d, connector };
+          const merged = ConnectorAccounts.mergeRemote(cur, connector, remote, { localSignedIn });
+          if (merged.changed) { db.connectorAccounts = merged.state; changed = true; }
+        }
+      } else if (rec.id === SyncRules.CHECKIN_RECORD_ID) {
         const hour = Number.isInteger(num(d.hour)) ? num(d.hour) : 8;
         const minute = Number.isInteger(num(d.minute)) ? num(d.minute) : 0;
         if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {

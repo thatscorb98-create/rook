@@ -262,6 +262,12 @@ class GmailClient(
             baseUrl = GmailRules.BASE,
             tokenProvider = { scope -> GoogleAuth.accessToken(context, scope) }
         )
+
+        /** Piece 79: Gmail for one chosen Google account email. */
+        fun forAccount(context: android.content.Context, accountEmail: String): GmailClient = GmailClient(
+            baseUrl = GmailRules.BASE,
+            tokenProvider = { scope -> GoogleAuth.accessTokenFor(context, accountEmail.ifBlank { null }, scope) }
+        )
     }
 }
 

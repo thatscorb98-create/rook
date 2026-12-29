@@ -1,0 +1,165 @@
+{
+  "ok": true,
+  "checks": {
+    "seeded": {
+      "ok": true,
+      "off": false,
+      "line": "Slack: 2 accounts · Microsoft Teams: off · X: off · GitHub: off",
+      "connectors": [
+        {
+          "key": "slack",
+          "label": "Slack",
+          "accounts": [
+            {
+              "id": "slack:legacy",
+              "label": "Work",
+              "address": "Acme Workspace",
+              "addedAt": 1798533272161,
+              "isDefault": true,
+              "signedIn": true
+            },
+            {
+              "id": "slack:personal",
+              "label": "Personal",
+              "address": "Personal Workspace",
+              "addedAt": 1798533272173,
+              "isDefault": false,
+              "signedIn": true
+            }
+          ],
+          "enabled": true
+        },
+        {
+          "key": "teams",
+          "label": "Microsoft Teams",
+          "accounts": [],
+          "enabled": false
+        },
+        {
+          "key": "x",
+          "label": "X",
+          "accounts": [],
+          "enabled": false
+        },
+        {
+          "key": "github",
+          "label": "GitHub",
+          "accounts": [],
+          "enabled": false
+        }
+      ],
+      "state": {
+        "slack": {
+          "accounts": [
+            {
+              "id": "slack:legacy",
+              "label": "Work",
+              "address": "Acme Workspace",
+              "addedAt": 1798533272161,
+              "isDefault": true,
+              "signedIn": true
+            },
+            {
+              "id": "slack:personal",
+              "label": "Personal",
+              "address": "Personal Workspace",
+              "addedAt": 1798533272173,
+              "isDefault": false,
+              "signedIn": true
+            }
+          ],
+          "updatedAt": 1798533272173
+        },
+        "teams": {
+          "accounts": [],
+          "updatedAt": 0
+        },
+        "x": {
+          "accounts": [],
+          "updatedAt": 0
+        },
+        "github": {
+          "accounts": [],
+          "updatedAt": 0
+        }
+      },
+      "rules": {
+        "abOff": "Connections: off",
+        "abPicker": "Abliterated mode: connector accounts are off and nothing is remembered.",
+        "max": 8
+      }
+    },
+    "accountsCard": "Slack accountsWork (Acme Workspace) · Default · Signed inRemovePersonal (Personal Workspace) · Signed inMake defaultRemoveAdd account",
+    "questionShown": true,
+    "pickerResult": "Hi Corbin. I'm Rook.Ask a question, make a file, draw a picture, or hand me a web page to read.Remember that my favourite colour is tealWrite a notes.md file with three project ideasDraw a picture of a rook on a dark blue boardOpen example.com and tell me its titleTodaycheck my slack channelsYouRthat hit a wall, so i'm trying another way...ROWhich Slack workspace: Work (Acme Workspace) or Personal (Personal Workspace)?CopyShareuse workYoudoneRchecking your slack channels...ROWork (Acme Workspace) says: #general and #work-only.CopyShareRetry",
+    "afterRemove": "Slack accountsWork (Acme Workspace) · Default · Signed inRemoveAdd account",
+    "afterLastRemove": {
+      "card": "No accounts yetAdd account",
+      "slackConnected": false
+    },
+    "layoutProblems": []
+  },
+  "shots": [
+    {
+      "name": "accounts-list-two-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "accounts-list-two-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "account-picker-question-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "account-picker-question-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "account-picker-result-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "account-picker-result-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "accounts-after-remove-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "accounts-after-remove-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "accounts-connector-off-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "accounts-connector-off-1280x800.png",
+      "w": 1280,
+      "h": 800
+    }
+  ],
+  "info": {
+    "saveWork": {
+      "ok": true,
+      "line": "Slack bot token saved. The token stays encrypted and is never shown again. Workspace: Acme Workspace."
+    },
+    "savePersonal": {
+      "ok": true,
+      "line": "Slack bot token saved. The token stays encrypted and is never shown again. Workspace: Personal Workspace."
+    }
+  },
+  "layoutProblems": []
+}

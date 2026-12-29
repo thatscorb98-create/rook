@@ -63,6 +63,7 @@ const Teams = require('../lib/teams');
 const RunQueue = require('../lib/run-queue');
 const Video = require('../lib/video');
 const Connections = require('../lib/connections');
+const ConnectorAccounts = require('../lib/connector-accounts');
 const BotModel = require('../lib/bot-model');
 const Permissions = require('../lib/bot-permissions');
 const ChatOrg = require('../lib/chat-org');
@@ -171,6 +172,93 @@ const connections = new Connections.ConnectionsService({
     x: process.env.ROOK_X_API_BASE || 'https://api.x.com/2',
   },
 });
+// Piece 79: connector accounts (metadata in memory.json; credentials stay in connections.json / github.json).
+const connectorChoiceMemory = new Map();
+function connectorAccountsRaw() {
+  if (mode === ABLITERATED) return ConnectorAccounts.emptyState();
+  return ConnectorAccounts.normalizeState(store.load().connectorAccounts);
+}
+function saveConnectorAccountsRaw(state) {
+  if (mode === ABLITERATED) return ConnectorAccounts.emptyState();
+  const clean = ConnectorAccounts.normalizeState(state);
+  const db = store.load();
+  db.connectorAccounts = clean;
+  store.save();
+  return clean;
+}
+function ensureLegacyAccounts() {
+  if (mode === ABLITERATED) return ConnectorAccounts.emptyState();
+  const cur = connectorAccountsRaw();
+  const legacy = connectionsStore.load();
+  const now = Date.now();
+  let state = cur;
+  const seed = (connector, label, address, signedIn) => {
+    if (state[connector].accounts.length) return;
+    const r = ConnectorAccounts.addAccount(state, connector, { id: connector + ':legacy', label, address, signedIn: !!signedIn }, now);
+    if (r.ok) state = r.state;
+  };
+  if (legacy.slackToken) seed('slack', legacy.slackWorkspace || 'Slack', legacy.slackWorkspace || 'Slack workspace', true);
+  if (legacy.teamsAccessToken || legacy.teamsRefreshToken) seed('teams', legacy.teamsAccount || 'Microsoft Teams', legacy.teamsAccount || 'Microsoft account', true);
+  if (legacy.xApiKey && legacy.xApiSecret && legacy.xAccessToken && legacy.xAccessSecret) seed('x', legacy.xHandle ? '@' + legacy.xHandle : 'X', legacy.xHandle ? '@' + legacy.xHandle : 'X account', true);
+  if (auth.signedIn()) seed('github', auth.login() || 'GitHub', auth.login() ? '@' + auth.login() : 'GitHub account', true);
+  if (state !== cur) saveConnectorAccountsRaw(state);
+  return state;
+}
+function connectorLocalSignedIn(connector) {
+  const m = new Map();
+  if (mode === ABLITERATED) return m;
+  const d = connectionsStore.load();
+  if (connector === 'slack') { for (const a of connectorAccountsRaw().slack.accounts) m.set(a.id, a.id === 'slack:legacy' ? !!d.slackToken : connectionsStore.hasAccount('slack', a.id)); }
+  if (connector === 'teams') { for (const a of connectorAccountsRaw().teams.accounts) m.set(a.id, a.id === 'teams:legacy' ? !!(d.teamsAccessToken || d.teamsRefreshToken) : connectionsStore.hasAccount('teams', a.id)); }
+  if (connector === 'x') { for (const a of connectorAccountsRaw().x.accounts) m.set(a.id, a.id === 'x:legacy' ? !!(d.xApiKey && d.xApiSecret && d.xAccessToken && d.xAccessSecret) : connectionsStore.hasAccount('x', a.id)); }
+  if (connector === 'github') {
+    const login = String(auth.login() || '').toLowerCase();
+    for (const a of connectorAccountsRaw().github.accounts) {
+      const addr = String(a.address || '').replace(/^@/, '').toLowerCase();
+      m.set(a.id, auth.signedIn() && (a.id === 'github:legacy' || !login ? true : (addr === login || String(a.label || '').toLowerCase() === login)));
+    }
+  }
+  return m;
+}
+function connectorAccountsPublic() {
+  if (mode === ABLITERATED) {
+    return { ok: true, off: true, line: ConnectorAccounts.ABL_OFF, body: ConnectorAccounts.ABL_PICKER, connectors: [], state: ConnectorAccounts.emptyState() };
+  }
+  let state = ensureLegacyAccounts();
+  for (const key of ConnectorAccounts.KEYS) {
+    const signed = connectorLocalSignedIn(key);
+    state = ConnectorAccounts.overlaySignedIn(state, key, new Set([...signed.entries()].filter(([, v]) => v).map(([k]) => k)));
+  }
+  const connectors = ConnectorAccounts.KEYS.map((key) => ({
+    key, label: ConnectorAccounts.connectorLabel(key),
+    accounts: state[key].accounts,
+    enabled: state[key].accounts.length > 0,
+  }));
+  const line = connectors.map((c) => c.accounts.length
+    ? `${c.label}: ${c.accounts.length} account${c.accounts.length === 1 ? '' : 's'}`
+    : `${c.label}: off`).join(' · ');
+  return { ok: true, off: false, line, connectors, state, rules: { abOff: ConnectorAccounts.ABL_OFF, abPicker: ConnectorAccounts.ABL_PICKER, max: ConnectorAccounts.MAX_ACCOUNTS } };
+}
+function connectorAccountAddMeta(connector, input = {}) {
+  const cur = ensureLegacyAccounts();
+  const r = ConnectorAccounts.addAccount(cur, connector, input, Date.now());
+  if (!r.ok) return r;
+  saveConnectorAccountsRaw(r.state);
+  return r;
+}
+function connectorAccountRemoveMeta(connector, accountId) {
+  const cur = ensureLegacyAccounts();
+  const r = ConnectorAccounts.removeAccount(cur, connector, accountId, Date.now());
+  if (!r.ok) return r;
+  saveConnectorAccountsRaw(r.state);
+  if (r.disabled) {
+    if (connector === 'github') { try { auth.clear(); } catch (e) { /* ignore */ } }
+    else connectionsStore.clear(connector);
+  } else if (!accountId.endsWith(':legacy')) {
+    connectionsStore.clearAccount(connector, accountId);
+  }
+  return r;
+}
 const vaultSession = new Vault.VaultLockMachine();
 const vaultPin = new Vault.VaultPin({ file: path.join(appDataDir(), 'vault-pin.json') });
 const vaultClipboard = new Vault.VaultClipboard({
@@ -233,6 +321,7 @@ const paymentTool = {
 };
 let vaultIdleTimer = null;
 const auth = new GitHub.GitHubAuth(path.join(appDataDir(), 'github.json'));
+try { ensureLegacyAccounts(); } catch (e) { /* lazy migration also runs on first accounts read */ }
 const localModel = new LocalModel.LocalModelStore(path.join(appDataDir(), 'local-model.json'));
 const locationFile = path.join(appDataDir(), 'location.json');
 const pageStore = new Pages.PageStore(path.join(appDataDir(), 'pages.json'));
@@ -2112,6 +2201,9 @@ async function runTurn(text, attachments, retry, opts = {}) {
     keys,
     ownEmail,
     connections,
+    userRequest: shownText,
+    chatKey: String(mainSessionId || 'main'),
+    accountMemory: connectorChoiceMemory,
     approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Chat' }),
     web: webBrowser,
     hasVision: () => eps.some((e) => e.supportsImages),
@@ -3174,25 +3266,80 @@ function registerIpc() {
     return r.ok ? { ok: true, ...r.state } : r;
   });
   ipcMain.handle('rook:connectionsState', () => connectionsStore.state());
+  ipcMain.handle('rook:connectorAccounts', () => connectorAccountsPublic());
+  ipcMain.handle('rook:connectorAccountAdd', (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: ConnectorAccounts.ABL_OFF, line: ConnectorAccounts.ABL_OFF };
+    const r = connectorAccountAddMeta(String(payload.connector || ''), { label: payload.label, address: payload.address, signedIn: false });
+    if (!r.ok) return { ok: false, error: r.error, line: r.error };
+    return { ok: true, line: 'Account added.', account: r.account, ...connectorAccountsPublic() };
+  });
+  ipcMain.handle('rook:connectorAccountRemove', (e, { connector, accountId } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: ConnectorAccounts.ABL_OFF, line: ConnectorAccounts.ABL_OFF };
+    const r = connectorAccountRemoveMeta(String(connector || ''), String(accountId || ''));
+    if (!r.ok) return { ok: false, error: r.error, line: r.error };
+    const label = ConnectorAccounts.connectorLabel(String(connector || ''));
+    return { ok: true, line: r.disabled ? `${label} is off now.` : `${label} account removed. The other accounts stay signed in.`, disabled: !!r.disabled, ...connectorAccountsPublic() };
+  });
+  ipcMain.handle('rook:connectorAccountDefault', (e, { connector, accountId } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: ConnectorAccounts.ABL_OFF, line: ConnectorAccounts.ABL_OFF };
+    const cur = ensureLegacyAccounts();
+    const r = ConnectorAccounts.makeDefault(cur, String(connector || ''), String(accountId || ''), Date.now());
+    if (!r.ok) return { ok: false, error: r.error, line: r.error };
+    saveConnectorAccountsRaw(r.state);
+    return { ok: true, line: 'Default account changed.', ...connectorAccountsPublic() };
+  });
   ipcMain.handle('rook:connectionsSaveSlack', async (e, payload = {}) => {
     if (mode === ABLITERATED) return { ok: false, line: Connections.RULES.ABL_OFF };
-    const r = await connections.slackValidateAndSave(payload || {});
-    return { ...r, state: connectionsStore.state() };
+    const p = payload && typeof payload === 'object' ? payload : {};
+    const accountId = String(p.accountId || '').trim();
+    const r = accountId && accountId !== 'slack:legacy'
+      ? await connections.withAccount('slack', accountId, () => connections.slackValidateAndSave(p))
+      : await connections.slackValidateAndSave(p);
+    if (r && r.ok) {
+      const meta = connectorAccountAddMeta('slack', { id: accountId || undefined, label: p.label || p.workspace || 'Slack', address: p.address || p.workspace || p.label || 'Slack workspace', signedIn: true });
+      if (meta.ok) saveConnectorAccountsRaw(meta.state);
+    }
+    return { ...r, state: connectionsStore.state(), accounts: connectorAccountsPublic() };
   });
   ipcMain.handle('rook:connectionsSaveX', async (e, payload = {}) => {
     if (mode === ABLITERATED) return { ok: false, line: Connections.RULES.ABL_OFF };
-    const r = await connections.xValidateAndSave(payload || {});
-    return { ...r, state: connectionsStore.state() };
+    const p = payload && typeof payload === 'object' ? payload : {};
+    const accountId = String(p.accountId || '').trim();
+    const r = accountId && accountId !== 'x:legacy'
+      ? await connections.withAccount('x', accountId, () => connections.xValidateAndSave(p))
+      : await connections.xValidateAndSave(p);
+    if (r && r.ok) {
+      const handle = String(p.address || p.handle || '').trim() || '@x';
+      const meta = connectorAccountAddMeta('x', { id: accountId || undefined, label: p.label || handle, address: handle, signedIn: true });
+      if (meta.ok) saveConnectorAccountsRaw(meta.state);
+    }
+    return { ...r, state: connectionsStore.state(), accounts: connectorAccountsPublic() };
   });
+  let teamsPendingAccountId = '';
   ipcMain.handle('rook:connectionsTeamsStart', async (e, payload = {}) => {
     if (mode === ABLITERATED) return { ok: false, line: Connections.RULES.ABL_OFF };
-    const r = await connections.teamsDeviceStart(payload || {});
+    const p = payload && typeof payload === 'object' ? payload : {};
+    teamsPendingAccountId = String(p.accountId || '').trim();
+    const r = teamsPendingAccountId && teamsPendingAccountId !== 'teams:legacy'
+      ? await connections.withAccount('teams', teamsPendingAccountId, () => connections.teamsDeviceStart(p))
+      : await connections.teamsDeviceStart(p);
     return { ...r, state: connectionsStore.state() };
   });
   ipcMain.handle('rook:connectionsTeamsPoll', async (e, payload = {}) => {
     if (mode === ABLITERATED) return { ok: false, line: Connections.RULES.ABL_OFF };
-    const r = await connections.teamsDevicePoll(payload || {});
-    return { ...r, state: connectionsStore.state() };
+    const p = payload && typeof payload === 'object' ? payload : {};
+    const accountId = String(p.accountId || teamsPendingAccountId || '').trim();
+    const label = String(p.label || '').trim();
+    const address = String(p.address || '').trim();
+    const r = accountId && accountId !== 'teams:legacy'
+      ? await connections.withAccount('teams', accountId, () => connections.teamsDevicePoll(p))
+      : await connections.teamsDevicePoll(p);
+    if (r && r.ok) {
+      teamsPendingAccountId = '';
+      const meta = connectorAccountAddMeta('teams', { id: accountId || undefined, label: label || address || r.account || 'Microsoft Teams', address: address || r.account || label || 'Microsoft account', signedIn: true });
+      if (meta.ok) saveConnectorAccountsRaw(meta.state);
+    }
+    return { ...r, state: connectionsStore.state(), accounts: r && r.ok ? connectorAccountsPublic() : undefined };
   });
   ipcMain.handle('rook:connectionsTest', async (e, { service } = {}) => {
     if (mode === ABLITERATED) return { ok: false, line: Connections.RULES.ABL_OFF };
@@ -3204,10 +3351,15 @@ function registerIpc() {
     const svc = String(service || '');
     const r = connectionsStore.clear(svc);
     if (!r.ok) return { ok: false, line: r.error || 'Could not disconnect.', error: r.error || 'Could not disconnect.' };
+    if (ConnectorAccounts.KEYS.includes(svc)) {
+      const cur = connectorAccountsRaw();
+      cur[svc] = { accounts: [], updatedAt: Date.now() };
+      saveConnectorAccountsRaw(cur);
+    }
     const line = svc === 'slack' ? 'Slack disconnected. The saved token was removed.'
       : svc === 'teams' ? 'Teams disconnected. The saved Microsoft sign-in was removed.'
       : svc === 'x' ? 'X disconnected. The saved keys were removed.' : 'Disconnected.';
-    return { ok: true, line, state: connectionsStore.state() };
+    return { ok: true, line, state: connectionsStore.state(), accounts: connectorAccountsPublic() };
   });
   ipcMain.handle('rook:videoJobs', () => {
     if (mode === ABLITERATED) return { ok: true, off: true, items: [], line: Video.RULES.ABL_OFF };
@@ -3787,9 +3939,11 @@ function registerIpc() {
     return { ...r, control: controlService.uiState() };
   });
 
-  ipcMain.handle('rook:githubSignIn', async () => {
+  ipcMain.handle('rook:githubSignIn', async (e, payload = {}) => {
     if (mode === ABLITERATED) return { ok: false, error: 'Sync is off in Abliterated mode.' };
-    if (syncService.signedIn()) {
+    const p = payload && typeof payload === 'object' ? payload : {};
+    const wantedAccountId = String(p.accountId || '').trim();
+    if (syncService.signedIn() && !wantedAccountId) {
       await syncService.pull();
       return { ok: true, login: syncService.login(), sync: syncService.status() };
     }
@@ -3803,9 +3957,16 @@ function registerIpc() {
     });
     if (result.ok) {
       await syncService.pull();
+      const login = String(auth.login() || result.login || 'GitHub').trim();
+      const meta = connectorAccountAddMeta('github', { id: wantedAccountId || undefined, label: p.label || login, address: '@' + login, signedIn: true });
+      if (meta.ok) {
+        let st = meta.state;
+        for (const a of st.github.accounts) st = ConnectorAccounts.setSignedIn(st, 'github', a.id, a.id === meta.account.id, Date.now()).state || st;
+        saveConnectorAccountsRaw(st);
+      }
       sendEvent({ type: 'sync', chat: mode === NORMAL ? displayItems() : [], handoffs: mode === NORMAL ? syncService.delegationRecords() : [], sync: syncService.status() });
     }
-    return { ...result, sync: syncService.status() };
+    return { ...result, sync: syncService.status(), accounts: result.ok ? connectorAccountsPublic() : undefined };
   });
 
   ipcMain.handle('rook:settings', () => ({ ...state(), memoryPath: path.join(appDataDir(), 'memory.json') }));

@@ -18,6 +18,7 @@ const Vault = require('./vault');
 const Bookings = require('./bookings');
 const Connections = require('./connections');
 const BotPeer = require('./bot-peer');
+const ConnectorAccounts = require('./connector-accounts');
 
 const TOOL_NAMES = ['open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'make_video', 'delegate_to_bot', 'join_delegations', 'peer_bot', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
 const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL, Permissions.VAULT_USE_TOOL, Bookings.BookingRules.BOOKING_TOOL, Bookings.BookingRules.PAYMENT_TOOL, ...Connections.TOOL_NAMES])];
@@ -138,7 +139,7 @@ async function rewriteEditPrompt(instruction, sourceBytes, mime, { keys = null, 
 }
 
 class ToolRunner {
-  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, videoStart = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, connections = null, vault = null, payment = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null, peer = null }) {
+  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, videoStart = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, connections = null, vault = null, payment = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null, peer = null, userRequest = '', chatKey = 'chat', accountMemory = null }) {
     this.memory = memory;
     this.files = files;
     this.readers = readers;
@@ -164,6 +165,9 @@ class ToolRunner {
     this.lrw = lrw;
     this.ownEmail = ownEmail;
     this.connections = connections;
+    this.userRequest = String(userRequest || '');
+    this.chatKey = String(chatKey || 'chat');
+    this.accountMemory = accountMemory;
     this.approve = approve;
     this.openDemo = openDemo;
     this.vault = vault;
@@ -485,6 +489,24 @@ class ToolRunner {
       if (Connections.TOOL_NAMES.includes(name)) {
         if (!this.connections) return { text: 'Connections are not available here. Open Settings > Connections.', ok: false };
         const incognito = !!(this.memory && typeof this.memory.isIncognito === 'function' && this.memory.isIncognito());
+        const connector = name.startsWith('slack_') ? 'slack' : name.startsWith('teams_') ? 'teams' : name.startsWith('x_') ? 'x' : '';
+        let state = null;
+        if (this.memory && typeof this.memory.connectorAccounts === 'function') state = this.memory.connectorAccounts();
+        // Legacy path: no account list stored yet (tests and old installs before migration).
+        if (connector && state && ConnectorAccounts.accountsFor(state, connector).length > 0) {
+          const picked = ConnectorAccounts.pickAccount(state, connector, {
+            userText: this.userRequest, chatKey: this.chatKey, memory: this.accountMemory, incognito, allowAnswer: true,
+          });
+          if (incognito) return { text: picked.line || ConnectorAccounts.ABL_OFF, ok: false };
+          if (picked.status === 'ask') return { text: picked.question, ok: false, needsAccount: true, connector };
+          if (picked.status === 'none') return { text: picked.line || 'That connector is not connected.', ok: false };
+          const res = await this.connections.runTool(name, a, { approve: typeof this.approve === 'function' ? this.approve : null, incognito, accountId: picked.account.id });
+          if (res && typeof res.text === 'string' && res.ok && !res.text.startsWith('Error')) {
+            const line = ConnectorAccounts.sourceLine(connector, picked.account);
+            res.text = line + '\n' + res.text;
+          }
+          return res;
+        }
         return await this.connections.runTool(name, a, { approve: typeof this.approve === 'function' ? this.approve : null, incognito });
       }
       if (name === Bookings.BookingRules.BOOKING_TOOL) {

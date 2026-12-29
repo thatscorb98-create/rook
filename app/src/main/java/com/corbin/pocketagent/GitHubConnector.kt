@@ -186,6 +186,56 @@ class PrefsGitHubStore(context: Context) : GitHubTokenStore {
     override fun scopes(): String = prefs.getString("scopes", "") ?: ""
 }
 
+/** Piece 79: per-login GitHub tokens on this device. Legacy single token stays untouched. */
+object GitHubAccountVault {
+    private fun prefs(context: Context): SharedPreferences =
+        context.applicationContext.getSharedPreferences("rook_github", Context.MODE_PRIVATE)
+
+    private fun key(handle: String, field: String): String = "acct.${handle.trim().lowercase()}.$field"
+
+    fun save(context: Context, handle: String, token: String, scopes: String = "") {
+        val h = handle.trim().lowercase()
+        if (h.isEmpty() || token.isBlank()) return
+        prefs(context).edit()
+            .putString(key(h, "token"), token)
+            .putString(key(h, "login"), handle.trim())
+            .putString(key(h, "scopes"), scopes)
+            .apply()
+    }
+
+    fun token(context: Context, handle: String): String? {
+        val h = handle.trim().lowercase()
+        if (h.isEmpty()) return null
+        val p = prefs(context)
+        val t = p.getString(key(h, "token"), "").orEmpty()
+        if (t.isNotBlank()) return t
+        val legacyLogin = p.getString("login", "").orEmpty()
+        val legacyToken = p.getString("token", "").orEmpty()
+        if (legacyToken.isNotBlank() && legacyLogin.lowercase() == h) return legacyToken
+        return null
+    }
+
+    fun remove(context: Context, handle: String) {
+        val h = handle.trim().lowercase()
+        if (h.isEmpty()) return
+        val ed = prefs(context).edit()
+        for (f in listOf("token", "login", "scopes")) ed.remove(key(h, f))
+        ed.apply()
+    }
+
+    fun signedInHandles(context: Context): Set<String> {
+        val p = prefs(context)
+        val out = LinkedHashSet<String>()
+        val legacyLogin = p.getString("login", "").orEmpty()
+        if (legacyLogin.isNotBlank() && p.getString("token", "").orEmpty().isNotBlank()) out.add(legacyLogin.lowercase())
+        for (k in p.all.keys) if (k.startsWith("acct.") && k.endsWith(".token")) {
+            val h = k.removePrefix("acct.").removeSuffix(".token")
+            if (h.isNotBlank() && p.getString(k, "").orEmpty().isNotBlank()) out.add(h.lowercase())
+        }
+        return out
+    }
+}
+
 /** Encrypted storage for the waiting device-flow session so it survives activity recreation and process death. */
 interface GitHubWaitStore {
     fun save(code: DeviceCode, nextPollAt: Long)

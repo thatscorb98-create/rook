@@ -292,18 +292,50 @@ object GoogleAuth {
         p.edit().putString(K_CLIENT_ID, clientId.trim()).putString(K_CLIENT_SECRET, clientSecret.trim()).apply()
     }
 
-    fun status(context: Context): Status {
+    private fun acctKey(email: String, field: String): String = "acct.${email.trim().lowercase()}.$field"
+
+    /** All Google accounts that hold a token on this phone. The legacy single account is kept first. */
+    fun accountEmails(context: Context): List<String> {
+        val p = prefs(context) ?: return emptyList()
+        val out = LinkedHashSet<String>()
+        val legacyEmail = p.getString(K_EMAIL, "").orEmpty().trim()
+        val legacyConnected = p.getString(K_ACCESS, "").orEmpty().isNotEmpty() || p.getString(K_REFRESH, "").orEmpty().isNotEmpty()
+        if (legacyConnected && legacyEmail.isNotEmpty()) out.add(legacyEmail)
+        for (k in p.all.keys) {
+            if (k.startsWith("acct.") && k.endsWith(".access")) {
+                val email = k.removePrefix("acct.").removeSuffix(".access").trim()
+                if (email.isNotEmpty() && (p.getString(k, "").orEmpty().isNotEmpty() || p.getString(acctKey(email, "refresh"), "").orEmpty().isNotEmpty())) out.add(email)
+            }
+        }
+        return out.toList()
+    }
+
+    private fun slot(context: Context, accountId: String?): String {
+        val p = prefs(context) ?: return ""
+        val wanted = accountId?.trim().orEmpty()
+        if (wanted.isEmpty()) return ""
+        val legacyEmail = p.getString(K_EMAIL, "").orEmpty().trim()
+        if (legacyEmail.equals(wanted, ignoreCase = true)) return ""
+        return wanted.lowercase()
+    }
+
+    fun status(context: Context): Status = statusFor(context, null)
+
+    fun statusFor(context: Context, accountId: String?): Status {
         val p = prefs(context)
-        val scopes = p?.getString(K_SCOPES, "").orEmpty()
-        val access = p?.getString(K_ACCESS, "").orEmpty()
-        val refresh = p?.getString(K_REFRESH, "").orEmpty()
+        val slot = slot(context, accountId)
+        val scopes = if (slot.isEmpty()) p?.getString(K_SCOPES, "").orEmpty() else p?.getString(acctKey(slot, "scopes"), "").orEmpty()
+        val access = if (slot.isEmpty()) p?.getString(K_ACCESS, "").orEmpty() else p?.getString(acctKey(slot, "access"), "").orEmpty()
+        val refresh = if (slot.isEmpty()) p?.getString(K_REFRESH, "").orEmpty() else p?.getString(acctKey(slot, "refresh"), "").orEmpty()
         val hasGmail = GoogleScopes.GMAIL.any { OAuthRules.hasScope(scopes, it) }
         val hasCalendar = OAuthRules.hasScope(scopes, GoogleScopes.CALENDAR_EVENTS)
         val hasDrive = OAuthRules.hasScope(scopes, GoogleScopes.DRIVE)
+        val email = if (slot.isEmpty()) p?.getString(K_EMAIL, "").orEmpty()
+            else accountId?.trim().orEmpty().ifEmpty { p?.getString(acctKey(slot, "email"), "").orEmpty() }
         return Status(
             configured = credentials(context) != null,
             connected = access.isNotEmpty() || refresh.isNotEmpty(),
-            email = p?.getString(K_EMAIL, "").orEmpty(),
+            email = email,
             scopes = scopes,
             hasGmail = hasGmail,
             hasCalendar = hasCalendar,
@@ -311,21 +343,48 @@ object GoogleAuth {
         )
     }
 
-    /** Drops tokens and granted scopes but keeps the OAuth client ID so Corbin can reconnect quickly. */
+    /** Drops tokens and granted scopes for all Google accounts but keeps the OAuth client ID. */
     fun disconnect(context: Context) {
         val p = prefs(context) ?: return
-        p.edit().remove(K_ACCESS).remove(K_REFRESH).remove(K_EXPIRES).remove(K_SCOPES).remove(K_EMAIL).apply()
+        val ed = p.edit().remove(K_ACCESS).remove(K_REFRESH).remove(K_EXPIRES).remove(K_SCOPES).remove(K_EMAIL)
+        for (k in p.all.keys) if (k.startsWith("acct.")) ed.remove(k)
+        ed.apply()
+    }
+
+    /** Drops one Google account only; other accounts keep their tokens. */
+    fun disconnectAccount(context: Context, accountId: String) {
+        val p = prefs(context) ?: return
+        val slot = slot(context, accountId)
+        if (slot.isEmpty()) {
+            p.edit().remove(K_ACCESS).remove(K_REFRESH).remove(K_EXPIRES).remove(K_SCOPES).remove(K_EMAIL).apply()
+        } else {
+            val ed = p.edit()
+            for (field in listOf("access", "refresh", "expires", "scopes", "email")) ed.remove(acctKey(slot, field))
+            ed.apply()
+        }
     }
 
     private fun saveTokens(context: Context, tokens: OAuthRules.Tokens, requested: List<String>, email: String) {
         val p = prefs(context) ?: throw OAuthException("Secure storage is not available on this phone.")
         val granted = OAuthRules.scopesFor((tokens.scope.orEmpty().split(" ")).filter { it.isNotBlank() }, requested)
+        val legacyEmail = p.getString(K_EMAIL, "").orEmpty().trim()
+        val legacyConnected = p.getString(K_ACCESS, "").orEmpty().isNotEmpty() || p.getString(K_REFRESH, "").orEmpty().isNotEmpty()
+        val useLegacy = email.isBlank() || !legacyConnected || legacyEmail.equals(email.trim(), ignoreCase = true)
         val editor = p.edit()
-            .putString(K_ACCESS, tokens.accessToken)
-            .putLong(K_EXPIRES, OAuthRules.expiryFrom(tokens.expiresInSec, System.currentTimeMillis()))
-            .putString(K_SCOPES, granted.joinToString(" "))
-        if (!tokens.refreshToken.isNullOrEmpty()) editor.putString(K_REFRESH, tokens.refreshToken)
-        if (email.isNotBlank()) editor.putString(K_EMAIL, email)
+        if (useLegacy) {
+            editor.putString(K_ACCESS, tokens.accessToken)
+                .putLong(K_EXPIRES, OAuthRules.expiryFrom(tokens.expiresInSec, System.currentTimeMillis()))
+                .putString(K_SCOPES, granted.joinToString(" "))
+            if (!tokens.refreshToken.isNullOrEmpty()) editor.putString(K_REFRESH, tokens.refreshToken)
+            if (email.isNotBlank()) editor.putString(K_EMAIL, email)
+        } else {
+            val slot = email.trim().lowercase()
+            editor.putString(acctKey(slot, "access"), tokens.accessToken)
+                .putLong(acctKey(slot, "expires"), OAuthRules.expiryFrom(tokens.expiresInSec, System.currentTimeMillis()))
+                .putString(acctKey(slot, "scopes"), granted.joinToString(" "))
+                .putString(acctKey(slot, "email"), email.trim())
+            if (!tokens.refreshToken.isNullOrEmpty()) editor.putString(acctKey(slot, "refresh"), tokens.refreshToken)
+        }
         editor.apply()
     }
 
@@ -333,9 +392,19 @@ object GoogleAuth {
      * Returns a valid access token for [requiredScope], refreshing it when needed.
      * Throws OAuthException with a plain message when Google is not connected or lacks the scope.
      */
-    suspend fun accessToken(context: Context, requiredScope: String? = null, http: OAuthHttp = OAuthHttp(), forceRefresh: Boolean = false): String {
+    suspend fun accessToken(context: Context, requiredScope: String? = null, http: OAuthHttp = OAuthHttp(), forceRefresh: Boolean = false): String =
+        accessTokenFor(context, null, requiredScope, http, forceRefresh)
+
+    suspend fun accessTokenFor(
+        context: Context,
+        accountId: String?,
+        requiredScope: String? = null,
+        http: OAuthHttp = OAuthHttp(),
+        forceRefresh: Boolean = false
+    ): String {
         val p = prefs(context) ?: throw OAuthException("Secure storage is not available on this phone, so Google is not connected.")
-        val scopes = p.getString(K_SCOPES, "").orEmpty()
+        val slot = slot(context, accountId)
+        val scopes = if (slot.isEmpty()) p.getString(K_SCOPES, "").orEmpty() else p.getString(acctKey(slot, "scopes"), "").orEmpty()
         if (requiredScope != null && !OAuthRules.hasScope(scopes, requiredScope)) {
             val what = when {
                 requiredScope in GoogleScopes.GMAIL -> "Gmail"
@@ -345,15 +414,15 @@ object GoogleAuth {
             }
             throw OAuthException("$what is not connected yet. Open Tools > Connectors and tap Connect Google.")
         }
-        val access = p.getString(K_ACCESS, "").orEmpty()
-        val expiresAt = p.getLong(K_EXPIRES, 0L)
+        val access = if (slot.isEmpty()) p.getString(K_ACCESS, "").orEmpty() else p.getString(acctKey(slot, "access"), "").orEmpty()
+        val expiresAt = if (slot.isEmpty()) p.getLong(K_EXPIRES, 0L) else p.getLong(acctKey(slot, "expires"), 0L)
         if (!forceRefresh && access.isNotEmpty() && !OAuthRules.isExpired(expiresAt, System.currentTimeMillis())) return access
-        val refresh = p.getString(K_REFRESH, "").orEmpty()
+        val refresh = if (slot.isEmpty()) p.getString(K_REFRESH, "").orEmpty() else p.getString(acctKey(slot, "refresh"), "").orEmpty()
         val creds = credentials(context) ?: throw OAuthException("Google client ID is missing. Open Settings > Google sign-in.")
         if (refresh.isEmpty()) throw OAuthException("Google sign-in expired. Open Tools > Connectors and tap Reconnect.")
         val tokens = http.refresh(creds.clientId, creds.clientSecret, refresh)
         val merged = if (tokens.refreshToken == null) tokens.copy(refreshToken = refresh) else tokens
-        saveTokens(context, merged, scopes.split(" ").filter { it.isNotBlank() }, "")
+        saveTokens(context, merged, scopes.split(" ").filter { it.isNotBlank() }, accountId?.trim().orEmpty())
         return merged.accessToken
     }
 

@@ -505,7 +505,12 @@ class ToolRunner(
     /** Team rules: tools for which this returns true always need an approval card and never auto-approve. */
     private val forceApproval: ((String) -> Boolean)? = null,
     /** Piece 77: peer lookup override for pure tests. Null uses the app database. */
-    private val peerController: BotPeerController? = null
+    private val peerController: BotPeerController? = null,
+    /** Piece 79: current user request text and chat key for the per-connector account picker. */
+    private val userRequest: String = "",
+    private val chatKey: String = "",
+    /** Piece 79: test hook for the account list. Null reads the phone database. */
+    private val accountsProvider: (() -> Map<String, ConnectorAccountList>)? = null
 ) {
     private val preApproved = mutableSetOf<String>()
     private fun permissionNow(): Bot? = permissionBot ?: memory.permissionBot()
@@ -1189,35 +1194,39 @@ class ToolRunner(
                     }
                 }
                 "drive_list" -> {
-                    val r = driveOps.listFolder(a.optString("folder", "").trim())
-                    ToolResult(r, !r.startsWith("Error"))
+                    val (acct, err) = pickConnectorAccount("drive"); if (err != null) return err
+                    val r = driveOps.listFolderFor(acct?.address.orEmpty(), a.optString("folder", "").trim())
+                    ToolResult(withSource("drive", acct, r), !r.startsWith("Error"))
                 }
                 "drive_search" -> {
                     val name = a.optString("name", "").trim()
                     if (name.isEmpty()) ToolResult("Error: drive_search needs a name.", false)
                     else {
-                        val r = driveOps.search(name)
-                        ToolResult(r, !r.startsWith("Error"))
+                        val (acct, err) = pickConnectorAccount("drive"); if (err != null) return err
+                        val r = driveOps.searchFor(acct?.address.orEmpty(), name)
+                        ToolResult(withSource("drive", acct, r), !r.startsWith("Error"))
                     }
                 }
                 "drive_read" -> {
                     val id = a.optString("id", "").trim()
                     if (id.isEmpty()) ToolResult("Error: drive_read needs a file id from drive_list or drive_search.", false)
                     else {
-                        val r = driveOps.readText(id)
-                        ToolResult(r, !r.startsWith("Error"))
+                        val (acct, err) = pickConnectorAccount("drive"); if (err != null) return err
+                        val r = driveOps.readTextFor(acct?.address.orEmpty(), id)
+                        ToolResult(withSource("drive", acct, r), !r.startsWith("Error"))
                     }
                 }
                 "drive_download" -> {
                     val id = a.optString("id", "").trim()
                     if (id.isEmpty()) ToolResult("Error: drive_download needs a file id.", false)
                     else {
+                        val (acct, err) = pickConnectorAccount("drive"); if (err != null) return err
                         try {
-                            val (name, bytes) = driveOps.download(id)
+                            val (name, bytes) = driveOps.downloadFor(acct?.address.orEmpty(), id)
                             val made = files.saveSharedBytes(name, bytes)
                             if (made.ok && made.file != null) {
                                 try { onFileMade?.invoke(made.file) } catch (e: Exception) { }
-                                ToolResult("Saved ${made.file.name} (${bytes.size} bytes) to Rook's Files.", true)
+                                ToolResult(withSource("drive", acct, "Saved ${made.file.name} (${bytes.size} bytes) to Rook's Files."), true)
                             } else ToolResult(made.message, false)
                         } catch (e: Exception) {
                             ToolResult("Error: ${e.message ?: "Could not download that Drive file."}", false)
@@ -1230,16 +1239,18 @@ class ToolRunner(
                     if (file == null) ToolResult("Error: no file named $name in Rook's files folder.", false)
                     else if (memory.isIncognito()) ToolResult("Not uploaded: Abliterated mode never writes to Google Drive.", false)
                     else {
+                        val (acct, err) = pickConnectorAccount("drive"); if (err != null) return err
+                        val label = acct?.let { ConnectorAccounts.display(it) } ?: "Google Drive"
                         val bytes = withContext(Dispatchers.IO) { file.readBytes() }
                         if (bytes.size > 25 * 1024 * 1024) ToolResult("Error: that file is too large to upload (over 25 MB).", false)
                         else {
-                            val req = ApprovalRequest("drive_upload", "Upload a file to Google Drive", file.name, "${bytes.size} bytes", a.toString())
+                            val req = ApprovalRequest("drive_upload", "Upload a file to Google Drive", file.name, "${bytes.size} bytes · $label", a.toString())
                             val gate = requestApproval(req)
-                            val allowed = if (gate != null) gate else isConfirmed(asker("Upload ${file.name} to Google Drive? Reply YES to upload, or NO to cancel."))
+                            val allowed = if (gate != null) gate else isConfirmed(asker("Upload ${file.name} to Google Drive account $label? Reply YES to upload, or NO to cancel."))
                             if (!allowed) ToolResult("Denied: file not uploaded to Google Drive.", false)
                             else {
-                                val r = driveOps.upload(file.name, bytes)
-                                ToolResult(r, !r.startsWith("Error"))
+                                val r = driveOps.uploadFor(acct?.address.orEmpty(), file.name, bytes)
+                                ToolResult(withSource("drive", acct, r), !r.startsWith("Error"))
                             }
                         }
                     }
@@ -1249,13 +1260,15 @@ class ToolRunner(
                     if (name.isEmpty()) ToolResult("Error: drive_create_folder needs a folder name.", false)
                     else if (memory.isIncognito()) ToolResult("Not created: Abliterated mode never writes to Google Drive.", false)
                     else {
-                        val req = ApprovalRequest("drive_create_folder", "Create a Google Drive folder", name, "New folder in My Drive", a.toString())
+                        val (acct, err) = pickConnectorAccount("drive"); if (err != null) return err
+                        val label = acct?.let { ConnectorAccounts.display(it) } ?: "Google Drive"
+                        val req = ApprovalRequest("drive_create_folder", "Create a Google Drive folder", name, "New folder in $label", a.toString())
                         val gate = requestApproval(req)
-                        val allowed = if (gate != null) gate else isConfirmed(asker("Create the Google Drive folder \"$name\"? Reply YES to create, or NO to cancel."))
+                        val allowed = if (gate != null) gate else isConfirmed(asker("Create the Google Drive folder \"$name\" in $label? Reply YES to create, or NO to cancel."))
                         if (!allowed) ToolResult("Denied: Google Drive folder not created.", false)
                         else {
-                            val r = driveOps.createFolder(name)
-                            ToolResult(r, !r.startsWith("Error"))
+                            val r = driveOps.createFolderFor(acct?.address.orEmpty(), name)
+                            ToolResult(withSource("drive", acct, r), !r.startsWith("Error"))
                         }
                     }
                 }
@@ -1263,20 +1276,23 @@ class ToolRunner(
                     val id = a.optString("id", "").trim()
                     if (id.isEmpty()) ToolResult("Error: drive_share_link needs a file id.", false)
                     else {
-                        val r = driveOps.shareLink(id)
-                        ToolResult(r, !r.startsWith("Error"))
+                        val (acct, err) = pickConnectorAccount("drive"); if (err != null) return err
+                        val r = driveOps.shareLinkFor(acct?.address.orEmpty(), id)
+                        ToolResult(withSource("drive", acct, r), !r.startsWith("Error"))
                     }
                 }
                 "gmail_search" -> {
-                    val r = gmailOps.search(a.optString("query", "").trim(), (intArg(a, "max") ?: 8).coerceIn(1, 20))
-                    ToolResult(r, !r.startsWith("Error"))
+                    val (acct, err) = pickConnectorAccount("gmail"); if (err != null) return err
+                    val r = gmailOps.searchFor(acct?.address.orEmpty(), a.optString("query", "").trim(), (intArg(a, "max") ?: 8).coerceIn(1, 20))
+                    ToolResult(withSource("gmail", acct, r), !r.startsWith("Error"))
                 }
                 "gmail_read" -> {
                     val id = a.optString("id", "").trim()
                     if (id.isEmpty()) ToolResult("Error: gmail_read needs a message id from gmail_search.", false)
                     else {
-                        val r = gmailOps.read(id)
-                        ToolResult(r, !r.startsWith("Error"))
+                        val (acct, err) = pickConnectorAccount("gmail"); if (err != null) return err
+                        val r = gmailOps.readFor(acct?.address.orEmpty(), id)
+                        ToolResult(withSource("gmail", acct, r), !r.startsWith("Error"))
                     }
                 }
                 "gmail_send" -> {
@@ -1286,11 +1302,14 @@ class ToolRunner(
                     val bad = GmailRules.validateDraft(to, subject, body)
                     if (bad != null) ToolResult("Error: $bad", false)
                     else {
-                        val preview = GmailRules.draftPreview(to, subject, body)
-                        val req = ApprovalTexts.email(to, subject, body, a.toString())
+                        val (acct, err) = pickConnectorAccount("gmail"); if (err != null) return err
+                        val label = acct?.let { ConnectorAccounts.display(it) } ?: "Gmail"
+                        val preview = GmailRules.draftPreview(to, subject, body) + "\nFrom Gmail account: " + label
+                        val baseReq = ApprovalTexts.email(to, subject, body, a.toString())
+                        val req = baseReq.copy(detail = baseReq.detail + "\nFrom Gmail account: " + label)
                         val decision = decideApproval(req)
                         val gate = decision?.allowed
-                        val allowed = if (gate != null) gate else isConfirmed(asker("Send this email? Reply YES to send, or NO to cancel.\n\n$preview"))
+                        val allowed = if (gate != null) gate else isConfirmed(asker("Send this email from Gmail account $label? Reply YES to send, or NO to cancel.\n\n$preview"))
                         if (!allowed) {
                             val msg = when {
                                 decision?.rule?.isNotBlank() == true -> AutoReviewRules.denyLine(decision.rule, "email not sent.")
@@ -1299,8 +1318,8 @@ class ToolRunner(
                             }
                             ToolResult(msg, false)
                         } else {
-                            val r = gmailOps.send(to, subject, body)
-                            ToolResult(r, !r.startsWith("Error"))
+                            val r = gmailOps.sendFor(acct?.address.orEmpty(), to, subject, body)
+                            ToolResult(withSource("gmail", acct, r), !r.startsWith("Error"))
                         }
                     }
                 }
@@ -1311,8 +1330,9 @@ class ToolRunner(
                     val bad = GmailRules.validateDraft(to, subject, body)
                     if (bad != null) ToolResult("Error: $bad", false)
                     else {
-                        val r = gmailOps.draft(to, subject, body)
-                        ToolResult(r, !r.startsWith("Error"))
+                        val (acct, err) = pickConnectorAccount("gmail"); if (err != null) return err
+                        val r = gmailOps.draftFor(acct?.address.orEmpty(), to, subject, body)
+                        ToolResult(withSource("gmail", acct, r), !r.startsWith("Error"))
                     }
                 }
                 "calendar_list" -> {
@@ -1793,12 +1813,46 @@ class ToolRunner(
     }
 
     /** Runs a read-only GitHub call when a token is saved; otherwise returns one plain line. */
+    private suspend fun pickConnectorAccount(connector: String): Pair<ConnectorAccount?, ToolResult?> {
+        if (incognito()) return null to blockedResult(ConnectorAccounts.ABL_PICKER)
+        val st = try { accountsProvider?.invoke() ?: JobApp.context?.let { ConnectorAccountsService.state(it) } ?: emptyMap() } catch (e: Exception) { emptyMap() }
+        if (st.isEmpty()) return null to null
+        val list = ConnectorAccounts.accountsFor(st, connector)
+        if (list.isEmpty()) return null to ToolResult("${ConnectorAccounts.connectorLabel(connector)} is not connected. Open Options > Connectors and add an account.", false)
+        val key = chatKey.ifBlank { chatLabel }
+        var pick = ConnectorAccounts.pickAccount(st, connector, userRequest, key, false)
+        if (pick.status == "ask") {
+            val answer = try { asker(pick.question) } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+            if (answer.isNullOrBlank()) return null to ToolResult(pick.question, false)
+            pick = ConnectorAccounts.answerAccount(st, connector, answer, key, false)
+            if (pick.status == "ask") return null to ToolResult(pick.question, false)
+        }
+        if (pick.status == "off") return null to blockedResult(pick.line)
+        if (pick.status != "picked" || pick.account == null) return null to ToolResult(pick.line, false)
+        val account = pick.account
+        if (!account.signedIn) return null to ToolResult("${ConnectorAccounts.connectorLabel(connector)} account ${ConnectorAccounts.display(account)} is not signed in on this phone. Open Options > Connectors and tap Sign in.", false)
+        return account to null
+    }
+
+    private fun withSource(connector: String, account: ConnectorAccount?, text: String): String {
+        val line = ConnectorAccounts.sourceLine(connector, account)
+        if (line.isEmpty() || text.startsWith("Error")) return text
+        return line + "\n" + text
+    }
+
     private suspend fun withGitHub(block: suspend (GitHubClient) -> String): ToolResult {
-        val token = GitHubSession.token()
-        if (token.isNullOrBlank()) return ToolResult("GitHub is not connected. Open Tools > Connectors and tap Connect GitHub.", false)
+        val (account, err) = pickConnectorAccount("github")
+        if (err != null) return err
+        val handle = account?.address?.removePrefix("@").orEmpty()
+        val ctx = JobApp.context
+        val token = if (handle.isNotBlank() && ctx != null) GitHubAccountVault.token(ctx, handle) else GitHubSession.token()
+        if (token.isNullOrBlank()) {
+            return if (account != null) ToolResult("GitHub account ${ConnectorAccounts.display(account)} is not signed in on this phone. Open Options > Connectors and tap Sign in.", false)
+            else ToolResult("GitHub is not connected. Open Tools > Connectors and tap Connect GitHub.", false)
+        }
         val r = withContext(kotlinx.coroutines.Dispatchers.IO) { block(GitHubClient(token, base = GitHubSession.apiBase)) }
         val bad = r.startsWith("Error") || r.startsWith("GitHub is unreachable") || r.startsWith("GitHub error") || r.startsWith("GitHub is not connected")
-        return ToolResult(r, !bad)
+        return ToolResult(withSource("github", account, r), !bad)
     }
 
     /** True when Corbin's answer to a confirmation card is a clear yes. */

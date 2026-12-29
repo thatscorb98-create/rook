@@ -4779,7 +4779,9 @@ class MainActivity : AppCompatActivity() {
                     lrwStore = lrwStore,
                     incognito = { store.isIncognito() },
                     locationQuery = locationQuery,
-                    onBlocked = { line -> permissionBlocked(line) }
+                    onBlocked = { line -> permissionBlocked(line) },
+                    userRequest = shownText,
+                    chatKey = "bot-${activeBot.id}-s-${memory.activeSessionId}"
                 )
                 val lrwStartedAt = System.currentTimeMillis()
                 // A research or price question always runs as a real three-helper team.

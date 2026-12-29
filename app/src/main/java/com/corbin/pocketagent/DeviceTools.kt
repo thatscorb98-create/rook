@@ -83,6 +83,11 @@ interface GmailOps {
     suspend fun read(id: String): String
     suspend fun send(to: String, subject: String, body: String): String
     suspend fun draft(to: String, subject: String, body: String): String
+    // Piece 79: account-aware calls. Test fakes keep the old methods and fall back to them.
+    suspend fun searchFor(accountEmail: String, query: String, max: Int): String = search(query, max)
+    suspend fun readFor(accountEmail: String, id: String): String = read(id)
+    suspend fun sendFor(accountEmail: String, to: String, subject: String, body: String): String = send(to, subject, body)
+    suspend fun draftFor(accountEmail: String, to: String, subject: String, body: String): String = draft(to, subject, body)
 }
 
 interface CalendarOps {
@@ -122,34 +127,39 @@ interface VisionOps {
 private fun ctx(): Context? = JobApp.context
 
 object RealGmailOps : GmailOps {
-    private fun client(): GmailClient {
+    private fun client(accountEmail: String = ""): GmailClient {
         val c = ctx() ?: throw GmailException("Gmail is not ready. Open the Rook app and try again.")
-        return GmailClient.forContext(c)
+        return if (accountEmail.isBlank()) GmailClient.forContext(c) else GmailClient.forAccount(c, accountEmail)
     }
 
-    override suspend fun search(query: String, max: Int): String = try {
-        val msgs = client().search(query, max)
+    override suspend fun search(query: String, max: Int): String = searchFor("", query, max)
+    override suspend fun read(id: String): String = readFor("", id)
+    override suspend fun send(to: String, subject: String, body: String): String = sendFor("", to, subject, body)
+    override suspend fun draft(to: String, subject: String, body: String): String = draftFor("", to, subject, body)
+
+    override suspend fun searchFor(accountEmail: String, query: String, max: Int): String = try {
+        val msgs = client(accountEmail).search(query, max)
         if (msgs.isEmpty()) "No Gmail messages matched \"${query.trim()}\"." + (if (query.isBlank()) " Your inbox is empty." else "")
         else "Found ${msgs.size} message(s):\n" + msgs.mapIndexed { i, m -> GmailRules.listLine(i, m) }.joinToString("\n")
     } catch (e: GmailException) {
         "Error: ${e.message}"
     }
 
-    override suspend fun read(id: String): String = try {
-        "Error: gmail_read needs a message id." .let { if (id.isBlank()) it else GmailRules.formatMessageForModel(client().get(id)) }
+    override suspend fun readFor(accountEmail: String, id: String): String = try {
+        "Error: gmail_read needs a message id." .let { if (id.isBlank()) it else GmailRules.formatMessageForModel(client(accountEmail).get(id)) }
     } catch (e: GmailException) {
         "Error: ${e.message}"
     }
 
-    override suspend fun send(to: String, subject: String, body: String): String = try {
-        val sentId = client().send(to, subject, body)
+    override suspend fun sendFor(accountEmail: String, to: String, subject: String, body: String): String = try {
+        val sentId = client(accountEmail).send(to, subject, body)
         "Sent the email to $to." + if (sentId.isNotBlank()) " Gmail message id: $sentId." else ""
     } catch (e: GmailException) {
         "Error: ${e.message}"
     }
 
-    override suspend fun draft(to: String, subject: String, body: String): String = try {
-        val id = client().createDraft(to, subject, body)
+    override suspend fun draftFor(accountEmail: String, to: String, subject: String, body: String): String = try {
+        val id = client(accountEmail).createDraft(to, subject, body)
         "Saved the draft in Gmail (draft id: ${id.ifBlank { "unknown" }}). It was not sent."
     } catch (e: GmailException) {
         "Error: ${e.message}"
