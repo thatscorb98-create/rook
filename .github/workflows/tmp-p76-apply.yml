@@ -1,0 +1,25 @@
+name: tmp-p76-apply
+on:
+  push:
+    paths:
+      - '.github/p76c_10'
+      - '.github/workflows/tmp-p76-apply.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch
+        run: |
+          cat .github/p76c_00 .github/p76c_01 .github/p76c_02 .github/p76c_03 .github/p76c_04 .github/p76c_05 .github/p76c_06 .github/p76c_07 .github/p76c_08 .github/p76c_09 .github/p76c_10 | base64 -d | gunzip > /tmp/p76.patch
+          wc -c /tmp/p76.patch
+          git apply --check /tmp/p76.patch
+          git apply /tmp/p76.patch
+          git rm -q .github/p76c_00 .github/p76c_01 .github/p76c_02 .github/p76c_03 .github/p76c_04 .github/p76c_05 .github/p76c_06 .github/p76c_07 .github/p76c_08 .github/p76c_09 .github/p76c_10 .github/workflows/tmp-p76-apply.yml
+          git config user.name 'thatscorb98-create'
+          git config user.email 'thatscorb98@gmail.com'
+          git add -A
+          git commit -m 'Piece 76: proactive follow-ups on phone and desktop'
+          git push origin HEAD:main
