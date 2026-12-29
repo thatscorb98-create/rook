@@ -1,0 +1,114 @@
+{
+  "ok": true,
+  "checks": {
+    "liveReply": "Two is still checking the shop hours. It is on step 4.\nGoal: Check the shop hours\nWhat it found so far: checking the shop hours",
+    "finishedReply": "Three finished and found 12 shops in Denver with repairs and weekend hours, here is the short version.\nGoal: Find bike shops in Denver\nFinal answer: Found 12 shops in Denver with repairs and weekend hours.",
+    "waitingReply": "Scout is waiting for you. It needs your answer on Send the venue invoice. I won't answer for it.",
+    "waitingDoesNotAnswer": true,
+    "switchOff": {
+      "checked": false,
+      "text": "CoworkersLet other bots see this bot's workOn by default. Off keeps this bot out of reach of the others: they cannot list it or read its runs. A hidden bot stays hidden. Abliterated mode never reads or writes.Saved when you tap Save bot above."
+    },
+    "layoutProblems": [],
+    "modelCalls": [
+      {
+        "last": "What is Two doing",
+        "toolResult": false,
+        "reply": "{\"tool\":\"peer_bot\",\"args\":{\"action\":\"read\",\"bot\":\"Two\"},\"note\":\"checking on Two\"}"
+      },
+      {
+        "last": "TOOL RESULT (peer_bot {\"action\":\"read\",\"bot\":\"Two\"}):\nTwo is still checking the shop hours. It is on step 4.\nGoal: Check the shop hours\nWhat it found so far: checking the shop hours\n\nIf the task is do",
+        "toolResult": true,
+        "reply": "Two is still checking the shop hours. It is on step 4.\nGoal: Check the shop hours\nWhat it found so far: checking the shop hours"
+      },
+      {
+        "last": "What did Three find",
+        "toolResult": false,
+        "reply": "{\"tool\":\"peer_bot\",\"args\":{\"action\":\"read\",\"bot\":\"Three\"},\"note\":\"checking on Three\"}"
+      },
+      {
+        "last": "TOOL RESULT (peer_bot {\"action\":\"read\",\"bot\":\"Three\"}):\nThree finished and found 12 shops in Denver with repairs and weekend hours, here is the short version.\nGoal: Find bike shops in Denver\nFinal ans",
+        "toolResult": true,
+        "reply": "Three finished and found 12 shops in Denver with repairs and weekend hours, here is the short version.\nGoal: Find bike shops in Denver\nFinal answer: Found 12 shops in Denver with repairs and weekend h"
+      },
+      {
+        "last": "What is Scout doing",
+        "toolResult": false,
+        "reply": "{\"tool\":\"peer_bot\",\"args\":{\"action\":\"read\",\"bot\":\"Scout\"},\"note\":\"checking on Scout\"}"
+      },
+      {
+        "last": "TOOL RESULT (peer_bot {\"action\":\"read\",\"bot\":\"Scout\"}):\nScout is waiting for you. It needs your answer on Send the venue invoice. I won't answer for it.\n\nIf the task is done, reply with your plain-tex",
+        "toolResult": true,
+        "reply": "Scout is waiting for you. It needs your answer on Send the venue invoice. I won't answer for it."
+      }
+    ]
+  },
+  "shots": [
+    {
+      "name": "peer-live-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "peer-live-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "peer-finished-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "peer-finished-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "peer-waiting-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "peer-waiting-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "peer-switch-off-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "peer-switch-off-1280x800.png",
+      "w": 1280,
+      "h": 800
+    }
+  ],
+  "info": {
+    "created": [
+      {
+        "ok": true,
+        "id": 2,
+        "name": "Two"
+      },
+      {
+        "ok": true,
+        "id": 3,
+        "name": "Three"
+      },
+      {
+        "ok": true,
+        "id": 4,
+        "name": "Scout"
+      },
+      {
+        "ok": true,
+        "id": 5,
+        "name": "Errand runner"
+      }
+    ],
+    "memoryPath": "/tmp/p77_proof/config/Rook/memory.json"
+  },
+  "layoutProblems": []
+}
