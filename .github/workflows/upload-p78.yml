@@ -1,0 +1,31 @@
+name: upload-p78
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  upload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pocket-agent-apk
+          run-id: 52468915367
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: out/android
+      - uses: actions/download-artifact@v4
+        with:
+          name: rook-desktop-windows
+          run-id: 52468915749
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: out/desktop
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -x
+          find out -type f -printf '%p %s\n'
+          EXE="$(find out/desktop -name 'Rook-Setup-*.exe' -type f | head -1)"
+          ZIP="$(find out/desktop -name 'Rook-*-win.zip' -type f | head -1)"
+          gh release upload v1.74.0 out/android/pocket-agent.apk --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload desktop-v0.58.0 "$EXE" "$ZIP" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release view v1.74.0 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | {name, size}'
+          gh release view desktop-v0.58.0 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | {name, size}'
