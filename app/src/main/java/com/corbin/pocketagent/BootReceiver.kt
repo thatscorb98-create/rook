@@ -78,6 +78,7 @@ class BootReceiver : BroadcastReceiver() {
                     RunQueueRecovery.resetForTests()
                     if (!ModePrefs.isAbliterated(app)) db.resetInterruptedDelivery()
                     RunQueueRules.recover(db, System.currentTimeMillis()) { r -> RunWorker.enqueue(app, r.id) }
+                    ProofSeed.keepLiveRun(db)
                     Log.i("RookRun", "BOOT recovered background runs")
                 } catch (e: Exception) {
                     Log.i("RookRun", "BOOT run recovery failed: ${e.message}")

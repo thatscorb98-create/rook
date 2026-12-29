@@ -92,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
         joined = " ".join(user_texts).lower()
         peer_q = None
         for phrase in ("what is two doing", "what did three find", "what is scout doing"):
-            if phrase in low:
+            if phrase in joined:
                 peer_q = phrase
         if "tool result" in low and peer_q:
             content = final(peer_result(last) or "I checked on the other bot.")
