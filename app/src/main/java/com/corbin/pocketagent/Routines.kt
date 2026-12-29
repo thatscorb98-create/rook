@@ -678,3 +678,282 @@ object SuggestionRules {
 }
 
 private fun RoutineStore.fileNamesKnown(since: Long): List<String> = if (this is MemoryDb) fileNamesOpenedSince(since) else emptyList()
+
+// =====================================================================================
+// Piece 87: teach by recording. A taught routine is a fixed ordered list of tool steps,
+// saved in its bot and channel. It does not understand the job; replay follows the list.
+// =====================================================================================
+
+data class RoutineStep(
+    val id: String,
+    val tool: String,
+    val args: JSONObject = JSONObject(),
+    val result: String = "",
+    val line: String = "",
+    val ask: JSONObject = JSONObject()
+) {
+    fun copyDeep(): RoutineStep = RoutineStep(
+        id = id, tool = tool,
+        args = JSONObject(args.toString()),
+        result = result, line = line,
+        ask = JSONObject(ask.toString())
+    )
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id); put("tool", tool); put("args", JSONObject(args.toString()))
+        put("result", result); put("line", line); put("ask", JSONObject(ask.toString()))
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject?): RoutineStep? {
+            if (o == null) return null
+            val tool = o.optString("tool", "").trim()
+            if (tool.isBlank()) return null
+            val args = o.optJSONObject("args") ?: JSONObject()
+            val ask = o.optJSONObject("ask") ?: JSONObject()
+            return RoutineStep(
+                id = o.optString("id", "").trim(), tool = tool,
+                args = JSONObject(args.toString()), result = o.optString("result", ""),
+                line = o.optString("line", ""), ask = JSONObject(ask.toString())
+            )
+        }
+    }
+}
+
+data class TaughtRoutine(
+    val id: Long,
+    val name: String,
+    val description: String = "",
+    val botId: Long = BotRules.ROOK_ID,
+    val channelId: Long = ChannelRules.DEFAULT_ID,
+    val steps: List<RoutineStep> = emptyList(),
+    val createdAt: Long = 0L,
+    val updatedAt: Long = 0L
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id); put("name", name); put("description", description)
+        put("botId", botId); put("channelId", channelId)
+        put("steps", org.json.JSONArray().apply { for (s in steps) put(s.toJson()) })
+        put("createdAt", createdAt); put("updatedAt", updatedAt)
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): TaughtRoutine? {
+            val name = o.optString("name", "").trim()
+            if (name.isBlank()) return null
+            val arr = o.optJSONArray("steps") ?: org.json.JSONArray()
+            val steps = mutableListOf<RoutineStep>()
+            for (i in 0 until arr.length()) RoutineStep.fromJson(arr.optJSONObject(i))?.let { steps.add(it) }
+            return TaughtRoutine(
+                id = o.optLong("id", 0L), name = name, description = o.optString("description", "").trim(),
+                botId = o.optLong("botId", BotRules.ROOK_ID).takeIf { it > 0L } ?: BotRules.ROOK_ID,
+                channelId = o.optLong("channelId", ChannelRules.DEFAULT_ID).takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID,
+                steps = steps, createdAt = o.optLong("createdAt", 0L), updatedAt = o.optLong("updatedAt", 0L)
+            )
+        }
+    }
+}
+
+object TaughtRoutineRules {
+    const val LIMIT_LINE = "A recorded routine is a fixed list of steps with fixed inputs. It does not understand the job. Change a value here before a run, or mark an input as asked-for at run time."
+    const val APPROVAL_LINE = "Payments, sends, deletes, posts, uploads, writes, commands and any action that changes something always need a fresh approval on replay."
+    const val ABL_OFF = "Routines are off in Abliterated mode. Nothing is read or written."
+    const val MAX_STEPS = 40
+    const val MAX_RESULT = 600
+
+    fun cleanLine(raw: String): String {
+        var s = raw.replace(Regex("\\s+"), " ").trim()
+        if (s.isEmpty()) return "running the step"
+        if (s.length > 90) s = s.take(89).trimEnd() + "…"
+        return s.replaceFirstChar { it.lowercase(Locale.US) }
+    }
+
+    fun stepLine(index: Int, total: Int, step: RoutineStep): String =
+        "step $index of $total: ${cleanLine(step.line)}"
+
+    fun approvalMessage(index: Int, total: Int, step: RoutineStep): String =
+        "Replay stopped at step $index of $total: ${cleanLine(step.line)} always needs a fresh approval. Nothing was done."
+
+    fun failureMessage(index: Int, total: Int, step: RoutineStep, result: String): String {
+        val why = StepRules.resultLine(step.tool, false, "Error: " + result.lineSequence().firstOrNull().orEmpty().removePrefix("Error:").trim())
+            .ifBlank { "That step failed." }
+        return "Replay stopped at step $index of $total: ${cleanLine(step.line)} failed. $why"
+    }
+
+    fun missingInputMessage(index: Int, total: Int, step: RoutineStep, key: String): String {
+        val prompt = step.ask.optString(key, "").trim().ifBlank { key }
+        return "Replay stopped at step $index of $total: ${cleanLine(step.line)} needs a value for $prompt. Open Routines and enter it, then run the routine again."
+    }
+
+    /** Only clearly read-only tools may run on replay. Everything else needs a fresh approval. */
+    fun isReadOnlyTool(tool: String): Boolean {
+        val t = tool.trim().lowercase(Locale.US)
+        if (t in setOf("web_search", "recall", "open_url", "open_file", "describe_screen", "which_machine", "peer_bot", "read_inbox", "plan_run", "use_skill")) return true
+        return t.startsWith("list_") || t.startsWith("read_") || t.startsWith("get_") || t.startsWith("search") ||
+            t.startsWith("check_") || t.startsWith("find_") || t.startsWith("lookup_")
+    }
+
+    fun needsFreshApproval(tool: String): Boolean = !isReadOnlyTool(tool)
+
+    fun newStep(call: ToolCall, result: String, index: Int): RoutineStep = RoutineStep(
+        id = "s$index", tool = call.name, args = JSONObject(call.args.toString()),
+        result = result.replace(Regex("\\s+"), " ").trim().take(MAX_RESULT),
+        line = cleanLine(StepRules.label(call)), ask = JSONObject()
+    )
+
+    fun validate(name: String, description: String, steps: List<RoutineStep>): String? {
+        if (name.trim().isEmpty()) return "A routine needs a name."
+        if (name.trim().length > 60) return "Keep the routine name to 60 letters or less."
+        if (description.trim().isEmpty()) return "Add one short line that says what this routine does."
+        if (description.trim().length > 140) return "Keep the description to 140 letters or less."
+        if (steps.isEmpty()) return "Record at least one step first."
+        if (steps.size > MAX_STEPS) return "A routine can hold at most $MAX_STEPS steps."
+        if (steps.any { it.tool.isBlank() }) return "Every step needs a tool."
+        return null
+    }
+
+    fun normalize(routine: TaughtRoutine): TaughtRoutine {
+        val seen = HashSet<String>()
+        val steps = routine.steps.mapIndexedNotNull { i, s ->
+            if (s.tool.isBlank()) null
+            else {
+                var id = s.id.trim().ifBlank { "s${i + 1}" }
+                while (!seen.add(id)) id = "s${i + 1}_${seen.size}"
+                s.copy(id = id)
+            }
+        }
+        return routine.copy(name = routine.name.trim().take(60), description = routine.description.trim().take(140), steps = steps)
+    }
+
+    fun editStepArgs(step: RoutineStep, args: JSONObject): RoutineStep =
+        step.copy(args = JSONObject(args.toString()))
+
+    fun editStep(step: RoutineStep, newLine: String, newAsk: JSONObject): RoutineStep =
+        step.copy(line = cleanLine(newLine), ask = JSONObject(newAsk.toString()))
+
+    fun setAsk(step: RoutineStep, key: String, prompt: String): RoutineStep {
+        val ask = JSONObject(step.ask.toString())
+        if (prompt.trim().isEmpty()) ask.remove(key) else ask.put(key, prompt.trim().take(80))
+        return step.copy(ask = ask)
+    }
+
+    fun deleteStep(steps: List<RoutineStep>, stepId: String): List<RoutineStep> =
+        steps.filter { it.id != stepId }
+
+    fun moveStep(steps: List<RoutineStep>, stepId: String, delta: Int): List<RoutineStep> {
+        val list = steps.toMutableList()
+        val i = list.indexOfFirst { it.id == stepId }
+        if (i < 0) return list
+        val j = (i + delta).coerceIn(0, list.size - 1)
+        if (i == j) return list
+        val item = list.removeAt(i)
+        list.add(j, item)
+        return list
+    }
+
+    fun argsWithAsk(step: RoutineStep): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        val keys = step.args.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            out[k] = step.args.optString(k, "")
+        }
+        return out
+    }
+
+    fun missingInputs(step: RoutineStep, inputs: Map<String, String>): List<Pair<String, String>> {
+        val out = mutableListOf<Pair<String, String>>()
+        val keys = step.ask.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            if (inputs[k].orEmpty().isBlank()) out.add(k to step.ask.optString(k, k))
+        }
+        return out
+    }
+
+    fun resolveArgs(step: RoutineStep, inputs: Map<String, String>): JSONObject {
+        val args = JSONObject(step.args.toString())
+        val keys = step.ask.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val v = inputs[k].orEmpty()
+            if (v.isNotBlank()) args.put(k, v)
+        }
+        return args
+    }
+
+    fun channelRoutines(all: List<TaughtRoutine>, botId: Long, channelId: Long): List<TaughtRoutine> =
+        all.filter { it.botId == botId && it.channelId == channelId }.sortedWith(compareByDescending<TaughtRoutine> { it.updatedAt }.thenByDescending { it.id })
+
+    private val PHRASES = listOf(
+        "do the thing i showed you", "do the thing i showed", "do the thing you showed me",
+        "run the routine", "run my routine", "do my routine", "do the routine"
+    )
+
+    fun matchesRequest(text: String, all: List<TaughtRoutine>, botId: Long, channelId: Long): List<TaughtRoutine> {
+        val routines = channelRoutines(all, botId, channelId)
+        if (routines.isEmpty()) return emptyList()
+        val low = text.lowercase(Locale.US).replace(Regex("\\s+"), " ").trim()
+        if (low.isBlank()) return emptyList()
+        val named = routines.filter { low.contains(it.name.lowercase(Locale.US)) }
+        if (named.isNotEmpty()) return named
+        if (PHRASES.any { low == it || low.contains(it) }) return routines
+        return emptyList()
+    }
+
+    fun findAskedRoutine(text: String, all: List<TaughtRoutine>, botId: Long, channelId: Long): TaughtRoutine? {
+        val m = matchesRequest(text, all, botId, channelId)
+        return m.singleOrNull()
+    }
+}
+
+data class RoutineReplayResult(
+    val ok: Boolean,
+    val lines: List<String>,
+    val message: String,
+    val stoppedAt: Int = 0,
+    val needsApproval: Boolean = false
+)
+
+object RoutineReplay {
+    /** Runs the fixed steps in order through the app's own ToolRunner. Stops on missing input, approval or failure. */
+    suspend fun run(
+        routine: TaughtRoutine,
+        steps: List<RoutineStep> = routine.steps,
+        inputs: Map<String, String> = emptyMap(),
+        tools: ToolRunner,
+        onLine: (String) -> Unit = {}
+    ): RoutineReplayResult {
+        val list = steps.map { it.copyDeep() }
+        if (list.isEmpty()) return RoutineReplayResult(false, emptyList(), "Routine \"${routine.name}\" has no steps to run.")
+        val lines = mutableListOf<String>()
+        for ((idx, step) in list.withIndex()) {
+            val i = idx + 1; val total = list.size
+            val line = TaughtRoutineRules.stepLine(i, total, step)
+            lines.add(line)
+            try { onLine(line) } catch (e: Exception) { }
+            val missing = TaughtRoutineRules.missingInputs(step, inputs)
+            if (missing.isNotEmpty()) {
+                val msg = TaughtRoutineRules.missingInputMessage(i, total, step, missing.first().first)
+                return RoutineReplayResult(false, lines, msg, i, false)
+            }
+            if (TaughtRoutineRules.needsFreshApproval(step.tool)) {
+                val msg = TaughtRoutineRules.approvalMessage(i, total, step)
+                return RoutineReplayResult(false, lines, msg, i, true)
+            }
+            val args = TaughtRoutineRules.resolveArgs(step, inputs)
+            val res = try {
+                tools.run(ToolCall(step.tool, args))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                ToolResult("Error: " + (e.message ?: "the step failed"), false)
+            }
+            if (!res.ok) {
+                val msg = TaughtRoutineRules.failureMessage(i, total, step, res.text)
+                return RoutineReplayResult(false, lines, msg, i, false)
+            }
+        }
+        return RoutineReplayResult(true, lines, "Ran ${list.size} step(s) from \"${routine.name}\". Done.")
+    }
+}

@@ -2,6 +2,14 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.82.0 / desktop 0.66.0 (Piece 87) - teach by recording: save a real job as a routine and replay it
+
+- A Record button sits in chat on desktop and phone. While recording, every action Rook takes is written to a draft step: the tool, its inputs, what it gave back and one short plain line of what the step did in Rook's words. Stop and save stores the routine with a name, one-line description, bot, channel and ordered steps.
+- The Routines screen shows saved routines for the current bot and channel. Every step can be read, its inputs edited, its plain line changed, steps deleted or reordered, and an input marked as asked-for at run time with a prompt. The screen states plainly that a recorded routine is a fixed list of steps with fixed inputs and does not understand the job.
+- Replay runs the steps in order with plain chat lines such as step 2 of 5: opening the file. A missing asked-for value or a failed step stops with a plain line. Payments, sends, deletes, posts, uploads, writes, commands and any other action that changes the world always stop before running and need a fresh approval; replay never repeats them on its own.
+- Routines use the existing memory storage and sync with a new routines sync kind, and respect the channel fence: a routine made in one channel is not offered in another. Phone DB 38 adds the taught_routines table; desktop memory schema 20 adds taughtRoutines.
+- Proof: real recorded Gemini job, saved, replayed before and after an edit, real missing-input and approval stops, channel fence check, desktop screenshots at 1280x800 and 390x800, real Android emulator screenshots at about 390 dp wide, plus desktop and Android unit tests. Phone 1.82.0 (versionCode 107), desktop 0.66.0.
+
 ## 1.81.0 / desktop 0.65.0 (Piece 85) - channels: separate places so one topic never mixes with another
 
 - A channel is a named place for one subject such as Rook build, Court case or Finances. Each channel has its own chats, memory facts and tasks, about text, draft cards, follow-ups, alarms, timers and scheduled jobs. A row created in one channel never shows up in another.

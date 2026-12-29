@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "off": false,
+  "bot": {
+    "id": 1,
+    "name": "Rook",
+    "job": "Primary bot. Runs chat, memory, files and tools.",
+    "archived": false,
+    "model": "",
+    "allowedModels": "",
+    "allowedProviders": ""
+  },
+  "channel": {
+    "id": 2,
+    "name": "Court case",
+    "about": "Only the contract and the hearing dates."
+  },
+  "routines": []
+}

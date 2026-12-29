@@ -231,7 +231,7 @@ class Piece82Test {
         val db = File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
         val gradle = File("build.gradle.kts").canRead().toString()
         val appGradle = File("app/build.gradle.kts").let { if (it.exists()) it else File("build.gradle.kts") }.readText()
-        assertTrue(db.contains("private const val VERSION = 37"))
+        assertTrue(db.contains("private const val VERSION = 38"))
         assertTrue(db.contains("if (oldVersion < 35)"))
         assertTrue(db.contains("CREATE TABLE IF NOT EXISTS machines"))
         assertTrue(db.contains("ALTER TABLE run_queue ADD COLUMN machine_id TEXT NOT NULL DEFAULT ''"))
@@ -245,8 +245,8 @@ class Piece82Test {
         for (col in listOf("bot_id", "bot_name", "prompt", "started_at", "step", "last_note", "status", "result", "finished_at", "notified", "delivered", "away", "source", "action_log", "kind", "video_json")) {
             assertTrue("old column $col kept", db.contains(col + " "))
         }
-        assertTrue(appGradle.contains("versionCode = 106"))
-        assertTrue(appGradle.contains("versionName = \"1.81.0\""))
+        assertTrue(appGradle.contains("versionCode = 107"))
+        assertTrue(appGradle.contains("versionName = \"1.82.0\""))
         // An old job with only the default "this" machine resolves to this phone, not a lost blank row.
         val oldRun = RunRecord(1, 1, "Rook", "old job", now, 0, "", RunQueueStatus.DONE, "done", now, false, false, false, "chat")
         val normalized = oldRun.copy(machineId = oldRun.machineId.ifBlank { "this" })

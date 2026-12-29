@@ -121,7 +121,7 @@ class Piece69Test {
     fun phoneStorageAndUiWiringCarryVideoJobFields() {
         val root = File("src/main/java/com/corbin/pocketagent")
         val db = File(root, "MemoryDb.kt").readText()
-        assertTrue(db.contains("private const val VERSION = 37"))
+        assertTrue(db.contains("private const val VERSION = 38"))
         assertTrue(db.contains("video_json"))
         assertTrue(db.contains("kind TEXT NOT NULL DEFAULT 'run'"))
         assertTrue(db.contains("addVideoRun"))
@@ -149,7 +149,7 @@ class Piece69Test {
         assertTrue(notes.contains("1.62.0"))
         assertTrue(notes.contains("video provider"))
         val gradle = File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: File("app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 106"))
-        assertTrue(gradle.contains("versionName = \"1.81.0\""))
+        assertTrue(gradle.contains("versionCode = 107"))
+        assertTrue(gradle.contains("versionName = \"1.82.0\""))
     }
 }

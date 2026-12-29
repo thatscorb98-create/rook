@@ -1,0 +1,15 @@
+DESKTOP PROOF OK shots=6 layoutProblems=0
+[1798576640565] [14048:1229/203720.564731:ERROR:bus.cc(407)] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[1798576640751] [14048:1229/203720.751380:ERROR:bus.cc(407)] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[1798576640751] [14048:1229/203720.751497:ERROR:bus.cc(407)] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+[1798576640752] [14048:1229/203720.752080:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798576640752] [14048:1229/203720.752266:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798576640752] [14048:1229/203720.752275:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798576640752] [14048:1229/203720.752282:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798576640752] [14048:1229/203720.752287:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798576640756] DevTools listening on ws://127.0.0.1:9687/devtools/browser/5d996347-e459-4f92-baef-41e82dcfb3ad
+[1798576640760] [14048:1229/203720.760711:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798576640761] (electron:14048): GLib-GIO-CRITICAL **: 20:37:20.761: g_settings_schema_source_lookup: assertion 'source != NULL' failed
+[1798576640773] [14048:1229/203720.772485:ERROR:bus.cc(407)] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+[1798576640858] [14048:1229/203720.858826:ERROR:object_proxy.cc(576)] Failed to call method: org.freedesktop.DBus.NameHasOwner: object_path= /org/freedesktop/DBus: unknown error type: 
+[1798576648084] electron exit code=0 signal=

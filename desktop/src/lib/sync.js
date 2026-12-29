@@ -17,11 +17,12 @@ const ConnectorAccounts = require('./connector-accounts');
 const Drafts = require('./drafts');
 const Machines = require('./machines');
 const Handoffs = require('./handoffs');
+const Routines = require('./routines');
 
 const SyncRules = {
   REPO_NAME: 'pocket-agent-sync',
   REMOTE_DIR: 'store',
-  KINDS: ['chats', 'messages', 'memory', 'bots', 'skills', 'tasks', 'files', 'library', 'rules', 'providers', 'groups', 'drafts', 'machines', 'handoffs'],
+  KINDS: ['chats', 'messages', 'memory', 'bots', 'skills', 'tasks', 'files', 'library', 'rules', 'providers', 'groups', 'drafts', 'machines', 'handoffs', 'routines'],
   CHECKIN_RECORD_ID: 'settings-checkin',
   INTERVAL_MS: 60000,
   RETRY_MS: 15000,
@@ -495,6 +496,24 @@ class DesktopMirror {
           this.upsert(records, kind, recId, { botId: num(r.botId) || ROOK_ID, name: String(r.name || ''), whenToUse: String(r.whenToUse || ''), steps: String(r.steps || ''), createdAt: num(r.createdAt), updatedAt: num(r.updatedAt) }, r.updatedAt, now);
         }
         this.sweep(records, kind, ids, present, now);
+      } else if (kind === 'routines') {
+        const rows = Array.isArray(db.taughtRoutines) ? db.taughtRoutines : [];
+        const present = new Set();
+        for (const r of rows) {
+          const localId = r && r.id != null ? String(r.id) : '';
+          if (!localId) continue;
+          present.add(localId);
+          const recId = ids.recordFor(kind, localId) || SyncRules.recordId(deviceId, kind, localId);
+          ids.set(kind, localId, recId);
+          const norm = Routines.normalizeRoutine(r, { now });
+          if (!norm) continue;
+          const data = {
+            name: norm.name, description: norm.description, botId: norm.botId, channelId: norm.channelId,
+            steps: norm.steps, createdAt: norm.createdAt, updatedAt: norm.updatedAt,
+          };
+          this.upsert(records, kind, recId, data, norm.updatedAt, now);
+        }
+        this.sweep(records, kind, ids, present, now);
       } else if (kind === 'files') {
         const rows = Array.isArray(db.files) ? db.files : [];
         const present = new Set();
@@ -823,6 +842,30 @@ class DesktopMirror {
           const cur = old != null ? db.skills.find((s) => s.id === old) : null;
           if (cur) { cur.botId = botId; cur.name = name; cur.whenToUse = whenToUse; cur.steps = steps; cur.createdAt = created; cur.updatedAt = updated; changed = true; ids.set(kind, String(old), rec.id); }
           else { const id = this.memory.nextId(db.skills, 'skills'); db.skills.push({ id, botId, name, whenToUse, steps, createdAt: created, updatedAt: updated }); ids.set(kind, String(id), rec.id); changed = true; }
+        }
+      }
+    } else if (kind === 'routines') {
+      if (!Array.isArray(db.taughtRoutines)) db.taughtRoutines = [];
+      const old = localId != null ? num(localId) : null;
+      if (rec.deleted) {
+        if (old != null) { const n = db.taughtRoutines.length; db.taughtRoutines = db.taughtRoutines.filter((r) => Number(r.id) !== old); changed = db.taughtRoutines.length !== n; }
+      } else {
+        const created = num(d.createdAt) || rec.updatedAt;
+        const updated = num(d.updatedAt) || rec.updatedAt;
+        const botId = num(d.botId) || ROOK_ID;
+        const channelId = num(d.channelId) || 1;
+        const norm = Routines.normalizeRoutine({ ...d, id: old || 0, createdAt: created, updatedAt: updated }, { now: rec.updatedAt, channelId });
+        if (norm && norm.name) {
+          const cur = old != null ? db.taughtRoutines.find((r) => Number(r.id) === old) : null;
+          if (cur) {
+            cur.name = norm.name; cur.description = norm.description; cur.botId = botId; cur.channelId = channelId;
+            cur.steps = norm.steps; cur.createdAt = created; cur.updatedAt = updated;
+            changed = true; ids.set(kind, String(old), rec.id);
+          } else {
+            const id = this.memory.nextId(db.taughtRoutines, 'taughtRoutines');
+            db.taughtRoutines.push({ id, name: norm.name, description: norm.description, botId, channelId, steps: norm.steps, createdAt: created, updatedAt: updated });
+            ids.set(kind, String(id), rec.id); changed = true;
+          }
         }
       }
     } else if (kind === 'library') {

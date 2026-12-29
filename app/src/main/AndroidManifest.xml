@@ -337,6 +337,12 @@
             android:windowSoftInputMode="adjustResize" />
 
         <activity
+            android:name=".RoutinesActivity"
+            android:exported="false"
+            android:label="Routines"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ScheduledActivity"
             android:exported="false"
             android:label="Scheduled"

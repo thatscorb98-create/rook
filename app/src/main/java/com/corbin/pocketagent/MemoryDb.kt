@@ -23,6 +23,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createBotTables(db)
         createLibraryTable(db)
         createRoutineTables(db)
+        createTaughtRoutinesTable(db)
         createApprovalsTable(db)
         createTimers(db)
         createVaultTable(db)
@@ -200,6 +201,8 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
                 )
             } catch (e: Exception) { }
         }
+        // Piece 87: taught routines (recorded tool steps) in their own table.
+        if (oldVersion < 38) createTaughtRoutinesTable(db)
         // Piece 85: channels. Every old row lands in Main (id 1), ids and history stay.
         if (oldVersion < 37) {
             createChannelsTable(db)
@@ -2133,6 +2136,101 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         return entry.copy(id = id, last4 = last4, createdAt = now)
     }
 
+    // ---------- Piece 87: taught routines ----------
+
+    private fun createTaughtRoutinesTable(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS taught_routines (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, channel_id INTEGER NOT NULL DEFAULT 1, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', steps_json TEXT NOT NULL DEFAULT '[]', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
+    }
+
+    private fun parseRoutineSteps(json: String): List<RoutineStep> {
+        val out = mutableListOf<RoutineStep>()
+        try {
+            val arr = JSONArray(json.ifBlank { "[]" })
+            for (i in 0 until arr.length()) RoutineStep.fromJson(arr.optJSONObject(i))?.let { out.add(it) }
+        } catch (e: Exception) { }
+        return out
+    }
+
+    private fun stepsJson(steps: List<RoutineStep>): String = JSONArray().apply {
+        for (s in steps) put(s.toJson())
+    }.toString()
+
+    private fun readTaught(c: Cursor): TaughtRoutine = TaughtRoutine(
+        c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), c.getLong(4),
+        parseRoutineSteps(c.getString(5)), c.getLong(6), c.getLong(7)
+    )
+
+    override fun taughtRoutines(botId: Long, channelId: Long): List<TaughtRoutine> {
+        val out = mutableListOf<TaughtRoutine>()
+        readableDatabase.query("taught_routines", arrayOf("id", "name", "description", "bot_id", "channel_id", "steps_json", "created_at", "updated_at"), "bot_id = ? AND channel_id = ?", arrayOf(botId.toString(), channelId.toString()), null, null, "updated_at DESC, id DESC").use { c ->
+            while (c.moveToNext()) out.add(readTaught(c))
+        }
+        return out
+    }
+
+    override fun allTaughtRoutines(): List<TaughtRoutine> {
+        val out = mutableListOf<TaughtRoutine>()
+        readableDatabase.query("taught_routines", arrayOf("id", "name", "description", "bot_id", "channel_id", "steps_json", "created_at", "updated_at"), null, null, null, null, "id ASC").use { c ->
+            while (c.moveToNext()) out.add(readTaught(c))
+        }
+        return out
+    }
+
+    override fun taughtRoutine(id: Long): TaughtRoutine? {
+        readableDatabase.query("taught_routines", arrayOf("id", "name", "description", "bot_id", "channel_id", "steps_json", "created_at", "updated_at"), "id = ?", arrayOf(id.toString()), null, null, null, "1").use { c ->
+            if (c.moveToFirst()) return readTaught(c)
+        }
+        return null
+    }
+
+    override fun addTaughtRoutine(routine: TaughtRoutine): Long {
+        val now = System.currentTimeMillis()
+        val clean = TaughtRoutineRules.normalize(routine)
+        val v = ContentValues().apply {
+            put("bot_id", clean.botId); put("channel_id", clean.channelId); put("name", clean.name)
+            put("description", clean.description); put("steps_json", stepsJson(clean.steps))
+            put("created_at", clean.createdAt.takeIf { it > 0L } ?: now); put("updated_at", clean.updatedAt.takeIf { it > 0L } ?: now)
+        }
+        return writableDatabase.insert("taught_routines", null, v)
+    }
+
+    override fun updateTaughtRoutine(routine: TaughtRoutine): Boolean {
+        val clean = TaughtRoutineRules.normalize(routine)
+        val v = ContentValues().apply {
+            put("bot_id", clean.botId); put("channel_id", clean.channelId); put("name", clean.name)
+            put("description", clean.description); put("steps_json", stepsJson(clean.steps)); put("updated_at", clean.updatedAt)
+        }
+        return writableDatabase.update("taught_routines", v, "id = ?", arrayOf(clean.id.toString())) > 0
+    }
+
+    override fun deleteTaughtRoutine(id: Long) {
+        writableDatabase.delete("taught_routines", "id = ?", arrayOf(id.toString()))
+    }
+
+    fun syncTaughtRoutineRows(): List<SyncTaughtRoutineRow> {
+        val out = mutableListOf<SyncTaughtRoutineRow>()
+        readableDatabase.rawQuery("SELECT id, name, description, bot_id, channel_id, steps_json, created_at, updated_at FROM taught_routines ORDER BY id ASC", null).use { c ->
+            while (c.moveToNext()) out.add(SyncTaughtRoutineRow(c.getLong(0), c.getString(1), c.getString(2), c.getLong(3), c.getLong(4), c.getString(5), c.getLong(6), c.getLong(7)))
+        }
+        return out
+    }
+
+    fun syncTaughtRoutineAdd(name: String, description: String, botId: Long, channelId: Long, stepsJson: String, created: Long, updated: Long): Long {
+        val v = ContentValues().apply {
+            put("bot_id", botId); put("channel_id", channelId); put("name", name); put("description", description)
+            put("steps_json", stepsJson); put("created_at", created); put("updated_at", updated)
+        }
+        return writableDatabase.insert("taught_routines", null, v)
+    }
+
+    fun syncTaughtRoutineUpdate(id: Long, name: String, description: String, botId: Long, channelId: Long, stepsJson: String, created: Long, updated: Long): Boolean {
+        val v = ContentValues().apply {
+            put("bot_id", botId); put("channel_id", channelId); put("name", name); put("description", description)
+            put("steps_json", stepsJson); put("created_at", created); put("updated_at", updated)
+        }
+        return writableDatabase.update("taught_routines", v, "id = ?", arrayOf(id.toString())) > 0
+    }
+
     private fun createRunQueueTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS run_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', prompt TEXT NOT NULL, started_at INTEGER NOT NULL, step INTEGER NOT NULL DEFAULT 0, last_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued', result TEXT NOT NULL DEFAULT '', finished_at INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'chat', action_log TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'run', video_json TEXT NOT NULL DEFAULT '', machine_id TEXT NOT NULL DEFAULT '', machine_name TEXT NOT NULL DEFAULT '', machine_choice TEXT NOT NULL DEFAULT 'auto', machine_reason TEXT NOT NULL DEFAULT '', machine_lost INTEGER NOT NULL DEFAULT 0, handoff_id TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE INDEX IF NOT EXISTS run_queue_status ON run_queue(status)")
@@ -2587,6 +2685,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 37
+        private const val VERSION = 38
     }
 }

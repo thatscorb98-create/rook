@@ -118,7 +118,7 @@ class Piece78Test {
         assertEquals("[]", AlwaysAllowRules.removeRule(saved, offer.key))
 
         val db = java.io.File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("VERSION = 37"))
+        assertTrue(db.contains("VERSION = 38"))
         assertTrue(db.contains("always_allow TEXT NOT NULL DEFAULT ''"))
         assertTrue(db.contains("oldVersion in 4 until 31"))
         assertTrue(db.contains("addAlwaysAllowRule"))
@@ -133,7 +133,7 @@ class Piece78Test {
         assertTrue(options.contains("always_remove_"))
         assertTrue(options.contains("always_clear_all"))
         val gradle = java.io.File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: java.io.File("app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 106"))
-        assertTrue(gradle.contains("versionName = \"1.81.0\""))
+        assertTrue(gradle.contains("versionCode = 107"))
+        assertTrue(gradle.contains("versionName = \"1.82.0\""))
     }
 }

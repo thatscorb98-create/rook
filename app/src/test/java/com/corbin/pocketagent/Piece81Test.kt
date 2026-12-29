@@ -388,7 +388,7 @@ class Piece81Test {
     @Test
     fun migrationAddsDraftTableKeepsOldDataAndVersion() {
         val db = File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("private const val VERSION = 37"))
+        assertTrue(db.contains("private const val VERSION = 38"))
         assertTrue(db.contains("if (oldVersion < 34) createDraftCardsTable(db)"))
         assertTrue(db.contains("id TEXT PRIMARY KEY"))
         assertTrue(db.contains("action_json TEXT NOT NULL DEFAULT '{}'"))
@@ -401,8 +401,8 @@ class Piece81Test {
         assertTrue(db.contains("CREATE TABLE IF NOT EXISTS connector_accounts"))
         assertTrue(db.contains("writableDatabase.delete(\"draft_cards\"") || db.contains("delete(\"draft_cards\""))
         val gradle = File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: File("app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 106"))
-        assertTrue(gradle.contains("versionName = \"1.81.0\""))
+        assertTrue(gradle.contains("versionCode = 107"))
+        assertTrue(gradle.contains("versionName = \"1.82.0\""))
         val notes = File("src/main/java/com/corbin/pocketagent/ReleaseNotes.kt").readText()
         assertTrue(notes.contains("\"1.77.0\""))
         assertTrue(notes.contains("draft card"))

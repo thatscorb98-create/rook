@@ -105,7 +105,7 @@ class Piece85Test {
             java.io.File("app/src/main/java/com/corbin/pocketagent/MemoryDb.kt")
         )
         val source = candidates.firstOrNull { it.exists() }?.readText() ?: ""
-        assertTrue(source.contains("private const val VERSION = 37"))
+        assertTrue(source.contains("private const val VERSION = 38"))
         assertTrue(source.contains("addChannelColumn(db, \"facts\")"))
         assertTrue(source.contains("addChannelColumn(db, \"tasks\")"))
         assertTrue(source.contains("addChannelColumn(db, \"chat_sessions\")"))

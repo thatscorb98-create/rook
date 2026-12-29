@@ -97,6 +97,13 @@ class MainActivity : AppCompatActivity() {
     private lateinit var abliteratedResetButton: ImageButton
     private lateinit var scheduledButton: ImageButton
     private lateinit var channelButton: TextView
+    private lateinit var recordButton: TextView
+    private lateinit var routinesButton: TextView
+    private var recording = false
+    private val taughtDraft = mutableListOf<RoutineStep>()
+    private var pendingRecordCall: ToolCall? = null
+    private var recordingBotId: Long = BotRules.ROOK_ID
+    private var recordingChannelId: Long = ChannelRules.DEFAULT_ID
     private var activeChannelId: Long = ChannelRules.DEFAULT_ID
     private lateinit var filesButton: ImageButton
     private lateinit var modeSwitch: View
@@ -415,6 +422,8 @@ class MainActivity : AppCompatActivity() {
         paletteButton.setOnClickListener { openPalette() }
         channelButton = findViewById(R.id.channelButton)
         channelButton.setOnClickListener { openChannelsDialog() }
+        recordButton = findViewById(R.id.recordButton)
+        routinesButton = findViewById(R.id.routinesButton)
         approvalsButton = findViewById(R.id.approvalsButton)
         approvalsBadge = findViewById(R.id.approvalsBadge)
         speakerButton = findViewById(R.id.speakerButton)
@@ -936,6 +945,16 @@ class MainActivity : AppCompatActivity() {
         abliteratedButton.setOnClickListener { requestMode(Mode.ABLITERATED) }
         abliteratedResetButton.setOnClickListener { showRestartAbliteratedConfirm() }
         sendButton.setOnClickListener { send() }
+        recordButton.setOnClickListener { toggleRecording() }
+        routinesButton.setOnClickListener {
+            if (store.mode != Mode.NORMAL || store.isIncognito()) {
+                Toast.makeText(this, TaughtRoutineRules.ABL_OFF, Toast.LENGTH_SHORT).show()
+            } else {
+                internalNavigation = true
+                startActivity(Intent(this, RoutinesActivity::class.java)
+                    .putExtra("mode", store.mode.name).putExtra("bot_id", activeBot.id).putExtra("channel_id", activeChannelId))
+            }
+        }
         attachButton.setOnClickListener {
             lifecycleScope.launch {
                 val pack = pickWithChooser()
@@ -1935,6 +1954,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun applyModeNow() {
         ModePrefs.setAbliterated(this, store.mode == Mode.ABLITERATED)
+        if (recording && store.isIncognito()) {
+            recording = false
+            taughtDraft.clear()
+            pendingRecordCall = null
+        }
         val p = Palettes.forMode(store.mode)
         val d = resources.displayMetrics.density
 
@@ -2008,6 +2032,7 @@ class MainActivity : AppCompatActivity() {
 
         Ui.iconButton(attachButton, p, d, p.textSecondary)
         attachStatus.setTextColor(p.textSecondary)
+        styleTaughtButtons(p, d)
         styleVoiceControls(p, d)
 
         inputBar.background = terminalInputBackground(p, d, input.hasFocus())
@@ -2436,6 +2461,26 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        // Piece 87: a Run button on the routine screen asks this chat to replay one routine.
+        if (intent.hasExtra("taught_routine_id")) {
+            val rid = intent.getLongExtra("taught_routine_id", -1L)
+            val rawInputs = intent.getStringExtra("taught_routine_inputs") ?: "{}"
+            intent.removeExtra("taught_routine_id")
+            intent.removeExtra("taught_routine_inputs")
+            if (rid > 0L && store.mode == Mode.NORMAL && !store.isIncognito() && !busy) {
+                val routine = db.taughtRoutine(rid)
+                if (routine != null && routine.botId == activeBot.id && routine.channelId == activeChannelId) {
+                    val inputs = LinkedHashMap<String, String>()
+                    try {
+                        val o = JSONObject(rawInputs)
+                        val keys = o.keys()
+                        while (keys.hasNext()) { val k = keys.next(); inputs[k] = o.optString(k, "") }
+                    } catch (e: Exception) { }
+                    mainHandler.post { sendInternal(inputText = routine.name, attachments = emptyList(), defaultPrompt = "", replayRoutineId = rid, replayInputs = inputs) }
+                }
+            }
+            return
+        }
         // Piece 82 proof builds only: open the machine list directly from adb.
         if (intent.getBooleanExtra("proof_machines", false) && BuildConfig.MOCK_BASE_URL.isNotBlank()) {
             startActivity(Intent(this, MachinesActivity::class.java).putExtra("mode", store.mode.name))
@@ -5150,6 +5195,152 @@ class MainActivity : AppCompatActivity() {
         )
     }
 
+    // ---- Piece 87: teach by recording, routine replay and the plain routine screen ----
+
+    private fun styleTaughtButtons(p: Palette, d: Float) {
+        if (!::recordButton.isInitialized) return
+        val navy = 0xFF1F2A44.toInt()
+        val cream = 0xFFFFF7E6.toInt()
+        for (b in listOf(recordButton, routinesButton)) {
+            b.background = Ui.gradient(d, cream, cream, navy, 1f, 12f)
+            b.setTextColor(navy)
+            b.stateListAnimator = null
+        }
+        recordButton.text = if (recording) "■ Stop" else "● Record"
+        recordButton.contentDescription = if (recording) "Stop recording and save routine" else "Record a routine"
+    }
+
+    private fun toggleRecording() {
+        if (store.mode != Mode.NORMAL || store.isIncognito()) {
+            Toast.makeText(this, TaughtRoutineRules.ABL_OFF, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (recording) stopRecording() else startRecording()
+    }
+
+    private fun startRecording() {
+        taughtDraft.clear()
+        pendingRecordCall = null
+        recordingBotId = activeBot.id
+        recordingChannelId = activeChannelId
+        recording = true
+        styleTaughtButtons(Palettes.forMode(store.mode), resources.displayMetrics.density)
+        Toast.makeText(this, "Recording actions. Do the job once, then tap Stop.", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun stopRecording() {
+        recording = false
+        pendingRecordCall = null
+        styleTaughtButtons(Palettes.forMode(store.mode), resources.displayMetrics.density)
+        if (taughtDraft.isEmpty()) {
+            Toast.makeText(this, "Nothing was recorded. No action ran, so there is no routine to save.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val counts = taughtDraft.size
+        val navy = 0xFF1F2A44.toInt()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        box.addView(TextView(this).apply { text = "Routine name"; textSize = 12.5f; setTextColor(0xFF5B6478.toInt()) })
+        val nameIn = EditText(this).apply { hint = "Open and read the file"; isSingleLine = true; textSize = 15f; setTextColor(navy) }
+        box.addView(nameIn)
+        box.addView(TextView(this).apply { text = "One line: what this routine does"; textSize = 12.5f; setTextColor(0xFF5B6478.toInt()); setPadding(0, dp(10), 0, 0) })
+        val descIn = EditText(this).apply { hint = "Opens the saved note and reads it"; isSingleLine = true; textSize = 15f; setTextColor(navy) }
+        box.addView(descIn)
+        box.addView(TextView(this).apply {
+            text = "$counts step(s) recorded. " + TaughtRoutineRules.LIMIT_LINE
+            textSize = 12f; setTextColor(0xFF5B6478.toInt()); setPadding(0, dp(10), 0, 0)
+        })
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Save routine")
+            .setView(box)
+            .setPositiveButton("Save routine") { _, _ ->
+                val routine = TaughtRoutine(0L, nameIn.text.toString(), descIn.text.toString(), recordingBotId, recordingChannelId, taughtDraft.toList(), 0L, 0L)
+                val err = TaughtRoutineRules.validate(routine.name, routine.description, routine.steps)
+                if (err != null) {
+                    Toast.makeText(this, err, Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                val id = db.addTaughtRoutine(routine)
+                if (id > 0L) {
+                    taughtDraft.clear()
+                    SyncHooks.saved()
+                    Toast.makeText(this, "Saved routine \"${routine.name.trim()}\" in this bot and channel.", Toast.LENGTH_LONG).show()
+                } else Toast.makeText(this, "Could not save the routine.", Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton("Discard") { _, _ -> taughtDraft.clear() }
+            .create()
+        styleAlert(dialog)
+        dialog.show()
+    }
+
+    private fun replayToolRunner(mem: MemoryService): ToolRunner = ToolRunner(
+        memory = mem, files = fileStore, agentName = "main", depth = 0, chatLabel = "Routine replay",
+        libraryAdd = { b, k, t, r, p, at -> db.addLibrary(b, k, t, r, p, at).also { SyncHooks.saved() } },
+        incognito = { store.isIncognito() },
+        onDraftCard = draftSinkFor(activeBot.id, mem.activeSessionId),
+        draftSessionId = mem.activeSessionId,
+        userRequest = "", chatKey = "bot-${activeBot.id}-s-${mem.activeSessionId}"
+    )
+
+    private fun startRoutineReplay(routine: TaughtRoutine, inputs: Map<String, String>, userText: String) {
+        if (store.mode != Mode.NORMAL || store.isIncognito()) {
+            Toast.makeText(this, TaughtRoutineRules.ABL_OFF, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (busy) {
+            Toast.makeText(this, "Wait for the current task to finish first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        busy = true
+        refreshSendState()
+        val mem = memory
+        val taskId = mem.startTask("Run routine: ${routine.name}")
+        activeJob = lifecycleScope.launch {
+            val indices = mutableListOf<Int>()
+            try {
+                val tools = replayToolRunner(mem)
+                val res = RoutineReplay.run(routine, routine.steps, inputs, tools) { line ->
+                    if (store.mode == Mode.NORMAL) {
+                        store.items().add(UiItem.Step(line, StepState.RUNNING, result = "", raw = ""))
+                        indices.add(store.items().size - 1)
+                        adapter.notifyDataSetChanged()
+                        scrollToBottom()
+                    }
+                }
+                if (store.mode == Mode.NORMAL) {
+                    for ((k, idx) in indices.withIndex()) {
+                        if (idx in store.items().indices) {
+                            val label = res.lines.getOrElse(k) { "" }
+                            val state = if (!res.ok && k == indices.lastIndex) StepState.FAILED else StepState.DONE
+                            store.items()[idx] = UiItem.Step(label, state, result = "", raw = "")
+                        }
+                    }
+                    store.items().add(UiItem.Agent(res.message, !res.ok))
+                    store.history().add(ChatMessage("assistant", (res.lines + res.message).joinToString("\n")))
+                    adapter.notifyDataSetChanged()
+                    notifyAndScroll()
+                }
+                mem.saveMessage("assistant", (res.lines + res.message).joinToString("\n"))
+                mem.finishTask(taskId, if (res.ok) TaskStatus.DONE else TaskStatus.FAILED, res.message.take(120))
+                SyncHooks.saved()
+            } catch (e: CancellationException) {
+                mem.finishTask(taskId, TaskStatus.FAILED, "Stopped.")
+                throw e
+            } catch (e: Exception) {
+                val line = "Could not run the routine: " + (e.message ?: "unknown error")
+                mem.finishTask(taskId, TaskStatus.FAILED, line.take(120))
+                if (store.mode == Mode.NORMAL) {
+                    store.items().add(UiItem.Agent(line, true))
+                    store.history().add(ChatMessage("assistant", line))
+                    notifyAndScroll()
+                }
+            } finally {
+                busy = false
+                activeJob = null
+                runOnUiThread { refreshSendState(); refreshOpenTasks() }
+            }
+        }
+    }
+
     private fun send() {
         if (!store.isIncognito() && !ModePrefs.isAbliterated(this) && activeBot.paused) {
             Toast.makeText(this, BotPauseRules.CHAT_LINE + " Tap Resume in this chat.", Toast.LENGTH_SHORT).show()
@@ -5259,7 +5450,9 @@ class MainActivity : AppCompatActivity() {
         autoLine: String? = null,
         locationNeeded: Boolean = false,
         locationPlace: Place? = null,
-        locationUnavailable: Boolean = false
+        locationUnavailable: Boolean = false,
+        replayRoutineId: Long = 0L,
+        replayInputs: Map<String, String> = emptyMap()
     ) {
         if (busy) return
         val modelText = listOf(inputText, extraPrompt).filter { it.isNotBlank() }.joinToString("\n\n")
@@ -5351,6 +5544,26 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        // Piece 87: a plain request for a saved routine runs its fixed steps, never the model.
+        if (isNormal && attachments.isEmpty() && !lrwRun && activeMode == Mode.NORMAL) {
+            val matches = if (replayRoutineId > 0L) {
+                listOfNotNull(db.taughtRoutine(replayRoutineId)?.takeIf { it.botId == activeBot.id && it.channelId == activeChannelId })
+            } else TaughtRoutineRules.matchesRequest(modelText, db.allTaughtRoutines(), activeBot.id, activeChannelId)
+            if (matches.size == 1) {
+                memory.saveMessage("user", shownText)
+                startRoutineReplay(matches[0], replayInputs, shownText)
+                return
+            }
+            if (matches.size > 1) {
+                val line = "Which routine? Name one: " + matches.joinToString(", ") { it.name } + "."
+                store.history().add(ChatMessage("assistant", line))
+                store.items().add(UiItem.Agent(line))
+                memory.saveMessage("assistant", line)
+                notifyAndScroll()
+                return
+            }
+        }
+
         // Image work always goes to the free image path, in Normal and Abliterated, so it never ends as text or a document.
         val imageKind = ImageRequests.classify(modelText, attachments.any { it.base64 != null }, imageFilesInFolder())
         if (imageKind != ImageRequests.Kind.NONE) {
@@ -5432,7 +5645,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         // Piece 62: plain text Normal turns run as a durable foreground WorkManager run.
-        if (isNormal && !lrwRun && attachments.isEmpty() && !hasImages && !isPdf && !locationNeeded && activeMode == Mode.NORMAL) {
+        if (isNormal && !lrwRun && attachments.isEmpty() && !hasImages && !isPdf && !locationNeeded && activeMode == Mode.NORMAL && !recording) {
             memory.saveMessage("user", shownText)
             startBackgroundRun(modelText, shownText)
             return
@@ -5739,6 +5952,9 @@ class MainActivity : AppCompatActivity() {
                             notifyAndScroll()
                         }
                     },
+                    onToolStart = { call ->
+                        if (recording && call.name != "final_answer" && call.name != "plan_run") pendingRecordCall = call
+                    },
                     onStepDetail = { _, thinking, raw ->
                         stepThinking = StepRules.thinkingLine(thinking)
                         stepRaw = raw
@@ -5766,6 +5982,13 @@ class MainActivity : AppCompatActivity() {
                     },
                     onStepEnd = { label, ok, snippet ->
                         safeLog("END ok=$ok: $label")
+                        if (recording) {
+                            val call = pendingRecordCall
+                            pendingRecordCall = null
+                            if (call != null && taughtDraft.size < TaughtRoutineRules.MAX_STEPS) {
+                                taughtDraft.add(TaughtRoutineRules.newStep(call, snippet, taughtDraft.size + 1))
+                            }
+                        }
                         if (snippet.isNotBlank()) {
                             safeLog("RESULT: " + snippet.take(360).replace("\n", " | "))
                         }

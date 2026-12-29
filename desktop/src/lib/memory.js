@@ -17,8 +17,10 @@ const Drafts = require('./drafts');
 const Machines = require('./machines');
 const Handoffs = require('./handoffs');
 const Channels = require('./channels');
+const Routines = require('./routines');
 const crypto = require('node:crypto');
 
+// Schema 20 (piece 87): adds taughtRoutines (recorded step lists) with botId and channelId.
 // Schema 19 (piece 85): adds channels and channelId on scoped rows; every old row moves to Main (id 1).
 // Schema 18 (piece 83): adds handoffs and runQueue.handoffId; old waiting remote jobs move local.
 // Schema 17 (piece 82): adds machines and localMachineId; runQueue rows carry their machine.
@@ -34,7 +36,7 @@ const crypto = require('node:crypto');
 // Schema 7 (piece 68): adds myDetails, bookings and payments (no card secrets ever stored here).
 // Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 19;
+const SCHEMA_VERSION = 20;
 const ROOK_ID = 1;
 const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, peerOpen: true, alwaysAllow: '', allowedModels: '', allowedProviders: '', section: '', pinned: false, hidden: false, order: 0 };
 
@@ -63,6 +65,7 @@ function emptyStore(now = Date.now()) {
     library: [],
     timers: [],
     routines: [],
+    taughtRoutines: [],
     rules: [],
     approvals: [],
     approvalHistory: [],
@@ -164,6 +167,8 @@ function normalize(store, now = Date.now()) {
     library: Array.isArray(out.library) ? out.library : [],
     timers: Array.isArray(out.timers) ? out.timers.map((t) => ({ ...(t || {}), channelId: chId(t) })) : [],
     routines: Array.isArray(out.routines) ? out.routines.map((r) => ({ ...(r || {}), channelId: chId(r) })) : [],
+    // Piece 87 migration: old memory.json starts with no taught routines.
+    taughtRoutines: Array.isArray(out.taughtRoutines) ? out.taughtRoutines.map((r, i) => Routines.normalizeRoutine(r, { index: i, now, channelId: chId(r) })).filter(Boolean) : [],
     rules: Array.isArray(out.rules) ? out.rules : [],
     approvals: Array.isArray(out.approvals) ? out.approvals : [],
     approvalHistory: Array.isArray(out.approvalHistory) ? out.approvalHistory : [],
@@ -796,6 +801,70 @@ class MemoryService {
     db.skills.push(skill);
     this.store.save();
     return { ok: true, message: `Saved skill "${cleanName}" for this bot.`, skill };
+  }
+
+  /** Piece 87: recorded routines for this bot and channel only. Empty in Abliterated mode. */
+  listRoutines() {
+    if (this.isIncognito()) return [];
+    return Routines.listChannelRoutines(this.db().taughtRoutines, { botId: this.botId, channelId: this.channelId() });
+  }
+
+  routine(id) {
+    return this.listRoutines().find((r) => Number(r.id) === Number(id)) || null;
+  }
+
+  saveRoutine({ name, description = '', steps = [], botId = null, channelId = null } = {}) {
+    if (this.isIncognito()) return { ok: false, error: Routines.ABL_OFF };
+    const db = this.db();
+    if (!Array.isArray(db.taughtRoutines)) db.taughtRoutines = [];
+    const b = Number(botId) || this.botId;
+    const ch = Number(channelId) || this.channelId();
+    const normSteps = Routines.normalizeSteps(steps);
+    const existing = Routines.listChannelRoutines(db.taughtRoutines, { botId: b, channelId: ch });
+    const err = Routines.validateRoutine({ name, description, steps: normSteps, existing });
+    if (err) return { ok: false, error: err };
+    const now = this.clock();
+    const id = this.store.nextId(db.taughtRoutines, 'taughtRoutines');
+    const routine = Routines.normalizeRoutine({ id, name, description, botId: b, channelId: ch, steps: normSteps, createdAt: now, updatedAt: now }, { now, channelId: ch });
+    db.taughtRoutines.push(routine);
+    this.store.save();
+    return { ok: true, routine, message: `Saved routine "${routine.name}".` };
+  }
+
+  updateRoutine(id, patch = {}) {
+    if (this.isIncognito()) return { ok: false, error: Routines.ABL_OFF };
+    const db = this.db();
+    if (!Array.isArray(db.taughtRoutines)) db.taughtRoutines = [];
+    const cur = db.taughtRoutines.find((r) => Number(r.id) === Number(id));
+    if (!cur) return { ok: false, error: 'That routine is gone.' };
+    if ((Number(cur.botId) || 1) !== Number(this.botId) || (Number(cur.channelId) || 1) !== Number(this.channelId())) return { ok: false, error: 'That routine is in another channel.' };
+    const b = Number(cur.botId) || 1;
+    const ch = Number(cur.channelId) || 1;
+    const normSteps = patch.steps === undefined ? Routines.normalizeSteps(cur.steps) : Routines.normalizeSteps(patch.steps);
+    const name = patch.name === undefined ? cur.name : patch.name;
+    const description = patch.description === undefined ? cur.description : patch.description;
+    const existing = Routines.listChannelRoutines(db.taughtRoutines, { botId: b, channelId: ch }).filter((r) => Number(r.id) !== Number(cur.id));
+    const err = Routines.validateRoutine({ name, description, steps: normSteps, existing, editId: cur.id });
+    if (err) return { ok: false, error: err };
+    const now = Math.max(this.clock(), (Number(cur.updatedAt) || 0) + 1);
+    const updated = Routines.normalizeRoutine({ ...cur, name, description, steps: normSteps, createdAt: cur.createdAt, updatedAt: now }, { now, channelId: ch });
+    updated.id = Number(cur.id);
+    const idx = db.taughtRoutines.findIndex((r) => Number(r.id) === Number(cur.id));
+    db.taughtRoutines[idx] = updated;
+    this.store.save();
+    return { ok: true, routine: updated, message: `Saved routine "${updated.name}".` };
+  }
+
+  deleteRoutine(id) {
+    if (this.isIncognito()) return { ok: false, error: Routines.ABL_OFF };
+    const db = this.db();
+    if (!Array.isArray(db.taughtRoutines)) db.taughtRoutines = [];
+    const cur = db.taughtRoutines.find((r) => Number(r.id) === Number(id));
+    if (!cur) return { ok: false, error: 'That routine is gone.' };
+    if ((Number(cur.botId) || 1) !== Number(this.botId) || (Number(cur.channelId) || 1) !== Number(this.channelId())) return { ok: false, error: 'That routine is in another channel.' };
+    db.taughtRoutines = db.taughtRoutines.filter((r) => Number(r.id) !== Number(id));
+    this.store.save();
+    return { ok: true, message: `Deleted routine "${cur.name}".` };
   }
 
   logSession() {
