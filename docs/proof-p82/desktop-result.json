@@ -1,7 +1,7 @@
 {
   "ok": true,
   "checks": {
-    "machineList": "This laptopThis deviceWindows laptop · app 0.62.0Reachable now · last seen 12:48 PMCan run a long job nowOffered for work now.RenameRemoveCorbin laptopWindows laptop · app 0.62.0Reachable now · last seen 12:48 PMCan run a long job nowOffered for work now.RenameRemoveSpare tabletPhone · app 1.78.0Not reachable · last seen 10 min agoCannot run a long job right nowNot offered for work while it is away.RenameRemove",
+    "machineList": "This laptopThis deviceWindows laptop · app 0.62.0Reachable now · last seen 12:51 PMCan run a long job nowOffered for work now.RenameRemoveCorbin laptopWindows laptop · app 0.62.0Reachable now · last seen 12:51 PMCan run a long job nowOffered for work now.RenameRemoveSpare tabletPhone · app 1.78.0Not reachable · last seen 10 min agoCannot run a long job right nowNot offered for work while it is away.RenameRemove",
     "staleTabletOffered": "false",
     "jobCard": "Check the weatherdone: It is sunny and 72 degrees.On This laptopThis laptop was picked because this job is quick.",
     "jobMachineLine": "On This laptop",
@@ -51,12 +51,12 @@
         "botId": 1,
         "botName": "Rook",
         "prompt": "Read the local files on the laptop",
-        "startedAt": 1798548503852,
+        "startedAt": 1798548707417,
         "step": 1,
         "lastNote": "reading the local files on the laptop",
         "status": "interrupted",
         "result": "Corbin laptop went away during this job. Nothing is running on either machine now.",
-        "finishedAt": 1798548512756,
+        "finishedAt": 1798548716277,
         "away": true,
         "retried": false,
         "source": "chat",
@@ -68,31 +68,31 @@
         "machineChoice": "laptop-corbin",
         "machineReason": "Corbin laptop was picked because this job needs local files.",
         "machineLost": true,
-        "updatedAt": 1798548512756
+        "updatedAt": 1798548716277
       },
       {
         "id": 2,
         "botId": 1,
         "botName": "Rook",
         "prompt": "Check the weather",
-        "startedAt": 1798548509650,
+        "startedAt": 1798548713428,
         "step": 1,
         "lastNote": "running in the background",
         "status": "done",
         "result": "It is sunny and 72 degrees.",
-        "finishedAt": 1798548509655,
+        "finishedAt": 1798548713433,
         "away": false,
         "retried": false,
         "source": "chat",
         "kind": "run",
         "video": null,
         "actionLog": [],
-        "machineId": "desk-548860b2",
+        "machineId": "desk-418ae9ad",
         "machineName": "This laptop",
         "machineChoice": "auto",
         "machineReason": "This laptop was picked because this job is quick.",
         "machineLost": false,
-        "updatedAt": 1798548509655
+        "updatedAt": 1798548713433
       }
     ]
   },
