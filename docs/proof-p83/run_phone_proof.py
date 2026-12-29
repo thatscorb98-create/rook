@@ -238,22 +238,27 @@ def scroll_to_text(target, max_swipes=21, down=True):
     return find_text(target) is not None
 
 
+def input_node_text():
+    for n in current_nodes():
+        if n["id"].endswith(":id/input"):
+            return n["text"]
+    return ""
+
+
 def send_prompt(prompt):
     tap_id("input")
     time.sleep(0.8)
-    adb("shell", "input", "text", prompt.replace(" ", "%s"))
-    time.sleep(1.0)
-    # Make sure the text really landed in the input before tapping Send.
-    typed = ""
-    for _ in range(3):
-        ns = current_nodes()
-        typed = " ".join(n["text"] for n in ns if n["text"])
-        if "handoff-proof" in typed.lower():
-            break
-        adb("shell", "input", "text", prompt.replace(" ", "%s"))
-        time.sleep(0.8)
-    if "handoff-proof" not in typed.lower():
-        raise RuntimeError("prompt text did not appear in the input field: " + typed[-300:])
+    # Long single adb input text calls drop the tail on some emulators. Type in small chunks.
+    i = 0
+    while i < len(prompt):
+        chunk = prompt[i:i + 32]
+        adb("shell", "input", "text", chunk.replace(" ", "%s"))
+        i += len(chunk)
+        time.sleep(0.25)
+    time.sleep(0.8)
+    typed = input_node_text().strip()
+    if typed != prompt:
+        raise RuntimeError("prompt text in input field is not exact: got " + repr(typed))
     tap_desc("Send", exact=True)
     time.sleep(0.5)
     # Bring the newest handoff card into view if the chat was scrolled up.

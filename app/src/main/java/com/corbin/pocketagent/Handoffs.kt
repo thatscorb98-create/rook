@@ -656,7 +656,8 @@ object HandoffRuntime {
     fun applyToRun(db: MemoryDb, h: Handoff, viewerMachineId: String = "") {
         val run = try { db.runByHandoff(h.id) } catch (e: Exception) { null } ?: return
         val view = HandoffRules.runView(h, viewerMachineId)
-        if (run.status == view.status && run.lastNote == view.note && run.result == view.result && run.finishedAt == view.finishedAt && run.delivered == false) return
+        // Only touch the row when its handoff view changed; otherwise a delivered card would come back on every poll.
+        if (run.status == view.status && run.lastNote == view.note && run.result == view.result && run.finishedAt == view.finishedAt) return
         db.updateRunFromHandoff(run.id, view.status, view.note, view.result, view.finishedAt)
     }
 

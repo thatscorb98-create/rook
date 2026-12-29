@@ -263,6 +263,10 @@ class Piece83Test {
         assertTrue(machines.contains("if (run.handoffId.isNotBlank()) continue"))
         val db = File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
         assertTrue(db.contains("updateRunFromHandoff"))
+        // A finished handoff card must not be marked undelivered again on the next poll.
+        val runtime = File("src/main/java/com/corbin/pocketagent/Handoffs.kt").readText()
+        assertTrue(runtime.contains("run.finishedAt == view.finishedAt) return"))
+        assertFalse(runtime.contains("run.finishedAt == view.finishedAt && run.delivered == false) return"))
     }
 
     @Test
