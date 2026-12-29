@@ -2,7 +2,6 @@ name: tmp-p76-apply
 on:
   push:
     paths:
-      - '.github/p76c_10'
       - '.github/workflows/tmp-p76-apply.yml'
 permissions:
   contents: write
@@ -13,11 +12,18 @@ jobs:
       - uses: actions/checkout@v4
       - name: Apply patch
         run: |
-          cat .github/p76c_00 .github/p76c_01 .github/p76c_02 .github/p76c_03 .github/p76c_04 .github/p76c_05 .github/p76c_06 .github/p76c_07 .github/p76c_08 .github/p76c_09 .github/p76c_10 | base64 -d | gunzip > /tmp/p76.patch
-          wc -c /tmp/p76.patch
+          cat .github/p76c_00 .github/p76c_01 .github/p76c_02 .github/p76c_03 .github/p76c_04 .github/p76c_05 .github/p76c_06 .github/p76c_07 .github/p76c_08 .github/p76c_09 .github/p76c_10 | base64 -d | gunzip > /tmp/p76.full.patch
+          python3 - <<'PY'
+          text = open('/tmp/p76.full.patch').read()
+          parts = text.split('diff --git ')
+          keep = [parts[0]] + ['diff --git ' + p for p in parts[1:] if not p.startswith('a/.github/workflows/desktop-proof.yml ')]
+          out = ''.join(keep)
+          assert 'desktop-proof.yml' not in out
+          open('/tmp/p76.patch', 'w').write(out)
+          print('patch bytes', len(out))
+          PY
           git apply --check /tmp/p76.patch
           git apply /tmp/p76.patch
-          git rm -q .github/p76c_00 .github/p76c_01 .github/p76c_02 .github/p76c_03 .github/p76c_04 .github/p76c_05 .github/p76c_06 .github/p76c_07 .github/p76c_08 .github/p76c_09 .github/p76c_10 .github/workflows/tmp-p76-apply.yml
           git config user.name 'thatscorb98-create'
           git config user.email 'thatscorb98@gmail.com'
           git add -A
