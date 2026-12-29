@@ -1,4 +1,4 @@
-name: fix-p79-ask
+name: fix-p79-ask2
 on: workflow_dispatch
 permissions:
   contents: write
@@ -11,10 +11,10 @@ jobs:
           fetch-depth: 0
       - run: |
           set -euo pipefail
-          curl -fsSL https://envs.sh/yH33um6I.gz -o /tmp/p.gz
+          curl -fsSL https://envs.sh/jWo6cLyA.gz -o /tmp/p.gz
           gunzip -c /tmp/p.gz > /tmp/p.patch
           git apply /tmp/p.patch
-          rm -f .github/workflows/fix-p79-ask.yml
+          rm -f .github/workflows/fix-p79-ask2.yml
           git config user.name thatscorb98-create
           git config user.email thatscorb98@gmail.com
           git add -A
