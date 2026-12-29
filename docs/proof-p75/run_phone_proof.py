@@ -371,8 +371,8 @@ def main():
     wait_text("Launch crew", timeout=25)
     time.sleep(0.8)
     screenshot("teams")
-    if not scroll_to_text("Who did what:"):
-        raise RuntimeError("teams history has no who did what line")
+    if not scroll_to_text("Tokens:"):
+        raise RuntimeError("teams history has no cost line")
     time.sleep(0.8)
     screenshot("teams-history")
 
