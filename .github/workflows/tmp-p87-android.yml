@@ -52,6 +52,21 @@ jobs:
           printf '\nEXIT_CODE=%s\n' "$rc" >> docs/proof-p87/android-test.log
           echo "$rc" > /tmp/rc
           exit $rc
+      - name: Summarize test results
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          files = glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')
+          tests=fail=err=skip=0
+          for f in files:
+              r=ET.parse(f).getroot()
+              tests+=int(r.attrib.get('tests',0)); fail+=int(r.attrib.get('failures',0)); err+=int(r.attrib.get('errors',0)); skip+=int(r.attrib.get('skipped',0))
+          line = f'TEST_SUMMARY files={len(files)} tests={tests} failures={fail} errors={err} skipped={skip}'
+          with open('docs/proof-p87/android-test.log','a') as out:
+              out.write('\n'+line+'\n')
+          print(line)
+          PY
       - name: Commit test log
         if: always()
         run: |
