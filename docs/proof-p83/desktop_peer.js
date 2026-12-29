@@ -401,7 +401,7 @@ async function main() {
     throw new Error('phone card path does not match real desktop file path: phone=' + phoneResult.checks.realFilePath + ' disk=' + realFile);
   }
   R.checks.phoneRealFilePath = phoneResult.checks.realFilePath;
-  if (phoneResult.checks.finalAnswer !== FINAL_ANSWER) throw new Error('phone final answer mismatch: ' + phoneResult.checks.finalAnswer);
+  if (!phoneResult.checks.finalAnswer.includes(FINAL_ANSWER) || !phoneResult.checks.finalAnswer.includes(realFile)) throw new Error('phone final answer mismatch: ' + phoneResult.checks.finalAnswer);
 
   if (!takenShot) { takenShot = true; await shot('handoff-taken'); }
   await shot('handoff-done');
