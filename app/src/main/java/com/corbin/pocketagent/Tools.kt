@@ -503,7 +503,9 @@ class ToolRunner(
     /** Team runs pass the rule overlay (model and apps) for this bot so permissions apply without editing the bot. */
     private val permissionBot: Bot? = null,
     /** Team rules: tools for which this returns true always need an approval card and never auto-approve. */
-    private val forceApproval: ((String) -> Boolean)? = null
+    private val forceApproval: ((String) -> Boolean)? = null,
+    /** Piece 77: peer lookup override for pure tests. Null uses the app database. */
+    private val peerController: BotPeerController? = null
 ) {
     private val preApproved = mutableSetOf<String>()
     private fun permissionNow(): Bot? = permissionBot ?: memory.permissionBot()
@@ -768,6 +770,24 @@ class ToolRunner(
                         val wait = if (a.has("wait_ms")) a.optLong("wait_ms", 0L).coerceIn(0L, 15_000L) else 0L
                         val r = team.readInbox(agentName, wait)
                         ToolResult(r, !r.startsWith("Error"))
+                    }
+                }
+                "peer_bot" -> {
+                    if (memory.isIncognito()) {
+                        ToolResult(BotPeerRules.ABL_OFF, false)
+                    } else {
+                        val controller = peerController ?: JobApp.context?.let { c ->
+                            BotPeerController(DbBotPeerStore(MemoryDb(c)), incognito = { memory.isIncognito() })
+                        }
+                        if (controller == null) {
+                            ToolResult("I can't see other bots here. Nothing was read.", false)
+                        } else {
+                            val action = a.optString("action", "").trim().lowercase()
+                            val wanted = a.optString("bot", a.optString("name", a.optString("target", ""))).trim()
+                            val callerId = permissionNow()?.id ?: memory.botId
+                            val r = if (action == "list" || (action.isEmpty() && wanted.isEmpty())) controller.list(callerId) else controller.read(callerId, wanted)
+                            ToolResult(r.text, r.ok)
+                        }
                     }
                 }
                 "delegate_to_bot" -> {
@@ -1759,7 +1779,7 @@ class ToolRunner(
                     }
                 }
                 else -> ToolResult(
-                    "Error: unknown tool '${call.name}'. Available tools: open_url, read_page, click, type_into, upload_file, scroll, wait_for, go_back, describe_screen, spawn_agent, send_message, read_inbox, delegate_to_bot, join_delegations, remember, recall, make_file, make_image, make_video, write_file, list_files, share_file, attach_files, notify, ask, set_clock_alarm, set_alarm, list_alarms, cancel_alarm, set_timer, list_timers, cancel_timer, schedule_job, read_screen, tap_text, tap_xy, swipe, back, home, recents, open_app, read_sheet, summarize_sheet, read_image, extract_text, gmail_search, gmail_read, gmail_send, gmail_draft, calendar_list, calendar_create, calendar_update, calendar_delete, gcal_list, gcal_create, gcal_update, gcal_delete, drive_list, drive_search, drive_read, drive_download, drive_upload, drive_create_folder, drive_share_link, search_contacts, send_sms, open_sms_draft, share_message, create_task, list_tasks, pause_task, resume_task, run_task_now, delete_task, task_history, use_skill, save_skill, list_skills, github_list_repos, github_read_file, github_list_issues, github_read_issue, github_read_pull, github_create_issue, github_comment, github_close_issue, mcp_list_tools, mcp_call, request_payment, cloud_run, web_search, stripe_payment_link, stripe_list_payments, stripe_get_payment, stripe_refund, mail_inbox, mail_read, mail_draft, mail_send, lrw_workspace_read, lrw_save_lead, lrw_make_demo, lrw_open_demo, lrw_save_draft, lrw_note, vault_get.",
+                    "Error: unknown tool '${call.name}'. Available tools: open_url, read_page, click, type_into, upload_file, scroll, wait_for, go_back, describe_screen, spawn_agent, send_message, read_inbox, delegate_to_bot, join_delegations, peer_bot, remember, recall, make_file, make_image, make_video, write_file, list_files, share_file, attach_files, notify, ask, set_clock_alarm, set_alarm, list_alarms, cancel_alarm, set_timer, list_timers, cancel_timer, schedule_job, read_screen, tap_text, tap_xy, swipe, back, home, recents, open_app, read_sheet, summarize_sheet, read_image, extract_text, gmail_search, gmail_read, gmail_send, gmail_draft, calendar_list, calendar_create, calendar_update, calendar_delete, gcal_list, gcal_create, gcal_update, gcal_delete, drive_list, drive_search, drive_read, drive_download, drive_upload, drive_create_folder, drive_share_link, search_contacts, send_sms, open_sms_draft, share_message, create_task, list_tasks, pause_task, resume_task, run_task_now, delete_task, task_history, use_skill, save_skill, list_skills, github_list_repos, github_read_file, github_list_issues, github_read_issue, github_read_pull, github_create_issue, github_comment, github_close_issue, mcp_list_tools, mcp_call, request_payment, cloud_run, web_search, stripe_payment_link, stripe_list_payments, stripe_get_payment, stripe_refund, mail_inbox, mail_read, mail_draft, mail_send, lrw_workspace_read, lrw_save_lead, lrw_make_demo, lrw_open_demo, lrw_save_draft, lrw_note, vault_get.",
                     false
                 )
             }

@@ -17,8 +17,9 @@ const WebActions = require('./web-actions');
 const Vault = require('./vault');
 const Bookings = require('./bookings');
 const Connections = require('./connections');
+const BotPeer = require('./bot-peer');
 
-const TOOL_NAMES = ['open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'make_video', 'delegate_to_bot', 'join_delegations', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
+const TOOL_NAMES = ['open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'make_video', 'delegate_to_bot', 'join_delegations', 'peer_bot', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
 const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL, Permissions.VAULT_USE_TOOL, Bookings.BookingRules.BOOKING_TOOL, Bookings.BookingRules.PAYMENT_TOOL, ...Connections.TOOL_NAMES])];
 
 const IMAGE_EDIT_SYSTEM =
@@ -137,7 +138,7 @@ async function rewriteEditPrompt(instruction, sourceBytes, mime, { keys = null, 
 }
 
 class ToolRunner {
-  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, videoStart = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, connections = null, vault = null, payment = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null }) {
+  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, videoStart = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, connections = null, vault = null, payment = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null, peer = null }) {
     this.memory = memory;
     this.files = files;
     this.readers = readers;
@@ -157,6 +158,7 @@ class ToolRunner {
     this.docsDir = docsDir;
     this.tempDir = tempDir;
     this.delegation = delegation;
+    this.peer = peer;
     this.timers = timers;
     this.alarms = alarms;
     this.lrw = lrw;
@@ -792,6 +794,18 @@ class ToolRunner {
           if (!this.openFile) return { text: `File is at ${file}. Opening apps is not available here.`, ok: true, file };
           const r = await this.openFile(file);
           return { text: r, ok: true, file };
+        }
+        case 'peer_bot': {
+          if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) {
+            return { text: BotPeer.RULES.ABL_OFF, ok: false };
+          }
+          if (!this.peer) return { text: "I can't see other bots here. Nothing was read.", ok: false };
+          const ctrl = BotPeer.controller({ ...this.peer, incognito: () => !!(this.memory && this.memory.isIncognito && this.memory.isIncognito()) });
+          const action = String(a.action || '').trim().toLowerCase();
+          const wanted = String(a.bot || a.name || a.target || '').trim();
+          const caller = Number(this.peer.callerId || (this.memory && this.memory.botId) || 1);
+          const out = (action === 'list' || (!action && !wanted)) ? ctrl.list(caller) : ctrl.read(caller, wanted);
+          return { text: out.text, ok: out.ok };
         }
         case 'delegate_to_bot': {
           if (this.memory && this.memory.isIncognito && this.memory.isIncognito()) {

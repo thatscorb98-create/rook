@@ -170,12 +170,18 @@ Bot delegation (Normal mode only):
 Rules: at most 3 handed-out pieces at once (join them to free slots). Depth is 2: a bot handed a piece cannot hand that same piece onward twice. Do not hand a piece back to a bot already in its chain. Each piece has a 60 second timeout, reported as text; nothing hangs. If the named bot is missing or a helper fails, the main bot does that part itself with its own tools and says what it changed. A bot's memory stays its own. Never use delegation in Abliterated mode.
 `.trim();
 
+const PEER_NOTE = String.raw`
+Coworker bots (Normal mode only; read only):
+- peer_bot: {"action": "list"} Lists the bots Corbin owns that are open to other bots, with each one's state (Idle, Working, Waiting for you) and a short line of what it is doing. Use {"action": "read", "bot": "Name"} to read the last part of another bot's current or last run: its goal, what it found so far and its final answer if it has one. Never changes another bot's run and never starts a run in another bot's name.
+Rules: only bots Corbin owns are visible. A hidden bot stays hidden and a bot with its coworker switch off is out of reach. If the other bot is busy, asking once returns its current state right away; say so plainly and carry on, do not wait or ask again. If it is waiting for Corbin, say that and do not answer for it. In chat say what the other bot is doing the way a person would, like "Two is still checking the shop hours, it is on step 4" or "Three finished and found 12 shops, here is the short version". Never put a raw tool name, a file path or JSON in the chat. Never use this in Abliterated mode.
+`.trim();
+
 const LIBRARY_NOTE = String.raw`Library (Normal mode only):
 - save_result: {"title": "short name", "text": "the finished result"} Saves one finished result in this bot's own Library as a Result item, so Corbin can find it again later. Use it when Corbin asks to save a result, or when he says to keep a finished answer in the Library. title is optional.
 - Files, images and video clips you make with write_file, make_file, make_image and make_video are recorded in this bot's own Library automatically. Never claim a file, image, page or saved result exists unless a tool result says so. Abliterated mode records nothing in any bot's Library.`.trim();
 
 function normalSystem(memoryBlock = '') {
-  return withMemory(memoryBlock) + '\n\n' + DESKTOP_NOTE + '\n\n' + DELEGATION_NOTE + '\n\n' + SKILL_NOTE + '\n\n' + LIBRARY_NOTE;
+  return withMemory(memoryBlock) + '\n\n' + DESKTOP_NOTE + '\n\n' + DELEGATION_NOTE + '\n\n' + PEER_NOTE + '\n\n' + SKILL_NOTE + '\n\n' + LIBRARY_NOTE;
 }
 
 /** System prompt for a same-chat helper on desktop. Same rules as phone AgentPrompt.helperPrompt. */
@@ -211,7 +217,7 @@ function lrwSystem(memoryBlock = '') {
 }
 
 function abliteratedSystem() {
-  return ABLITERATED_RULES + '\n\n' + SYSTEM + '\n\n' + DESKTOP_NOTE + '\n\nAbliterated timer rule: timers are off. Never call set_timer, list_timers or cancel_timer; nothing is saved and no timer is created.' + '\nAbliterated delegation rule: delegation is off. Never call delegate_to_bot or join_delegations, never hand out work and never accept a handed-out piece. Nothing is handed out and no hand-off record is written.' + '\nAbliterated skill rule: skills are off. Never call save_skill, list_skills or use_skill, never offer to save a skill and never add an OFFER_SKILL line. Nothing is saved to any skill store.';
+  return ABLITERATED_RULES + '\n\n' + SYSTEM + '\n\n' + DESKTOP_NOTE + '\n\nAbliterated timer rule: timers are off. Never call set_timer, list_timers or cancel_timer; nothing is saved and no timer is created.' + '\nAbliterated delegation rule: delegation is off. Never call delegate_to_bot or join_delegations, never hand out work and never accept a handed-out piece. Nothing is handed out and no hand-off record is written.\nAbliterated coworker rule: coworker bots are off. Never call peer_bot, never look at another bot state or run and never report what it found. Nothing is read or changed.' + '\nAbliterated skill rule: skills are off. Never call save_skill, list_skills or use_skill, never offer to save a skill and never add an OFFER_SKILL line. Nothing is saved to any skill store.';
 }
 
 /** Local Reach Workshop run prompt. Steps are shown in the normal steps list. Never sends or charges. */
@@ -269,4 +275,4 @@ function groupSystem(bot, memoryBlock = '', skills = [], others = [], handoffsLe
   return sb.trim();
 }
 
-module.exports = { SYSTEM, ABLITERATED_RULES, DESKTOP_NOTE, DELEGATION_NOTE, SKILL_NOTE, LIBRARY_NOTE, LRW_SYSTEM, withMemory, normalSystem, helperSystem, abliteratedSystem, delegatedSystem, lrwSystem, groupSystem };
+module.exports = { SYSTEM, ABLITERATED_RULES, DESKTOP_NOTE, DELEGATION_NOTE, PEER_NOTE, SKILL_NOTE, LIBRARY_NOTE, LRW_SYSTEM, withMemory, normalSystem, helperSystem, abliteratedSystem, delegatedSystem, lrwSystem, groupSystem };

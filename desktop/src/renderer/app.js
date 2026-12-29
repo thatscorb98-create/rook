@@ -1839,6 +1839,7 @@ async function openBotSettings(botId) {
     draftDenyApps: parsePermList(bot.denyApps), draftDenyVault: parsePermList(bot.denyVault), draftDenyTools: parsePermList(bot.denyTools),
     draftAutoReview: String(bot.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
     draftFollowUpAutoSend: !!bot.followUpAutoSend,
+    draftPeerOpen: bot.peerOpen !== false,
     message: '', error: '',
   };
   showView('botSettings');
@@ -1966,6 +1967,7 @@ function renderBotSettings() {
       denyApps: encodePermList(st.draftDenyApps), denyVault: encodePermList(st.draftDenyVault), denyTools: encodePermList(st.draftDenyTools),
       autoReview: st.draftAutoReview === 'reviewer' ? 'reviewer' : 'off',
       followUpAutoSend: !!st.draftFollowUpAutoSend,
+      peerOpen: !!st.draftPeerOpen,
     };
     if (!models.off) payload.model = keepModel;
     const r = await window.rook.botUpdate(bot.id, payload);
@@ -2028,6 +2030,18 @@ function renderBotSettings() {
   followCard.appendChild(el('p', 'muted', 'Off by default. When on, due Local Reach Workshop follow-ups for this bot send without another approval. Every other send still asks. Abliterated never sends.'));
   followCard.appendChild(el('p', 'muted', 'Saved when you tap Save bot above.'));
   body.appendChild(followCard);
+
+  // Piece 77: per-bot coworker switch. On by default; off keeps this bot out of reach of the others.
+  const peerCard = el('div', 'card'); peerCard.id = 'botSetPeer';
+  peerCard.appendChild(el('h3', null, 'Coworkers'));
+  const peerRow = el('label', 'switch-row'); peerRow.htmlFor = 'botSetPeerOpen';
+  const peerInput = document.createElement('input'); peerInput.type = 'checkbox'; peerInput.id = 'botSetPeerOpen';
+  peerInput.checked = st.draftPeerOpen !== false;
+  peerInput.onchange = () => { st.draftPeerOpen = peerInput.checked; };
+  peerRow.appendChild(peerInput); peerRow.appendChild(el('span', null, "Let other bots see this bot's work")); peerCard.appendChild(peerRow);
+  peerCard.appendChild(el('p', 'muted', 'On by default. Off keeps this bot out of reach of the others: they cannot list it or read its runs. A hidden bot stays hidden. Abliterated mode never reads or writes.'));
+  peerCard.appendChild(el('p', 'muted', 'Saved when you tap Save bot above.'));
+  body.appendChild(peerCard);
 
   // Piece 48: pause, duplicate and .rookbot export/import on this bot's page.
   body.appendChild(botSectionHead('Advanced', 'Auto Review, follow-ups, pause, duplicate, export and share.', 'botSetAdvanced'));

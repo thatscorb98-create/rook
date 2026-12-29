@@ -40,7 +40,7 @@ object BotPermissions {
     /** Every tool the phone agent can call. Same names as Tools.kt. */
     val TOOL_NAMES = listOf(
         "open_url", "read_page", "click", "type_into", "select_option", "toggle_checkbox", "screenshot", "upload_file", "scroll", "wait_for", "go_back", "describe_screen",
-        "spawn_agent", "send_message", "read_inbox", "delegate_to_bot", "join_delegations", "remember", "recall",
+        "spawn_agent", "send_message", "read_inbox", "delegate_to_bot", "join_delegations", "peer_bot", "remember", "recall",
         "make_file", "make_image", "make_video", "write_file", "list_files", "share_file", "attach_files", "notify", "ask",
         "set_clock_alarm", "set_timer", "list_timers", "cancel_timer", "schedule_job", "read_screen", "tap_text", "tap_xy",
         "swipe", "back", "home", "recents", "open_app", "read_sheet", "summarize_sheet", "read_image", "extract_text",

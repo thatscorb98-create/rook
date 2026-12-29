@@ -133,6 +133,10 @@ object StepRules {
                 if (what.isBlank()) "Asking $who to help" else "Asking $who to $what"
             }
             "join_delegations" -> "Waiting for the other bots"
+            "peer_bot" -> {
+                if (s("action").equals("list", true) || s("bot", "name", "target").isBlank()) "Checking on the other bots"
+                else "Checking on ${short(s("bot", "name", "target").ifBlank { "another bot" }, 40)}"
+            }
             "remember" -> "Saving a note"
             "recall" -> "Checking saved notes"
             "make_file" -> "Writing the file ${short(s("name", "file").ifBlank { "file" }, 60)}"
@@ -281,6 +285,7 @@ object StepRules {
                 if (what.isNotEmpty()) "i'm asking $who to $what" else "i'm asking $who to help with that"
             }
             "read_inbox", "join_delegations" -> "checking on the helpers now"
+            "peer_bot" -> "checking on the other bots now"
             "send_message" -> "passing a note to the team"
             "web_search", "open_url", "read_page", "describe_screen", "click", "type_into", "scroll", "wait_for", "go_back", "search_contacts" -> "looking that up"
             "make_file", "write_file", "lrw_save_draft", "lrw_make_demo", "mail_draft" -> "writing this up for you"
@@ -305,6 +310,7 @@ object StepRules {
             "spawn_agent" -> "helper:" + helperWho(v("name", "helper", "agent")).ifBlank { "helper" }
             "delegate_to_bot" -> "helper:" + helperWho(v("bot", "name", "agent")).ifBlank { "other" }
             "read_inbox", "join_delegations" -> "helper:inbox"
+            "peer_bot" -> "helper:peer"
             "send_message" -> "helper:message"
             "make_file", "write_file", "lrw_save_draft", "lrw_make_demo", "mail_draft" -> "write"
             else -> "tool:" + call.name
@@ -544,6 +550,7 @@ object StepRules {
             "final_answer" -> "Answer ready"
             "delegate_to_bot" -> "Got the other bot's answer"
             "join_delegations" -> "Joined the pieces"
+            "peer_bot" -> "Checked on the other bot"
             "remember" -> "Saved"
             "recall" -> if (t.isBlank() || t.lowercase().contains("no saved")) "No saved notes yet" else "Checked saved notes"
             "run_command", "run_shell", "shell", "terminal", "command" -> "Command finished"

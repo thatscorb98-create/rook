@@ -476,7 +476,7 @@ class DesktopMirror {
           present.add(localId);
           const recId = num(r.id) === ROOK_ID ? SyncRules.rookBotRecordId() : (ids.recordFor(kind, localId) || SyncRules.recordId(deviceId, kind, localId));
           ids.set(kind, localId, recId);
-          this.upsert(records, kind, recId, { name: String(r.name || 'Rook'), job: String(r.job || ''), color: String(r.color || 'blue'), archived: !!r.archived, createdAt: num(r.createdAt), model: String(r.model || ''), denyApps: String(r.denyApps || ''), denyVault: String(r.denyVault || ''), denyTools: String(r.denyTools || ''), instructions: String(r.instructions || ''), paused: !!r.paused, autoReview: String(r.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!r.followUpAutoSend }, r.createdAt, now);
+          this.upsert(records, kind, recId, { name: String(r.name || 'Rook'), job: String(r.job || ''), color: String(r.color || 'blue'), archived: !!r.archived, createdAt: num(r.createdAt), model: String(r.model || ''), denyApps: String(r.denyApps || ''), denyVault: String(r.denyVault || ''), denyTools: String(r.denyTools || ''), instructions: String(r.instructions || ''), paused: !!r.paused, autoReview: String(r.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!r.followUpAutoSend, peerOpen: r.peerOpen !== false }, r.createdAt, now);
         }
         this.sweep(records, kind, ids, present, now);
       } else if (kind === 'skills') {
@@ -708,9 +708,10 @@ class DesktopMirror {
           const paused = !!d.paused;
           const autoReview = String(d.autoReview || '').trim().toLowerCase() === 'reviewer' ? 'reviewer' : 'off';
           const followUpAutoSend = !!d.followUpAutoSend;
+          const peerOpen = d.peerOpen !== false;
           const cur = old != null ? db.bots.find((b) => b.id === old) : null;
-          if (cur) { cur.name = name; cur.job = job; cur.color = color; cur.archived = archived; cur.createdAt = at; cur.model = model; cur.denyApps = denyApps; cur.denyVault = denyVault; cur.denyTools = denyTools; cur.instructions = instructions; cur.paused = paused; cur.autoReview = autoReview; cur.followUpAutoSend = followUpAutoSend; changed = true; ids.set(kind, String(old), rec.id); }
-          else { const id = this.memory.nextId(db.bots, 'bots'); db.bots.push({ id, name, job, color, archived, createdAt: at, model, denyApps, denyVault, denyTools, instructions, paused, autoReview, followUpAutoSend }); ids.set(kind, String(id), rec.id); changed = true; }
+          if (cur) { cur.name = name; cur.job = job; cur.color = color; cur.archived = archived; cur.createdAt = at; cur.model = model; cur.denyApps = denyApps; cur.denyVault = denyVault; cur.denyTools = denyTools; cur.instructions = instructions; cur.paused = paused; cur.autoReview = autoReview; cur.followUpAutoSend = followUpAutoSend; cur.peerOpen = peerOpen; changed = true; ids.set(kind, String(old), rec.id); }
+          else { const id = this.memory.nextId(db.bots, 'bots'); db.bots.push({ id, name, job, color, archived, createdAt: at, model, denyApps, denyVault, denyTools, instructions, paused, autoReview, followUpAutoSend, peerOpen }); ids.set(kind, String(id), rec.id); changed = true; }
         }
       }
     } else if (kind === 'skills') {

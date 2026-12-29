@@ -24,6 +24,7 @@ const { SyncService } = require('../lib/sync-service');
 const { SyncRules } = require('../lib/sync');
 const Control = require('../lib/control');
 const Delegation = require('../lib/delegation');
+const BotPeer = require('../lib/bot-peer');
 const Skills = require('../lib/skills');
 const LocalModel = require('../lib/local-model');
 const Updates = require('../lib/updates');
@@ -127,6 +128,18 @@ const files = new Files.FileStore({
 let mainSessionId = 0;
 const memory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, activeSessionId: () => mainSessionId });
 const runQueue = new RunQueue.RunQueue(store, { desktop: true });
+
+/** Piece 77: read-only peer lookup for the current bot. Uses the same memory file and run queue. */
+function peerOpsFor(botId, botName) {
+  return {
+    callerId: Number(botId) || 1,
+    callerName: String(botName || 'Rook'),
+    bots: () => store.load().bots || [],
+    runs: () => runQueue.recent(100),
+    approvals: () => store.load().approvals || [],
+    incognito: () => mode === ABLITERATED,
+  };
+}
 let quitCleaned = false;
 function queueRunActive(id) {
   const r = runQueue.row(id);
@@ -1831,6 +1844,7 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
     ownEmail,
     connections,
     delegation: makeDelegationOps(session, { id: Number(bot.id), name: bot.name }, depth, lineage, parentId),
+    peer: peerOpsFor(bot.id, bot.name),
     web: webBrowser,
     hasVision: () => eps.some((e) => e.supportsImages),
     libraryAdd: (item) => syncService.recordLibraryItem(item),
@@ -2020,6 +2034,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
     agentName: helperName,
     depth,
     delegation: null,
+    peer: peerOpsFor(runBotId, rookBot.name),
     timers: null,
     onBlocked: (line) => logPermissionBlock(line),
   });
@@ -2064,6 +2079,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
     agentName: 'main',
     depth: 0,
     delegation: delegationSession ? makeDelegationOps(delegationSession, { id: 1, name: 'Rook' }, 0, [1], '') : null,
+    peer: peerOpsFor(runBotId, rookBot.name),
     lrw: lrwMode ? lrwWorkspace : null,
     keys,
     ownEmail,
@@ -3085,7 +3101,7 @@ function registerIpc() {
     const db = store.load();
     const facts = memory.facts().map((f) => ({ id: f.id, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const tasks = memory.openTasks().map((t) => ({ id: t.id, text: t.text, status: t.status, done: t.done, updatedAt: t.updatedAt }));
-    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused, autoReview: String(b.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!b.followUpAutoSend, section: String(b.section || 'Bots'), pinned: !!b.pinned, hidden: !!b.hidden, order: Number(b.order) || 0 }));
+    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused, autoReview: String(b.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!b.followUpAutoSend, peerOpen: b.peerOpen !== false, section: String(b.section || 'Bots'), pinned: !!b.pinned, hidden: !!b.hidden, order: Number(b.order) || 0 }));
     const botFacts = inc ? [] : (Array.isArray(db.facts) ? db.facts : []).map((f) => ({ id: f.id, botId: Number(f.botId) || 1, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const skills = inc ? [] : (db.skills || []).map((x) => ({ id: x.id, botId: x.botId, name: x.name, whenToUse: x.whenToUse, steps: x.steps, updatedAt: x.updatedAt }));
     const chats = syncService.chatsSummary();
@@ -3487,7 +3503,7 @@ function registerIpc() {
     Object.assign(bot, Nav.applyBotUpdate(bot, {
       model: payload.model != null ? String(payload.model) : '', denyApps: payload.denyApps != null ? payload.denyApps : '',
       denyVault: payload.denyVault != null ? payload.denyVault : '', denyTools: payload.denyTools != null ? payload.denyTools : '',
-      instructions, paused: false, autoReview: payload.autoReview, followUpAutoSend: payload.followUpAutoSend === true,
+      instructions, paused: false, autoReview: payload.autoReview, followUpAutoSend: payload.followUpAutoSend === true, peerOpen: payload.peerOpen !== false,
     }, db.bots || []));
     db.bots = Array.isArray(db.bots) ? db.bots : [];
     db.bots.push(bot);

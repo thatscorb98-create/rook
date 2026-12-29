@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Piece 75 phone proof: scripted local model + image server. No live keys or network."""
 import json
+import re
 import struct
 import sys
 import zlib
@@ -43,7 +44,12 @@ def tool(name, args, note=""):
     body = {"tool": name, "args": args}
     if note:
         body["note"] = note
-    return json.dumps({"choices": [{"message": {"role": "assistant", "content": json.dumps(body)}}]})
+    return json.dumps({"choices": [{"message": {"role": "assistant", "content": json.dumps(body)}}]} )
+
+
+def peer_result(last):
+    m = re.search(r"TOOL RESULT[^\n]*:\s*\n?(.*?)(?:\n\nIf the task|$)", last, re.S | re.I)
+    return m.group(1).strip() if m else ""
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -83,7 +89,22 @@ class Handler(BaseHTTPRequestHandler):
         low = last.lower()
         sys.stdout.write("mock chat last=" + low[:400].replace("\n", " ") + "\n")
         sys.stdout.flush()
-        if "tool result" in low and "morning plan" in " ".join(user_texts).lower():
+        joined = " ".join(user_texts).lower()
+        peer_q = None
+        for phrase in ("what is two doing", "what did three find", "what is scout doing"):
+            if phrase in low:
+                peer_q = phrase
+        if "tool result" in low and peer_q:
+            content = final(peer_result(last) or "I checked on the other bot.")
+        elif peer_q == "what is two doing":
+            content = tool("peer_bot", {"action": "read", "bot": "Two"}, "checking on Two")
+        elif peer_q == "what did three find":
+            content = tool("peer_bot", {"action": "read", "bot": "Three"}, "checking on Three")
+        elif peer_q == "what is scout doing":
+            content = tool("peer_bot", {"action": "read", "bot": "Scout"}, "checking on Scout")
+        elif "tool result" in low and "peer_bot" in joined:
+            content = final(peer_result(last) or "I checked on the other bot.")
+        elif "tool result" in low and "morning plan" in joined:
             content = final("Your morning plan is ready. Call at 9, errand at 2, walk at 5.")
         elif "use my morning plan" in low:
             content = tool("use_skill", {"name": "Morning plan"}, "loading the morning plan")

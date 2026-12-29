@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.57.0': [
+    "Bots are coworkers now. A bot can list the other bots Corbin owns with each one's state (Idle, Working, Waiting for you) and a short line of what it is doing, then read the last part of another bot's current or last run: its goal, what it found so far and its final answer. Read only: it never changes another bot's run and never starts a run in another bot's name.",
+    "Privacy stays with Corbin. Only his bots are visible, hidden bots stay hidden, Abliterated mode never reads or writes, and each bot has a Coworkers switch in Options (on by default) that keeps it out of reach of the others. If the other bot is busy, asking once returns its current state right away with no waiting; if it is waiting for Corbin, the reply says so and does not answer for him.",
+    "The chat talks like a person: Two is still checking the shop hours, it is on step 4; Three finished and found 12 shops, here is the short version. Never a raw tool name, a file path or JSON. Desktop 0.57.0, phone 1.73.0 (versionCode 98)."
+  ],
   '0.56.0': [
     "Proactive follow-ups from real events only: a failed run or step limit, an approval still waiting after an hour, a draft you said yes to that was never sent, a missed reminder, or a task the bot said it could not finish. Never invented from nothing, never the same follow-up twice, and at most two open per bot.",
     "Each follow-up shows the bot's message, why it is there, when it started and the next step, with Do it, Not now and Drop. Not now snoozes for 15 minutes, 1 hour or tomorrow; Drop is permanent. Quiet hours are off by default, the daily limit is 3 across all bots, and Abliterated writes and shows nothing.",

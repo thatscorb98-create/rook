@@ -69,6 +69,7 @@ function duplicate(source, existing, now = Date.now()) {
     instructions: String(source.instructions || ''), paused: false,
     autoReview: String(source.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
     followUpAutoSend: !!source.followUpAutoSend,
+    peerOpen: source.peerOpen !== false,
   };
 }
 
@@ -84,6 +85,7 @@ function exportObject(bot) {
     notify: bot.notify !== false, lead: !!bot.lead, paused: !!bot.paused,
     autoReview: String(bot.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
     followUpAutoSend: !!bot.followUpAutoSend,
+    peerOpen: bot.peerOpen !== false,
     permissions: {
       denyApps: [...Permissions.parseDeny(bot.denyApps)].sort(),
       denyVault: [...Permissions.parseDeny(bot.denyVault)].sort(),
@@ -124,6 +126,7 @@ function importBot(text, existing, now = Date.now()) {
       instructions, paused: !!o.paused,
       autoReview: String(o.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
       followUpAutoSend: !!o.followUpAutoSend,
+      peerOpen: o.peerOpen !== false,
     },
   };
 }

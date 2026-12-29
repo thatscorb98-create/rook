@@ -2,6 +2,11 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.73.0 / desktop 0.57.0 (Piece 77) - bots as coworkers
+- A read-only peer tool (`peer_bot`) lists Corbin's bots with each state (Idle, Working, Waiting for you) and a short plain line, then reads the last part of another bot's current or last run: goal, what it found so far and its final answer. Never changes another bot's run and never starts a run in another bot's name.
+- Privacy: only Corbin's bots, hidden bots stay hidden, Abliterated mode blocks it, and each bot has a per-bot Coworkers switch in Options (on by default) so it can be kept out of reach of the others.
+- Chat wording stays in person voice: "Two is still checking the shop hours, it is on step 4" and "Three finished and found 12 shops, here is the short version". Never a raw tool name, a path or JSON. Busy bots return current state at once; waiting bots are reported without answering for Corbin.
+
 ## 1.72.0 / desktop 0.56.0 (Piece 76) - proactive follow-ups
 
 - Rook now keeps a small follow-up list per bot from real events only: a run that failed or hit its step limit, an approval still waiting after an hour, a draft you said yes to that was never sent, a reminder that rang with no answer, or a bot message saying it could not finish. Never invented from nothing, never the same follow-up twice, and at most two open follow-ups per bot.

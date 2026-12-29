@@ -106,6 +106,11 @@ function stepLabel(call) {
       return what ? `Asking ${who} to ${what}` : `Asking ${who} to help`;
     }
     case 'join_delegations': return 'Waiting for the other bots';
+    case 'peer_bot': {
+      const who = clean(a.bot || a.name || a.target || '', 40);
+      if (String(a.action || '').trim().toLowerCase() === 'list' || !who) return 'Checking on the other bots';
+      return `Checking on ${who}`;
+    }
     case 'remember': return 'Saving a note';
     case 'recall': return a.query ? `Searching notes for ${clean(a.query, 60)}` : 'Searching saved notes';
     case 'list_files': return 'Listing files';
@@ -233,6 +238,7 @@ function resultLine(toolName, ok, text) {
     }
     case 'spawn_agent': return 'Helper started';
     case 'send_message': return 'Message sent';
+    case 'peer_bot': return 'Checked on the other bot';
     case 'remember': return 'Saved';
     case 'make_image': return 'Picture saved';
     case 'make_video': return raw.includes('no video provider set up') ? 'No video provider set up' : raw.toLowerCase().includes('error') ? 'Video did not start' : 'Video job started';
@@ -327,7 +333,7 @@ function thinkingOf(call) {
 
 
 /** Piece 57: first-person progress notes. One short lower-case sentence, no machine text. */
-const TOOL_WORDS = /\b(web_search|open_url|read_page|delegate_to_bot|spawn_agent|read_inbox|join_delegations|write_file|make_file|make_image|make_video|run_command|run_shell|tool|args)\b/i;
+const TOOL_WORDS = /\b(web_search|open_url|read_page|delegate_to_bot|spawn_agent|read_inbox|join_delegations|peer_bot|write_file|make_file|make_image|make_video|run_command|run_shell|tool|args)\b/i;
 const PATH_TEXT = /(^|\s)(?:\/[\w.-]+){2,}|[A-Za-z]:\\/;
 
 function cleanNote(value, max = 100) {

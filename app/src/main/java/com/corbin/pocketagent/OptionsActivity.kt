@@ -178,6 +178,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
     private var modelChoice: String = ""
     private var autoReviewChoice: String = AutoReviewRules.MODE_OFF
     private var followUpAutoSend: Boolean = false
+    private var peerOpen: Boolean = true
     private var denyApps: Set<String> = emptySet()
     private var denyVault: Set<String> = emptySet()
     private var denyTools: Set<String> = emptySet()
@@ -210,6 +211,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             modelChoice = bot.model
             autoReviewChoice = AutoReviewRules.normalizeMode(bot.autoReview)
             followUpAutoSend = bot.followUpAutoSend
+            peerOpen = bot.peerOpen
             denyApps = BotPermissions.parseDeny(bot.denyApps)
             denyVault = BotPermissions.parseDeny(bot.denyVault)
             denyTools = BotPermissions.parseDeny(bot.denyTools)
@@ -257,7 +259,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         if (b == null) {
             message = res.error
         } else {
-            db.addBot(b.name, b.job, b.color, System.currentTimeMillis(), b.notify, b.model, b.denyApps, b.denyVault, b.denyTools, b.instructions, b.paused, b.autoReview, b.followUpAutoSend)
+            db.addBot(b.name, b.job, b.color, System.currentTimeMillis(), b.notify, b.model, b.denyApps, b.denyVault, b.denyTools, b.instructions, b.paused, b.autoReview, b.followUpAutoSend, b.peerOpen)
             db.ensureLead()
             SyncHooks.saved()
             message = BotTemplates.importedLine(b)
@@ -417,7 +419,8 @@ class BotSettingsActivity : RookScreen("Bot settings") {
                         denyTools = BotPermissions.encodeDeny(denyTools),
                         instructions = instructions,
                         autoReview = autoReviewChoice,
-                        followUpAutoSend = followUpAutoSend
+                        followUpAutoSend = followUpAutoSend,
+                        peerOpen = peerOpen
                     )
                     modelChoice = chosenModel
                     if (leadOn) db.setLead(bot.id) else db.ensureLead()
@@ -488,6 +491,23 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         fu.addView(label("Saved when you tap Save bot above.", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
         addCard(fu)
 
+        // Piece 77: per-bot coworker switch. On by default; off keeps this bot out of reach of the others.
+        val peer = card()
+        peer.tag = "bot_peer_access"
+        peer.addView(label(BotPeerRules.OPTION_TITLE, 16f, palette.textPrimary, true))
+        val peerCheck = CheckBox(this).apply {
+            text = BotPeerRules.OPTION_LABEL
+            textSize = 14.5f
+            setTextColor(palette.textPrimary)
+            isChecked = peerOpen
+            tag = "bot_peer_open"
+            setOnCheckedChangeListener { _, on -> peerOpen = on }
+        }
+        peer.addView(peerCheck, gapTop(4))
+        peer.addView(label(BotPeerRules.OPTION_HELP, 12.5f, palette.textSecondary).apply { setLineSpacing(2f * d, 1f) }, gapTop(2))
+        peer.addView(label("Saved when you tap Save bot above.", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
+        addCard(peer)
+
         // Piece 76: this bot's proactive follow-up list, from real events only.
         val fuList = simpleLink("Open Follow-ups for this bot", "Things this bot left half done, with why, when it started and the next step.", "bot_followups_link") {
             startActivity(Intent(this@BotSettingsActivity, FollowUpsActivity::class.java).putExtra("mode", mode.name).putExtra("bot_id", bot.id))
@@ -523,7 +543,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         dup.setOnClickListener {
             captureDraft()
             val copy = BotTemplates.duplicate(bot, db.bots(), System.currentTimeMillis())
-            val newId = db.addBot(copy.name, copy.job, copy.color, System.currentTimeMillis(), copy.notify, copy.model, copy.denyApps, copy.denyVault, copy.denyTools, copy.instructions, copy.paused, copy.autoReview, copy.followUpAutoSend)
+            val newId = db.addBot(copy.name, copy.job, copy.color, System.currentTimeMillis(), copy.notify, copy.model, copy.denyApps, copy.denyVault, copy.denyTools, copy.instructions, copy.paused, copy.autoReview, copy.followUpAutoSend, copy.peerOpen)
             SyncHooks.saved()
             draftName = null; draftJob = null; draftInstructions = null
             if (newId > 0) {

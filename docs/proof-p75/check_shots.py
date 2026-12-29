@@ -16,6 +16,7 @@ REQUIRED = [
     "marketplace", "teams", "teams-history", "team-run", "approvals", "vault", "library",
     "settings", "about",
     "followups-card", "followups-buttons", "followups-list", "followups-snooze", "followups-drop", "followups-cap",
+    "peer-live", "peer-finished", "peer-waiting", "peer-switch-off",
 ]
 
 

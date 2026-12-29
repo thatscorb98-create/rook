@@ -59,6 +59,7 @@ def nodes(root):
             "cx": (x1 + x2) // 2, "cy": (y1 + y2) // 2,
             "x1": x1, "y1": y1, "x2": x2, "y2": y2,
             "clickable": n.attrib.get("clickable", "") == "true",
+            "checked": n.attrib.get("checked", ""),
         })
     return out
 
@@ -459,6 +460,55 @@ def main():
     wait_regex(r"3 of 3")
     time.sleep(0.8)
     screenshot("followups-cap")
+
+    # Piece 77: bots as coworkers. Real peer_bot calls against the seeded bots at 1080x2340.
+    launch_main()
+    wait_text("Denver bike shops", timeout=30)
+    time.sleep(0.8)
+
+    def ask_peer(question, expect):
+        tap_id("input")
+        adb("shell", "input", "text", question.replace(" ", "%s"))
+        time.sleep(0.6)
+        tap_desc("Send", exact=True)
+        wait_text(expect, timeout=90)
+        time.sleep(1.0)
+        hide_keyboard()
+
+    ask_peer("What is Two doing", "Two is still checking the shop hours")
+    screenshot("peer-live")
+
+    ask_peer("What did Three find", "Three finished and found 12 shops")
+    screenshot("peer-finished")
+
+    ask_peer("What is Scout doing", "Scout is waiting for you")
+    screenshot("peer-waiting")
+
+    # Per-bot switch off in Options: open Three, turn the coworker switch off, save, show it unchecked.
+    launch("BotSettingsActivity", [["--el", "bot_id", "6"], ["--es", "mode", "NORMAL"]])
+    wait_text("Bot settings", timeout=25)
+    wait_text("Model —", timeout=20)
+    if not scroll_to_text("Let other bots see this bot's work", max_swipes=40):
+        raise RuntimeError("bot options has no coworker switch")
+    time.sleep(0.7)
+    tap_text("Let other bots see this bot's work", exact=True)
+    time.sleep(0.5)
+    for _ in range(24):
+        if find_text("Save bot"):
+            break
+        adb("shell", "input", "swipe", "540", "800", "540", "1750", "260")
+        time.sleep(0.5)
+    tap_text("Save bot", exact=True)
+    wait_text("Saved Three.", timeout=20)
+    time.sleep(0.6)
+    if not scroll_to_text("Let other bots see this bot's work", max_swipes=40):
+        raise RuntimeError("bot options lost coworker switch after save")
+    time.sleep(0.8)
+    xml = dump()
+    node = [n for n in nodes(xml) if n.get("text") == "Let other bots see this bot's work"]
+    if not node or node[0].get("checked") == "true":
+        raise RuntimeError("coworker switch did not stay off")
+    screenshot("peer-switch-off")
 
     result = {
         "ok": True,

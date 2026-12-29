@@ -97,7 +97,8 @@ object BotTemplates {
         instructions = source.instructions,
         paused = false,
         autoReview = AutoReviewRules.normalizeMode(source.autoReview),
-        followUpAutoSend = source.followUpAutoSend
+        followUpAutoSend = source.followUpAutoSend,
+        peerOpen = source.peerOpen
     )
 
     fun exportFileName(name: String): String {
@@ -125,6 +126,7 @@ object BotTemplates {
             put("paused", bot.paused)
             put("autoReview", AutoReviewRules.normalizeMode(bot.autoReview))
             put("followUpAutoSend", bot.followUpAutoSend)
+            put("peerOpen", bot.peerOpen)
             put("permissions", perms)
         }.toString(2)
     }
@@ -169,7 +171,8 @@ object BotTemplates {
             instructions = instructions,
             paused = o.optBoolean("paused", false),
             autoReview = AutoReviewRules.normalizeMode(o.optString("autoReview", "off")),
-            followUpAutoSend = o.optBoolean("followUpAutoSend", false)
+            followUpAutoSend = o.optBoolean("followUpAutoSend", false),
+            peerOpen = o.optBoolean("peerOpen", true)
         )
         return ImportResult(bot = bot)
     }

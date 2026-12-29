@@ -12,6 +12,7 @@ const { normalizeRun } = require('./run-queue');
 const Bookings = require('./bookings');
 const ChatOrg = require('./chat-org');
 
+// Schema 12 (piece 77): adds per-bot peerOpen so one bot can ask another what it is doing (read only).
 // Schema 11 (piece 76): adds proactive follow-ups and their quiet-hours/daily-limit settings.
 // Schema 10 (piece 74): adds named chat sessions, bot sections/pin/hide/order and session_id on messages.
 // Schema 9 (piece 72): adds saved teams, team runs (history) and team thread messages.
@@ -19,9 +20,9 @@ const ChatOrg = require('./chat-org');
 // Schema 7 (piece 68): adds myDetails, bookings and payments (no card secrets ever stored here).
 // Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 11;
+const SCHEMA_VERSION = 12;
 const ROOK_ID = 1;
-const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, section: '', pinned: false, hidden: false, order: 0 };
+const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, peerOpen: true, section: '', pinned: false, hidden: false, order: 0 };
 
 function emptyStore(now = Date.now()) {
   return {
@@ -76,6 +77,7 @@ function normalize(store, now = Date.now()) {
       paused: !!(b && b.paused),
       autoReview: String((b && b.autoReview) || '').trim().toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
       followUpAutoSend: !!(b && b.followUpAutoSend),
+      peerOpen: !(b && b.peerOpen === false),
       section: typeof (b && b.section) === 'string' ? ChatOrg.sectionName(b.section) : 'Bots',
       pinned: !!(b && b.pinned),
       hidden: !!(b && b.hidden),

@@ -36,6 +36,7 @@ data class Bot(
     val paused: Boolean = false,
     val autoReview: String = "off",
     val followUpAutoSend: Boolean = false,
+    val peerOpen: Boolean = true,
     val section: String = "Bots",
     val pinned: Boolean = false,
     val hidden: Boolean = false,

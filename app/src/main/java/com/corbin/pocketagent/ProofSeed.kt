@@ -31,10 +31,15 @@ object ProofSeed {
         val scout = db.addBot("Scout", "Plans my day and tracks errands", "blue", now - 30 * day, instructions = "Keep plans short and clear.")
         val writer = db.addBot("Writer", "Drafts emails and posts", "purple", now - 25 * day, instructions = "Write in plain words.")
         val runner = db.addBot("Errand runner", "Books tables and checks prices", "green", now - 20 * day)
+        // Piece 77 proof peers: Two is working now, Three finished a real list.
+        val two = db.addBot("Two", "Checks shop hours and local facts", "teal", now - 15 * day)
+        val three = db.addBot("Three", "Finds shops and writes the short list", "amber", now - 14 * day)
         db.setLead(BotRules.ROOK_ID)
         db.setBotOrg(BotRules.ROOK_ID, section = "Daily", pinned = true, order = 0)
         db.setBotOrg(scout, section = "Daily", pinned = false, order = 1)
         db.setBotOrg(writer, section = "Work", pinned = true, order = 0)
+        db.setBotOrg(two, section = "Work", pinned = false, order = 1)
+        db.setBotOrg(three, section = "Work", pinned = false, order = 2)
         db.setBotOrg(runner, section = "Team", pinned = false, hidden = true, order = 0)
 
         // Bot memory and skills stay across chats.
@@ -127,6 +132,11 @@ object ProofSeed {
             db.addMessageFor(writer, "user", "yes send it", now - 5 * 60 * 60 * 1000L)
             val failedRun = db.addRun(BotRules.ROOK_ID, "Rook", "Book a table at the Italian place", "chat", now - 2 * 60 * 60 * 1000L)
             db.finishRun(failedRun, RunQueueStatus.FAILED, "the booking page timed out", now - 2 * 60 * 60 * 1000L, false)
+            // Piece 77: real run rows for peer reads. Two is busy now; Three finished with a real short result.
+            val twoRun = db.addRun(two, "Two", "Check the shop hours", "chat", now - 4 * 60 * 1000L)
+            db.updateRunProgress(twoRun, 4, "checking the shop hours")
+            val threeRun = db.addRun(three, "Three", "Find bike shops in Denver", "chat", now - 45 * 60 * 1000L)
+            db.finishRun(threeRun, RunQueueStatus.DONE, "Found 12 shops in Denver with repairs and weekend hours.", now - 30 * 60 * 1000L, false)
             val payload2 = JSONObject().put("action", "Send the venue invoice").put("target", "billing@example.com")
                 .put("detail", "Subject: Venue invoice. Body: Please find the invoice attached.").put("tool", "").put("args", JSONObject()).toString()
             db.addApprovalFull("Send the venue invoice", "billing@example.com", payload2, now - 2 * 60 * 60 * 1000L, scout, "Scout", "Weekend errands", "medium")
