@@ -1,0 +1,31 @@
+{
+  "ok": true,
+  "shots": [
+    "email-draft-card",
+    "email-edited",
+    "email-receipt",
+    "slack-draft-card",
+    "calendar-draft-card"
+  ],
+  "wmSize": "Physical size: 1080x2400\nOverride size: 1080x2340",
+  "wmDensity": "Physical density: 420\nOverride density: 440",
+  "note": "Real release APK on Android API 35 emulator (google_apis, x86_64, KVM) driven by adb/uiautomator. Local scripted model and local draft-send server only. No live provider was called and no live key was used.",
+  "checks": {
+    "emailTarget": "michael@mareinandbradley.com",
+    "emailSubject": "Saturday plan",
+    "editedBody": "See you Saturday.",
+    "receiptPrefix": "sent to michael@mareinandbradley.com at",
+    "slackTarget": "#general",
+    "calendarTarget": "2026-12-30 09:00 to 2026-12-30 09:30",
+    "localSends": [
+      {
+        "id": "draft-ae667aaeefbf428b",
+        "kind": "email",
+        "target": "michael@mareinandbradley.com",
+        "subject": "Saturday plan",
+        "body": "Hi Michael,\nHere is the plan for Saturday. See you Saturday.\nCorbin",
+        "actionJson": "{\"tool\":\"gmail_send\",\"args\":{\"to\":\"michael@mareinandbradley.com\",\"subject\":\"Saturday plan\",\"body\":\"Hi Michael,\\nHere is the plan for Saturday.\\nCorbin\"}}"
+      }
+    ]
+  }
+}
