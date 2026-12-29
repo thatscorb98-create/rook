@@ -348,7 +348,7 @@ def main():
         ("options-routines", "Routines —"),
         ("options-advanced", "Advanced —"),
         ("options-permissions", "Everything is allowed for this bot."),
-        ("options-apps", "Local Reach Workshop — Web search, Stripe payments and AgentMail."),
+        ("options-apps", "GitHub — Repositories, issues and pull requests."),
         ("options-vault", "example.com — corbin@example.com"),
         ("options-skills", "Skills and Memory —"),
         ("options-memory", "Ways of working Rook can repeat."),
@@ -406,7 +406,7 @@ def main():
     wait_text("Built-in models", timeout=25)
     time.sleep(0.8)
     screenshot("settings")
-    scroll_to_text("About")
+    scroll_to_text("Your version:")
     time.sleep(0.8)
     screenshot("about")
 
