@@ -16,6 +16,7 @@ jobs:
       - name: Apply patch and clean temp parts
         run: |
           set -e -x
+          sed -i 's/GCvWmklr9sV/GCvVWmklr9sV/' tmp-p77-part1.b64
           cat tmp-p77-part0.b64 tmp-p77-part1.b64 tmp-p77-part2.b64 tmp-p77-part3.b64 tmp-p77-part4.b64 tmp-p77-part5.b64 tmp-p77-part6.b64 tmp-p77-part7.b64 > /tmp/p77.b64
           base64 -d /tmp/p77.b64 > /tmp/p77.patch.gz
           echo "7af95603426a8b9646b41e5f99dea7a7ef478172db4ddc13707a2de48684aaf5  /tmp/p77.patch.gz" | sha256sum -c -
