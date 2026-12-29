@@ -418,8 +418,8 @@ class Piece83Test {
         }
         assertTrue(db.contains("fun saveHandoff"))
         assertTrue(db.contains("fun allHandoffs"))
-        assertTrue(gradle.contains("versionCode = 106"))
-        assertTrue(gradle.contains("versionName = \"1.81.0\""))
+        assertTrue(gradle.contains("versionCode = 107"))
+        assertTrue(gradle.contains("versionName = \"1.82.0\""))
 
         val oldWaiting = RunRecord(7, 1, "Rook", "old waiting job", now, 0, "", RunQueueStatus.QUEUED, "",
             0, false, false, false, "chat", machineId = laptop.id, machineName = laptop.name, machineChoice = laptop.id)

@@ -176,5 +176,5 @@ test('bot model, schema, options wiring and prompt rules carry peerOpen and peer
   assert.match(app, /botSetPeerOpen/);
   assert.match(app, /peerOpen: !!st.draftPeerOpen/);
   const pkg = require('../package.json');
-  assert.equal(pkg.version, '0.65.0');
+  assert.equal(pkg.version, '0.66.0');
 });

@@ -261,7 +261,7 @@ test('piece 80 model used for the last step and Options controls are wired', () 
   assert.match(app, /botSelectedModel/);
   assert.match(preload, /modelAllowlistText/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  assert.equal(pkg.version, '0.65.0');
+  assert.equal(pkg.version, '0.66.0');
 });
 
 test('piece 80 provider options list providers in plain words', () => {

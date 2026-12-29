@@ -5,7 +5,7 @@
 // Passwords and keys never enter machine records; they stay on the machine they were entered on.
 
 const STALE_MS = 120000;
-const APP_VERSION = '0.65.0';
+const APP_VERSION = '0.66.0';
 const LOCAL_DEFAULT_NAME = 'This laptop';
 const PLATFORM = 'desktop';
 const LOCAL_MACHINE_ID = 'desktop-local';

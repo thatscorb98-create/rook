@@ -245,8 +245,8 @@ class Piece82Test {
         for (col in listOf("bot_id", "bot_name", "prompt", "started_at", "step", "last_note", "status", "result", "finished_at", "notified", "delivered", "away", "source", "action_log", "kind", "video_json")) {
             assertTrue("old column $col kept", db.contains(col + " "))
         }
-        assertTrue(appGradle.contains("versionCode = 106"))
-        assertTrue(appGradle.contains("versionName = \"1.81.0\""))
+        assertTrue(appGradle.contains("versionCode = 107"))
+        assertTrue(appGradle.contains("versionName = \"1.82.0\""))
         // An old job with only the default "this" machine resolves to this phone, not a lost blank row.
         val oldRun = RunRecord(1, 1, "Rook", "old job", now, 0, "", RunQueueStatus.DONE, "done", now, false, false, false, "chat")
         val normalized = oldRun.copy(machineId = oldRun.machineId.ifBlank { "this" })

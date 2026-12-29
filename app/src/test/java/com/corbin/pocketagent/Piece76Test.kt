@@ -234,8 +234,8 @@ class Piece76Test {
         assertTrue(db.contains("VERSION = 38"))
         assertTrue(db.contains("CREATE TABLE IF NOT EXISTS follow_ups"))
         val gradle = java.io.File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: java.io.File("app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 106"))
-        assertTrue(gradle.contains("versionName = \"1.81.0\""))
+        assertTrue(gradle.contains("versionCode = 107"))
+        assertTrue(gradle.contains("versionName = \"1.82.0\""))
         val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
         assertTrue(manifest.contains(".FollowUpsActivity"))
     }

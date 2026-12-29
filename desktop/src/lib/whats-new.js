@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.66.0': [
+    "Teach by recording is here. Click Record in chat, do a job once with Rook watching, then click Stop and save. Rook writes each action as a step with the tool, its inputs, what it gave back and one plain line in Rook's words. Save it with a name and one-line description in the bot and channel where you recorded it.",
+    "Routines shows every saved routine for the current bot and channel. Read every step, edit inputs such as a file name, address or number, delete a step, reorder steps, or mark an input as asked-for at run time. The screen says plainly that a recorded routine is a fixed list of steps with fixed inputs and does not understand the job. A routine made in one channel is not offered in another. Replay runs the steps in order with plain lines like step 2 of 5: opening the file. Payments, sends, deletes, posts, uploads, writes, commands and anything that changes the world always stop and need a fresh approval on replay; a failed step or missing asked-for value stops with a plain line.",
+    "Routines use the same storage and sync as memory, with a new routines sync kind. memory.json schema 20 adds taughtRoutines. Desktop 0.66.0, phone 1.82.0 (versionCode 107)."
+  ],
   '0.65.0': [
     "Channels are here: named places for one subject such as Rook build, Court case or Finances. Each channel has its own chats, its own memory, its own about text and its own drafted cards, follow-ups, alarms and scheduled runs. Nothing from one channel shows in another.",
     "Click the channel name in the top bar to open the list, or find any channel in the command palette. Recent channels come first. Create a channel and add a short about text; the bot always sees that text in this channel, and the screen says plainly that a bot sees only this channel's chats and memory.",

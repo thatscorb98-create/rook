@@ -196,5 +196,5 @@ test('piece 78 third choice, Options list, Remove and Clear all are wired on des
   assert.match(app, /botSetAlwaysClear/);
   assert.match(app, /ev\.type === 'chatNotice'/);
   const pkg = require('../package.json');
-  assert.equal(pkg.version, '0.65.0');
+  assert.equal(pkg.version, '0.66.0');
 });

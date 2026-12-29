@@ -137,8 +137,8 @@ class Piece62Test {
             assertTrue("run_queue persists $col", db.contains(col))
         }
         val gradle = java.io.File(repo, "app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 106"))
-        assertTrue(gradle.contains("versionName = \"1.81.0\""))
+        assertTrue(gradle.contains("versionCode = 107"))
+        assertTrue(gradle.contains("versionName = \"1.82.0\""))
         val worker = java.io.File(root, "java/com/corbin/pocketagent/RunQueue.kt").readText()
         assertTrue(worker.contains("setForeground(foregroundInfo(run))"))
         assertTrue(worker.contains("ExistingWorkPolicy.KEEP"))
