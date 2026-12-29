@@ -1,0 +1,52 @@
+name: tmp-p75-fix10
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tmp-p75-fix10.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Patch approval snooze rows and driver and push
+        run: |
+          set -e
+          git clone --depth 1 "https://x-access-token:$GH_TOKEN@github.com/thatscorb98-create/rook.git" repo
+          cd repo
+          python3 - <<'PY'
+          import pathlib
+          NL = chr(10)
+          p = pathlib.Path('app/src/main/java/com/corbin/pocketagent/ApprovalInbox.kt')
+          s = p.read_text()
+          old = '        val row3 = buttonRow()' + NL
+          if old not in s: raise SystemExit('missing row3')
+          s = s.replace(old, '', 1)
+          marker = '        addButton(row2, ApprovalInboxRules.SNOOZE_TOMORROW) {'
+          if marker not in s: raise SystemExit('missing tomorrow button')
+          s = s.replace(marker, '        val row3 = buttonRow()' + NL + marker.replace('row2', 'row3'), 1)
+          p.write_text(s)
+          d = pathlib.Path('docs/proof-p75/run_phone_proof.py')
+          t = d.read_text()
+          for old, new in [
+              ('("options-apps", "Connected apps and MCP tools this bot may use.")', '("options-apps", "Local Reach Workshop — Web search, Stripe payments and AgentMail.")'),
+              ('("options-vault", "Saved logins this bot may read.")', '("options-vault", "example.com — corbin@example.com")'),
+              ('("options-memory", "Facts Rook remembers.")', '("options-memory", "Ways of working Rook can repeat.")'),
+          ]:
+              if old not in t: raise SystemExit('missing anchor ' + old)
+              t = t.replace(old, new, 1)
+          launch = '    launch("VaultActivity", [["--es", "mode", "NORMAL"]])'
+          add = launch + '\n' + '    time.sleep(1.0)' + '\n' + '    if find_text("Vault is locked"):' + '\n' + '        eds = [n for n in nodes(dump()) if n["cls"].endswith("EditText")]' + '\n' + '        if not eds:' + '\n' + '            raise RuntimeError("vault lock screen has no PIN field")' + '\n' + '        type_into(eds[-1], "246813")' + '\n' + '        tap_text("Unlock", exact=True)' + '\n' + '        time.sleep(1.0)'
+          if launch not in t: raise SystemExit('missing vault launch')
+          t = t.replace(launch, add, 1)
+          d.write_text(t)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/src/main/java/com/corbin/pocketagent/ApprovalInbox.kt docs/proof-p75/run_phone_proof.py
+          git commit -m 'Piece 75: keep Snooze Tomorrow inside the card and unlock the Vault with its PIN in the phone proof'
+          git pull --rebase origin main
+          git push origin HEAD:main
