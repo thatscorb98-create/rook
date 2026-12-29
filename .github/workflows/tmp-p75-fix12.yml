@@ -1,0 +1,35 @@
+name: tmp-p75-fix12
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/tmp-p75-fix12.yml'
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Patch options loop and push
+        run: |
+          set -e
+          git clone --depth 1 "https://x-access-token:$GH_TOKEN@github.com/thatscorb98-create/rook.git" repo
+          cd repo
+          python3 - <<'PY'
+          import pathlib
+          d = pathlib.Path('docs/proof-p75/run_phone_proof.py')
+          t = d.read_text()
+          old = '        ok = scroll_to_text(anchor)'
+          if old not in t: raise SystemExit('missing anchor line')
+          new = '        launch("BotSettingsActivity", [["--el", "bot_id", "1"], ["--es", "mode", "NORMAL"]])' + '\n' + '        wait_text("Bot settings", timeout=25)' + '\n' + '        wait_text("Model —", timeout=20)' + '\n' + old
+          t = t.replace(old, new, 1)
+          d.write_text(t)
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/proof-p75/run_phone_proof.py
+          git commit -m 'Piece 75: reopen bot settings for each options proof so each section shot is distinct'
+          git pull --rebase origin main
+          git push origin HEAD:main
