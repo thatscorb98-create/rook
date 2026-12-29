@@ -1,0 +1,28 @@
+name: tmp-fix3
+on:
+  push:
+    paths:
+      - '.github/workflows/tmp-fix3.yml'
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fix Piece76Test gradle path
+        run: |
+          python3 - <<'PY'
+          p = 'app/src/test/java/com/corbin/pocketagent/Piece76Test.kt'
+          s = open(p).read()
+          old = '        val gradle = java.io.File("app/build.gradle.kts").readText()'
+          new = '        val gradle = java.io.File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: java.io.File("app/build.gradle.kts").readText()'
+          assert old in s
+          open(p, 'w').write(s.replace(old, new, 1))
+          PY
+          git config user.name 'thatscorb98-create'
+          git config user.email 'thatscorb98@gmail.com'
+          git add -A
+          git commit -m 'Fix Piece76Test gradle path for CI working directory'
+          git pull --rebase origin main
+          git push origin HEAD:main
