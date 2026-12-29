@@ -103,6 +103,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var titleText: TextView
     private var modelText: TextView? = null
     private lateinit var botAvatarText: TextView
+    private lateinit var paletteButton: ImageButton
     private lateinit var pausedBanner: LinearLayout
     private lateinit var pausedText: TextView
     private lateinit var pausedResume: Button
@@ -173,6 +174,7 @@ class MainActivity : AppCompatActivity() {
     private var stoppedByUser = false
     private var phoneSetupAdded = false
     private var menuOverlay: View? = null
+    private var paletteOverlay: View? = null
     private val mainHandler = Handler(Looper.getMainLooper())
     private lateinit var alarmEngine: AlarmEngine
     private var alarmBanner: TextView? = null
@@ -407,6 +409,8 @@ class MainActivity : AppCompatActivity() {
         attachButton = findViewById(R.id.attachButton)
         attachStatus = findViewById(R.id.attachStatus)
         settingsButton = findViewById(R.id.settingsButton)
+        paletteButton = findViewById(R.id.paletteButton)
+        paletteButton.setOnClickListener { openPalette() }
         approvalsButton = findViewById(R.id.approvalsButton)
         approvalsBadge = findViewById(R.id.approvalsBadge)
         speakerButton = findViewById(R.id.speakerButton)
@@ -1092,6 +1096,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         closeSideMenu()
+        closePalette()
         // Leaving the app (not just opening our own browser or settings) ends the incognito session.
         if (!internalNavigation) {
             if (store.isIncognito()) {
@@ -1943,6 +1948,7 @@ class MainActivity : AppCompatActivity() {
         abliteratedResetButton.visibility = if (store.isIncognito()) View.VISIBLE else View.GONE
         Ui.iconButton(abliteratedResetButton, p, d)
         Ui.iconButton(settingsButton, p, d)
+        Ui.iconButton(paletteButton, p, d)
         Ui.iconButton(scheduledButton, p, d)
         Ui.iconButton(filesButton, p, d)
 
@@ -3062,6 +3068,9 @@ class MainActivity : AppCompatActivity() {
             setPadding(dp(8), dp(14), dp(8), dp(4))
         }
 
+        // Piece 84: clear command palette entry point at the top of the side menu.
+        menuRow(R.drawable.ic_search, "Command palette") { closeSideMenu(); openPalette() }
+
         // Piece 44: one clear list of areas. Every feature is inside its area hub.
         list.addView(sectionTitle("Areas"))
         menuRow(R.drawable.ic_people, "Bots") {
@@ -3802,6 +3811,10 @@ class MainActivity : AppCompatActivity() {
 
     @Deprecated("Back closes the side menu before it leaves the chat.")
     override fun onBackPressed() {
+        if (paletteOverlay != null) {
+            closePalette()
+            return
+        }
         if (browserSheet != null) {
             closeBrowserSheet()
             return
@@ -3817,6 +3830,328 @@ class MainActivity : AppCompatActivity() {
     private fun closeSideMenu() {
         menuOverlay?.let { root.removeView(it) }
         menuOverlay = null
+    }
+
+    // ---- Piece 84: one command palette that finds and opens real things on this phone. ----
+    private fun paletteRecents(): List<String> {
+        val raw = getSharedPreferences("rook_palette", MODE_PRIVATE).getString("recents", "") ?: ""
+        val out = mutableListOf<String>()
+        try {
+            val a = org.json.JSONArray(raw)
+            for (i in 0 until a.length()) a.optString(i).takeIf { it.isNotBlank() }?.let { out.add(it) }
+        } catch (e: Exception) { }
+        return out
+    }
+
+    private fun savePaletteRecents(list: List<String>) {
+        try {
+            getSharedPreferences("rook_palette", MODE_PRIVATE).edit()
+                .putString("recents", org.json.JSONArray(list).toString()).apply()
+        } catch (e: Exception) { }
+    }
+
+    private fun paletteScreens(): List<CommandPaletteEntry> {
+        val handled = setOf(
+            OptionsMap.TARGET_BOTS, OptionsMap.TARGET_NEW_BOT, OptionsMap.TARGET_MEMORY, OptionsMap.TARGET_CHAT,
+            OptionsMap.TARGET_GROUP_CHATS, OptionsMap.TARGET_TEAMS, OptionsMap.TARGET_MODELS, OptionsMap.TARGET_ADD_PROVIDER,
+            OptionsMap.TARGET_SETTINGS_AI, OptionsMap.TARGET_SETTINGS_APP, OptionsMap.TARGET_SYNC, OptionsMap.TARGET_MACHINES,
+            OptionsMap.TARGET_VAULT, OptionsMap.TARGET_BOOKINGS, OptionsMap.TARGET_PAYMENTS, OptionsMap.TARGET_MY_DETAILS,
+            OptionsMap.TARGET_PAYMENT_CARD, OptionsMap.TARGET_MY_EMAIL, OptionsMap.TARGET_LIBRARY, OptionsMap.TARGET_FILES,
+            OptionsMap.TARGET_WORKSHOP, OptionsMap.TARGET_DASHBOARD, OptionsMap.TARGET_WEEK, OptionsMap.TARGET_REPORT,
+            OptionsMap.TARGET_LAPTOP, OptionsMap.TARGET_CONNECTORS, OptionsMap.TARGET_CLOUD, OptionsMap.TARGET_TOOLS,
+            OptionsMap.TARGET_ROUTINES, OptionsMap.TARGET_SCHEDULED, OptionsMap.TARGET_TRIGGERS, OptionsMap.TARGET_ALARMS,
+            OptionsMap.TARGET_WORKFLOWS, OptionsMap.TARGET_CHECKIN, OptionsMap.TARGET_RULES, OptionsMap.TARGET_FOLLOWUPS,
+            OptionsMap.TARGET_APPROVAL_INBOX, OptionsMap.TARGET_TASKS, OptionsMap.TARGET_SHARED_PAGES, OptionsMap.TARGET_SKILLS
+        )
+        val out = mutableListOf<CommandPaletteEntry>()
+        for (area in OptionsMap.AREAS) {
+            out.add(CommandPaletteEntry("area:${area.key}", area.title, CommandPaletteRules.SECTION_SCREENS))
+            for (row in OptionsMap.rows(area.key)) {
+                if (row.target in handled) out.add(CommandPaletteEntry("screen:${row.target}", row.title, area.title))
+            }
+        }
+        for (row in OptionsMap.SETTINGS_ROWS) {
+            if (row.target in handled) out.add(CommandPaletteEntry("screen:${row.target}", row.title, OptionsMap.area(OptionsMap.AREA_SETTINGS)?.title ?: "Settings"))
+        }
+        // Marketplace is a real screen on the phone even though it lives under Bots.
+        out.add(CommandPaletteEntry("screen:marketplace", "Marketplace", "Bots"))
+        return out
+    }
+
+    private fun paletteItems(): List<CommandPaletteEntry> {
+        val ab = store.isIncognito()
+        val bots = if (ab) emptyList() else try { db.bots() } catch (e: Exception) { emptyList() }
+        val sessions = if (ab) emptyList() else try { db.sessions(false) } catch (e: Exception) { emptyList() }
+        val skills = if (ab) emptyList() else try { db.allSkills() } catch (e: Exception) { emptyList() }
+        val teams = if (ab) emptyList() else try { db.teams() } catch (e: Exception) { emptyList() }
+        return CommandPaletteRules.buildItems(bots, sessions, skills, teams, paletteScreens(), ab)
+    }
+
+    private fun openPalette() {
+        closePalette()
+        closeSideMenu()
+        try {
+            currentFocus?.clearFocus()
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+            imm?.hideSoftInputFromWindow(root.windowToken, 0)
+        } catch (e: Exception) { }
+        val d = resources.displayMetrics.density
+        fun dpi(v: Int) = (v * d).toInt()
+        val cream = 0xFFFFF7E6.toInt()
+        val navy = 0xFF1F2A44.toInt()
+        val rowFill = 0xFFFFFDF7.toInt()
+        val badgeFill = 0xFFF1E2BF.toInt()
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(0x99000000.toInt())
+            isClickable = true
+            contentDescription = "Command palette"
+        }
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.gradient(d, cream, cream, navy, 2f, 18f)
+            setPadding(dpi(12), dpi(10), dpi(12), dpi(10))
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(this).apply {
+            text = "Jump to..."
+            textSize = 17f
+            setTypeface(typeface, Typeface.BOLD)
+            setTextColor(navy)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val close = ImageButton(this).apply {
+            setImageResource(R.drawable.ic_close)
+            contentDescription = "Close command palette"
+            background = null
+            imageTintList = ColorStateList.valueOf(navy)
+            setOnClickListener { closePalette() }
+        }
+        header.addView(close, LinearLayout.LayoutParams(dpi(44), dpi(44)))
+        card.addView(header)
+
+        val search = object : EditText(this) {
+            override fun onKeyPreIme(keyCode: Int, event: android.view.KeyEvent?): Boolean {
+                // Hardware Back closes the palette even while the keyboard is open.
+                if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event?.action == android.view.KeyEvent.ACTION_UP && paletteOverlay != null) {
+                    closePalette()
+                    return true
+                }
+                return super.onKeyPreIme(keyCode, event)
+            }
+        }.apply {
+            hint = "Find bots, chats, screens or actions"
+            textSize = 15f
+            setTextColor(navy)
+            setHintTextColor(Ui.withAlpha(navy, 0.55f))
+            setSingleLine(true)
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            background = Ui.gradient(d, 0xFFFFFFFF.toInt(), 0xFFFFFFFF.toInt(), navy, 1.5f, 12f)
+            setPadding(dpi(12), dpi(10), dpi(12), dpi(10))
+        }
+        card.addView(search, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dpi(8) })
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            isVerticalScrollBarEnabled = true
+        }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dpi(6), 0, 0) }
+        scroll.addView(list, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0).apply { weight = 1f })
+
+        fun refresh() {
+            list.removeAllViews()
+            val items = paletteItems()
+            val recents = CommandPaletteRules.validRecents(paletteRecents(), items, store.isIncognito())
+            val shown = CommandPaletteRules.search(items, search.text.toString(), recents, 60)
+            if (shown.isEmpty()) {
+                list.addView(TextView(this).apply {
+                    text = "Nothing matches. Try a bot, chat, screen or action."
+                    textSize = 14f
+                    setTextColor(Ui.withAlpha(navy, 0.7f))
+                    setPadding(dpi(8), dpi(14), dpi(8), dpi(14))
+                })
+                return
+            }
+            for (entry in shown) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    minimumHeight = dpi(56)
+                    setPadding(dpi(10), dpi(6), dpi(10), dpi(6))
+                    background = Ui.gradient(d, rowFill, rowFill, 0xFFD8CCB2.toInt(), 1f, 12f)
+                    isClickable = true
+                    contentDescription = "${entry.title}, ${entry.section}"
+                    setOnClickListener {
+                        savePaletteRecents(CommandPaletteRules.recordRecent(recents, entry.id, 12))
+                        openPaletteEntry(entry)
+                    }
+                }
+                row.addView(TextView(this).apply {
+                    text = entry.title
+                    textSize = 15f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(navy)
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                row.addView(TextView(this).apply {
+                    text = entry.section
+                    textSize = 11.5f
+                    setTypeface(typeface, Typeface.BOLD)
+                    setTextColor(navy)
+                    maxLines = 1
+                    gravity = Gravity.CENTER
+                    setPadding(dpi(7), dpi(3), dpi(7), dpi(3))
+                    background = Ui.rounded(d, badgeFill, navy, 1f, 10f)
+                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dpi(8) })
+                list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dpi(6) })
+            }
+        }
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {
+                refresh()
+                scroll.scrollTo(0, 0)
+            }
+        })
+        refresh()
+
+        overlay.addView(card, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        ViewCompat.setOnApplyWindowInsetsListener(overlay) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left + dpi(8), bars.top + dpi(8), bars.right + dpi(8), maxOf(bars.bottom, ime.bottom) + dpi(8))
+            insets
+        }
+        root.addView(overlay, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        paletteOverlay = overlay
+        ViewCompat.requestApplyInsets(overlay)
+        search.requestFocus()
+        mainHandler.postDelayed({
+            try {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                imm?.showSoftInput(search, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            } catch (e: Exception) { }
+        }, 180)
+    }
+
+    private fun closePalette() {
+        paletteOverlay?.let { root.removeView(it) }
+        paletteOverlay = null
+        try {
+            val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+            imm?.hideSoftInputFromWindow(root.windowToken, 0)
+        } catch (e: Exception) { }
+    }
+
+    private fun paletteLaunch(target: Class<*>, configure: (Intent) -> Unit = {}) {
+        internalNavigation = true
+        val i = Intent(this, target).putExtra("mode", store.mode.name)
+        configure(i)
+        startActivity(i)
+    }
+
+    private fun openPaletteEntry(entry: CommandPaletteEntry) {
+        if (CommandPaletteRules.isVaultRoute(entry.id) && store.isIncognito()) return
+        closePalette()
+        val id = entry.id
+        when {
+            id.startsWith("bot:") -> {
+                if (store.isIncognito()) return
+                val botId = id.removePrefix("bot:").toLongOrNull() ?: return
+                switchBotFromMenu(botId)
+            }
+            id.startsWith("chat:") -> {
+                if (store.isIncognito()) return
+                val parts = id.split(":")
+                val botId = parts.getOrNull(1)?.toLongOrNull() ?: return
+                val sessionId = parts.getOrNull(2)?.toLongOrNull() ?: return
+                openSessionFromMenu(botId, sessionId)
+            }
+            id.startsWith("team:") -> {
+                if (store.isIncognito()) return
+                val teamId = id.removePrefix("team:").toLongOrNull() ?: return
+                paletteLaunch(TeamChatActivity::class.java) { it.putExtra("team_id", teamId) }
+            }
+            id.startsWith("skill:") -> {
+                if (store.isIncognito()) return
+                val botId = id.split(":").getOrNull(1)?.toLongOrNull() ?: return
+                paletteLaunch(SkillsActivity::class.java) { it.putExtra("bot_id", botId) }
+            }
+            id.startsWith("action:") -> performPaletteAction(id)
+            id.startsWith("screen:") -> openPaletteScreen(id.removePrefix("screen:"))
+            id.startsWith("area:") -> openMenuActivity(OptionsActivity::class.java, area = id.removePrefix("area:"))
+        }
+    }
+
+    private fun performPaletteAction(id: String) {
+        when (id) {
+            CommandPaletteRules.ACT_NEW_CHAT -> startNewChat()
+            CommandPaletteRules.ACT_START_JOB -> mainHandler.postDelayed({
+                input.requestFocus()
+                try {
+                    val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager
+                    imm?.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                } catch (e: Exception) { }
+            }, 220)
+            CommandPaletteRules.ACT_NEW_BOT -> if (!store.isIncognito()) openMenuActivity(BotsActivity::class.java, newBot = true)
+            CommandPaletteRules.ACT_APPROVALS -> paletteLaunch(ApprovalInboxActivity::class.java)
+            CommandPaletteRules.ACT_VAULT -> if (!store.isIncognito()) paletteLaunch(VaultActivity::class.java)
+            CommandPaletteRules.ACT_ALARMS -> paletteLaunch(AlarmsActivity::class.java)
+            CommandPaletteRules.ACT_LIBRARY -> paletteLaunch(LibraryActivity::class.java)
+            CommandPaletteRules.ACT_MARKETPLACE -> paletteLaunch(MarketplaceActivity::class.java)
+            CommandPaletteRules.ACT_TOGGLE_MODE -> requestMode(if (store.mode == Mode.ABLITERATED) Mode.NORMAL else Mode.ABLITERATED)
+        }
+    }
+
+    /** Same real activity paths as OptionsActivity, plus the phone Marketplace screen. */
+    private fun openPaletteScreen(target: String) {
+        if (target == OptionsMap.TARGET_VAULT && store.isIncognito()) return
+        when (target) {
+            OptionsMap.TARGET_BOTS -> paletteLaunch(BotsActivity::class.java)
+            OptionsMap.TARGET_NEW_BOT -> paletteLaunch(BotsActivity::class.java) { it.putExtra("new_bot", true) }
+            OptionsMap.TARGET_MEMORY -> paletteLaunch(MemoryActivity::class.java)
+            OptionsMap.TARGET_CHAT -> { /* already on the chat screen */ }
+            OptionsMap.TARGET_GROUP_CHATS -> paletteLaunch(BotsActivity::class.java)
+            OptionsMap.TARGET_TEAMS -> paletteLaunch(TeamsActivity::class.java)
+            OptionsMap.TARGET_MODELS -> paletteLaunch(ModelsActivity::class.java)
+            OptionsMap.TARGET_ADD_PROVIDER -> paletteLaunch(ProviderFormActivity::class.java)
+            OptionsMap.TARGET_SETTINGS_AI, OptionsMap.TARGET_SETTINGS_APP, OptionsMap.TARGET_SYNC -> paletteLaunch(SettingsActivity::class.java)
+            OptionsMap.TARGET_MACHINES -> paletteLaunch(MachinesActivity::class.java)
+            OptionsMap.TARGET_VAULT -> paletteLaunch(VaultActivity::class.java)
+            OptionsMap.TARGET_BOOKINGS -> paletteLaunch(BookingsActivity::class.java)
+            OptionsMap.TARGET_PAYMENTS -> paletteLaunch(PaymentsActivity::class.java)
+            OptionsMap.TARGET_MY_DETAILS -> paletteLaunch(MyDetailsActivity::class.java)
+            OptionsMap.TARGET_PAYMENT_CARD -> paletteLaunch(PaymentCardActivity::class.java)
+            OptionsMap.TARGET_MY_EMAIL -> paletteLaunch(MyEmailActivity::class.java)
+            OptionsMap.TARGET_LIBRARY -> paletteLaunch(LibraryActivity::class.java)
+            OptionsMap.TARGET_FILES -> paletteLaunch(FilesActivity::class.java)
+            OptionsMap.TARGET_WORKSHOP -> paletteLaunch(LrwActivity::class.java)
+            OptionsMap.TARGET_DASHBOARD -> paletteLaunch(DashboardActivity::class.java)
+            OptionsMap.TARGET_WEEK -> paletteLaunch(LrwWeekActivity::class.java)
+            OptionsMap.TARGET_REPORT -> paletteLaunch(LrwReportActivity::class.java)
+            OptionsMap.TARGET_LAPTOP -> paletteLaunch(LaptopActivity::class.java)
+            OptionsMap.TARGET_CONNECTORS -> paletteLaunch(ConnectorsActivity::class.java)
+            OptionsMap.TARGET_CLOUD -> paletteLaunch(CloudActivity::class.java)
+            OptionsMap.TARGET_TOOLS -> paletteLaunch(ToolsActivity::class.java)
+            OptionsMap.TARGET_ROUTINES -> paletteLaunch(RoutineActivity::class.java)
+            OptionsMap.TARGET_SCHEDULED -> paletteLaunch(ScheduledActivity::class.java)
+            OptionsMap.TARGET_TRIGGERS -> paletteLaunch(TriggersActivity::class.java)
+            OptionsMap.TARGET_ALARMS -> paletteLaunch(AlarmsActivity::class.java)
+            OptionsMap.TARGET_WORKFLOWS -> paletteLaunch(WorkflowsActivity::class.java)
+            OptionsMap.TARGET_CHECKIN, OptionsMap.TARGET_RULES -> paletteLaunch(RulesActivity::class.java)
+            OptionsMap.TARGET_FOLLOWUPS -> paletteLaunch(FollowUpsActivity::class.java)
+            OptionsMap.TARGET_APPROVAL_INBOX -> paletteLaunch(ApprovalInboxActivity::class.java)
+            OptionsMap.TARGET_TASKS -> paletteLaunch(TasksActivity::class.java)
+            OptionsMap.TARGET_SHARED_PAGES -> paletteLaunch(SharedPagesActivity::class.java)
+            OptionsMap.TARGET_SKILLS -> paletteLaunch(SkillsActivity::class.java) { it.putExtra("bot_id", BotRules.ROOK_ID) }
+            "marketplace" -> paletteLaunch(MarketplaceActivity::class.java)
+            else -> Toast.makeText(this, "Nothing to open here.", Toast.LENGTH_SHORT).show()
+        }
     }
 
     /** Opens a screen from the side menu and closes the menu first. */

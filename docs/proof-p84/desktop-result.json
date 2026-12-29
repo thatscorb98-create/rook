@@ -1,0 +1,337 @@
+{
+  "ok": true,
+  "shots": [
+    {
+      "name": "palette-open-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "after-jump-640x800.png",
+      "w": 640,
+      "h": 800
+    },
+    {
+      "name": "palette-open-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "after-jump-1280x800.png",
+      "w": 1280,
+      "h": 800
+    }
+  ],
+  "layoutProblems": [],
+  "checks": {
+    "seeded": {
+      "bot": {
+        "id": 2,
+        "name": "Planner",
+        "job": "Plan the week",
+        "color": "blue",
+        "archived": false,
+        "createdAt": 1798560374324,
+        "notify": true,
+        "lead": false,
+        "model": "",
+        "denyApps": "",
+        "denyVault": "",
+        "denyTools": "",
+        "instructions": "",
+        "paused": false,
+        "autoReview": "off",
+        "followUpAutoSend": false,
+        "peerOpen": true,
+        "alwaysAllow": "[]",
+        "allowedModels": "",
+        "allowedProviders": "",
+        "updatedAt": 1798560374324
+      },
+      "hidden": {
+        "id": 3,
+        "name": "Hidden Helper",
+        "job": "Stays out of the sidebar",
+        "color": "blue",
+        "archived": false,
+        "createdAt": 1798560374330,
+        "notify": true,
+        "lead": false,
+        "model": "",
+        "denyApps": "",
+        "denyVault": "",
+        "denyTools": "",
+        "instructions": "",
+        "paused": false,
+        "autoReview": "off",
+        "followUpAutoSend": false,
+        "peerOpen": true,
+        "alwaysAllow": "[]",
+        "allowedModels": "",
+        "allowedProviders": "",
+        "updatedAt": 1798560374330
+      },
+      "hideResult": {
+        "ok": true,
+        "bot": {
+          "id": 3,
+          "name": "Hidden Helper",
+          "job": "Stays out of the sidebar",
+          "color": "blue",
+          "archived": false,
+          "createdAt": 1798560374330,
+          "notify": true,
+          "lead": false,
+          "model": "",
+          "denyApps": "",
+          "denyVault": "",
+          "denyTools": "",
+          "instructions": "",
+          "paused": false,
+          "autoReview": "off",
+          "followUpAutoSend": false,
+          "peerOpen": true,
+          "alwaysAllow": "[]",
+          "allowedModels": "",
+          "allowedProviders": "",
+          "updatedAt": 1798560374330,
+          "hidden": true
+        },
+        "botSections": [
+          "Daily",
+          "Work",
+          "Team",
+          "Bots"
+        ]
+      },
+      "chat": {
+        "id": 2,
+        "botId": 1,
+        "title": "New chat",
+        "titleManual": false,
+        "createdAt": 1798560374364,
+        "updatedAt": 1798560374364,
+        "pinned": false,
+        "hidden": false,
+        "unread": 0
+      },
+      "skill": {
+        "ok": true,
+        "skill": {
+          "id": 1,
+          "botId": 1,
+          "name": "Weekly review",
+          "whenToUse": "",
+          "steps": "1. Open the list\n2. Check the totals",
+          "createdAt": 1798560374367,
+          "updatedAt": 1798560374367
+        },
+        "message": "Saved skill \"Weekly review\" for this bot."
+      },
+      "team": {
+        "id": 1,
+        "name": "Launch team",
+        "botIds": [
+          1,
+          2
+        ],
+        "leadId": 1,
+        "rules": {
+          "models": {},
+          "apps": {},
+          "stepLimit": 4,
+          "requireSend": true,
+          "requirePay": true,
+          "requireDelete": true
+        },
+        "handoff": "Lead hands off work.",
+        "createdAt": 1798560374377,
+        "updatedAt": 1798560374377
+      }
+    },
+    "ctrlKOpened": true,
+    "initialRows": [
+      {
+        "id": "bot:1",
+        "title": "Rook",
+        "section": "Bots",
+        "selected": true
+      },
+      {
+        "id": "bot:2",
+        "title": "Planner",
+        "section": "Bots",
+        "selected": false
+      },
+      {
+        "id": "chat:1:1",
+        "title": "Run the Local Reach Workshop money",
+        "section": "Chats",
+        "selected": false
+      },
+      {
+        "id": "chat:1:2",
+        "title": "New chat",
+        "section": "Chats",
+        "selected": false
+      },
+      {
+        "id": "team:1",
+        "title": "Launch team",
+        "section": "Teams",
+        "selected": false
+      },
+      {
+        "id": "skill:1:1",
+        "title": "Weekly review",
+        "section": "Skills",
+        "selected": false
+      },
+      {
+        "id": "screen:chat",
+        "title": "Chat",
+        "section": "Screens",
+        "selected": false
+      },
+      {
+        "id": "screen:hub-bots",
+        "title": "Bots",
+        "section": "Screens",
+        "selected": false
+      },
+      {
+        "id": "screen:row:bots:marketplace",
+        "title": "Marketplace",
+        "section": "Bots",
+        "selected": false
+      },
+      {
+        "id": "screen:row:bots:groups",
+        "title": "Group chats",
+        "section": "Bots",
+        "selected": false
+      },
+      {
+        "id": "screen:row:bots:teams",
+        "title": "Teams",
+        "section": "Bots",
+        "selected": false
+      },
+      {
+        "id": "screen:hub-ai",
+        "title": "AI",
+        "section": "Screens",
+        "selected": false
+      },
+      {
+        "id": "screen:row:ai:models",
+        "title": "Models",
+        "section": "AI",
+        "selected": false
+      },
+      {
+        "id": "screen:row:ai:test-models",
+        "title": "Test models",
+        "section": "AI",
+        "selected": false
+      },
+      {
+        "id": "screen:row:ai:last-calls",
+        "title": "Last calls",
+        "section": "AI",
+        "selected": false
+      },
+      {
+        "id": "screen:row:ai:add-provider",
+        "title": "Add your own provider",
+        "section": "AI",
+        "selected": false
+      },
+      {
+        "id": "screen:hub-computer",
+        "title": "Computer",
+        "section": "Screens",
+        "selected": false
+      },
+      {
+        "id": "screen:row:computer:browser-card",
+        "title": "Browser card control",
+        "section": "Computer",
+        "selected": false
+      },
+      {
+        "id": "screen:row:computer:vault",
+        "title": "Vault",
+        "section": "Computer",
+        "selected": false
+      },
+      {
+        "id": "screen:row:computer:bookings",
+        "title": "Bookings",
+        "section": "Computer",
+        "selected": false
+      }
+    ],
+    "hasPlanner": true,
+    "hasTeam": true,
+    "hasSkill": true,
+    "hasNewChat": true,
+    "hiddenBotExcluded": true,
+    "alarmSearchRows": [
+      {
+        "id": "screen:row:automations:timers",
+        "title": "Alarms",
+        "section": "Automations",
+        "selected": true
+      },
+      {
+        "id": "action:alarms",
+        "title": "Alarms",
+        "section": "Actions",
+        "selected": false
+      }
+    ],
+    "firstSelected": "Alarms (Automations)",
+    "arrowMovedTo": "Alarms (Actions)",
+    "arrowMoved": true,
+    "jump1": {
+      "entry": "Alarms",
+      "section": "Actions",
+      "view": "",
+      "heading": "Alarms, reminders, timers and bot wake-ups. They ring with sound and a full-wind"
+    },
+    "recentFirstAfterReopen": "Alarms",
+    "marketSearchRows": [
+      {
+        "id": "screen:row:bots:marketplace",
+        "title": "Marketplace",
+        "section": "Bots",
+        "selected": true
+      },
+      {
+        "id": "screen:row:settings:marketplace",
+        "title": "Marketplace",
+        "section": "Settings",
+        "selected": false
+      },
+      {
+        "id": "action:marketplace",
+        "title": "Marketplace",
+        "section": "Actions",
+        "selected": false
+      }
+    ],
+    "jump2": {
+      "entry": "Marketplace",
+      "section": "Bots",
+      "view": "",
+      "heading": "Marketplace"
+    },
+    "escClosed": true,
+    "stillOnMarketplace": true,
+    "layoutProblems": []
+  },
+  "info": {
+    "note": "Real Electron desktop app at 640x800 and 1280x800. Data seeded through the app's own window.rook APIs. No live provider was called."
+  }
+}

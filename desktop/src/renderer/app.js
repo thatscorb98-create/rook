@@ -7,6 +7,7 @@ const ICONS = {
   rook: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h3v3h2V4h2v3h2V4h3v4l-2 2v3h2l1 5H4l1-5h2V9L6 8z"/><path d="M5 18h14v2H5z"/></svg>',
   star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.8-4.3 4.1 1 5.8-5.2-2.8-5.2 2.8 1-5.8-4.3-4.1 5.9-.8z"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.9 1.9M16.6 16.6l1.9 1.9M18.5 5.5l-1.9 1.9M7.4 16.6l-1.9 1.9"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>',
   attach: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.4 3.4 0 0 1 4.8 4.8l-8.2 8.2a1.8 1.8 0 0 1-2.6-2.6l7.4-7.4"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
   copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="11" height="12" rx="2"/><path d="M5 16V6a2 2 0 0 1 2-2h9"/></svg>',
@@ -2523,6 +2524,218 @@ function renderChatsPanel() {
     toggle.onclick = () => { chatOrgUi.showHiddenChats = !chatOrgUi.showHiddenChats; renderChatsPanel(); };
     box.appendChild(toggle);
   }
+}
+
+// ---- Piece 84: one command palette that finds and opens real things on this laptop. ----
+const paletteUi = { open: false, items: [], shown: [], recents: [], index: 0 };
+const PALETTE_RECENTS_KEY = 'rook_palette_recents';
+
+function loadPaletteRecents() {
+  try {
+    const raw = window.localStorage ? window.localStorage.getItem(PALETTE_RECENTS_KEY) : '';
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) ? list.filter((x) => typeof x === 'string') : [];
+  } catch (e) { return []; }
+}
+
+function savePaletteRecents(list) {
+  try { if (window.localStorage) window.localStorage.setItem(PALETTE_RECENTS_KEY, JSON.stringify(list.slice(0, 12))); } catch (e) { /* recents are best effort */ }
+}
+
+async function paletteItemsNow() {
+  const P = window.RookPalette;
+  const ab = mode === 'ABLITERATED';
+  let memory = null, chats = null, teams = null, nav = null;
+  try { memory = await window.rook.memory(); } catch (e) { memory = null; }
+  try { chats = await window.rook.chatsList({ includeHidden: false }); } catch (e) { chats = null; }
+  try { teams = await window.rook.teamsGet(); } catch (e) { teams = null; }
+  try { nav = await window.rook.nav(); } catch (e) { nav = null; }
+  const screens = P.screensFromNav(nav || { areas: [], areaRows: {}, settingsRows: [] }, ab, window.rook.tabForView);
+  return P.buildItems({
+    bots: (memory && memory.bots) || [],
+    sessions: (chats && chats.sessions) || [],
+    skills: (memory && memory.skills) || [],
+    teams: (teams && teams.teams) || [],
+    screens,
+    abliterated: ab,
+  });
+}
+
+function paletteShell() {
+  let overlay = $('p84Overlay');
+  if (overlay) return overlay;
+  overlay = el('div', 'p84-overlay');
+  overlay.id = 'p84Overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', 'Command palette');
+  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) closePalette(); });
+  const card = el('div', 'p84-card');
+  const head = el('div', 'p84-head');
+  head.appendChild(el('div', 'p84-title', 'Jump to...'));
+  const close = el('button', 'p84-close', '×');
+  close.type = 'button';
+  close.id = 'p84Close';
+  close.setAttribute('aria-label', 'Close command palette');
+  close.onclick = closePalette;
+  head.appendChild(close);
+  card.appendChild(head);
+  const input = document.createElement('input');
+  input.id = 'p84Input';
+  input.className = 'p84-input';
+  input.type = 'text';
+  input.autocomplete = 'off';
+  input.spellcheck = false;
+  input.placeholder = 'Find bots, chats, screens or actions';
+  input.setAttribute('aria-label', 'Find bots, chats, screens or actions');
+  input.addEventListener('input', () => {
+    paletteUi.index = 0;
+    renderPalette();
+  });
+  card.appendChild(input);
+  const list = el('div', 'p84-list');
+  list.id = 'p84List';
+  list.setAttribute('role', 'listbox');
+  card.appendChild(list);
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+  return overlay;
+}
+
+async function openPalette() {
+  const P = window.RookPalette;
+  if (!P) return;
+  const overlay = paletteShell();
+  overlay.classList.remove('hidden');
+  paletteUi.open = true;
+  paletteUi.index = 0;
+  const input = $('p84Input');
+  if (input) { input.value = ''; input.focus(); }
+  const list = $('p84List');
+  if (list) { list.innerHTML = ''; list.appendChild(el('div', 'p84-empty', 'Loading...')); }
+  paletteUi.items = [];
+  paletteUi.shown = [];
+  let items = [];
+  try { items = await paletteItemsNow(); } catch (e) { items = []; }
+  if (!paletteUi.open) return;
+  paletteUi.items = items;
+  paletteUi.recents = P.validRecents(loadPaletteRecents(), items, mode === 'ABLITERATED');
+  renderPalette();
+  if (input) input.focus();
+}
+
+function closePalette() {
+  paletteUi.open = false;
+  const overlay = $('p84Overlay');
+  if (overlay) overlay.classList.add('hidden');
+}
+
+function highlightPalette() {
+  const rows = document.querySelectorAll('#p84List .p84-row');
+  rows.forEach((r, i) => r.classList.toggle('selected', i === paletteUi.index));
+  const cur = rows[paletteUi.index];
+  if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+}
+
+function renderPalette() {
+  const P = window.RookPalette;
+  const list = $('p84List');
+  if (!P || !list) return;
+  list.innerHTML = '';
+  const query = ($('p84Input') && $('p84Input').value) || '';
+  const shown = P.search(paletteUi.items, query, paletteUi.recents, 80);
+  paletteUi.shown = shown;
+  if (!shown.length) {
+    list.appendChild(el('div', 'p84-empty', 'Nothing matches. Try a bot, chat, screen or action.'));
+    return;
+  }
+  if (paletteUi.index < 0 || paletteUi.index >= shown.length) paletteUi.index = 0;
+  shown.forEach((entry, idx) => {
+    const row = el('button', 'p84-row' + (idx === paletteUi.index ? ' selected' : ''));
+    row.type = 'button';
+    row.setAttribute('role', 'option');
+    row.dataset.paletteId = entry.id;
+    row.setAttribute('aria-label', entry.title + ', ' + entry.section);
+    row.appendChild(el('span', 'p84-row-title', entry.title));
+    row.appendChild(el('span', 'p84-row-section', entry.section));
+    row.onclick = () => choosePalette(idx);
+    list.appendChild(row);
+  });
+  highlightPalette();
+}
+
+function movePalette(delta) {
+  const n = paletteUi.shown.length;
+  if (!paletteUi.open || !n) return;
+  paletteUi.index = (paletteUi.index + delta + n) % n;
+  highlightPalette();
+}
+
+async function runPaletteAction(id) {
+  const P = window.RookPalette;
+  if (id === P.ACT_NEW_CHAT) { await newChatForBot(1); return; }
+  if (id === P.ACT_START_JOB) {
+    showView('chat');
+    setTimeout(() => { const i = $('input'); if (i) i.focus(); }, 40);
+    return;
+  }
+  if (id === P.ACT_NEW_BOT) {
+    if (mode === 'ABLITERATED') return;
+    botsUi.formOpen = true; botsUi.editId = null; botsUi.error = '';
+    showView('hub-bots');
+    return;
+  }
+  if (id === P.ACT_APPROVALS) { showView('approvals'); return; }
+  if (id === P.ACT_VAULT) { if (mode !== 'ABLITERATED') showView('vault'); return; }
+  if (id === P.ACT_ALARMS) { showView('timers'); return; }
+  if (id === P.ACT_LIBRARY) { showView('library'); return; }
+  if (id === P.ACT_MARKETPLACE) { showView('marketplace'); return; }
+  if (id === P.ACT_TOGGLE_MODE) { await switchMode(mode === 'ABLITERATED' ? 'NORMAL' : 'ABLITERATED'); return; }
+}
+
+async function routePaletteEntry(entry) {
+  const P = window.RookPalette;
+  if (!entry || !P) return;
+  const id = entry.id;
+  if (P.isVaultEntry(entry) && mode === 'ABLITERATED') return;
+  if (id.startsWith('bot:')) {
+    if (mode === 'ABLITERATED') return;
+    await openBotChat(Number(id.slice(4)));
+    return;
+  }
+  if (id.startsWith('chat:')) {
+    const parts = id.split(':');
+    await openChatSession(Number(parts[2]));
+    return;
+  }
+  if (id.startsWith('team:')) {
+    if (mode === 'ABLITERATED') return;
+    await openTeamChat(Number(id.slice(5)));
+    return;
+  }
+  if (id.startsWith('skill:')) {
+    if (mode === 'ABLITERATED') return;
+    showView('memory');
+    return;
+  }
+  if (id.startsWith('action:')) { await runPaletteAction(id); return; }
+  if (id.startsWith('screen:')) {
+    const target = entry.target || id.slice(7);
+    if (mode === 'ABLITERATED' && P.isVaultRoute('screen:' + target)) return;
+    if (target) showView(target);
+  }
+}
+
+async function choosePalette(idx) {
+  if (!paletteUi.open) return;
+  const entry = paletteUi.shown[idx];
+  if (!entry) return;
+  const P = window.RookPalette;
+  if (P.isVaultEntry(entry) && mode === 'ABLITERATED') return;
+  paletteUi.recents = P.recordRecent(paletteUi.recents, entry.id, 12);
+  savePaletteRecents(paletteUi.recents);
+  closePalette();
+  try { await routePaletteEntry(entry); } catch (e) { toast('Could not open that.'); }
 }
 
 async function newChatForBot(botId) {
@@ -8001,6 +8214,7 @@ async function renderSettings() {
 
 async function init() {
   $('brandIcon').innerHTML = ICONS.rook;
+  if ($('paletteBtn')) { $('paletteBtn').innerHTML = ICONS.search; $('paletteBtn').onclick = () => openPalette(); }
   $('memoryBtn').innerHTML = ICONS.star;
   $('settingsBtn').innerHTML = ICONS.gear;
   $('attachBtn').innerHTML = ICONS.attach;
@@ -8117,8 +8331,23 @@ async function init() {
   if ($('chatFindPrev')) $('chatFindPrev').onclick = () => stepChatFind(-1);
   if ($('chatFindNext')) $('chatFindNext').onclick = () => stepChatFind(1);
   if ($('chatFindClose')) $('chatFindClose').onclick = closeChatFind;
+  // Piece 84: Ctrl+K / Cmd+K opens the palette; arrows and Enter work inside it; Esc closes it first.
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+      e.preventDefault();
+      if (paletteUi.open) { const i = $('p84Input'); if (i) i.focus(); }
+      else openPalette();
+      return;
+    }
+    if (!paletteUi.open) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePalette(); }
+    else if (e.key === 'ArrowDown') { e.preventDefault(); movePalette(1); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); movePalette(-1); }
+    else if (e.key === 'Enter') { e.preventDefault(); choosePalette(paletteUi.index); }
+  }, true);
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    if (paletteUi.open) { closePalette(); return; }
     if ($('p74Modal')) { closeP74Modal(); return; }
     if (chatOrgUi.findOpen) closeChatFind();
     else if (chatOrgUi.panelOpen) closeChatsPanel();

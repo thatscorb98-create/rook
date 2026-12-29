@@ -2,6 +2,15 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.80.0 / desktop 0.64.0 (Piece 84) - one command palette that jumps anywhere in Rook
+
+- A command palette now finds and opens real things on this device: bots, chats, teams, screens (Settings and each section), saved skills and the main actions (New chat, Start a job, New bot, Approvals, Vault, Alarms, Library, Marketplace, Toggle mode).
+- Desktop opens it with Ctrl+K or Cmd+K, Esc closes it, arrow keys move the selection and Enter opens it; there is also a top-bar button. Phone has a clear top-bar button, a Command palette row at the top of the side menu, and hardware Back closes it.
+- Typing fuzzy-matches on title and section, best match first. An empty box lists recent things first. Every result shows the section name beside it. Jumping opens the real screen with its real state, built only from rows and routes that exist on that device.
+- Abliterated mode never lists or opens the Vault, and device bots, chats, teams and skills stay out. Hidden and archived bots, their chats, skills and any team containing them stay out. Results never include message bodies, skill steps, keys, tokens, passwords or secrets.
+- The palette uses cream cards and navy outlines like the app's draft cards. Phone fits at 390 wide with no sideways scroll, 56dp touch rows and an inset-aware panel that stays above the keyboard; desktop fits at 640x800 and 1280x800.
+- Unit tests cover fuzzy matching, ranking, recents, hidden-bot rules, Abliterated Vault rules and no-secret rules. Real screenshots show the palette open and after a jump on the API 35 emulator and in Electron at the required sizes. Phone 1.80.0 (versionCode 105), desktop 0.64.0.
+
 ## 1.79.0 / desktop 0.63.0 (Piece 83) - a job sent to another machine really runs there
 
 - A job sent to another machine is now a real handoff item with its own id, target machine, exact request and settings, queued time and a state: queued, taken, running, done, failed, expired or cancelled. It travels through the existing encrypted sync channel; no new server or account.

@@ -1,0 +1,65 @@
+{
+  "ok": true,
+  "shots": [
+    "palette-open",
+    "palette-search-alarms",
+    "after-jump",
+    "side-menu-entry",
+    "back-closed"
+  ],
+  "checks": {
+    "topBarEntryOpened": true,
+    "sideMenuEntryOpened": true,
+    "hardwareBackClosed": true,
+    "keyboardShownOnOpen": true,
+    "rowCount": 6,
+    "rowTexts": [
+      "Rook, Bots",
+      "New chat, Chats",
+      "Bots, Screens",
+      "Bots, Bots",
+      "New bot, Bots",
+      "What I remember, Bots"
+    ],
+    "minRowDp": 56.0,
+    "rowHeightsPx": [
+      154,
+      154,
+      154,
+      154,
+      154,
+      154
+    ],
+    "paletteOverflow": [],
+    "overflowNodes": [],
+    "searchRows": [
+      "Alarms, Automations",
+      "Alarms, Actions"
+    ],
+    "jumpTarget": "Alarms, Automations",
+    "afterJumpTexts": [
+      "Alarms",
+      "Everything that rings: alarms, reminders, timers and bot wake-ups.",
+      "Alarms ring on this phone even when Rook is closed. Do not force-stop Rook, or the phone cancels its alarms.",
+      "Times are shown in your time zone (Etc/UTC).",
+      "Notifications are off",
+      "Notifications are off. An alarm can only ring on this phone when notifications are allowed.",
+      "Allow notifications",
+      "No alarms yet.",
+      "There are no alarms, reminders, timers or wake-ups saved. Set one here or say \"wake me at 7\" in chat.",
+      "Set an alarm",
+      "Set an alarm or reminder",
+      "You can also just tell me in chat: \"wake me at 7\" or \"remind me in 20 minutes the oven is on\".",
+      "Alarm",
+      "Time, like 7:00 am, 6:30 pm or 19:00",
+      "What is it for? (optional)",
+      "One time",
+      "Wake a bot with a prompt (optional)"
+    ],
+    "wmSize": "Physical size: 1080x2340",
+    "wmDensity": "Physical density: 440",
+    "density": 440,
+    "approxWidthDp": 392.7
+  },
+  "note": "Real release APK on Android API 35 emulator at 1080x2340 density 440 (about 392dp wide). No live provider was called."
+}
