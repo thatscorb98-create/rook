@@ -35,6 +35,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createConnectorAccountsTable(db)
         createDraftCardsTable(db)
         createMachinesTable(db)
+        createHandoffsTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -172,6 +173,19 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
             val ownName = MachineIdentity.name(appContext)
             try {
                 db.execSQL("UPDATE run_queue SET machine_id = ?, machine_name = ?, machine_choice = 'this' WHERE machine_id IS NULL OR machine_id = '' OR machine_id = 'this'", arrayOf(ownId, ownName))
+            } catch (e: Exception) { }
+        }
+        // Piece 83: real handoff queue. Old waiting jobs on another machine move to this phone.
+        if (oldVersion < 36) {
+            createHandoffsTable(db)
+            try { db.execSQL("ALTER TABLE run_queue ADD COLUMN handoff_id TEXT NOT NULL DEFAULT ''") } catch (e: Exception) { }
+            val ownId = MachineIdentity.id(appContext)
+            val ownName = MachineIdentity.name(appContext)
+            try {
+                db.execSQL(
+                    "UPDATE run_queue SET machine_id = ?, machine_name = ?, machine_choice = 'this', machine_reason = 'This job was waiting on another machine. It will run here now.', machine_lost = 0 WHERE status = 'queued' AND machine_id != '' AND machine_id != 'this' AND machine_id != ?",
+                    arrayOf(ownId, ownName, ownId)
+                )
             } catch (e: Exception) { }
         }
         // Piece 79: per-connector account lists. Old single-account fields stay where they are.
@@ -2012,7 +2026,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     }
 
     private fun createRunQueueTable(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE IF NOT EXISTS run_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', prompt TEXT NOT NULL, started_at INTEGER NOT NULL, step INTEGER NOT NULL DEFAULT 0, last_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued', result TEXT NOT NULL DEFAULT '', finished_at INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'chat', action_log TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'run', video_json TEXT NOT NULL DEFAULT '', machine_id TEXT NOT NULL DEFAULT '', machine_name TEXT NOT NULL DEFAULT '', machine_choice TEXT NOT NULL DEFAULT 'auto', machine_reason TEXT NOT NULL DEFAULT '', machine_lost INTEGER NOT NULL DEFAULT 0)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS run_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', prompt TEXT NOT NULL, started_at INTEGER NOT NULL, step INTEGER NOT NULL DEFAULT 0, last_note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued', result TEXT NOT NULL DEFAULT '', finished_at INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 0, delivered INTEGER NOT NULL DEFAULT 0, away INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'chat', action_log TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'run', video_json TEXT NOT NULL DEFAULT '', machine_id TEXT NOT NULL DEFAULT '', machine_name TEXT NOT NULL DEFAULT '', machine_choice TEXT NOT NULL DEFAULT 'auto', machine_reason TEXT NOT NULL DEFAULT '', machine_lost INTEGER NOT NULL DEFAULT 0, handoff_id TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE INDEX IF NOT EXISTS run_queue_status ON run_queue(status)")
     }
 
@@ -2026,10 +2040,11 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         try { c.getString(18) ?: "" } catch (e: Exception) { "" },
         try { c.getString(19) ?: "auto" } catch (e: Exception) { "auto" },
         try { c.getString(20) ?: "" } catch (e: Exception) { "" },
-        try { c.getInt(21) != 0 } catch (e: Exception) { false }
+        try { c.getInt(21) != 0 } catch (e: Exception) { false },
+        try { c.getString(22) ?: "" } catch (e: Exception) { "" }
     )
 
-    private val runCols = arrayOf("id", "bot_id", "bot_name", "prompt", "started_at", "step", "last_note", "status", "result", "finished_at", "notified", "delivered", "away", "source", "action_log", "kind", "video_json", "machine_id", "machine_name", "machine_choice", "machine_reason", "machine_lost")
+    private val runCols = arrayOf("id", "bot_id", "bot_name", "prompt", "started_at", "step", "last_note", "status", "result", "finished_at", "notified", "delivered", "away", "source", "action_log", "kind", "video_json", "machine_id", "machine_name", "machine_choice", "machine_reason", "machine_lost", "handoff_id")
 
 
     override fun addVideoRun(botId: Long, botName: String, prompt: String, source: String, startedAt: Long, status: String, videoJson: String): Long {
@@ -2093,6 +2108,37 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         return writableDatabase.insert("run_queue", null, v)
     }
 
+    fun addRunHandoff(botId: Long, botName: String, prompt: String, source: String, startedAt: Long, machineId: String, machineName: String, machineChoice: String, machineReason: String, handoffId: String, status: String = RunQueueStatus.QUEUED): Long {
+        val v = ContentValues().apply {
+            put("bot_id", botId); put("bot_name", botName); put("prompt", prompt); put("started_at", startedAt)
+            put("step", 0); put("last_note", ""); put("status", status); put("result", "")
+            put("finished_at", 0L); put("notified", 0); put("delivered", 0); put("away", 0); put("source", source)
+            put("machine_id", machineId); put("machine_name", machineName)
+            put("machine_choice", machineChoice); put("machine_reason", machineReason); put("machine_lost", 0)
+            put("handoff_id", handoffId)
+        }
+        return writableDatabase.insert("run_queue", null, v)
+    }
+
+    fun runByHandoff(handoffId: String): RunRecord? {
+        if (handoffId.isBlank()) return null
+        readableDatabase.query("run_queue", runCols, "handoff_id = ?", arrayOf(handoffId), null, null, "id DESC", "1").use { c ->
+            return if (c.moveToFirst()) readRun(c) else null
+        }
+    }
+
+    fun updateRunFromHandoff(id: Long, status: String, note: String, result: String, finishedAt: Long) {
+        val v = ContentValues().apply {
+            put("status", status); put("last_note", note.take(300)); put("result", result.take(8000))
+            put("finished_at", finishedAt); put("delivered", 0); put("machine_lost", 0)
+        }
+        writableDatabase.update("run_queue", v, "id = ?", arrayOf(id.toString()))
+    }
+
+    fun clearRunHandoff(id: Long) {
+        writableDatabase.update("run_queue", ContentValues().apply { put("handoff_id", "") }, "id = ?", arrayOf(id.toString()))
+    }
+
     override fun updateRunMachine(id: Long, machineId: String, machineName: String, machineChoice: String, machineReason: String) {
         val v = ContentValues().apply {
             put("machine_id", machineId); put("machine_name", machineName)
@@ -2121,6 +2167,70 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     private fun createMachinesTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS machines (id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', platform TEXT NOT NULL DEFAULT 'phone', app_version TEXT NOT NULL DEFAULT '', last_seen INTEGER NOT NULL DEFAULT 0, can_long INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, name_updated_at INTEGER NOT NULL DEFAULT 0)")
+    }
+
+    private fun createHandoffsTable(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS handoffs (id TEXT PRIMARY KEY, target_machine_id TEXT NOT NULL DEFAULT '', target_machine_name TEXT NOT NULL DEFAULT '', asker_machine_id TEXT NOT NULL DEFAULT '', asker_machine_name TEXT NOT NULL DEFAULT '', bot_id INTEGER NOT NULL DEFAULT 1, bot_name TEXT NOT NULL DEFAULT 'Rook', prompt TEXT NOT NULL DEFAULT '', settings_json TEXT NOT NULL DEFAULT '{}', queued_at INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'queued', taken_by TEXT NOT NULL DEFAULT '', taken_at INTEGER NOT NULL DEFAULT 0, started_at INTEGER NOT NULL DEFAULT 0, progress TEXT NOT NULL DEFAULT '', progress_at INTEGER NOT NULL DEFAULT 0, result TEXT NOT NULL DEFAULT '', files_json TEXT NOT NULL DEFAULT '[]', cancel_requested INTEGER NOT NULL DEFAULT 0, cancelled_by TEXT NOT NULL DEFAULT '', cancelled_at INTEGER NOT NULL DEFAULT 0, missing_key INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0, expires_at INTEGER NOT NULL DEFAULT 0, finished_at INTEGER NOT NULL DEFAULT 0, source_run_id INTEGER NOT NULL DEFAULT 0)")
+    }
+
+    fun saveHandoff(h: Handoff) {
+        val v = ContentValues().apply {
+            put("id", h.id); put("target_machine_id", h.targetMachineId); put("target_machine_name", h.targetMachineName)
+            put("asker_machine_id", h.askerMachineId); put("asker_machine_name", h.askerMachineName)
+            put("bot_id", h.botId); put("bot_name", h.botName); put("prompt", h.prompt)
+            put("settings_json", HandoffRules.sanitizeSettings(h.settings).toString()); put("queued_at", h.queuedAt)
+            put("state", HandoffRules.normalizeState(h.state)); put("taken_by", h.takenBy); put("taken_at", h.takenAt)
+            put("started_at", h.startedAt); put("progress", h.progress); put("progress_at", h.progressAt)
+            put("result", h.result); put("files_json", JSONArray().apply {
+                for (f in h.files) put(JSONObject().apply {
+                    put("name", f.name); put("path", f.path); put("machineId", f.machineId); put("machineName", f.machineName)
+                })
+            }.toString())
+            put("cancel_requested", if (h.cancelRequested) 1 else 0); put("cancelled_by", h.cancelledBy); put("cancelled_at", h.cancelledAt)
+            put("missing_key", if (h.missingKey) 1 else 0); put("updated_at", h.updatedAt); put("expires_at", h.expiresAt)
+            put("finished_at", h.finishedAt); put("source_run_id", h.sourceRunId)
+        }
+        writableDatabase.insertWithOnConflict("handoffs", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    private fun readHandoff(c: Cursor): Handoff {
+        val files = ArrayList<HandoffFile>()
+        try {
+            val arr = JSONArray(c.getString(17) ?: "[]")
+            for (i in 0 until arr.length()) {
+                val f = arr.optJSONObject(i) ?: continue
+                val path = f.optString("path")
+                val mid = f.optString("machineId")
+                if (path.isNotBlank() && mid.isNotBlank()) files.add(HandoffFile(f.optString("name"), path, mid, f.optString("machineName")))
+            }
+        } catch (e: Exception) { }
+        val settings = try { JSONObject(c.getString(8) ?: "{}") } catch (e: Exception) { JSONObject() }
+        return Handoff(
+            id = c.getString(0), targetMachineId = c.getString(1), targetMachineName = c.getString(2),
+            askerMachineId = c.getString(3), askerMachineName = c.getString(4), botId = c.getLong(5), botName = c.getString(6),
+            prompt = c.getString(7), settings = settings, queuedAt = c.getLong(9), state = c.getString(10),
+            takenBy = c.getString(11), takenAt = c.getLong(12), startedAt = c.getLong(13), progress = c.getString(14),
+            progressAt = c.getLong(15), result = c.getString(16), files = files, cancelRequested = c.getInt(18) != 0,
+            cancelledBy = c.getString(19), cancelledAt = c.getLong(20), missingKey = c.getInt(21) != 0,
+            updatedAt = c.getLong(22), expiresAt = c.getLong(23), finishedAt = c.getLong(24), sourceRunId = c.getLong(25)
+        )
+    }
+
+    private val handoffCols = arrayOf("id", "target_machine_id", "target_machine_name", "asker_machine_id", "asker_machine_name", "bot_id", "bot_name", "prompt", "settings_json", "queued_at", "state", "taken_by", "taken_at", "started_at", "progress", "progress_at", "result", "files_json", "cancel_requested", "cancelled_by", "cancelled_at", "missing_key", "updated_at", "expires_at", "finished_at", "source_run_id")
+
+    fun handoff(id: String): Handoff? {
+        if (id.isBlank()) return null
+        readableDatabase.query("handoffs", handoffCols, "id = ?", arrayOf(id), null, null, null, "1").use { c ->
+            return if (c.moveToFirst()) readHandoff(c) else null
+        }
+    }
+
+    fun allHandoffs(): List<Handoff> {
+        val out = mutableListOf<Handoff>()
+        readableDatabase.query("handoffs", handoffCols, null, null, null, null, "queued_at ASC, id ASC").use { c ->
+            while (c.moveToNext()) out.add(readHandoff(c))
+        }
+        return out
     }
 
     private fun readMachine(c: Cursor): Machine = Machine(
@@ -2368,6 +2478,6 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 35
+        private const val VERSION = 36
     }
 }

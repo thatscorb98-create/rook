@@ -1450,4 +1450,13 @@ body.mode-abliterated .draft-receipt-line { color: #E8D6D8; }
 .run-machine { font-size: 11.5px; color: #9FD5FF; margin-top: 6px; }
 .run-retry-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px; }
 .run-retry-note { font-size: 11.5px; color: #F3B5A8; margin-top: 6px; }
-.job-card, .run-card.lost-machine, .machine-row { box-sizing: border-box; }
+".job-card, .run-card.lost-machine, .machine-row { box-sizing: border-box; }
+.handoff-card { border-color: #35558A; }
+.handoff-state { font-size: 12.5px; font-weight: 600; color: #9FD5FF; margin-top: 4px; }
+.handoff-progress { font-size: 12px; color: #C9D4E8; margin-top: 3px; }
+.handoff-result { font-size: 12.5px; color: #E8EEF9; margin-top: 6px; white-space: pre-wrap; }
+.handoff-taken { color: #B8E0C0; }
+.handoff-files { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; }
+.handoff-file { font-size: 11.5px; color: #C9D4E8; overflow-wrap: anywhere; }
+.handoff-actions { align-items: center; }
+.handoff-retry-note { color: #A9B8D0; margin-top: 0; }

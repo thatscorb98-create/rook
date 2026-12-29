@@ -2,6 +2,16 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.79.0 / desktop 0.63.0 (Piece 83) - a job sent to another machine really runs there
+
+- A job sent to another machine is now a real handoff item with its own id, target machine, exact request and settings, queued time and a state: queued, taken, running, done, failed, expired or cancelled. It travels through the existing encrypted sync channel; no new server or account.
+- The target machine sees items for itself, atomically takes one (only one device can win a race), runs it with its own keys, tools and files, and sends progress and the result back. The asking device shows live progress and the final answer on the same chat card with the machine that did it. A taken item is never run twice.
+- If the target is off, the item stays queued and the card says Waiting for that machine with the queued time. If nobody takes it within 30 minutes it expires and offers Retry here or Retry there. No silent stall and no vanished job.
+- Files made by the job land on the machine that made them and are listed with their real path from that machine. Cancel works from either side, stops the runner and ends as one agreed cancelled state. Keys and passwords never travel with a handoff; a machine without the needed key says so plainly and offers to run it here.
+- Phone DB 36 and desktop schema 18 add the handoff queue and link run cards to handoffs, keeping all old data. A pre-Piece 83 job that was waiting on another machine moves to the local device instead of hanging.
+- The generic Phone proof workflow no longer runs automatically after every Android build; it now runs only when dispatched manually.
+- Phone 1.79.0 (versionCode 104), desktop 0.63.0. Proof runs one real release APK on an API 35 emulator and one real Electron desktop app at the same time over a local proof sync channel, with a local scripted model; no live provider was called.
+
 ## 1.78.0 / desktop 0.62.0 (Piece 82) - pick the machine that runs the job
 
 - Rook now keeps a real machine list: this phone, this laptop and any other copy that has sent a real heartbeat. Each row shows the name you set, the platform, the app version, when it was last seen and whether it can run a long job now. Only paired, seen machines appear; Rook never invents one.

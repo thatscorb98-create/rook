@@ -15,8 +15,10 @@ const { AlwaysAllowRules } = require('./always-allow');
 const ConnectorAccounts = require('./connector-accounts');
 const Drafts = require('./drafts');
 const Machines = require('./machines');
+const Handoffs = require('./handoffs');
 const crypto = require('node:crypto');
 
+// Schema 18 (piece 83): adds handoffs and runQueue.handoffId; old waiting remote jobs move local.
 // Schema 17 (piece 82): adds machines and localMachineId; runQueue rows carry their machine.
 // Schema 16 (piece 81): adds draftCards (draft cards for email, Slack, calendar and secrets).
 // Schema 15 (piece 80): adds per-bot model and provider allowlists (blank means the global list).
@@ -30,7 +32,7 @@ const crypto = require('node:crypto');
 // Schema 7 (piece 68): adds myDetails, bookings and payments (no card secrets ever stored here).
 // Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 17;
+const SCHEMA_VERSION = 18;
 const ROOK_ID = 1;
 const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, peerOpen: true, alwaysAllow: '', allowedModels: '', allowedProviders: '', section: '', pinned: false, hidden: false, order: 0 };
 
@@ -67,6 +69,7 @@ function emptyStore(now = Date.now()) {
     teamRuns: [],
     teamMessages: [],
     runQueue: [],
+    handoffs: [],
     followUps: [],
     followUpSettings: { quietEnabled: false, quietStart: 22, quietEnd: 7, dailyMax: 3 },
     vault: [],
@@ -156,7 +159,16 @@ function normalize(store, now = Date.now()) {
     teamMessages: Array.isArray(out.teamMessages) ? out.teamMessages : [],
     // Piece 62 migration: old memory.json (schema 4 and older) starts with an empty durable run queue.
     // Piece 82 migration: old jobs get this laptop as their machine.
-    runQueue: Array.isArray(out.runQueue) ? out.runQueue.map((r) => normalizeRun(r, { machineId: localMachineId, machineName: ownMachine.name })) : [],
+    // Piece 83 migration: an old job still waiting on another machine moves here instead of hanging.
+    runQueue: Array.isArray(out.runQueue) ? out.runQueue.map((r) => {
+      const row = normalizeRun(r, { machineId: localMachineId, machineName: ownMachine.name });
+      if (!row.handoffId && row.machineId && row.machineId !== localMachineId && (row.status === 'queued' || row.status === 'running')) {
+        return { ...row, status: 'queued', result: '', finishedAt: 0, step: 0, lastNote: 'running in the background', machineId: localMachineId, machineName: ownMachine.name, machineChoice: 'this', machineReason: 'This job was waiting on another machine. It will run here now.', machineLost: false, updatedAt: Math.max(Number(row.updatedAt) || 0, now) };
+      }
+      return row;
+    }) : [],
+    // Piece 83 migration: older memory.json starts with no handoff queue.
+    handoffs: Array.isArray(out.handoffs) ? out.handoffs.map((h) => Handoffs.normalizeHandoff(h, { now })).filter((h) => h.id) : [],
     // Piece 76 migration: older memory.json starts with no follow-ups and quiet hours off.
     followUps: Array.isArray(out.followUps) ? out.followUps.filter((r) => r && typeof r === 'object').map((r) => ({ ...r })) : [],
     followUpSettings: (() => {

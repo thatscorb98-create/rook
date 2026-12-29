@@ -447,6 +447,8 @@ object MachineRuntime {
         val active = try { db.activeRuns() } catch (e: Exception) { return out }
         val currentId = try { JobApp.context?.let { MachineIdentity.id(it) } ?: "" } catch (e: Exception) { "" }
         for (run in active) {
+            // Piece 83: handoff jobs wait honestly for their target and expire after 30 minutes.
+            if (run.handoffId.isNotBlank()) continue
             val id = run.machineId.trim()
             if (id.isBlank() || id == MachineRules.CHOICE_THIS || id == currentId) continue
             val m = db.machine(id)

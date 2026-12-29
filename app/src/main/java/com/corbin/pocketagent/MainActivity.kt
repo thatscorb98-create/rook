@@ -38,6 +38,7 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
+import org.json.JSONObject
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -204,22 +205,30 @@ class MainActivity : AppCompatActivity() {
             mainHandler.postDelayed(this, 900)
         }
     }
-    /** Piece 82: real heartbeat poll and lost-machine check while the app is open. */
+    private val handoffPollBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** Piece 82/83: real heartbeat poll, handoff poll and lost-machine check while the app is open. */
     private val machinePoll = object : Runnable {
         override fun run() {
             if (isFinishing || isDestroyed) return
             if (!store.isIncognito() && store.mode == Mode.NORMAL) {
                 try { MachineRuntime.local(this@MainActivity, db) } catch (e: Exception) { }
-                if (BuildConfig.MOCK_BASE_URL.isNotBlank()) {
+                if (handoffPollBusy.compareAndSet(false, true)) {
                     Thread {
                         try {
-                            MachineRuntime.refreshProofPeers(db)
-                            MachineRuntime.checkLostRuns(db)
+                            if (BuildConfig.MOCK_BASE_URL.isNotBlank()) {
+                                try { MachineRuntime.refreshProofPeers(db) } catch (e: Exception) { }
+                            }
+                            try { MachineRuntime.checkLostRuns(db) } catch (e: Exception) { }
+                            HandoffRuntime.pollBlocking(this@MainActivity, db)
                         } catch (e: Exception) { }
-                        mainHandler.post { if (!isFinishing && !isDestroyed) refreshBackgroundRuns() }
+                        finally { handoffPollBusy.set(false) }
+                        mainHandler.post {
+                            if (!isFinishing && !isDestroyed) {
+                                try { HandoffRuntime.applySaved(this@MainActivity, db) } catch (e: Exception) { }
+                                refreshBackgroundRuns()
+                            }
+                        }
                     }.start()
-                } else {
-                    try { MachineRuntime.checkLostRuns(db) } catch (e: Exception) { }
                 }
             }
             mainHandler.postDelayed(this, 1800)
@@ -481,6 +490,12 @@ class MainActivity : AppCompatActivity() {
         }
         GitHubSession.store = PrefsGitHubStore(this)
         GitHubSession.store?.let { DebugGitHubSeed.apply(this, it) }
+        // Proof builds only (local sync stub): use the same real stored-token path without a browser.
+        if (BuildConfig.MOCK_BASE_URL.isNotBlank() && GitHubSession.store?.token().isNullOrBlank()) {
+            GitHubSession.store?.saveToken("proof-local-token")
+            GitHubSession.store?.saveLogin("proof-local")
+            GitHubSession.store?.saveScopes("repo")
+        }
         CloudStore.prefs = CloudPrefs(this)
         try {
             val meta = packageManager.getApplicationInfo(packageName, android.content.pm.PackageManager.GET_META_DATA).metaData
@@ -507,6 +522,8 @@ class MainActivity : AppCompatActivity() {
                     loadActiveChat()
                     adapter.bind(store.items())
                 }
+                try { HandoffRuntime.applySaved(this, db) } catch (e: Exception) { }
+                refreshBackgroundRuns()
             }
         }
         approvalRegistry = ApprovalRegistry()
@@ -587,6 +604,9 @@ class MainActivity : AppCompatActivity() {
         adapter.onApprovalDecide = { id, approve -> decideApproval(id, approve) }
         adapter.onApprovalAlways = { id -> decideApproval(id, true, always = true) }
         adapter.onOpenHandoff = { botId -> openHandoffChat(botId) }
+        adapter.onHandoffCancel = { hid ->
+            if (hid.isNotBlank()) HandoffRuntime.cancelAsync(this, db, hid, MachineIdentity.id(this))
+        }
         adapter.onMachineRetry = { id, here ->
             val old = findRunForMachineRetry(id)
             if (old != null && !busy) {
@@ -594,22 +614,56 @@ class MainActivity : AppCompatActivity() {
                 val current = MachineRuntime.local(this, db, now)
                 val list = MachineRuntime.all(this, db, now)
                 val own = list.firstOrNull { it.id == current.id } ?: current
-                val target = if (here) own else db.machine(old.machineId)
-                if (here || (target != null && !target.deleted && MachineRules.reachable(target, now))) {
-                    val t = target!!
-                    val next = MachineRules.retryOn(old, t, now, if (here) MachineRules.CHOICE_THIS else old.machineChoice.ifBlank { t.id })
-                    db.restartRun(old.id, next.machineId, next.machineName, next.machineChoice, next.machineReason, now)
-                    store.items().removeAll { it is UiItem.Agent && it.retryRunId == id }
-                    runStepIndex.clear()
-                    if (next.machineId == own.id) RunWorker.enqueue(applicationContext, old.id)
-                    store.items().add(UiItem.Step("working in the background", StepState.RUNNING, note = RunQueueRules.RUNNING_LINE))
-                    runStepIndex[old.id] = store.items().size - 1
-                    adapter.notifyDataSetChanged()
-                    scrollToBottom()
-                    mainHandler.removeCallbacks(runPoll)
-                    mainHandler.postDelayed(runPoll, 900)
+                val oldHandoff = if (old.handoffId.isNotBlank()) try { db.handoff(old.handoffId) } catch (e: Exception) { null } else null
+                if (oldHandoff != null && HandoffRules.retryOffers(oldHandoff)) {
+                    val target = if (here) own else db.machine(oldHandoff.targetMachineId)
+                    if (here || (target != null && !target.deleted && MachineRules.reachable(target, now))) {
+                        store.items().removeAll { it is UiItem.Agent && it.retryRunId == id }
+                        runStepIndex.remove(id)
+                        if (here) {
+                            db.clearRunHandoff(old.id)
+                            db.restartRun(old.id, own.id, own.name, MachineRules.CHOICE_THIS, "You picked ${own.name}. Retry here.", now)
+                            RunWorker.enqueue(applicationContext, old.id)
+                            store.items().add(UiItem.Step("working in the background", StepState.RUNNING, note = RunQueueRules.RUNNING_LINE))
+                            runStepIndex[old.id] = store.items().size - 1
+                        } else {
+                            val t = target!!
+                            val settings = JSONObject().apply {
+                                put("source", "chat"); put("botId", old.botId); put("botName", old.botName)
+                            }
+                            val newRunId = HandoffRuntime.createHandoffRun(
+                                this, db, old.botId, old.botName, old.prompt,
+                                old.machineChoice.ifBlank { t.id }, "You picked ${t.name}.", settings, t, current, now, old.source.ifBlank { "chat" }
+                            )
+                            val newH = db.run(newRunId)?.handoffId.orEmpty()
+                            store.items().add(UiItem.Step("Waiting for ${t.name}", StepState.RUNNING, note = "On ${t.name} · Queued at ${MachineRules.stamp(now)}", cancelHandoffId = newH))
+                            runStepIndex[newRunId] = store.items().size - 1
+                        }
+                        adapter.notifyDataSetChanged()
+                        scrollToBottom()
+                        mainHandler.removeCallbacks(runPoll)
+                        mainHandler.postDelayed(runPoll, 900)
+                    } else {
+                        Toast.makeText(this, (target?.name ?: oldHandoff.targetMachineName.ifBlank { "That machine" }) + " is not reachable now.", Toast.LENGTH_SHORT).show()
+                    }
                 } else {
-                    Toast.makeText(this, (target?.name ?: "That machine") + " is not reachable now.", Toast.LENGTH_SHORT).show()
+                    val target = if (here) own else db.machine(old.machineId)
+                    if (here || (target != null && !target.deleted && MachineRules.reachable(target, now))) {
+                        val t = target!!
+                        val next = MachineRules.retryOn(old, t, now, if (here) MachineRules.CHOICE_THIS else old.machineChoice.ifBlank { t.id })
+                        db.restartRun(old.id, next.machineId, next.machineName, next.machineChoice, next.machineReason, now)
+                        store.items().removeAll { it is UiItem.Agent && it.retryRunId == id }
+                        runStepIndex.clear()
+                        if (next.machineId == own.id) RunWorker.enqueue(applicationContext, old.id)
+                        store.items().add(UiItem.Step("working in the background", StepState.RUNNING, note = RunQueueRules.RUNNING_LINE))
+                        runStepIndex[old.id] = store.items().size - 1
+                        adapter.notifyDataSetChanged()
+                        scrollToBottom()
+                        mainHandler.removeCallbacks(runPoll)
+                        mainHandler.postDelayed(runPoll, 900)
+                    } else {
+                        Toast.makeText(this, (target?.name ?: "That machine") + " is not reachable now.", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -1057,6 +1111,7 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacks(runPoll)
         mainHandler.removeCallbacks(machinePoll)
         adapter.onMachineRetry = null
+        adapter.onHandoffCancel = null
         adapter.onBrowserTakeOver = null
         adapter.onBrowserDone = null
         adapter.onBrowserExpand = null
@@ -2671,12 +2726,26 @@ class MainActivity : AppCompatActivity() {
             scrollToBottom()
             return -1L
         }
-        val id = db.addRunAssigned(botId, botName, prompt, "chat", now, pick.machineId, pick.name, choice, pick.reason)
         val isLocal = pick.machineId == current.id
-        if (isLocal) RunWorker.enqueue(applicationContext, id)
+        val id: Long
+        if (isLocal) {
+            id = db.addRunAssigned(botId, botName, prompt, "chat", now, pick.machineId, pick.name, choice, pick.reason)
+            RunWorker.enqueue(applicationContext, id)
+        } else {
+            val pickedMachine = machines.first { it.id == pick.machineId }
+            val settings = JSONObject().apply {
+                put("source", "chat"); put("botId", botId); put("botName", botName)
+            }
+            id = HandoffRuntime.createHandoffRun(
+                this, db, botId, botName, prompt, choice, pick.reason, settings,
+                pickedMachine, current, now, "chat"
+            )
+        }
         if (runUiBotId != botId) { runUiBotId = botId; runStepIndex.clear() }
-        val label = if (isLocal) "working in the background" else "waiting for ${pick.name}"
-        store.items().add(UiItem.Step(label, StepState.RUNNING, note = RunQueueRules.RUNNING_LINE))
+        val label = if (isLocal) "working in the background" else "Waiting for ${pick.name}"
+        val note = if (isLocal) RunQueueRules.RUNNING_LINE else "On ${pick.name} · Queued at ${MachineRules.stamp(now)}"
+        val cancelId = if (isLocal) "" else (try { db.run(id)?.handoffId.orEmpty() } catch (e: Exception) { "" })
+        store.items().add(UiItem.Step(label, StepState.RUNNING, note = note, cancelHandoffId = cancelId))
         runStepIndex[id] = store.items().size - 1
         adapter.notifyDataSetChanged()
         scrollToBottom()
@@ -2694,41 +2763,65 @@ class MainActivity : AppCompatActivity() {
         val now = System.currentTimeMillis()
         val current = try { MachineRuntime.local(this, db, now) } catch (e: Exception) { MachineRules.newLocal(now, BuildConfig.VERSION_NAME) }
         val machines = try { MachineRuntime.all(this, db, now) } catch (e: Exception) { listOf(current) }
+        val handoffs = try { db.allHandoffs().associateBy { it.id } } catch (e: Exception) { emptyMap() }
         var changed = false
         for (r in list) {
             val idx = runStepIndex[r.id]
-            val active = r.status == RunQueueStatus.QUEUED || r.status == RunQueueStatus.RUNNING
-            val machineName = MachineRules.machineNameFor(r, machines, current)
-            val machineLine = if (r.machineId.isNotBlank() || r.machineName.isNotBlank()) "On $machineName" else ""
-            val machine = MachineRules.resolveMachine(r, machines, current)
+            val h = r.handoffId.takeIf { it.isNotBlank() }?.let { handoffs[it] }
+            val active = if (h != null) {
+                HandoffRules.runStatus(h) == RunQueueStatus.QUEUED || HandoffRules.runStatus(h) == RunQueueStatus.RUNNING
+            } else r.status == RunQueueStatus.QUEUED || r.status == RunQueueStatus.RUNNING
+            val machineName = if (h != null) h.targetMachineName.ifBlank { r.machineName } else MachineRules.machineNameFor(r, machines, current)
+            val machineLine = if (h != null) HandoffRules.machineLine(h, current.id)
+                else if (r.machineId.isNotBlank() || r.machineName.isNotBlank()) "On $machineName" else ""
+            val machine = if (h != null) machines.firstOrNull { it.id == h.targetMachineId } else MachineRules.resolveMachine(r, machines, current)
             val thereEnabled = machine != null && MachineRules.reachable(machine, now) && machine.id != current.id
-            val machineNote = if (r.machineLost && !thereEnabled) "$machineName is not reachable now." else ""
+            val machineNote = if (h != null) HandoffRules.retryNote(h, thereEnabled)
+                else if (r.machineLost && !thereEnabled) "$machineName is not reachable now." else ""
             if (active) {
-                val label = if (r.machineId.isNotBlank() && r.machineId != current.id) "waiting for $machineName" else r.lastNote.ifBlank { "working in the background" }
-                val note = if (machineLine.isNotBlank()) "$machineLine · ${RunQueueRules.RUNNING_LINE}" else RunQueueRules.RUNNING_LINE
+                val label = if (h != null) HandoffRules.activeLabel(h)
+                    else if (r.machineId.isNotBlank() && r.machineId != current.id) "waiting for $machineName" else r.lastNote.ifBlank { "working in the background" }
+                val note = if (h != null) HandoffRules.activeNote(h, current.id)
+                    else if (machineLine.isNotBlank()) "$machineLine · ${RunQueueRules.RUNNING_LINE}" else RunQueueRules.RUNNING_LINE
+                val cancelId = h?.id.orEmpty()
                 if (idx != null && idx in store.items().indices && store.items()[idx] is UiItem.Step) {
                     val cur = store.items()[idx] as UiItem.Step
-                    if (cur.label != label || cur.note != note) {
-                        store.items()[idx] = cur.copy(label = label, note = note)
+                    if (cur.label != label || cur.note != note || cur.cancelHandoffId != cancelId) {
+                        store.items()[idx] = cur.copy(label = label, note = note, cancelHandoffId = cancelId)
                         adapter.notifyItemChanged(idx)
                     }
                 } else if (idx == null) {
-                    store.items().add(UiItem.Step(label, StepState.RUNNING, note = note))
+                    store.items().add(UiItem.Step(label, StepState.RUNNING, note = note, cancelHandoffId = cancelId))
                     runStepIndex[r.id] = store.items().size - 1
                     changed = true
                     scrollToBottom()
                 }
             } else if (!r.delivered) {
                 updateModelText()
-                val text = RunQueueRules.chatCardText(r, desktop = false)
-                val card = if (r.status == RunQueueStatus.INTERRUPTED)
+                val text = if (h != null) HandoffRules.cardText(h) else RunQueueRules.chatCardText(r, desktop = false)
+                val card: UiItem.Agent = if (h != null) {
+                    val offers = HandoffRules.retryOffers(h)
+                    UiItem.Agent(
+                        text,
+                        isError = h.state != HandoffRules.STATE_DONE,
+                        tryAgain = false,
+                        retryRunId = r.id,
+                        at = h.finishedAt.takeIf { it > 0L } ?: r.finishedAt,
+                        machineLine = machineLine,
+                        machineLost = false,
+                        retryThereEnabled = thereEnabled,
+                        machineNote = machineNote,
+                        retryOffers = offers
+                    )
+                } else if (r.status == RunQueueStatus.INTERRUPTED)
                     UiItem.Agent(text, isError = true, tryAgain = true, retryRunId = r.id, at = r.finishedAt,
                         machineLine = machineLine, machineLost = r.machineLost, retryThereEnabled = thereEnabled, machineNote = machineNote)
                 else UiItem.Agent(text, at = r.finishedAt, machineLine = machineLine)
                 if (idx != null && idx in store.items().indices) store.items()[idx] = card
                 else store.items().add(card)
                 runStepIndex.remove(r.id)
-                if (r.status != RunQueueStatus.INTERRUPTED) {
+                val addHistory = if (h != null) h.state == HandoffRules.STATE_DONE else r.status != RunQueueStatus.INTERRUPTED
+                if (addHistory) {
                     store.history().add(ChatMessage("assistant", text))
                     try { memory.saveMessage("assistant", text) } catch (e: Exception) { }
                 }

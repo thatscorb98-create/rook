@@ -348,8 +348,8 @@ test('piece 81 schema 16 migration adds draftCards and keeps existing data', () 
     fs.writeFileSync(path.join(t.userData, 'memory.json'), JSON.stringify(old));
     const store = new M.MemoryFile(t.userData);
     const db = store.load();
-    assert.equal(M.SCHEMA_VERSION, 17);
-    assert.equal(db.schema, 17);
+    assert.equal(M.SCHEMA_VERSION, 18);
+    assert.equal(db.schema, 18);
     assert.ok(Array.isArray(db.draftCards));
     assert.equal(db.draftCards.length, 0);
     assert.equal(db.messages[0].content, 'Hello old chat');
@@ -357,6 +357,6 @@ test('piece 81 schema 16 migration adds draftCards and keeps existing data', () 
     assert.equal(db.bots[0].name, 'Rook');
     assert.equal(db.myDetails.name, 'Corbin');
     const disk = JSON.parse(fs.readFileSync(path.join(t.userData, 'memory.json'), 'utf8'));
-    assert.equal(disk.schema, 17);
+    assert.equal(disk.schema, 18);
   } finally { t.cleanup(); }
 });

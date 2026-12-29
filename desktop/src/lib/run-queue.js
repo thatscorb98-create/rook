@@ -2,6 +2,7 @@
 // Piece 62: durable run queue for desktop. Same wording and states as the phone.
 // Stored in memory.json (schema 5) and written atomically by MemoryFile.save().
 // Piece 82 (schema 17): each run carries its machine.
+// Piece 83 (schema 18): a run can link to a real handoff (handoffId).
 
 const Machines = require('./machines');
 
@@ -103,6 +104,7 @@ function normalizeRun(r, defaults = {}) {
     machineChoice: String(x.machineChoice || 'this'),
     machineReason: String(x.machineReason || ''),
     machineLost: !!x.machineLost,
+    handoffId: String(x.handoffId || '').trim(),
     updatedAt: Number(x.updatedAt) || Number(x.startedAt) || 0,
   };
 }
@@ -140,7 +142,7 @@ class RunQueue {
     return this.rows().find((r) => (r.status === STATUS.QUEUED || r.status === STATUS.RUNNING) && Number(r.botId) === Number(botId || 1) && r.prompt.trim() === clean) || null;
   }
 
-  add({ botId = 1, botName = 'Rook', prompt, source = 'chat', startedAt = this.clock(), kind = 'run', status = STATUS.QUEUED, video = null, result = '', lastNote = '', machineId = '', machineName = '', machineChoice = 'auto', machineReason = '', machineLost = false } = {}) {
+  add({ botId = 1, botName = 'Rook', prompt, source = 'chat', startedAt = this.clock(), kind = 'run', status = STATUS.QUEUED, video = null, result = '', lastNote = '', machineId = '', machineName = '', machineChoice = 'auto', machineReason = '', machineLost = false, handoffId = '' } = {}) {
     const db = this.db();
     if (!Array.isArray(db.runQueue)) db.runQueue = [];
     const id = this.store.nextId(db.runQueue, 'runs');
@@ -150,7 +152,7 @@ class RunQueue {
       id, botId, botName, prompt, source, startedAt, status, kind, video, result, lastNote,
       machineId: machineId || localId,
       machineName: machineName || (local && local.name) || Machines.LOCAL_DEFAULT_NAME,
-      machineChoice, machineReason, machineLost, updatedAt: startedAt,
+      machineChoice, machineReason, machineLost, handoffId: String(handoffId || '').trim(), updatedAt: startedAt,
     }, { machineId: localId, machineName: (local && local.name) || Machines.LOCAL_DEFAULT_NAME });
     db.runQueue.push(row);
     this.store.save();
@@ -186,6 +188,7 @@ class RunQueue {
     const changed = [];
     for (const r of this.rows()) {
       if (r.kind === 'video') continue; // video jobs resume polling after a restart
+      if (r.handoffId) continue; // piece 83: handoff rows are driven by the real handoff state
       if (r.status !== STATUS.QUEUED && r.status !== STATUS.RUNNING) continue;
       const row = this.finish(r.id, STATUS.INTERRUPTED, stoppedLine(this.desktop), { away: true, finishedAt: now });
       changed.push(row);
@@ -212,7 +215,8 @@ class RunQueue {
   /** Piece 82: stop a run whose chosen machine went away. Never starts another copy. */
   markMachineLost(id, machineName, now = this.clock()) {
     const row = this.row(id);
-    if (!row || (row.status !== STATUS.QUEUED && row.status !== STATUS.RUNNING)) return null;
+    if (!row || row.handoffId) return null;
+    if (row.status !== STATUS.QUEUED && row.status !== STATUS.RUNNING) return null;
     const lost = Machines.markLost(row, machineName || row.machineName, now);
     return this.update(id, {
       status: STATUS.INTERRUPTED, result: lost.result, machineLost: true,

@@ -48,7 +48,8 @@ data class RunRecord(
     val machineName: String = "",
     val machineChoice: String = "auto",
     val machineReason: String = "",
-    val machineLost: Boolean = false
+    val machineLost: Boolean = false,
+    val handoffId: String = ""
 )
 
 interface VideoRunStore {
@@ -158,6 +159,8 @@ object RunQueueRules {
         val changed = ArrayList<RunRecord>()
         for (r in store.activeRuns()) {
             if (r.source == "proof-laptop") continue
+            // Piece 83: handoff rows are driven by the handoff poller, never started locally by recovery.
+            if (r.handoffId.isNotBlank()) continue
             if (RunWorkerGuard.isActive(r.id)) continue
             if (r.status == RunQueueStatus.QUEUED) {
                 enqueue(r)
@@ -185,6 +188,9 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
         val id = inputData.getLong("run_id", -1L)
         val db = MemoryDb(applicationContext)
         val run = db.run(id) ?: return@withContext Result.success()
+        val handoffId = run.handoffId
+        val handoffMachineId = run.machineId.ifBlank { MachineIdentity.id(applicationContext) }
+        val handoffMachineName = run.machineName.ifBlank { MachineIdentity.name(applicationContext) }
         WebActionJournal.clear()
         if (ModePrefs.isAbliterated(applicationContext)) return@withContext Result.success()
         if (run.status == RunQueueStatus.DONE || run.status == RunQueueStatus.NEEDS_YOU ||
@@ -194,6 +200,14 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
         if (!RunWorkerGuard.enter(id)) return@withContext Result.success()
         var finished = false
         try {
+            if (handoffId.isNotBlank()) {
+                val h0 = db.handoff(handoffId)
+                if (h0 != null && (h0.cancelRequested || h0.state == HandoffRules.STATE_CANCELLED)) {
+                    db.finishRun(run.id, RunQueueStatus.INTERRUPTED, HandoffRules.CANCELLED_LINE, System.currentTimeMillis(), true)
+                    finished = true
+                    return@withContext Result.success()
+                }
+            }
             val bot = db.bot(run.botId) ?: Bot(run.botId, run.botName.ifBlank { "Rook" }, "", "blue")
             if (bot.paused || db.isBotPaused(bot.id)) {
                 finish(db, run, RunQueueStatus.FAILED, "that run did not start because this bot is paused.", false)
@@ -217,9 +231,52 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
             }
             val endpoints = policy.endpoints
             if (endpoints.isEmpty()) {
-                finish(db, run, RunQueueStatus.FAILED, "that run could not start because no model was ready.", false)
+                val miss = handoffId.isNotBlank()
+                val line = if (miss) HandoffRules.missingKeyLine(handoffMachineName) else "that run could not start because no model was ready."
+                finish(db, run, RunQueueStatus.FAILED, line, false, missingKey = miss)
                 finished = true
                 return@withContext Result.success()
+            }
+            if (handoffId.isNotBlank()) {
+                val cur = db.handoff(handoffId)
+                if (cur != null) {
+                    if (cur.cancelRequested || cur.state == HandoffRules.STATE_CANCELLED) {
+                        db.finishRun(run.id, RunQueueStatus.INTERRUPTED, HandoffRules.CANCELLED_LINE, System.currentTimeMillis(), true)
+                        finished = true
+                        return@withContext Result.success()
+                    }
+                    val running = HandoffRules.markRunning(cur, handoffMachineId, System.currentTimeMillis(), RunQueueRules.RUNNING_LINE)
+                    val saved = HandoffRuntime.publishUpdateBlocking(db, running)
+                    if (saved.cancelRequested || saved.state == HandoffRules.STATE_CANCELLED) {
+                        db.finishRun(run.id, RunQueueStatus.INTERRUPTED, HandoffRules.CANCELLED_LINE, System.currentTimeMillis(), true)
+                        finished = true
+                        return@withContext Result.success()
+                    }
+                }
+            }
+            val handoffFiles = java.util.Collections.synchronizedList(mutableListOf<HandoffFile>())
+            val recordMadeFile: (File) -> Unit = { f ->
+                if (handoffId.isNotBlank()) {
+                    val mf = HandoffFile(f.name, f.absolutePath, handoffMachineId, handoffMachineName)
+                    synchronized(handoffFiles) { if (handoffFiles.none { it.path == mf.path }) handoffFiles.add(mf) }
+                }
+            }
+            val checkHandoffCancel: () -> Unit = {
+                if (handoffId.isNotBlank()) {
+                    val cur = try { db.handoff(handoffId) } catch (e: Exception) { null }
+                    if (cur != null && (cur.cancelRequested || cur.state == HandoffRules.STATE_CANCELLED)) throw RuntimeException("HANDOFF_CANCELLED")
+                }
+            }
+            val noteHandoffProgress: (String) -> Unit = { note ->
+                if (handoffId.isNotBlank()) {
+                    val cur = try { db.handoff(handoffId) } catch (e: Exception) { null }
+                    if (cur != null) {
+                        if (cur.cancelRequested || cur.state == HandoffRules.STATE_CANCELLED) throw RuntimeException("HANDOFF_CANCELLED")
+                        val next = HandoffRules.markProgress(cur, handoffMachineId, note, System.currentTimeMillis())
+                        val saved = HandoffRuntime.publishUpdateBlocking(db, next)
+                        if (saved.cancelRequested || saved.state == HandoffRules.STATE_CANCELLED) throw RuntimeException("HANDOFF_CANCELLED")
+                    }
+                }
             }
             val overrideOn = endpoints.firstOrNull()?.botOverride == true
             val docsDir = applicationContext.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS)
@@ -250,7 +307,8 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                             "Error: a background helper cannot schedule another job."
                     },
                     onDraftCard = draftSink,
-                    draftSessionId = draftSession
+                    draftSessionId = draftSession,
+                    onFileMade = recordMadeFile
                 )
                 val helperHistory = listOf(ChatMessage("user", brief))
                 val helperOut = Agent(ModelClient()).run(
@@ -307,7 +365,8 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                 userRequest = run.prompt,
                 chatKey = "bot-${bot.id}",
                 onDraftCard = draftSink,
-                draftSessionId = draftSession
+                draftSessionId = draftSession,
+                onFileMade = recordMadeFile
             )
             val prior = memory.recentMessages(20).filter { it.role == "user" || it.role == "assistant" }.toMutableList()
             if (prior.none { it.role == "user" && it.content.trim() == run.prompt.trim() }) {
@@ -332,14 +391,16 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                     if (clean.isNotBlank()) {
                         step++
                         db.updateRunProgress(run.id, step, clean)
+                        noteHandoffProgress(clean)
                     }
                 },
                 onStepStart = { label ->
                     step++
                     val note = RunQueueRules.oneLine(label, 140)
                     db.updateRunProgress(run.id, step, note.ifBlank { RunQueueRules.RUNNING_LINE })
+                    noteHandoffProgress(note.ifBlank { RunQueueRules.RUNNING_LINE })
                 },
-                onStepEnd = { _, _, _ -> }
+                onStepEnd = { _, _, _ -> checkHandoffCancel() }
             )
             LastModelUsed.set(applicationContext, bot.id, agent.lastUsed)
             val baseAnswer = Agent.visibleAnswer(raw).trim().ifBlank { "that run finished without an answer." }
@@ -347,14 +408,22 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
             val status = RunQueueRules.statusForResult(answer)
             val away = !RookApp.isForeground
             val card = if (away) RunQueueRules.keptGoingLine(false) + "\n\n" + answer else answer
-            finish(db, run, status, answer, away, cardOverride = card)
+            val madeFiles = synchronized(handoffFiles) { handoffFiles.toList() }
+            finish(db, run, status, answer, away, cardOverride = card, handoffFiles = madeFiles)
             finished = true
             try { newTeam.shutdown() } catch (e: Exception) { }
             Result.success()
         } catch (e: Exception) {
             if (!finished) {
-                val line = "Error: " + (e.message ?: "that run failed")
-                finish(db, run, RunQueueStatus.FAILED, line, !RookApp.isForeground)
+                val curH = if (handoffId.isNotBlank()) try { db.handoff(handoffId) } catch (x: Exception) { null } else null
+                if (curH != null && (curH.cancelRequested || curH.state == HandoffRules.STATE_CANCELLED || (e.message ?: "") == "HANDOFF_CANCELLED")) {
+                    val nowC = System.currentTimeMillis()
+                    db.finishRun(run.id, RunQueueStatus.INTERRUPTED, HandoffRules.CANCELLED_LINE, nowC, !RookApp.isForeground)
+                    try { HandoffRuntime.applyToRun(db, curH, handoffMachineId) } catch (x: Exception) { }
+                } else {
+                    val line = "Error: " + (e.message ?: "that run failed")
+                    finish(db, run, RunQueueStatus.FAILED, line, !RookApp.isForeground)
+                }
             }
             Result.success()
         } finally {
@@ -403,11 +472,34 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
         status: String,
         result: String,
         away: Boolean,
-        cardOverride: String? = null
+        cardOverride: String? = null,
+        handoffFiles: List<HandoffFile> = emptyList(),
+        missingKey: Boolean = false
     ) {
         val now = System.currentTimeMillis()
         try { db.setRunActionLog(run.id, WebActionJournal.snapshotJson()); WebActionJournal.clear() } catch (e: Exception) { }
         db.finishRun(run.id, status, result, now, away)
+        if (run.handoffId.isNotBlank()) {
+            try {
+                val cur = db.handoff(run.handoffId)
+                if (cur != null) {
+                    val mid = run.machineId.ifBlank { MachineIdentity.id(applicationContext) }
+                    val mname = run.machineName.ifBlank { MachineIdentity.name(applicationContext) }
+                    if (cur.cancelRequested || cur.state == HandoffRules.STATE_CANCELLED) {
+                        db.finishRun(run.id, RunQueueStatus.INTERRUPTED, HandoffRules.CANCELLED_LINE, now, away)
+                    } else {
+                        val ok = status == RunQueueStatus.DONE || status == RunQueueStatus.NEEDS_YOU
+                        val next = HandoffRules.finish(cur, mid, ok, result, if (ok) handoffFiles else emptyList(), now, missingKey)
+                        val final = HandoffRuntime.publishUpdateBlocking(db, next, now)
+                        if (final.cancelRequested || final.state == HandoffRules.STATE_CANCELLED) {
+                            db.finishRun(run.id, RunQueueStatus.INTERRUPTED, HandoffRules.CANCELLED_LINE, now, away)
+                        } else if (final.state == HandoffRules.STATE_FAILED && final.missingKey) {
+                            db.finishRun(run.id, RunQueueStatus.FAILED, HandoffRules.missingKeyLine(mname), now, away)
+                        }
+                    }
+                }
+            } catch (e: Exception) { }
+        }
         val updated = db.run(run.id) ?: return
         // Piece 63: a finished trigger job updates that trigger's last result.
         if (run.source.startsWith("trigger:")) {

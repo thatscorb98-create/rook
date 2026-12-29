@@ -13,7 +13,7 @@ import java.io.File
 /** Piece 82: pick the machine that runs the job. Real heartbeats, auto choice, lost-machine retry, sync and migration. */
 class Piece82Test {
     private val now = 1_800_000_000_000L
-    private val phone = Machine("phone-1", "This phone", "phone", "1.78.0", now, false, now, false, 0L)
+    private val phone = Machine("phone-1", "This phone", "phone", "1.79.0", now, false, now, false, 0L)
     private val laptop = Machine("laptop-corbin", "Corbin laptop", "desktop", "0.62.0", now, true, now, false, 0L)
     private val staleLaptop = laptop.copy(lastSeen = now - 10 * 60_000L)
 
@@ -231,7 +231,7 @@ class Piece82Test {
         val db = File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
         val gradle = File("build.gradle.kts").canRead().toString()
         val appGradle = File("app/build.gradle.kts").let { if (it.exists()) it else File("build.gradle.kts") }.readText()
-        assertTrue(db.contains("private const val VERSION = 35"))
+        assertTrue(db.contains("private const val VERSION = 36"))
         assertTrue(db.contains("if (oldVersion < 35)"))
         assertTrue(db.contains("CREATE TABLE IF NOT EXISTS machines"))
         assertTrue(db.contains("ALTER TABLE run_queue ADD COLUMN machine_id TEXT NOT NULL DEFAULT ''"))
@@ -245,8 +245,8 @@ class Piece82Test {
         for (col in listOf("bot_id", "bot_name", "prompt", "started_at", "step", "last_note", "status", "result", "finished_at", "notified", "delivered", "away", "source", "action_log", "kind", "video_json")) {
             assertTrue("old column $col kept", db.contains(col + " "))
         }
-        assertTrue(appGradle.contains("versionCode = 103"))
-        assertTrue(appGradle.contains("versionName = \"1.78.0\""))
+        assertTrue(appGradle.contains("versionCode = 104"))
+        assertTrue(appGradle.contains("versionName = \"1.79.0\""))
         // An old job with only the default "this" machine resolves to this phone, not a lost blank row.
         val oldRun = RunRecord(1, 1, "Rook", "old job", now, 0, "", RunQueueStatus.DONE, "done", now, false, false, false, "chat")
         val normalized = oldRun.copy(machineId = oldRun.machineId.ifBlank { "this" })

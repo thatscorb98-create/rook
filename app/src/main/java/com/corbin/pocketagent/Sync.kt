@@ -39,7 +39,7 @@ object SyncRules {
     const val FALLBACK_KEY = "rook-sync-key-v1-4f8a2c91d7b35e60" // used when the build secret is absent
 
     /** One file per kind, in this order. */
-    val KINDS = listOf("chats", "messages", "memory", "bots", "skills", "tasks", "files", "library", "rules", "groups", "drafts", "machines")
+    val KINDS = listOf("chats", "messages", "memory", "bots", "skills", "tasks", "files", "library", "rules", "groups", "drafts", "machines", "handoffs")
     /** Reserved check-in settings record shares the groups kind with group definitions. */
     const val CHECKIN_RECORD_ID = "settings-checkin"
     fun isCheckinRecord(id: String): Boolean = id == CHECKIN_RECORD_ID
@@ -727,6 +727,16 @@ class SyncDbMirror(
                     }
                     sweep(records, kind, ids, present, now)
                 }
+                "handoffs" -> {
+                    // Piece 83: stable record id = handoff id so both devices claim the same queue item.
+                    val present = HashSet<String>()
+                    for (h in db.allHandoffs()) {
+                        present.add(h.id)
+                        ids.set(kind, h.id, h.id)
+                        upsert(records, kind, h.id, HandoffRules.toJson(h), h.updatedAt.coerceAtLeast(h.queuedAt).coerceAtLeast(1L), now)
+                    }
+                    sweep(records, kind, ids, present, now)
+                }
                 "drafts" -> {
                     val cards = db.allDraftCards()
                     val present = HashSet<String>()
@@ -792,6 +802,15 @@ class SyncDbMirror(
                     db.saveMachine(merged)
                     ids.set(kind, "m-$id", rec.id)
                 }
+            }
+            "handoffs" -> {
+                if (rec.deleted) return
+                val incoming = HandoffRules.fromJson(JSONObject(d.toString()).put("id", d.optString("id").ifBlank { rec.id }))
+                if (incoming.id.isBlank() || incoming.targetMachineId.isBlank()) return
+                val old = db.handoff(incoming.id)
+                val merged = HandoffRules.mergeNewest(old, incoming)
+                if (old == null || merged != old) db.saveHandoff(merged)
+                ids.set(kind, incoming.id, rec.id)
             }
             "drafts" -> {
                 val localId = ids.localFor(kind, rec.id)
@@ -1103,6 +1122,80 @@ object SyncManager {
             }
         )
         this.incognito = incognito
+    }
+
+    private fun writeLocalHandoffRecord(rec: SyncRecord) {
+        val st = store ?: return
+        try {
+            kotlinx.coroutines.runBlocking {
+                mutex.withLock {
+                    if (incognito()) return@withLock
+                    val map = LinkedHashMap<String, SyncRecord>()
+                    for (r in st.read(HandoffRules.SYNC_KIND)) map[r.id] = r
+                    map[rec.id] = rec
+                    st.write(HandoffRules.SYNC_KIND, map.values.toList())
+                }
+            }
+        } catch (e: Exception) { }
+    }
+
+    /** Saves a handoff into the local sync file, then pushes it through the normal sync engine. */
+    fun submitHandoff(h: Handoff) {
+        if (incognito()) return
+        val st = store ?: return
+        scope.launch {
+            try {
+                mutex.withLock {
+                    if (incognito()) return@withLock
+                    val map = LinkedHashMap<String, SyncRecord>()
+                    for (r in st.read(HandoffRules.SYNC_KIND)) map[r.id] = r
+                    map[h.id] = HandoffRules.toRecord(h)
+                    st.write(HandoffRules.SYNC_KIND, map.values.toList())
+                }
+                if (!GitHubSession.token().isNullOrBlank()) runOne("handoff")
+            } catch (e: Exception) { }
+        }
+    }
+
+    /** Pulls and waits on a background thread so a poller sees remote handoffs before deciding. */
+    fun pullBlocking(): Boolean {
+        if (!maySync(incognito(), GitHubSession.token())) return false
+        return try {
+            kotlinx.coroutines.runBlocking { runOne("handoff") }
+            !lastFailed
+        } catch (e: Exception) { false }
+    }
+
+    /** CAS publish of one handoff. Returns the merged record stored remotely, or null on network failure. */
+    fun publishHandoffBlocking(h: Handoff): Handoff? {
+        if (incognito()) return h
+        val token = GitHubSession.token() ?: return h
+        val key = BuildConfig.SYNC_KEY.ifBlank { SyncRules.FALLBACK_KEY }
+        val remote = GitHubSyncRemote(token)
+        val transport = HandoffSyncTransport(remote, key)
+        val merged = transport.publish(h) ?: return null
+        writeLocalHandoffRecord(HandoffRules.toRecord(merged))
+        return merged
+    }
+
+    /** CAS claim of one handoff on the shared queue file. Exactly one racing device gets Taken. */
+    fun claimHandoffBlocking(id: String, machineId: String, now: Long = System.currentTimeMillis()): HandoffClaim {
+        if (incognito()) return HandoffClaim.Failed("Handoffs are off in this mode.")
+        val token = GitHubSession.token() ?: return HandoffClaim.Failed("Not signed in to GitHub")
+        val key = BuildConfig.SYNC_KEY.ifBlank { SyncRules.FALLBACK_KEY }
+        val remote = GitHubSyncRemote(token)
+        val transport = HandoffSyncTransport(remote, key)
+        return when (val result = transport.claim(id, machineId, now)) {
+            is HandoffClaim.Taken -> {
+                writeLocalHandoffRecord(HandoffRules.toRecord(result.handoff))
+                result
+            }
+            is HandoffClaim.NotYours -> {
+                result.handoff?.let { writeLocalHandoffRecord(HandoffRules.toRecord(it)) }
+                result
+            }
+            else -> result
+        }
     }
 
     fun statusLine(context: Context): String {

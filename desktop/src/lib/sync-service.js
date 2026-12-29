@@ -141,6 +141,14 @@ class SyncService {
     return p;
   }
 
+  /** Piece 83: lets a handoff claim use the same remote access exclusively with normal sync passes. */
+  async runExclusive(fn) {
+    const run = async () => fn();
+    const p = this._chain.then(run, run);
+    this._chain = p.catch(() => {});
+    return p;
+  }
+
   scheduleRetry() {
     if (this.isAbliterated() || !this.signedIn()) return;
     if (this._retryTimer) return;

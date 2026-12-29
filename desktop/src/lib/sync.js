@@ -16,11 +16,12 @@ const { AlwaysAllowRules } = require('./always-allow');
 const ConnectorAccounts = require('./connector-accounts');
 const Drafts = require('./drafts');
 const Machines = require('./machines');
+const Handoffs = require('./handoffs');
 
 const SyncRules = {
   REPO_NAME: 'pocket-agent-sync',
   REMOTE_DIR: 'store',
-  KINDS: ['chats', 'messages', 'memory', 'bots', 'skills', 'tasks', 'files', 'library', 'rules', 'providers', 'groups', 'drafts', 'machines'],
+  KINDS: ['chats', 'messages', 'memory', 'bots', 'skills', 'tasks', 'files', 'library', 'rules', 'providers', 'groups', 'drafts', 'machines', 'handoffs'],
   CHECKIN_RECORD_ID: 'settings-checkin',
   INTERVAL_MS: 60000,
   RETRY_MS: 15000,
@@ -359,7 +360,7 @@ class SyncEngine {
         const local = this.store.read(kind);
         const previous = new Map(local.map((r) => [r.id, r]));
         const remoteRecs = remotePlain.get(kind) ? SyncJson.parseRecords(kind, remotePlain.get(kind)) : [];
-        const merged = SyncMerge.merge(local, remoteRecs);
+        const merged = kind === 'handoffs' ? Handoffs.mergeRecords(local, remoteRecs) : SyncMerge.merge(local, remoteRecs);
         const remoteById = new Map(remoteRecs.map((r) => [r.id, r]));
         if (this.mirror) {
           // Apply group definitions before the check-in setting, so its group link can be resolved.
@@ -642,6 +643,18 @@ class DesktopMirror {
             receipt: c.receipt, hint: c.hint, raw: c.raw, createdAt: c.createdAt, updatedAt: c.updatedAt,
           };
           this.upsert(records, kind, recId, data, c.updatedAt, now);
+        }
+        this.sweep(records, kind, ids, present, now);
+      } else if (kind === 'handoffs') {
+        // Piece 83: handoff records travel with stable ids. No secret can ever be in a handoff.
+        const rows = Array.isArray(db.handoffs) ? db.handoffs : [];
+        const present = new Set();
+        for (const raw of rows) {
+          const h = Handoffs.normalizeHandoff(raw, { now });
+          if (!h.id) continue;
+          present.add(h.id);
+          ids.set(kind, h.id, h.id);
+          this.upsert(records, kind, h.id, Handoffs.normalizeHandoff(h, { now }), Math.max(h.updatedAt, h.queuedAt, 1), now);
         }
         this.sweep(records, kind, ids, present, now);
       } else if (kind === 'machines') {
@@ -1022,6 +1035,24 @@ class DesktopMirror {
       } else db.draftCards.push(card);
       ids.set(kind, id, rec.id);
       changed = true;
+    } else if (kind === 'handoffs') {
+      if (!Array.isArray(db.handoffs)) db.handoffs = [];
+      const id = String(d.id || rec.id || '').trim();
+      if (!id) return;
+      if (rec.deleted) {
+        const n = db.handoffs.length;
+        db.handoffs = db.handoffs.filter((h) => h && h.id !== id);
+        changed = db.handoffs.length !== n;
+      } else {
+        const incoming = Handoffs.normalizeHandoff({ ...d, id, updatedAt: Math.max(Number(d.updatedAt) || 0, Number(rec.updatedAt) || 0) }, { now: Date.now() });
+        const idx = db.handoffs.findIndex((h) => h && h.id === id);
+        const merged = idx >= 0 ? Handoffs.mergeNewest(db.handoffs[idx], incoming) : incoming;
+        if (idx < 0 || JSON.stringify(Handoffs.normalizeHandoff(db.handoffs[idx])) !== JSON.stringify(merged)) {
+          if (idx >= 0) db.handoffs[idx] = merged; else db.handoffs.push(merged);
+          changed = true;
+        }
+        ids.set(kind, id, rec.id);
+      }
     } else if (kind === 'machines') {
       if (!Array.isArray(db.machines)) db.machines = [];
       if (d.type === 'job') {

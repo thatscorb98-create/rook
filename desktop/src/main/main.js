@@ -68,6 +68,8 @@ const BotModel = require('../lib/bot-model');
 const ModelAllowlist = require('../lib/model-allowlist');
 const Drafts = require('../lib/drafts');
 const Machines = require('../lib/machines');
+const Handoffs = require('../lib/handoffs');
+const { HandoffService } = require('../lib/handoff-service');
 const Permissions = require('../lib/bot-permissions');
 const ChatOrg = require('../lib/chat-org');
 const { LocationRules, PageRules } = Pages;
@@ -163,6 +165,7 @@ function checkLostMachineRuns(now = Date.now()) {
   let changed = false;
   for (const r of runQueue.active()) {
     if (!r || r.kind === 'video') continue;
+    if (r.handoffId) continue; // piece 83: waiting on another machine stays queued until it expires
     if (!r.machineId || r.machineId === id) continue;
     const m = all.find((x) => x && x.id === r.machineId);
     const name = r.machineName || (m && m.name) || 'The machine';
@@ -217,6 +220,7 @@ async function refreshProofPeers() {
 }
 function startMachineHeartbeat() {
   applyMachineHeartbeat();
+  if (handoffService) handoffService.stop();
   if (machineTimer) { clearInterval(machineTimer); machineTimer = null; }
   const proof = !!machinePeersUrl();
   machineTimer = setInterval(() => {
@@ -610,6 +614,7 @@ function draftUpdateEvent(card) {
 // Shared memory sync (v0.2.0). Abliterated never pulls, pushes or writes sync files.
 let lrwWorkspace = null;
 let ownEmail = null;
+let handoffService = null;
 const syncService = new SyncService({
   memoryFile: store,
   syncDir: path.join(appDataDir(), 'sync'),
@@ -626,6 +631,7 @@ const syncService = new SyncService({
         ownEmail.acceptSyncedRecord(syncService.ownEmailRecord()).catch(() => {});
       } catch (e) { /* ignore */ }
     }
+    if (handoffService) { try { handoffService.onSyncPulled(); } catch (e) { /* handoff card updates are best effort */ } }
     sendEvent({ type: 'sync', chat: displayItems(), handoffs: syncService.delegationRecords(), sync: syncService.status() });
     sendEvent({ type: 'groupsUpdated' });
   },
@@ -633,6 +639,51 @@ const syncService = new SyncService({
     if (mode !== NORMAL) return;
     sendEvent({ type: 'syncStatus', sync: syncService.status() });
   },
+});
+handoffService = new HandoffService({
+  memory,
+  store,
+  runQueue,
+  syncService,
+  localMachine: () => {
+    const db = store.load();
+    const id = String(db.localMachineId || '');
+    const m = (Array.isArray(db.machines) ? db.machines : []).find((x) => x && x.id === id);
+    return { id, name: (m && m.name) || Machines.LOCAL_DEFAULT_NAME };
+  },
+  syncKey: keysLib.loadSyncKey() || SyncRules.FALLBACK_KEY,
+  pollMs: Number(process.env.ROOK_HANDOFF_POLL_MS) || 3000,
+  canRun: () => mode === NORMAL && !busy,
+  cancelRunner: (id) => {
+    try {
+      const row = runQueue.rows().find((r) => r.handoffId === id && r.status === RunQueue.STATUS.RUNNING);
+      if (row && abort) abort.abort();
+    } catch (e) { /* ignore */ }
+  },
+  runner: (h, row) => {
+    if (mode !== NORMAL) return Promise.resolve({ ok: false, error: 'Abliterated mode.' }).then((r) => {
+      handoffService.runnerFailed(h.id, r.error);
+      return r;
+    });
+    return Promise.resolve(runTurn(h.prompt, [], false, {
+      botId: h.botId, botName: h.botName, source: 'handoff', handoffId: h.id,
+      queueRowId: row ? row.id : 0, machineChoice: 'this',
+    })).then((res) => {
+      if (res && res.ok === false && handoffService) {
+        const cur = handoffService.get(h.id);
+        if (cur && cur.state !== Handoffs.STATES.CANCELLED && !Handoffs.isTerminal(cur)) {
+          handoffService.runnerFailed(h.id, res.error || 'This job could not start on this machine.');
+        }
+      }
+      return res;
+    });
+  },
+  onUpdate: () => {
+    if (mode !== NORMAL) return;
+    sendEvent({ type: 'runsUpdated', runs: runQueue.recent(50), machines: machineListUi() });
+    sendEvent({ type: 'handoffsUpdated', handoffs: handoffService ? handoffService.list() : [] });
+  },
+  incognito: () => mode === ABLITERATED,
 });
 const toolVideoStart = (job) => videoStartFor(Number(job && job.botId) || 1, 'Rook')(job);
 const videoService = new Video.VideoService({
@@ -2278,6 +2329,15 @@ async function runTurn(text, attachments, retry, opts = {}) {
   const turnPurpose = BotModel.purpose(lrwMode ? 'Workshop' : 'Chat', rookBot.name || 'Rook', botChoice);
   const rawEps = visionPlan ? visionPlan.endpoints : endpointsFor(false, botChoice);
   if (rawEps.length === 0) {
+    if (opts.handoffId && handoffService) {
+      const db = store.load();
+      const lid = String(db.localMachineId || '');
+      const lm = (Array.isArray(db.machines) ? db.machines : []).find((m) => m && m.id === lid);
+      const line = ((lm && lm.name) || Machines.LOCAL_DEFAULT_NAME) + ' does not have the key this job needs. You can run it here instead.';
+      if (opts.queueRowId) runQueue.finish(opts.queueRowId, RunQueue.STATUS.FAILED, line, { away: true });
+      handoffService.runnerFailed(opts.handoffId, '', { missingKey: true });
+      return { ok: false, error: line };
+    }
     const msg = needsVision
       ? Media.visionUnsupportedLine() + ' i saved the file in this bot\'s Library.'
       : activeMode === ABLITERATED
@@ -2337,20 +2397,34 @@ async function runTurn(text, attachments, retry, opts = {}) {
       }
       if (machinePick.machineId !== localId && !opts.triggerRun) {
         let row = null;
+        let created = null;
         try {
-          row = runQueue.add({
-            botId: runBotId, botName: (rookBot && rookBot.name) || runBotName, prompt: shownText || 'Read the attached file',
-            source: opts.source || 'chat', machineId: machinePick.machineId, machineName: machinePick.name,
-            machineChoice: machinePick.choice || 'auto', machineReason: machinePick.reason, status: RunQueue.STATUS.QUEUED,
+          const own = memory.machine(localId) || { name: Machines.LOCAL_DEFAULT_NAME };
+          created = handoffService.send({
+            targetMachineId: machinePick.machineId, targetMachineName: machinePick.name,
+            askerMachineId: localId, askerMachineName: own.name || Machines.LOCAL_DEFAULT_NAME,
+            botId: runBotId, botName: (rookBot && rookBot.name) || runBotName,
+            prompt: shownText || 'Read the attached file',
+            settings: {
+              source: opts.source || 'chat', model: String((rookBot && rookBot.model) || ''),
+              machineChoice: machinePick.choice || 'auto', machineReason: machinePick.reason || '',
+              fromApp: 'Rook desktop',
+            },
+            queuedAt: Date.now(), source: opts.source || 'chat',
+            machineChoice: machinePick.choice || 'auto', machineReason: machinePick.reason || '',
           });
+          row = created && created.row;
           memory.saveMessage('user', shownText || 'Read the attached file', undefined, mainSessionId);
         } catch (e) { /* keep the plain reply */ }
-        const line = 'Sent this job to ' + machinePick.name + '. Waiting for that machine.';
+        const line = created && created.handoff
+          ? 'Sent this job to ' + machinePick.name + '. Waiting for that machine. Queued at ' + Handoffs.stamp(created.handoff.queuedAt) + '.'
+          : 'Sent this job to ' + machinePick.name + '. Waiting for that machine.';
         memory.saveMessage('assistant', line, undefined, mainSessionId);
         sendEvent({ type: 'final', text: line, meta: { job: '', steps: [], machine: machinePick.name } });
         sendEvent({ type: 'runsUpdated', runs: runQueue.recent(50), machines: machineListUi() });
+        sendEvent({ type: 'handoffsUpdated', handoffs: handoffService.list() });
         sendEvent({ type: 'done' });
-        return { ok: true, text: line, queuedRemote: true, runId: row ? row.id : 0 };
+        return { ok: true, text: line, queuedRemote: true, runId: row ? row.id : 0, handoffId: created && created.handoff ? created.handoff.id : '' };
       }
     }
   }
@@ -2375,6 +2449,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
   }
 
   let delegationSession = null;
+  const handoffFiles = [];
   if (isNormal) {
     delegationSession = new Delegation.DelegationSession({
       bots: () => activeBots(),
@@ -2488,6 +2563,14 @@ async function runTurn(text, attachments, retry, opts = {}) {
       let bytes = 0;
       try { bytes = fs.statSync(file).size; } catch (e) { /* file card still shows */ }
       sendEvent({ type: 'file', name: path.basename(file), path: file, bytes });
+      if (opts.handoffId) {
+        try {
+          const db = store.load();
+          const lid = String(db.localMachineId || '');
+          const lm = (Array.isArray(db.machines) ? db.machines : []).find((m) => m && m.id === lid);
+          handoffFiles.push({ name: path.basename(file), path: String(file), machineId: lid, machineName: (lm && lm.name) || Machines.LOCAL_DEFAULT_NAME });
+        } catch (e) { /* file list is best effort */ }
+      }
     },
     openDemo: async (file, demo) => {
       const err = await shell.openPath(file);
@@ -2526,6 +2609,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
       onStepStart: (label, info) => {
         if (isNormal) memory.touchTask(taskId, Memory.TASK_STATUS.WORKING, label);
         if (queueRow) runQueue.progress(queueRow.id, turnSteps.length + 1, (info && info.note) || RunQueue.RULES.RUNNING_LINE);
+        if (opts.handoffId && handoffService) handoffService.runnerProgress(opts.handoffId, (info && info.note) || label || RunQueue.RULES.RUNNING_LINE);
         sendEvent({
           type: 'step', label, state: 'running',
           thinking: (info && info.thinking) || '', raw: (info && info.raw) || '',
@@ -2536,6 +2620,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
         turnSteps.push({ label, ok: !!ok });
         if (isNormal) memory.touchTask(taskId, Memory.TASK_STATUS.WORKING, label);
         if (queueRow) runQueue.progress(queueRow.id, turnSteps.length, (info && info.note) || RunQueue.RULES.RUNNING_LINE);
+        if (opts.handoffId && handoffService) handoffService.runnerProgress(opts.handoffId, (info && info.note) || label || RunQueue.RULES.RUNNING_LINE);
         sendEvent({
           type: 'step', label, state: ok ? 'done' : 'failed',
           text: (info && info.resultLine) || '',
@@ -2576,6 +2661,13 @@ async function runTurn(text, attachments, retry, opts = {}) {
     const away = !win || win.isDestroyed() || !win.isVisible();
     const chatText = (isNormal && away) ? RunQueue.RULES.DESKTOP_KEPT_GOING + '\n\n' + finalText : finalText;
     if (queueRow) runQueue.finish(queueRow.id, RunQueue.statusForResult(finalText), finalText, { away, actionLog: runner.webActionLog });
+    if (opts.handoffId && handoffService) {
+      const h = handoffService.get(opts.handoffId);
+      if (!h || (h.state !== Handoffs.STATES.CANCELLED && !h.cancelRequested)) {
+        if (RunQueue.statusForResult(finalText) === RunQueue.STATUS.FAILED) handoffService.runnerFailed(opts.handoffId, finalText);
+        else handoffService.runnerDone(opts.handoffId, finalText, handoffFiles);
+      }
+    }
     const meta = { job: shownText || modelText, steps: turnSteps.map((s) => s.label), away };
     if (mode === activeMode) {
       sessions[activeMode].push({ role: 'assistant', content: chatText, at: Date.now(), offerSkill: offer });
@@ -2593,6 +2685,14 @@ async function runTurn(text, attachments, retry, opts = {}) {
     return { ok: true, text: chatText };
   } catch (e) {
     if (e && e.name === 'AbortError') {
+      if (opts.handoffId && handoffService) {
+        const h = handoffService.get(opts.handoffId);
+        if (h && (h.state === Handoffs.STATES.CANCELLED || h.cancelRequested)) {
+          if (queueRow) runQueue.finish(queueRow.id, RunQueue.STATUS.FAILED, 'Cancelled.', { away: false });
+          return { ok: false, error: 'Cancelled.' };
+        }
+        handoffService.runnerFailed(opts.handoffId, 'Stopped.');
+      }
       if (queueRow) {
         if (isQuitting) runQueue.finish(queueRow.id, RunQueue.STATUS.INTERRUPTED, RunQueue.RULES.DESKTOP_STOPPED, { away: true, actionLog: runner.webActionLog });
         else runQueue.finish(queueRow.id, RunQueue.STATUS.FAILED, 'Stopped.', { away: false });
@@ -2607,6 +2707,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
       ? String(e.message)
       : 'Model call failed: ' + (e && e.message ? e.message : 'unknown error');
     if (queueRow) runQueue.finish(queueRow.id, RunQueue.STATUS.FAILED, err, { away: true });
+    if (opts.handoffId && handoffService) handoffService.runnerFailed(opts.handoffId, err);
     if (isNormal) memory.finishTask(taskId, Memory.TASK_STATUS.FAILED, err);
     if (lrwMode && isNormal) { try { await lrwWorkspace.recordRun({ trigger: opts.lrwTrigger, summary: 'Run failed: ' + err, durationMs: Date.now() - lrwStartedAt, status: 'failed' }); } catch (e2) {} sendEvent({ type: 'lrwUpdated' }); }
     if (mode === activeMode) {
@@ -2618,6 +2719,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
     return { ok: false, error: err };
   } finally {
     if (queueRow && queueRunActive(queueRow.id)) runQueue.finish(queueRow.id, RunQueue.STATUS.INTERRUPTED, RunQueue.RULES.DESKTOP_STOPPED, { away: true });
+    if (opts.handoffId && handoffService) handoffService.runnerEnded(opts.handoffId);
     if (delegationSession) { try { await delegationSession.shutdown(); } catch (e) { /* ignore */ } }
     busy = false;
     abort = null;
@@ -3576,6 +3678,21 @@ function registerIpc() {
   });
 
   ipcMain.handle('rook:runs', () => (mode === ABLITERATED ? [] : runQueue.recent(50)));
+  ipcMain.handle('rook:handoffs', () => (mode === ABLITERATED ? [] : handoffService.list()));
+  ipcMain.handle('rook:handoffCancel', (e, { id } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Abliterated mode has no handoffs.' };
+    return handoffService.cancel(String(id || ''), localMachineId(), Date.now());
+  });
+  ipcMain.handle('rook:handoffRetry', async (e, { id, where } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Abliterated mode has no handoffs.' };
+    if (busy) return { ok: false, error: 'Wait for the current task to finish first.' };
+    const now = Date.now();
+    memory.heartbeatLocal({ now });
+    const r = handoffService.retry(String(id || ''), where === 'there' ? 'there' : 'here', now);
+    if (!r.ok) return r;
+    if (r.where === 'here') runTurn(r.prompt, [], false, { botId: r.botId, botName: r.botName, source: 'chat', machineChoice: 'this' }).catch(() => {});
+    return r;
+  });
 
   ipcMain.handle('rook:machines', () => machineListUi());
   ipcMain.handle('rook:machineRefresh', async () => {
@@ -5484,6 +5601,7 @@ app.whenReady().then(() => {
   createWindow();
   startLrwTimer();
   startMachineHeartbeat();
+  if (handoffService) handoffService.start();
   startTriggersTimer();
   if (mode === NORMAL) { triggerService.syncListener().catch(() => {}); setTimeout(() => { try { drainTriggerRuns(); } catch (e) { /* ignore */ } }, 0); }
   // Re-arm saved timers on every app start so they survive restarts.

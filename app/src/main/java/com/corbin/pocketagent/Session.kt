@@ -8,7 +8,8 @@ sealed class UiItem {
         val text: String, val isError: Boolean = false, val offerSkill: Boolean = false,
         val tryAgain: Boolean = false, val retryRunId: Long = 0L,
         val visionOfferKey: String = "", val visionOfferLabel: String = "", val visionOfferPrompt: String = "", val at: Long = 0L,
-        val machineLine: String = "", val machineLost: Boolean = false, val retryThereEnabled: Boolean = false, val machineNote: String = ""
+        val machineLine: String = "", val machineLost: Boolean = false, val retryThereEnabled: Boolean = false, val machineNote: String = "",
+        val retryOffers: Boolean = false
     ) : UiItem()
     data class Step(
         val label: String,
@@ -17,7 +18,8 @@ sealed class UiItem {
         val result: String = "",
         val raw: String = "",
         val rawResult: String = "",
-        val note: String = ""
+        val note: String = "",
+        val cancelHandoffId: String = ""
     ) : UiItem()
     data class Ask(val id: Long, val question: String, var answer: String? = null) : UiItem()
     data class PhoneSetup(val text: String) : UiItem()

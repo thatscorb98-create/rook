@@ -58,6 +58,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     /** Piece 81: draft card actions. Only Send sends; Edit saves the new body. */
     var onMachineRetry: ((Long, Boolean) -> Unit)? = null
+    var onHandoffCancel: ((String) -> Unit)? = null
     var onDraftEdit: ((String, String) -> Unit)? = null
     var onDraftSend: ((String) -> Unit)? = null
     var onDraftDiscard: ((String) -> Unit)? = null
@@ -532,7 +533,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 val retryRow = holder.itemView.findViewById<LinearLayout>(R.id.agentRetryRow)
                 val retryNote = holder.itemView.findViewById<TextView>(R.id.agentMachineNote)
                 val ordinaryTry = holder.itemView.findViewById<Button>(R.id.agentTryAgain)
-                if (item.machineLost && item.retryRunId > 0L) {
+                if ((item.machineLost || item.retryOffers) && item.retryRunId > 0L) {
                     retryRow.visibility = View.VISIBLE
                     ordinaryTry.visibility = View.GONE
                     val here = holder.itemView.findViewById<Button>(R.id.agentRetryHere)
@@ -559,7 +560,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                     retryNote.visibility = View.GONE
                 }
                 val tryAgain = ordinaryTry
-                tryAgain.visibility = if (item.tryAgain && !(item.machineLost && item.retryRunId > 0L)) View.VISIBLE else View.GONE
+                tryAgain.visibility = if (item.tryAgain && !((item.machineLost || item.retryOffers) && item.retryRunId > 0L)) View.VISIBLE else View.GONE
                 if (tryAgain.visibility == View.VISIBLE) {
                     tryAgain.text = if (item.retryRunId > 0L) RunQueueRules.RETRY_LABEL else "Try again"
                     Ui.quietButton(tryAgain, palette, density, 12f)
@@ -603,8 +604,21 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 val rawToggle = row.findViewById<TextView>(R.id.stepResultRawToggle)
                 val rawView = row.findViewById<TextView>(R.id.stepResultRaw)
                 val noteText = item.note.trim()
+                val cancelBtn = row.findViewById<Button?>(R.id.stepCancel)
+                if (cancelBtn != null) {
+                    if (item.cancelHandoffId.isNotBlank()) {
+                        cancelBtn.visibility = View.VISIBLE
+                        cancelBtn.text = "Cancel"
+                        Ui.quietButton(cancelBtn, palette, density, 11f)
+                        cancelBtn.setTextColor(palette.errorText)
+                        cancelBtn.setOnClickListener { onHandoffCancel?.invoke(item.cancelHandoffId) }
+                    } else {
+                        cancelBtn.visibility = View.GONE
+                        cancelBtn.setOnClickListener(null)
+                    }
+                }
                 // Piece 57: a bot note is the only default text. No tool name, result line or JSON is shown.
-                row.visibility = if (noteText.isBlank()) View.GONE else View.VISIBLE
+                row.visibility = if (noteText.isBlank() && item.cancelHandoffId.isBlank()) View.GONE else View.VISIBLE
                 tv.text = noteText
                 tv.setTextColor(if (item.state == StepState.FAILED) palette.errorText else palette.textSecondary)
                 tv.visibility = if (noteText.isBlank()) View.GONE else View.VISIBLE

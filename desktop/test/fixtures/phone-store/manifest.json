@@ -14,7 +14,8 @@
     "providers": 1,
     "groups": 3,
     "drafts": 0,
-    "machines": 0
+    "machines": 0,
+    "handoffs": 0
   },
   "deletedIds": [
     "d14c2b5237a-memory-1"

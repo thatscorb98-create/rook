@@ -57,6 +57,7 @@ let approvalsRenderSeq = 0;
 let botSettings = null;
 let followUpsBotId = 0;
 let runRows = [];
+let handoffRows = [];
 let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, message: '', error: '', editId: null, template: 'blank', instructions: '', model: '', denyApps: new Set(), denyTools: new Set(), selectedId: null, query: '', showHidden: false };
 // Piece 74: chats list, find in chat, bot sidebar sections and live states.
 let chatOrgUi = { sessions: [], activeSessionId: 0, panelOpen: false, showHiddenChats: false, findOpen: false, findQuery: '', findMatches: [], findIndex: -1, botSections: [] };
@@ -2981,22 +2982,110 @@ function renderChat(items) {
     for (const h of currentHandoffs) {
       if (Number(h.callerBotId) === 1) addHandoffLine(h);
     }
-    addRunCardsToChat(runRows);
+    addRunCardsToChat(runRows, handoffRows);
   }
   if (chatOrgUi.findOpen) applyChatFindHighlights(false);
   scrollToBottom();
 }
 
-function addRunCardsToChat(rows) {
+function handoffStamp(at) {
+  const d = new Date(Number(at) || 0);
+  let h = d.getHours();
+  if (h === 0) h = 12; else if (h > 12) h -= 12;
+  return h + ':' + String(d.getMinutes()).padStart(2, '0') + ' ' + (d.getHours() >= 12 ? 'PM' : 'AM');
+}
+
+function handoffStateLabel(h) {
+  const t = String(h.targetMachineName || 'the other machine');
+  if (h.state === 'queued') return 'Waiting for ' + t;
+  if (h.state === 'taken') return 'Taken by ' + t;
+  if (h.state === 'running') return 'Running on ' + t;
+  if (h.state === 'done') return 'Done';
+  if (h.state === 'failed') return h.missingKey ? 'Needs a key on ' + t : 'Failed on ' + t;
+  if (h.state === 'expired') return 'Expired';
+  return 'Cancelled.';
+}
+
+function addHandoffCard(h) {
+  const card = el('div', 'job-card handoff-card');
+  card.dataset.handoffId = String(h.id || '');
+  card.dataset.state = String(h.state || '');
+  card.appendChild(el('div', 'job-prompt', window.rook.runOneLine ? window.rook.runOneLine(h.prompt, 100) : String(h.prompt || '')));
+  card.appendChild(el('div', 'handoff-state', handoffStateLabel(h)));
+  let progressLine = '';
+  if (h.state === 'queued') progressLine = 'queued at ' + handoffStamp(h.queuedAt);
+  else if (h.state === 'taken' || h.state === 'running') progressLine = h.progress || ('Running on ' + (h.targetMachineName || 'the other machine') + '.');
+  if (progressLine) card.appendChild(el('div', 'handoff-progress', progressLine));
+  const machine = el('div', 'job-machine handoff-machine', 'On ' + String(h.targetMachineName || 'the other machine'));
+  card.appendChild(machine);
+  if (h.takenBy) card.appendChild(el('div', 'job-reason handoff-taken', 'Taken from ' + String(h.askerMachineName || 'the other machine') + '.'));
+  if (h.state === 'done' || h.state === 'failed' || h.state === 'expired' || h.state === 'cancelled') {
+    card.appendChild(el('div', 'handoff-result', String(h.result || '')));
+  }
+  if (Array.isArray(h.files) && h.files.length) {
+    const box = el('div', 'handoff-files');
+    for (const f of h.files) {
+      box.appendChild(el('div', 'handoff-file', 'File on ' + String(f.machineName || h.targetMachineName || 'the machine') + ': ' + String(f.path || f.name || '')));
+    }
+    card.appendChild(box);
+  }
+  const acts = el('div', 'run-retry-actions handoff-actions');
+  if (h.state === 'queued' || h.state === 'taken' || h.state === 'running') {
+    const cancel = el('button', 'mini-btn handoff-cancel', 'Cancel');
+    cancel.type = 'button';
+    cancel.onclick = async () => {
+      try { await window.rook.handoffCancel(h.id); } catch (e) { /* next refresh shows the truth */ }
+      await refreshRunCards();
+    };
+    acts.appendChild(cancel);
+  }
+  if (h.state === 'expired' || (h.state === 'failed' && h.missingKey)) {
+    const here = el('button', 'primary-btn run-retry-btn handoff-retry-here', 'Retry here');
+    here.type = 'button';
+    here.onclick = async () => {
+      const res = await window.rook.handoffRetry(h.id, 'here');
+      if (!res || !res.ok) toast((res && res.error) || 'Could not retry that job.');
+      await refreshRunCards();
+    };
+    acts.appendChild(here);
+    if (h.state === 'expired') {
+      const there = el('button', 'mini-btn run-retry-btn handoff-retry-there', 'Retry there');
+      there.type = 'button';
+      there.disabled = true;
+      there.onclick = async () => {
+        const res = await window.rook.handoffRetry(h.id, 'there');
+        if (!res || !res.ok) toast((res && res.error) || 'Could not retry that job.');
+        await refreshRunCards();
+      };
+      acts.appendChild(there);
+      const note = el('div', 'run-retry-note handoff-retry-note', '');
+      acts.appendChild(note);
+      (async () => {
+        let st = null;
+        try { st = await window.rook.machines(); } catch (e) { st = null; }
+        const m = st && Array.isArray(st.rows) ? st.rows.find((x) => x.id === h.targetMachineId) : null;
+        if (m && m.offered) { there.disabled = false; note.textContent = m.name + ' is reachable now.'; }
+        else { there.disabled = true; note.textContent = (h.targetMachineName || (m && m.name) || 'That machine') + ' is not reachable now.'; }
+      })();
+    }
+  }
+  if (acts.childNodes.length) card.appendChild(acts);
+  $('messages').appendChild(card);
+  return card;
+}
+
+function addRunCardsToChat(rows, handoffs) {
   const list = Array.isArray(rows) ? rows.filter((r) => r && r.kind !== 'video') : [];
+  const hs = Array.isArray(handoffs) ? handoffs : handoffRows;
   for (const r of list) {
+    if (r.handoffId) continue;
     if (r.status === 'interrupted' && !r.retried) {
       if (r.machineLost) addLostMachineCard(r); else addInterruptedRunCard(r);
     }
   }
   // Small job cards with the machine that did the work, newest last.
   const jobRows = list
-    .filter((r) => !(r.status === 'interrupted' && !r.retried) && r.machineName)
+    .filter((r) => !r.handoffId && !(r.status === 'interrupted' && !r.retried) && r.machineName)
     .sort((a, b) => (Number(a.startedAt) || 0) - (Number(b.startedAt) || 0) || (Number(a.id) || 0) - (Number(b.id) || 0))
     .slice(-4);
   for (const r of jobRows) {
@@ -3010,13 +3099,20 @@ function addRunCardsToChat(rows) {
     if (r.machineReason) card.appendChild(el('div', 'job-reason', String(r.machineReason)));
     $('messages').appendChild(card);
   }
+  // Piece 83: each real handoff gets its own live card with the machine and local file paths.
+  const hList = hs.slice().sort((a, b) => (Number(a.queuedAt) || 0) - (Number(b.queuedAt) || 0)).slice(-6);
+  for (const h of hList) addHandoffCard(h);
 }
 
 async function refreshRunCards() {
-  try { const rows = await window.rook.runs(); runRows = Array.isArray(rows) ? rows : []; } catch (e) { /* keep rows */ }
+  try {
+    const [rows, hs] = await Promise.all([window.rook.runs(), window.rook.handoffs()]);
+    runRows = Array.isArray(rows) ? rows : [];
+    handoffRows = Array.isArray(hs) ? hs : [];
+  } catch (e) { /* keep rows */ }
   if (mode === 'NORMAL' && currentView === 'chat') {
     $('messages').querySelectorAll('.job-card, .run-card-row').forEach((n) => n.remove());
-    addRunCardsToChat(runRows);
+    addRunCardsToChat(runRows, handoffRows);
     scrollToBottom();
   }
   if (currentView === 'machines') renderMachines();
@@ -3407,6 +3503,9 @@ function handleEvent(ev) {
     else refreshRunCards();
   } else if (ev.type === 'machinesUpdated') {
     if (currentView === 'machines') renderMachines(ev.state || undefined);
+  } else if (ev.type === 'handoffsUpdated') {
+    handoffRows = Array.isArray(ev.handoffs) ? ev.handoffs : handoffRows;
+    if (currentView === 'chat') refreshRunCards();
   } else if (ev.type === 'chatSessionsUpdated') {
     refreshChatList();
     if (currentView === 'hub' && hubArea === 'bots') renderHub('bots');
@@ -7923,6 +8022,7 @@ async function init() {
     if (a) { alarmUiState = a; updateAlarmOverlay(); renderChatTimerBanner(a); }
   } catch (e) { /* alarms load is best effort */ }
   runRows = Array.isArray(s.runs) ? s.runs : [];
+  try { const hs = await window.rook.handoffs(); handoffRows = Array.isArray(hs) ? hs : []; } catch (e) { handoffRows = []; }
   syncState = s.sync || null;
   currentHandoffs = s.handoffs || [];
   updateState = s.update || null;
