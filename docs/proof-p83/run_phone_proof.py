@@ -15,7 +15,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 PKG = "com.corbin.pocketagent"
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUT = os.path.join(ROOT, "docs", "proof-p83", "phone", "shots")
 DIR = os.path.join(ROOT, "docs", "proof-p83", "phone")
 RESULT = os.path.join(DIR, "phone-result.json")
@@ -256,6 +256,10 @@ def send_prompt(prompt):
         raise RuntimeError("prompt text did not appear in the input field: " + typed[-300:])
     tap_desc("Send", exact=True)
     time.sleep(0.5)
+    # Bring the newest handoff card into view if the chat was scrolled up.
+    for _ in range(3):
+        adb("shell", "input", "swipe", "540", "1750", "540", "650", "220", check=False)
+        time.sleep(0.25)
 
 
 def get_json(path):

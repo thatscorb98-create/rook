@@ -367,6 +367,7 @@ async function main() {
   }
   const phoneResult = JSON.parse(fs.readFileSync(path.join(OUT, 'phone', 'phone-result.json'), 'utf8'));
   if (!phoneResult.ok) throw new Error('phone-result.json is not ok');
+  R.info.phoneResultOk = true;
   R.checks.phoneResultOk = true;
 
   // Wait for the desktop card to show the complete returned handoff.

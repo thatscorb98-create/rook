@@ -2790,7 +2790,8 @@ class MainActivity : AppCompatActivity() {
                         store.items()[idx] = cur.copy(label = label, note = note, cancelHandoffId = cancelId)
                         adapter.notifyItemChanged(idx)
                     }
-                } else if (idx == null) {
+                } else {
+                    // The active step can be gone after a chat reload from sync; always keep the live card.
                     store.items().add(UiItem.Step(label, StepState.RUNNING, note = note, cancelHandoffId = cancelId))
                     runStepIndex[r.id] = store.items().size - 1
                     changed = true
