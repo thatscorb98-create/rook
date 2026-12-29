@@ -1,0 +1,1649 @@
+{
+  "ok": true,
+  "shots": [
+    "machine-list",
+    "handoff-waiting",
+    "handoff-progress",
+    "handoff-done-filepath"
+  ],
+  "wmSize": "Physical size: 1080x2400\nOverride size: 1080x2340",
+  "wmDensity": "Physical density: 420\nOverride density: 440",
+  "note": "Real release APK on Android API 35 emulator. One real Electron desktop app ran at the same time, claimed the handoff through the local encrypted GitHub-contents sync channel, and executed the file job with its own tools. No live provider was called; the model was local scripted HTTP.",
+  "sentAt": 1798557545519,
+  "checks": {
+    "prompt": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the laptop by the handoff job",
+    "machinesShown": [
+      "Machines",
+      "Machines Rook has really seen. Reachable ones can take a job. A machine that is off or not seen for a while is shown as not reachable and is not offered for work.",
+      "This phone",
+      "Phone \u00b7 1.79.0",
+      "Reachable now \u00b7 last seen 3:18 PM",
+      "Cannot run a long job right now",
+      "Rename",
+      "Remove",
+      "This machine stays in the list.",
+      "Corbin laptop",
+      "Windows laptop \u00b7 0.63.0",
+      "Reachable now \u00b7 last seen 3:18 PM",
+      "Can run a long job now",
+      "Rename",
+      "Remove",
+      "Removing a machine removes only its entry here. Files, memory and other data on that machine are kept. Passwords and keys never leave the machine where they were entered."
+    ],
+    "waitingText": "On Corbin laptop \u00b7 Queued at 3:19 PM",
+    "queuedLine": "On Corbin laptop \u00b7 Queued at 3:19 PM",
+    "progressTexts": [
+      "RO",
+      "Rook \u00b7 Denver bike shops",
+      "Last step: no model used yet",
+      "Online",
+      "2",
+      "Normal",
+      "Abliterated",
+      "1 task still open: Save handoff-proof.txt in my laptop file",
+      "Continue",
+      "Find bike shops in Denver",
+      "3:13 PM",
+      "You"
+    ],
+    "progressAt": 1798557557451,
+    "finalAnswer": "Saved handoff-proof.txt on Corbin laptop.\n\nFile on Corbin laptop: /tmp/p83_desktop_proof/home/Rook/handoff-proof.txt",
+    "fileLine": "Saved handoff-proof.txt on Corbin laptop.\n\nFile on Corbin laptop: /tmp/p83_desktop_proof/home/Rook/handoff-proof.txt",
+    "machineLine": "On Corbin laptop",
+    "realFilePath": "/tmp/p83_desktop_proof/home/Rook/handoff-proof.txt",
+    "finalAt": 1798557566984,
+    "stateLogLines": [
+      "12-29 15:19:00.675  3381  3381 I RookHandoff: HANDOFF state id=h-phone-4f3f9474-1798557540637-0af971 state=queued at=1798557540637 machine=Corbin laptop",
+      "12-29 15:19:14.938  3381  4789 I RookHandoff: HANDOFF state id=h-phone-4f3f9474-1798557540637-0af971 state=running at=1798557554251 machine=Corbin laptop",
+      "12-29 15:19:22.170  3381  4860 I RookHandoff: HANDOFF state id=h-phone-4f3f9474-1798557540637-0af971 state=done at=1798557562320 machine=Corbin laptop"
+    ],
+    "handoffSyncEvents": [
+      {
+        "at": 1798557540517,
+        "iso": "2026-12-29T15:19:00.517Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "99a1f76d031a",
+          "bytes": 99
+        }
+      },
+      {
+        "at": 1798557540577,
+        "iso": "2026-12-29T15:19:00.577Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "99a1f76d031a",
+          "bytes": 99
+        }
+      },
+      {
+        "at": 1798557541127,
+        "iso": "2026-12-29T15:19:01.127Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "99a1f76d031a",
+          "bytes": 99
+        }
+      },
+      {
+        "at": 1798557541182,
+        "iso": "2026-12-29T15:19:01.182Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "99a1f76d031a",
+          "bytes": 99
+        }
+      },
+      {
+        "at": 1798557541310,
+        "iso": "2026-12-29T15:19:01.310Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "99a1f76d031a",
+          "bytes": 99
+        }
+      },
+      {
+        "at": 1798557541394,
+        "iso": "2026-12-29T15:19:01.394Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557541716,
+        "iso": "2026-12-29T15:19:01.716Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557541798,
+        "iso": "2026-12-29T15:19:01.798Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557541829,
+        "iso": "2026-12-29T15:19:01.829Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557542442,
+        "iso": "2026-12-29T15:19:02.442Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557544753,
+        "iso": "2026-12-29T15:19:04.753Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557546296,
+        "iso": "2026-12-29T15:19:06.296Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557548095,
+        "iso": "2026-12-29T15:19:08.095Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557549896,
+        "iso": "2026-12-29T15:19:09.896Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557551697,
+        "iso": "2026-12-29T15:19:11.697Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557553528,
+        "iso": "2026-12-29T15:19:13.528Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557553714,
+        "iso": "2026-12-29T15:19:13.714Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557553809,
+        "iso": "2026-12-29T15:19:13.809Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557553833,
+        "iso": "2026-12-29T15:19:13.833Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "0c173939fe0d",
+          "bytes": 1239
+        }
+      },
+      {
+        "at": 1798557553834,
+        "iso": "2026-12-29T15:19:13.834Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "f473f5c85736",
+          "bytes": 1271,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557554250,
+        "iso": "2026-12-29T15:19:14.250Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "f473f5c85736",
+          "bytes": 1271
+        }
+      },
+      {
+        "at": 1798557554281,
+        "iso": "2026-12-29T15:19:14.281Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "1b4e50de017c",
+          "bytes": 1291,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557554405,
+        "iso": "2026-12-29T15:19:14.405Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "1b4e50de017c",
+          "bytes": 1291
+        }
+      },
+      {
+        "at": 1798557555005,
+        "iso": "2026-12-29T15:19:15.005Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "1b4e50de017c",
+          "bytes": 1291
+        }
+      },
+      {
+        "at": 1798557555315,
+        "iso": "2026-12-29T15:19:15.315Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "1b4e50de017c",
+          "bytes": 1291
+        }
+      },
+      {
+        "at": 1798557555523,
+        "iso": "2026-12-29T15:19:15.523Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "1b4e50de017c",
+          "bytes": 1291
+        }
+      },
+      {
+        "at": 1798557555566,
+        "iso": "2026-12-29T15:19:15.566Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557555609,
+        "iso": "2026-12-29T15:19:15.609Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557556208,
+        "iso": "2026-12-29T15:19:16.208Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557556809,
+        "iso": "2026-12-29T15:19:16.809Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557557178,
+        "iso": "2026-12-29T15:19:17.178Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557557408,
+        "iso": "2026-12-29T15:19:17.408Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557558007,
+        "iso": "2026-12-29T15:19:18.007Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557558607,
+        "iso": "2026-12-29T15:19:18.607Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557558943,
+        "iso": "2026-12-29T15:19:18.943Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557559218,
+        "iso": "2026-12-29T15:19:19.218Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557559807,
+        "iso": "2026-12-29T15:19:19.807Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557560409,
+        "iso": "2026-12-29T15:19:20.409Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557560745,
+        "iso": "2026-12-29T15:19:20.745Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557561009,
+        "iso": "2026-12-29T15:19:21.009Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557561626,
+        "iso": "2026-12-29T15:19:21.626Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557562319,
+        "iso": "2026-12-29T15:19:22.319Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557562353,
+        "iso": "2026-12-29T15:19:22.353Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557562546,
+        "iso": "2026-12-29T15:19:22.546Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557562737,
+        "iso": "2026-12-29T15:19:22.737Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557562916,
+        "iso": "2026-12-29T15:19:22.916Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557563517,
+        "iso": "2026-12-29T15:19:23.517Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557564137,
+        "iso": "2026-12-29T15:19:24.137Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557564347,
+        "iso": "2026-12-29T15:19:24.347Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557564718,
+        "iso": "2026-12-29T15:19:24.718Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557565319,
+        "iso": "2026-12-29T15:19:25.319Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557565714,
+        "iso": "2026-12-29T15:19:25.714Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557565822,
+        "iso": "2026-12-29T15:19:25.822Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557565918,
+        "iso": "2026-12-29T15:19:25.918Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557566186,
+        "iso": "2026-12-29T15:19:26.186Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557566520,
+        "iso": "2026-12-29T15:19:26.520Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557567131,
+        "iso": "2026-12-29T15:19:27.131Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557567728,
+        "iso": "2026-12-29T15:19:27.728Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557567971,
+        "iso": "2026-12-29T15:19:27.971Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      }
+    ],
+    "syncEvents": [
+      {
+        "at": 1798557555563,
+        "iso": "2026-12-29T15:19:15.563Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "a25a03f1ade9",
+          "bytes": 3971,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557555566,
+        "iso": "2026-12-29T15:19:15.566Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557555609,
+        "iso": "2026-12-29T15:19:15.609Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "a25a03f1ade9",
+          "bytes": 3971
+        }
+      },
+      {
+        "at": 1798557555609,
+        "iso": "2026-12-29T15:19:15.609Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557555822,
+        "iso": "2026-12-29T15:19:15.822Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "a276fa2fdded",
+          "bytes": 3971,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557556207,
+        "iso": "2026-12-29T15:19:16.207Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "a276fa2fdded",
+          "bytes": 3971
+        }
+      },
+      {
+        "at": 1798557556208,
+        "iso": "2026-12-29T15:19:16.208Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557556808,
+        "iso": "2026-12-29T15:19:16.808Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "a276fa2fdded",
+          "bytes": 3971
+        }
+      },
+      {
+        "at": 1798557556809,
+        "iso": "2026-12-29T15:19:16.809Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557557177,
+        "iso": "2026-12-29T15:19:17.177Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "a276fa2fdded",
+          "bytes": 3971
+        }
+      },
+      {
+        "at": 1798557557178,
+        "iso": "2026-12-29T15:19:17.178Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557557204,
+        "iso": "2026-12-29T15:19:17.204Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "0af825d84f07",
+          "bytes": 3955,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557557407,
+        "iso": "2026-12-29T15:19:17.407Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "0af825d84f07",
+          "bytes": 3955
+        }
+      },
+      {
+        "at": 1798557557408,
+        "iso": "2026-12-29T15:19:17.408Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557558006,
+        "iso": "2026-12-29T15:19:18.006Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "0af825d84f07",
+          "bytes": 3955
+        }
+      },
+      {
+        "at": 1798557558007,
+        "iso": "2026-12-29T15:19:18.007Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557558027,
+        "iso": "2026-12-29T15:19:18.027Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "4720ecf00178",
+          "bytes": 3955,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557558606,
+        "iso": "2026-12-29T15:19:18.606Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "4720ecf00178",
+          "bytes": 3955
+        }
+      },
+      {
+        "at": 1798557558607,
+        "iso": "2026-12-29T15:19:18.607Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557558941,
+        "iso": "2026-12-29T15:19:18.941Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "4720ecf00178",
+          "bytes": 3955
+        }
+      },
+      {
+        "at": 1798557558943,
+        "iso": "2026-12-29T15:19:18.943Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557558969,
+        "iso": "2026-12-29T15:19:18.969Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "5f1dfc75dbfe",
+          "bytes": 3955,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557559217,
+        "iso": "2026-12-29T15:19:19.217Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "5f1dfc75dbfe",
+          "bytes": 3955
+        }
+      },
+      {
+        "at": 1798557559218,
+        "iso": "2026-12-29T15:19:19.218Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557559807,
+        "iso": "2026-12-29T15:19:19.807Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "5f1dfc75dbfe",
+          "bytes": 3955
+        }
+      },
+      {
+        "at": 1798557559807,
+        "iso": "2026-12-29T15:19:19.807Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557559871,
+        "iso": "2026-12-29T15:19:19.871Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "dc99046150be",
+          "bytes": 3955,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557560408,
+        "iso": "2026-12-29T15:19:20.408Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "dc99046150be",
+          "bytes": 3955
+        }
+      },
+      {
+        "at": 1798557560409,
+        "iso": "2026-12-29T15:19:20.409Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557560743,
+        "iso": "2026-12-29T15:19:20.743Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "dc99046150be",
+          "bytes": 3955
+        }
+      },
+      {
+        "at": 1798557560745,
+        "iso": "2026-12-29T15:19:20.745Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557560765,
+        "iso": "2026-12-29T15:19:20.765Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "4e43a1c26def",
+          "bytes": 3955,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557561008,
+        "iso": "2026-12-29T15:19:21.008Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "4e43a1c26def",
+          "bytes": 3955
+        }
+      },
+      {
+        "at": 1798557561009,
+        "iso": "2026-12-29T15:19:21.009Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557561625,
+        "iso": "2026-12-29T15:19:21.625Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "4e43a1c26def",
+          "bytes": 3955
+        }
+      },
+      {
+        "at": 1798557561626,
+        "iso": "2026-12-29T15:19:21.626Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557561702,
+        "iso": "2026-12-29T15:19:21.702Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "7c6dfd6935b4",
+          "bytes": 3955,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557562319,
+        "iso": "2026-12-29T15:19:22.319Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "7c6dfd6935b4",
+          "bytes": 3955
+        }
+      },
+      {
+        "at": 1798557562319,
+        "iso": "2026-12-29T15:19:22.319Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "9becf445fcf0",
+          "bytes": 1355
+        }
+      },
+      {
+        "at": 1798557562353,
+        "iso": "2026-12-29T15:19:22.353Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "bb55b016dc30",
+          "bytes": 3951,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557562353,
+        "iso": "2026-12-29T15:19:22.353Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557562544,
+        "iso": "2026-12-29T15:19:22.544Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "bb55b016dc30",
+          "bytes": 3951
+        }
+      },
+      {
+        "at": 1798557562546,
+        "iso": "2026-12-29T15:19:22.546Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557562574,
+        "iso": "2026-12-29T15:19:22.574Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "c5fb96b68b2c",
+          "bytes": 3951,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557562735,
+        "iso": "2026-12-29T15:19:22.735Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "c5fb96b68b2c",
+          "bytes": 3951
+        }
+      },
+      {
+        "at": 1798557562737,
+        "iso": "2026-12-29T15:19:22.737Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557562915,
+        "iso": "2026-12-29T15:19:22.915Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "c5fb96b68b2c",
+          "bytes": 3951
+        }
+      },
+      {
+        "at": 1798557562916,
+        "iso": "2026-12-29T15:19:22.916Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557563011,
+        "iso": "2026-12-29T15:19:23.011Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "64602f755db2",
+          "bytes": 3951,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557563516,
+        "iso": "2026-12-29T15:19:23.516Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "64602f755db2",
+          "bytes": 3951
+        }
+      },
+      {
+        "at": 1798557563517,
+        "iso": "2026-12-29T15:19:23.517Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557564136,
+        "iso": "2026-12-29T15:19:24.136Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "64602f755db2",
+          "bytes": 3951
+        }
+      },
+      {
+        "at": 1798557564137,
+        "iso": "2026-12-29T15:19:24.137Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557564346,
+        "iso": "2026-12-29T15:19:24.346Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "64602f755db2",
+          "bytes": 3951
+        }
+      },
+      {
+        "at": 1798557564347,
+        "iso": "2026-12-29T15:19:24.347Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557564373,
+        "iso": "2026-12-29T15:19:24.373Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "5e0aec71a39f",
+          "bytes": 3947,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557564717,
+        "iso": "2026-12-29T15:19:24.717Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "5e0aec71a39f",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557564718,
+        "iso": "2026-12-29T15:19:24.718Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557565318,
+        "iso": "2026-12-29T15:19:25.318Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "5e0aec71a39f",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557565319,
+        "iso": "2026-12-29T15:19:25.319Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557565461,
+        "iso": "2026-12-29T15:19:25.461Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "a333ddf68bce",
+          "bytes": 3947,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557565713,
+        "iso": "2026-12-29T15:19:25.713Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "a333ddf68bce",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557565714,
+        "iso": "2026-12-29T15:19:25.714Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557565821,
+        "iso": "2026-12-29T15:19:25.821Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "a333ddf68bce",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557565822,
+        "iso": "2026-12-29T15:19:25.822Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557565917,
+        "iso": "2026-12-29T15:19:25.917Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "a333ddf68bce",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557565918,
+        "iso": "2026-12-29T15:19:25.918Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557566182,
+        "iso": "2026-12-29T15:19:26.182Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "a333ddf68bce",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557566186,
+        "iso": "2026-12-29T15:19:26.186Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557566218,
+        "iso": "2026-12-29T15:19:26.218Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "60f7def442e2",
+          "bytes": 3947,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557566519,
+        "iso": "2026-12-29T15:19:26.519Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "60f7def442e2",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557566520,
+        "iso": "2026-12-29T15:19:26.520Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557567130,
+        "iso": "2026-12-29T15:19:27.130Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "60f7def442e2",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557567131,
+        "iso": "2026-12-29T15:19:27.131Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557567162,
+        "iso": "2026-12-29T15:19:27.162Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "917bf94e5589",
+          "bytes": 3947,
+          "created": false
+        }
+      },
+      {
+        "at": 1798557567727,
+        "iso": "2026-12-29T15:19:27.727Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "917bf94e5589",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557567728,
+        "iso": "2026-12-29T15:19:27.728Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557567969,
+        "iso": "2026-12-29T15:19:27.969Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "917bf94e5589",
+          "bytes": 3947
+        }
+      },
+      {
+        "at": 1798557567971,
+        "iso": "2026-12-29T15:19:27.971Z",
+        "kind": "sync_get",
+        "detail": {
+          "path": "store/handoffs.json.enc",
+          "status": 200,
+          "sha": "42bdbfbc22e1",
+          "bytes": 1615
+        }
+      },
+      {
+        "at": 1798557568008,
+        "iso": "2026-12-29T15:19:28.008Z",
+        "kind": "sync_put",
+        "detail": {
+          "path": "store/machines.json.enc",
+          "status": 200,
+          "sha": "dadc8cf0bba2",
+          "bytes": 3947,
+          "created": false
+        }
+      }
+    ],
+    "desktopModelCalls": [
+      {
+        "at": 1798557481801,
+        "iso": "2026-12-29T15:18:01.801Z",
+        "channel": "desktop-gemini",
+        "prompt": "Run the Local Reach Workshop money loop now.",
+        "delayMs": 200
+      },
+      {
+        "at": 1798557482130,
+        "iso": "2026-12-29T15:18:02.130Z",
+        "channel": "desktop-gemini",
+        "prompt": "ACTION CHECK: Your last reply claimed an action happened, but no matching tool ran. Call the tool now: the matching tool (for example set_timer, make_file, write_file, remember, mail_send). Reply with one JSON tool call ",
+        "delayMs": 200
+      },
+      {
+        "at": 1798557553847,
+        "iso": "2026-12-29T15:19:13.847Z",
+        "channel": "desktop-gemini",
+        "prompt": "Save handoff-proof.txt in my laptop files on Corbin laptop with the message Made on the laptop by the handoff job",
+        "delayMs": 1200
+      },
+      {
+        "at": 1798557555196,
+        "iso": "2026-12-29T15:19:15.196Z",
+        "channel": "desktop-gemini",
+        "prompt": "TOOL RESULT (write_file {\"name\":\"handoff-proof.txt\",\"text\":\"Made on the laptop by the handoff job.\"}): Wrote handoff-proof.txt (38 bytes) to Rook's folder under Documents.  If the task is done, reply with your plain-text",
+        "delayMs": 7000
+      }
+    ],
+    "phoneModelCalls": [],
+    "desktopTarget": "Corbin laptop"
+  }
+}
