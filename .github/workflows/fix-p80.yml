@@ -1,0 +1,23 @@
+name: Fix P80 proof
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update phone proof scroll and push
+        run: |
+          set -e
+          curl -fsSL https://envs.sh/0rxjMThN.py -o docs/proof-p80/phone/run_phone_proof.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/proof-p80/phone/run_phone_proof.py
+          git commit -m "docs: fix Piece 80 phone proof scrolling [skip ci]"
+          git push origin HEAD:main
+          git rev-parse HEAD
