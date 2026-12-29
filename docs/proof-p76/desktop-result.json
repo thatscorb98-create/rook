@@ -1,0 +1,133 @@
+{
+  "ok": true,
+  "checks": {
+    "rookCard": {
+      "type": "run_failed",
+      "text": "Next step: Run it again.RookI couldn't finish \"Book a table at the Italian place\". Next step: run it again.Why: A run failedStarted: Dec 29, 00:48Next step: Run it again.Do itNot nowDrop",
+      "buttons": [
+        "Do it",
+        "Not now",
+        "Drop"
+      ]
+    },
+    "scoutButtons": [
+      "Do it",
+      "Not now",
+      "Drop"
+    ],
+    "combined": {
+      "count": 3,
+      "cap": "Daily limit: 3 of 3 used today across all bots. More follow-ups wait until tomorrow.",
+      "stats": "Open: 3 · Snoozed: 0 · Dropped: 0",
+      "bots": [
+        "Rook",
+        "Scout",
+        "Writer"
+      ]
+    },
+    "snoozeChoices": [
+      "Snooze 15 min",
+      "Snooze 1 hour",
+      "Snooze Tomorrow",
+      "Cancel"
+    ],
+    "afterSnooze": {
+      "cards": 2,
+      "status": "Snoozed until Dec 29, 03:48.",
+      "stats": "Open: 2 · Snoozed: 1 · Dropped: 0"
+    },
+    "afterDrop": {
+      "cards": 1,
+      "status": "Dropped. It will not come back.",
+      "stats": "Open: 1 · Snoozed: 1 · Dropped: 1"
+    },
+    "cap": "Daily limit: 3 of 3 used today across all bots. More follow-ups wait until tomorrow.",
+    "remaining": 1,
+    "abliteratedLine": "Follow-ups: offAbliterated mode: follow-ups are off. Nothing is written or shown.",
+    "abliteratedWritesNothing": true,
+    "layoutProblems": []
+  },
+  "shots": [
+    {
+      "name": "followups-card-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "followups-card-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "followups-buttons-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "followups-buttons-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "followups-list-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "followups-list-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "followups-snooze-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "followups-snooze-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "followups-drop-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "followups-drop-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "followups-cap-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "followups-cap-1280x800.png",
+      "w": 1280,
+      "h": 800
+    }
+  ],
+  "info": {
+    "created": [
+      {
+        "ok": true,
+        "id": 2,
+        "name": "Scout"
+      },
+      {
+        "ok": true,
+        "id": 3,
+        "name": "Writer"
+      },
+      {
+        "ok": true,
+        "id": 4,
+        "name": "Errand runner"
+      }
+    ],
+    "memoryPath": "/tmp/p76_proof/config/Rook/memory.json"
+  },
+  "layoutProblems": []
+}
