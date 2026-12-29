@@ -1,0 +1,16 @@
+{
+  "ok": true,
+  "shots": [
+    "blocked-model-line",
+    "allowlist-global",
+    "allowlist-no-models"
+  ],
+  "wmSize": "Physical size: 1080x2400\nOverride size: 1080x2340",
+  "wmDensity": "Physical density: 420\nOverride density: 440",
+  "note": "Real release APK on Android API 35 emulator (google_apis, x86_64, KVM) driven by adb/uiautomator. Local scripted model server only. No live provider key used.",
+  "checks": {
+    "blockedLine": "Three is not allowed to use that model, so I used Proof Alt.",
+    "globalFallback": "No models picked for this bot, so it uses the global model list.",
+    "noModelsWarning": "This bot has no allowed models, so it will stop instead of calling a model."
+  }
+}
