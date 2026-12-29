@@ -25,17 +25,10 @@ jobs:
           {
             echo "EXIT $CODE"
             grep -E "FAILED|tests completed|AssertionError" /tmp/test.log | tail -n 80
-            echo "--- failure xml ---"
-            python3 - <<'PY'
-import glob, re
-for f in glob.glob('app/build/test-results/testDebugUnitTest/*.xml'):
-    s = open(f, encoding='utf-8').read()
-    if '<failure' not in s: continue
-    print('FILE', f)
-    for block in re.findall(r'<testcase.*?</testcase>', s, re.S):
-        if '<failure' not in block: continue
-        print(re.sub(r'<[^>]+>', ' ', block)[:1200])
-PY
+            echo "--- failure xml files ---"
+            grep -R -l '<failure' app/build/test-results/testDebugUnitTest/*.xml | head -n 20
+            echo "--- failure xml lines ---"
+            grep -R -h -o '<failure[^>]*>' app/build/test-results/testDebugUnitTest/*.xml | head -n 20 | cut -c1-1000
             echo "--- log tail ---"
             tail -n 80 /tmp/test.log
           } > ci-debug-result.txt 2>&1
