@@ -6,6 +6,11 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.74.0" to listOf(
+            "Approval cards now have a third choice next to Approve and Deny: Always allow this. Tapping it approves this one and remembers that narrow kind of step for that bot, so harmless things you already said yes to stop asking.",
+            "A rule is one bot, one tool and one scope when the tool has one, such as one folder or one calendar. The card shows the plain line before you tap: always allow Two to read files in Documents. Sending email or messages, posting, deleting, paying, spending, installing, changing settings, running commands and anything high risk are never remembered and always ask.",
+            "Options has an Always allowed list for each bot, with Remove on each rule and Clear all. Removing a rule makes the bot ask again from the next step. Rules survive an app update and sync like other bot settings. Abliterated keeps no rules and shows none. The chat says what happened in plain words: Two can read Documents without asking now. Change that in Options. Desktop 0.58.0, phone 1.74.0 (versionCode 99)."
+        ),
         "1.73.0" to listOf(
             "Bots are coworkers now. A bot can list the other bots Corbin owns with each one's state (Idle, Working, Waiting for you) and a short line of what it is doing, then read the last part of another bot's current or last run: its goal, what it found so far and its final answer. Read only: it never changes another bot's run and never starts a run in another bot's name.",
             "Privacy stays with Corbin. Only his bots are visible, hidden bots stay hidden, Abliterated mode never reads or writes, and each bot has a Coworkers switch in Options (on by default) that keeps it out of reach of the others. If the other bot is busy, asking once returns its current state right away with no waiting; if it is waiting for Corbin, the reply says so and does not answer for him.",

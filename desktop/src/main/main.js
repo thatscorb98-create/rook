@@ -55,6 +55,7 @@ const BotTemplates = require('../lib/bot-templates');
 const Marketplace = require('../lib/marketplace');
 const AutoReview = require('../lib/auto-review');
 const ApprovalInbox = require('../lib/approval-inbox');
+const { AlwaysAllowRules } = require('../lib/always-allow');
 const FollowUps = require('../lib/follow-ups');
 const ModelCenter = require('../lib/models-center');
 const Groups = require('../lib/groups');
@@ -586,6 +587,8 @@ function approvalDetails(record) {
     botName: record.botName || 'Rook',
     chat: record.chat || 'Chat',
     riskLabel: ApprovalInbox.ApprovalInboxRules.riskLabel(record.risk),
+    alwaysAllowLine: record.alwaysAllowLine || '',
+    alwaysAllowKey: record.alwaysAllowKey || '',
     waitingCount: approvalInbox ? approvalInbox.state().waitingCount : 0,
   };
 }
@@ -624,7 +627,8 @@ function openApprovalWindow(record) {
     approvalWindows.delete(key);
     if (approvalInboxWindowKeys.get(Number(record.id)) === key) approvalInboxWindowKeys.delete(Number(record.id));
     try { if (!w.isDestroyed()) w.close(); } catch (e) { /* ignore */ }
-    if (answer === true) approvalInbox.approve(record.id);
+    if (answer === 'always') approvalInbox.approveAlways(record.id);
+    else if (answer === true) approvalInbox.approve(record.id);
     else approvalInbox.deny(record.id);
   };
   approvalWindows.set(key, item);
@@ -641,12 +645,30 @@ function openApprovalWindow(record) {
   w.once('ready-to-show', () => { try { w.show(); w.focus(); } catch (e) { /* ignore */ } });
 }
 
+function saveAlwaysAllowRule(record) {
+  if (mode === ABLITERATED) return { ok: false, error: 'Always allowed is off in Abliterated mode.' };
+  if (!record || !record.alwaysTool || !record.alwaysScope) return { ok: false, error: 'This action always asks. Only harmless kinds can be remembered.' };
+  const rule = { tool: record.alwaysTool, scope: record.alwaysScope, key: AlwaysAllowRules.key(record.alwaysTool, record.alwaysScope) };
+  const db = store.load();
+  const bot = (db.bots || []).find((b) => Number(b.id) === Number(record.botId));
+  if (!bot) return { ok: false, error: 'That bot no longer exists.' };
+  bot.alwaysAllow = AlwaysAllowRules.addRule(bot.alwaysAllow, rule);
+  store.save();
+  syncService.requestSync();
+  const parsed = AlwaysAllowRules.parse(bot.alwaysAllow).find((r) => r.key === rule.key);
+  if (!parsed) return { ok: false, error: 'Could not save that rule.' };
+  const line = AlwaysAllowRules.chatLine(bot.name || record.botName || 'Rook', parsed);
+  sendEvent({ type: 'chatNotice', botId: bot.id, text: line });
+  return { ok: true, text: line, line };
+}
+
 approvalInbox = new ApprovalInbox.ApprovalInboxService({
   store: new ApprovalInbox.ApprovalInboxStore({ memoryFile: store }),
   incognito: () => mode === ABLITERATED,
   onAsk: (record) => openApprovalWindow(record),
   onSettle: (record) => closeApprovalWindowForRecord(record.id),
   onChange: () => sendEvent({ type: 'approvalsUpdated' }),
+  onAlwaysAllow: (record) => saveAlwaysAllowRule(record),
 });
 
 // Piece 76: proactive follow-ups from real events only. Abliterated reads and writes none.
@@ -669,6 +691,12 @@ const followUpsService = new FollowUps.FollowUpService({
 async function askApproval(order, details, ctx) {
   if (mode === ABLITERATED) return false;
   const c = ctx || { botId: 1, botName: 'Rook', chat: 'Chat' };
+  // Piece 78: a remembered narrow rule skips the card for this bot only. Never in Abliterated.
+  try {
+    const db = store.load();
+    const bot = (db.bots || []).find((b) => Number(b.id) === Number(c.botId));
+    if (AlwaysAllowRules.allowsForBot(bot, details || {})) return true;
+  } catch (e) { /* fall through to asking */ }
   // Piece 68: payment approvals always need a fresh tap. Never remembered, never auto-reviewed.
   const act = String((details && (details.action || details.tool)) || '').trim().toLowerCase();
   if (act.startsWith('payment_')) return approvalInbox.ask(details || {}, c);
@@ -3101,7 +3129,7 @@ function registerIpc() {
     const db = store.load();
     const facts = memory.facts().map((f) => ({ id: f.id, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const tasks = memory.openTasks().map((t) => ({ id: t.id, text: t.text, status: t.status, done: t.done, updatedAt: t.updatedAt }));
-    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused, autoReview: String(b.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!b.followUpAutoSend, peerOpen: b.peerOpen !== false, section: String(b.section || 'Bots'), pinned: !!b.pinned, hidden: !!b.hidden, order: Number(b.order) || 0 }));
+    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused, autoReview: String(b.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!b.followUpAutoSend, peerOpen: b.peerOpen !== false, alwaysAllow: String(b.alwaysAllow || ''), section: String(b.section || 'Bots'), pinned: !!b.pinned, hidden: !!b.hidden, order: Number(b.order) || 0 }));
     const botFacts = inc ? [] : (Array.isArray(db.facts) ? db.facts : []).map((f) => ({ id: f.id, botId: Number(f.botId) || 1, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const skills = inc ? [] : (db.skills || []).map((x) => ({ id: x.id, botId: x.botId, name: x.name, whenToUse: x.whenToUse, steps: x.steps, updatedAt: x.updatedAt }));
     const chats = syncService.chatsSummary();
@@ -3504,6 +3532,7 @@ function registerIpc() {
       model: payload.model != null ? String(payload.model) : '', denyApps: payload.denyApps != null ? payload.denyApps : '',
       denyVault: payload.denyVault != null ? payload.denyVault : '', denyTools: payload.denyTools != null ? payload.denyTools : '',
       instructions, paused: false, autoReview: payload.autoReview, followUpAutoSend: payload.followUpAutoSend === true, peerOpen: payload.peerOpen !== false,
+      alwaysAllow: payload.alwaysAllow != null ? String(payload.alwaysAllow) : '',
     }, db.bots || []));
     db.bots = Array.isArray(db.bots) ? db.bots : [];
     db.bots.push(bot);
@@ -3529,6 +3558,31 @@ function registerIpc() {
     syncService.requestSync();
     sendEvent({ type: 'botsUpdated' });
     return { ok: true, bot: cur };
+  });
+  ipcMain.handle('rook:alwaysAllowRemove', (e, { botId, key } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Always allowed is off in Abliterated mode.' };
+    const db = store.load();
+    const bot = (db.bots || []).find((b) => Number(b.id) === Number(botId));
+    if (!bot) return { ok: false, error: 'That bot no longer exists.' };
+    const next = AlwaysAllowRules.removeRule(bot.alwaysAllow, String(key || ''));
+    if (next === AlwaysAllowRules.encode(AlwaysAllowRules.parse(bot.alwaysAllow))) return { ok: false, error: 'That rule is no longer there.' };
+    bot.alwaysAllow = next;
+    store.save();
+    syncService.requestSync();
+    sendEvent({ type: 'botsUpdated' });
+    return { ok: true, message: `Removed. ${bot.name} will ask again from the next step.` };
+  });
+  ipcMain.handle('rook:alwaysAllowClear', (e, { botId } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: 'Always allowed is off in Abliterated mode.' };
+    const db = store.load();
+    const bot = (db.bots || []).find((b) => Number(b.id) === Number(botId));
+    if (!bot) return { ok: false, error: 'That bot no longer exists.' };
+    if (!AlwaysAllowRules.parse(bot.alwaysAllow).length) return { ok: false, error: 'There are no always-allowed rules to clear.' };
+    bot.alwaysAllow = '[]';
+    store.save();
+    syncService.requestSync();
+    sendEvent({ type: 'botsUpdated' });
+    return { ok: true, message: `Cleared all always-allowed rules for ${bot.name}.` };
   });
   ipcMain.handle('rook:botTemplates', () => {
     if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.', templates: [] };
@@ -4610,9 +4664,9 @@ function registerIpc() {
     return item ? item.details : null;
   });
 
-  ipcMain.on('rookApproval:answer', (e, approve) => {
+  ipcMain.on('rookApproval:answer', (e, answer) => {
     const item = approvalWindows.get(e.sender.id);
-    if (item) item.finish(approve === true);
+    if (item) item.finish(answer === true ? true : answer === 'always' ? 'always' : false);
   });
 }
 

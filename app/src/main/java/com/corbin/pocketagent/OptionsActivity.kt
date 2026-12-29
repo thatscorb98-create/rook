@@ -291,6 +291,8 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             column.addView(label("Bot settings are off in Abliterated mode.", 16f, palette.textPrimary, true))
             column.addView(label("Bots, memory and skills are off here. Switch to Normal to change a bot.", 14f, palette.textSecondary).apply { layoutParams = gapTop(6) })
             column.addView(label(BotModelRules.ABLITERATED_LINE, 14f, palette.textSecondary).apply { layoutParams = gapTop(8) })
+            column.addView(label(AlwaysAllowRules.ABL_OFF, 14f, palette.textSecondary).apply { layoutParams = gapTop(6) })
+            column.addView(label(AlwaysAllowRules.ABL_OFF_BODY, 13f, palette.textSecondary).apply { layoutParams = gapTop(2) })
             column.addView(label(BotPermissions.ABLITERATED_APPS, 14f, palette.textSecondary).apply { layoutParams = gapTop(4) })
             column.addView(label(BotPermissions.ABLITERATED_VAULT, 14f, palette.textSecondary).apply { layoutParams = gapTop(2) })
             column.addView(label(BotPermissions.ABLITERATED_TOOLS, 14f, palette.textSecondary).apply { layoutParams = gapTop(2) })
@@ -507,6 +509,54 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         peer.addView(label(BotPeerRules.OPTION_HELP, 12.5f, palette.textSecondary).apply { setLineSpacing(2f * d, 1f) }, gapTop(2))
         peer.addView(label("Saved when you tap Save bot above.", 12f, palette.textSecondary).apply { layoutParams = gapTop(4) })
         addCard(peer)
+
+        // Piece 78: this bot's Always allowed rules, in the same style as Coworkers.
+        val alwaysCard = card()
+        alwaysCard.tag = "bot_always_allowed"
+        alwaysCard.addView(label(AlwaysAllowRules.TITLE, 16f, palette.textPrimary, true))
+        alwaysCard.addView(label(AlwaysAllowRules.OPTIONS_HELP, 12.5f, palette.textSecondary).apply { setLineSpacing(2f * d, 1f) }, gapTop(2))
+        val alwaysRules = AlwaysAllowRules.parse(db.alwaysAllowRaw(bot.id))
+        if (alwaysRules.isEmpty()) {
+            alwaysCard.addView(label(AlwaysAllowRules.EMPTY_LINE, 13f, palette.textSecondary).apply { tag = "always_empty" }, gapTop(8))
+        } else {
+            for (rule in alwaysRules) {
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = gapTop(8)
+                }
+                val line = label(AlwaysAllowRules.optionsLine(bot.name, rule), 13.5f, palette.textOnCard).apply {
+                    tag = "always_line_${rule.key}"
+                }
+                row.addView(line, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                val rm = button(AlwaysAllowRules.REMOVE, false).apply {
+                    tag = "always_remove_${rule.key}"
+                    textSize = 12.5f
+                    minHeight = dp(40)
+                    setOnClickListener {
+                        captureDraft()
+                        db.removeAlwaysAllowRule(bot.id, rule.key)
+                        SyncHooks.saved()
+                        message = "Removed. ${bot.name} will ask again from the next step."
+                        renderBotSettings()
+                    }
+                }
+                row.addView(rm, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(8) })
+                alwaysCard.addView(row)
+            }
+            val clear = button(AlwaysAllowRules.CLEAR_ALL, false).apply {
+                tag = "always_clear_all"
+                setOnClickListener {
+                    captureDraft()
+                    db.clearAlwaysAllowRules(bot.id)
+                    SyncHooks.saved()
+                    message = "Cleared all always-allowed rules for ${bot.name}."
+                    renderBotSettings()
+                }
+            }
+            alwaysCard.addView(clear, gapTop(10))
+        }
+        addCard(alwaysCard)
 
         // Piece 76: this bot's proactive follow-up list, from real events only.
         val fuList = simpleLink("Open Follow-ups for this bot", "Things this bot left half done, with why, when it started and the next step.", "bot_followups_link") {

@@ -40,7 +40,8 @@ data class Bot(
     val section: String = "Bots",
     val pinned: Boolean = false,
     val hidden: Boolean = false,
-    val order: Int = 0
+    val order: Int = 0,
+    val alwaysAllow: String = ""
 )
 
 data class Skill(

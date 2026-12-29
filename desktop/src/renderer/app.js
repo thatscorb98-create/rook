@@ -2043,6 +2043,40 @@ function renderBotSettings() {
   peerCard.appendChild(el('p', 'muted', 'Saved when you tap Save bot above.'));
   body.appendChild(peerCard);
 
+  // Piece 78: Always allowed rules for this bot, same style as Coworkers.
+  const alwaysText = window.rook.alwaysAllowText();
+  const alwaysCard = el('div', 'card'); alwaysCard.id = 'botSetAlwaysAllowed';
+  alwaysCard.appendChild(el('h3', null, alwaysText.title));
+  alwaysCard.appendChild(el('p', 'muted', alwaysText.help));
+  const alwaysRules = window.rook.alwaysAllowList(bot.alwaysAllow || '', bot.name);
+  if (!alwaysRules.length) {
+    const empty = el('p', 'muted', alwaysText.empty); empty.id = 'botSetAlwaysEmpty'; alwaysCard.appendChild(empty);
+  } else {
+    for (const rule of alwaysRules) {
+      const row = el('div'); row.dataset.alwaysRule = rule.key;
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)';
+      row.appendChild(el('span', null, rule.line));
+      const rm = el('button', 'mini-btn', alwaysText.remove); rm.type = 'button'; rm.dataset.alwaysRemove = rule.key;
+      rm.onclick = async () => {
+        const r = await window.rook.alwaysAllowRemove(bot.id, rule.key);
+        if (!r || !r.ok) { st.error = (r && r.error) || 'Could not remove that rule.'; renderBotSettings(); return; }
+        await reloadBotSettings(bot.id);
+        if (botSettings) { botSettings.message = r.message || 'Removed.'; botSettings.error = ''; renderBotSettings(); }
+      };
+      row.appendChild(rm);
+      alwaysCard.appendChild(row);
+    }
+    const clearAll = el('button', 'mini-btn', alwaysText.clearAll); clearAll.type = 'button'; clearAll.id = 'botSetAlwaysClear';
+    clearAll.onclick = async () => {
+      const r = await window.rook.alwaysAllowClear(bot.id);
+      if (!r || !r.ok) { st.error = (r && r.error) || 'Could not clear those rules.'; renderBotSettings(); return; }
+      await reloadBotSettings(bot.id);
+      if (botSettings) { botSettings.message = r.message || 'Cleared.'; botSettings.error = ''; renderBotSettings(); }
+    };
+    alwaysCard.appendChild(clearAll);
+  }
+  body.appendChild(alwaysCard);
+
   // Piece 48: pause, duplicate and .rookbot export/import on this bot's page.
   body.appendChild(botSectionHead('Advanced', 'Auto Review, follow-ups, pause, duplicate, export and share.', 'botSetAdvanced'));
   const actionsCard = el('div', 'card'); actionsCard.id = 'botSetActions';
@@ -2918,6 +2952,8 @@ function handleEvent(ev) {
   } else if (ev.type === 'file') {
     if (live && !live.step) { live.row.remove(); live = null; }
     addFileCard(ev.name, ev.path, ev.bytes);
+  } else if (ev.type === 'chatNotice') {
+    if (ev.text) { addAgentBubble(ev.text, false, false); scrollToBottom(); }
   } else if (ev.type === 'final') {
     if (live && live.step) live = null;
     if (!live) live = addAgentBubble('', false, false);

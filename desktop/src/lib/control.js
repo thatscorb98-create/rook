@@ -78,14 +78,14 @@ function describeOrder(order) {
     return { action, title: 'Run a terminal command', asked: `Run command: ${command}`, detail: command, extra: '' };
   }
   if (action === 'read_file') {
-    return { action, title: 'Read a file', asked: `Read file: ${order.path}`, detail: order.path, extra: '' };
+    return { action, tool: action, path: order.path, title: 'Read a file', asked: `Read file: ${order.path}`, detail: order.path, extra: '' };
   }
   if (action === 'write_file') {
     const preview = order.content.length > 600 ? order.content.slice(0, 600) + '\n... [preview cut]' : order.content;
     return { action, title: 'Write a file', asked: `Write file: ${order.path}`, detail: order.path, extra: `Content (${order.content.length} characters):\n${preview}` };
   }
   if (action === 'list_folder') {
-    return { action, title: 'List a folder', asked: `List folder: ${order.path}`, detail: order.path, extra: '' };
+    return { action, tool: action, path: order.path, title: 'List a folder', asked: `List folder: ${order.path}`, detail: order.path, extra: '' };
   }
   if (action === 'open_app') {
     return { action, title: 'Open an app', asked: `Open app: ${order.app}`, detail: order.app, extra: '' };

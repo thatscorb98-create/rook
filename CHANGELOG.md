@@ -2,6 +2,13 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.74.0 / desktop 0.58.0 (Piece 78) - always allow approvals
+
+- Approval cards now have a third choice next to Approve and Deny: Always allow this. Tapping it approves this one and remembers that narrow kind of step for that bot, so harmless things you already said yes to stop asking.
+- A rule is one bot, one tool and one scope when the tool has one, such as one folder or one calendar. The card shows the plain line before you tap: always allow Two to read files in Documents. Sending email or messages, posting, deleting, paying, spending, installing, changing settings, running commands and anything high risk are never remembered and always ask.
+- Options has an Always allowed list for each bot, with Remove on each rule and Clear all. Removing a rule makes the bot ask again from the next step. Rules survive an app update and sync like other bot settings. Abliterated keeps no rules and shows none. The chat says what happened in plain words: Two can read Documents without asking now. Change that in Options.
+- Desktop and phone proof cover the card with the third choice, the Options list with a rule, and a removed rule bringing the card back. Desktop 0.58.0, phone 1.74.0 (versionCode 99).
+
 ## 1.73.0 / desktop 0.57.0 (Piece 77) - bots as coworkers
 - A read-only peer tool (`peer_bot`) lists Corbin's bots with each state (Idle, Working, Waiting for you) and a short plain line, then reads the last part of another bot's current or last run: goal, what it found so far and its final answer. Never changes another bot's run and never starts a run in another bot's name.
 - Privacy: only Corbin's bots, hidden bots stay hidden, Abliterated mode blocks it, and each bot has a per-bot Coworkers switch in Options (on by default) so it can be kept out of reach of the others.

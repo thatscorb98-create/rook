@@ -125,7 +125,7 @@ function newBotRecord(existing, name, job, color, notify = true, now = Date.now(
   const list = Array.isArray(existing) ? existing : [];
   const id = list.reduce((m, b) => Math.max(m, Number(b.id) || 0), 0) + 1;
   const cleanColor = BOT_COLORS.includes(String(color)) ? String(color) : BOT_COLORS[0];
-  return { id, name: String(name || '').trim(), job: String(job || '').trim(), color: cleanColor, archived: false, createdAt: now, notify: !!notify, lead: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, peerOpen: true };
+  return { id, name: String(name || '').trim(), job: String(job || '').trim(), color: cleanColor, archived: false, createdAt: now, notify: !!notify, lead: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, peerOpen: true, alwaysAllow: '' };
 }
 
 function applyBotUpdate(bot, patch, allBots) {
@@ -145,6 +145,7 @@ function applyBotUpdate(bot, patch, allBots) {
   if (patch.autoReview != null) next.autoReview = String(patch.autoReview).trim().toLowerCase() === 'reviewer' ? 'reviewer' : 'off';
   if (patch.followUpAutoSend != null) next.followUpAutoSend = !!patch.followUpAutoSend;
   if (patch.peerOpen != null) next.peerOpen = !!patch.peerOpen;
+  if (patch.alwaysAllow != null) next.alwaysAllow = require('./always-allow').AlwaysAllowRules.encode(require('./always-allow').AlwaysAllowRules.parse(patch.alwaysAllow));
   if (next.lead) {
     const list = Array.isArray(allBots) ? allBots : [];
     for (const b of list) if (Number(b.id) !== Number(bot.id)) b.lead = false;

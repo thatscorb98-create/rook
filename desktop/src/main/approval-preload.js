@@ -1,9 +1,9 @@
 'use strict';
-// Safe bridge for the approval card window. It can only read its one request and answer Approve or Deny.
+// Safe bridge for the approval card window. It can only read its one request and answer Approve, Deny or Always allow.
 
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('rookApproval', {
   get: () => ipcRenderer.invoke('rookApproval:get'),
-  answer: (approve) => ipcRenderer.send('rookApproval:answer', approve === true),
+  answer: (answer) => ipcRenderer.send('rookApproval:answer', answer === true ? true : answer === 'always' ? 'always' : false),
 });

@@ -496,7 +496,7 @@ class SyncEngine(
 data class SyncFactRow(val id: Long, val botId: Long, val text: String, val source: String, val learnedAt: Long)
 data class SyncTaskRow(val id: Long, val botId: Long, val text: String, val status: String, val done: String, val updatedAt: Long)
 data class SyncMessageRow(val id: Long, val botId: Long, val role: String, val content: String, val createdAt: Long)
-data class SyncBotRow(val id: Long, val name: String, val job: String, val color: String, val archived: Boolean, val createdAt: Long, val notify: Boolean = true, val model: String = "", val denyApps: String = "", val denyVault: String = "", val denyTools: String = "", val instructions: String = "", val paused: Boolean = false, val autoReview: String = "off", val followUpAutoSend: Boolean = false, val peerOpen: Boolean = true)
+data class SyncBotRow(val id: Long, val name: String, val job: String, val color: String, val archived: Boolean, val createdAt: Long, val notify: Boolean = true, val model: String = "", val denyApps: String = "", val denyVault: String = "", val denyTools: String = "", val instructions: String = "", val paused: Boolean = false, val autoReview: String = "off", val followUpAutoSend: Boolean = false, val peerOpen: Boolean = true, val alwaysAllow: String = "")
 data class SyncSkillRow(val id: Long, val botId: Long, val name: String, val whenToUse: String, val steps: String, val createdAt: Long, val updatedAt: Long)
 data class SyncFileRow(val name: String, val botId: Long, val createdAt: Long)
 data class SyncLibraryRow(val id: Long, val botId: Long, val kind: String, val title: String, val ref: String, val preview: String, val createdAt: Long, val pinned: Boolean, val updatedAt: Long)
@@ -586,7 +586,7 @@ class SyncDbMirror(
                         val data = JSONObject().apply {
                             put("name", r.name); put("job", r.job); put("color", r.color); put("archived", r.archived); put("createdAt", r.createdAt); put("notify", r.notify); put("model", r.model)
                             put("denyApps", r.denyApps); put("denyVault", r.denyVault); put("denyTools", r.denyTools)
-                            put("instructions", r.instructions); put("paused", r.paused); put("autoReview", AutoReviewRules.normalizeMode(r.autoReview)); put("followUpAutoSend", r.followUpAutoSend); put("peerOpen", r.peerOpen)
+                            put("instructions", r.instructions); put("paused", r.paused); put("autoReview", AutoReviewRules.normalizeMode(r.autoReview)); put("followUpAutoSend", r.followUpAutoSend); put("peerOpen", r.peerOpen); put("alwaysAllow", r.alwaysAllow)
                         }
                         upsert(records, kind, recId, data, maxOf(r.createdAt, if (r.id == BotRules.ROOK_ID) 0L else r.createdAt), now)
                     }
@@ -788,10 +788,11 @@ class SyncDbMirror(
                 val autoReview = AutoReviewRules.normalizeMode(d.optString("autoReview", "off"))
                 val followUpAutoSend = d.optBoolean("followUpAutoSend", false)
                 val peerOpen = d.optBoolean("peerOpen", true)
-                if (old != null && db.syncBotUpdate(old, name, job, color, archived, notify, model, denyApps, denyVault, denyTools, instructions, paused, autoReview, followUpAutoSend, peerOpen)) {
+                val alwaysAllow = if (d.has("alwaysAllow")) d.optString("alwaysAllow", "") else null
+                if (old != null && db.syncBotUpdate(old, name, job, color, archived, notify, model, denyApps, denyVault, denyTools, instructions, paused, autoReview, followUpAutoSend, peerOpen, alwaysAllow)) {
                     ids.set(kind, old.toString(), rec.id)
                 } else {
-                    val id = db.syncBotAdd(name, job, color, archived, at, notify, model, denyApps, denyVault, denyTools, instructions, paused, autoReview, followUpAutoSend, peerOpen)
+                    val id = db.syncBotAdd(name, job, color, archived, at, notify, model, denyApps, denyVault, denyTools, instructions, paused, autoReview, followUpAutoSend, peerOpen, alwaysAllow ?: "")
                     ids.set(kind, id.toString(), rec.id)
                 }
             }

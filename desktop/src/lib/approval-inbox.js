@@ -2,6 +2,8 @@
 // Piece 47: Approval Inbox. Shared words and rules mirror ApprovalInbox.kt.
 // One waiting list for every bot's approvals, plus kept history. Approve/Deny drive the live askApproval promise.
 
+const { AlwaysAllowRules } = require('./always-allow');
+
 const ApprovalInboxRules = {
   TITLE: 'Approvals',
   INBOX_TITLE: 'Approval Inbox',
@@ -163,6 +165,8 @@ class ApprovalInboxStore {
     const detail = String(d.detail == null ? '' : d.detail).slice(0, 4000);
     const extra = String(d.extra == null ? '' : d.extra).slice(0, 4000);
     const id = this.memoryFile.nextId(db.approvals, 'approvals');
+    const botName = cleanText(c.botName || c.name || 'Rook', 60) || 'Rook';
+    const offer = AlwaysAllowRules.offerForDetails(d, c);
     const rec = {
       id,
       tool,
@@ -174,10 +178,14 @@ class ApprovalInboxStore {
       made: now,
       decided: 0,
       botId: Number(c.botId) || 1,
-      botName: cleanText(c.botName || c.name || 'Rook', 60) || 'Rook',
+      botName,
       chat: cleanText(c.chat || 'Chat', 80) || 'Chat',
       risk: ApprovalInboxRules.riskFor(tool, what),
       snoozeUntil: 0,
+      alwaysAllowKey: offer ? offer.key : '',
+      alwaysAllowLine: offer ? AlwaysAllowRules.cardLine(botName, offer) : '',
+      alwaysTool: offer ? offer.tool : '',
+      alwaysScope: offer ? offer.scope : '',
     };
     db.approvals.push(rec);
     this.memoryFile.save();
@@ -236,13 +244,14 @@ function decorateRecord(r) {
 }
 
 class ApprovalInboxService {
-  constructor({ store, incognito = () => false, clock = () => Date.now(), onAsk = null, onSettle = null, onChange = null } = {}) {
+  constructor({ store, incognito = () => false, clock = () => Date.now(), onAsk = null, onSettle = null, onChange = null, onAlwaysAllow = null } = {}) {
     this.store = store;
     this.incognito = incognito;
     this.clock = clock;
     this.onAsk = onAsk;
     this.onSettle = onSettle;
     this.onChange = onChange;
+    this.onAlwaysAllow = onAlwaysAllow;
     this.pending = new Map();
   }
   _changed() { try { if (this.onChange) this.onChange(this.state()); } catch (e) { /* UI refresh is best effort */ } }
@@ -311,6 +320,24 @@ class ApprovalInboxService {
   }
   approve(id) { return this._decide(id, true); }
   deny(id) { return this._decide(id, false); }
+  approveAlways(id) {
+    if (this.isOff()) return { ok: false, error: ApprovalInboxRules.OFF_LINE };
+    const check = this._eligible(id);
+    if (!check.ok) return check;
+    const rec = check.rec;
+    if (!rec.alwaysAllowKey || !rec.alwaysTool || !rec.alwaysScope) return { ok: false, error: 'This action always asks. Only harmless kinds can be remembered.' };
+    if (typeof this.onAlwaysAllow !== 'function') return { ok: false, error: 'Always allow is not available here.' };
+    let saved = null;
+    try { saved = this.onAlwaysAllow(rec); } catch (e) { saved = { ok: false, error: 'Could not save that rule.' }; }
+    if (!saved || !saved.ok) return saved || { ok: false, error: 'Could not save that rule.' };
+    const now = this.clock();
+    this.store.setStatus(rec.id, ApprovalInboxRules.STATUS_APPROVED, now);
+    this.store.addHistory(rec, ApprovalInboxRules.STATUS_APPROVED, now, 0, 'Always allowed');
+    const live = this._live(rec.id);
+    this._settle(rec, true);
+    this._changed();
+    return { ok: true, live: !!live, text: saved.text || saved.message || `Approved: ${rec.what || rec.target || 'Action'}` };
+  }
   snooze(id, choice) {
     if (this.isOff()) return { ok: false, error: ApprovalInboxRules.OFF_LINE };
     if (!ApprovalInboxRules.SNOOZE_CHOICES.includes(choice)) return { ok: false, error: 'Pick 15 min, 1 hour or Tomorrow.' };
@@ -345,7 +372,7 @@ class ApprovalInboxService {
         empty: ApprovalInboxRules.EMPTY, historyEmpty: ApprovalInboxRules.HISTORY_EMPTY,
         historyTitle: ApprovalInboxRules.HISTORY_TITLE,
         labels: {
-          approve: ApprovalInboxRules.APPROVE, deny: ApprovalInboxRules.DENY,
+          approve: ApprovalInboxRules.APPROVE, deny: ApprovalInboxRules.DENY, always: AlwaysAllowRules.BUTTON,
           snooze15: ApprovalInboxRules.SNOOZE_15, snooze1h: ApprovalInboxRules.SNOOZE_1H,
           snoozeTomorrow: ApprovalInboxRules.SNOOZE_TOMORROW, dismiss: ApprovalInboxRules.DISMISS,
         },

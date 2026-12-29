@@ -484,7 +484,8 @@ class MainActivity : AppCompatActivity() {
             db, { store.isIncognito() },
             ruleStore = db,
             onAuto = { line, outcome -> onAutoReview(line, outcome) },
-            reviewer = { req -> reviewerReply(req) }
+            reviewer = { req -> reviewerReply(req) },
+            alwaysAllowStore = db
         ) { req, rec -> showApproval(req, rec) }
         approvalGate = gate
         ApprovalBridge.gate = gate
@@ -553,6 +554,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
         adapter.onApprovalDecide = { id, approve -> decideApproval(id, approve) }
+        adapter.onApprovalAlways = { id -> decideApproval(id, true, always = true) }
         adapter.onOpenHandoff = { botId -> openHandoffChat(botId) }
         adapter.onBrowserTakeOver = { browser?.takeOver() }
         adapter.onBrowserDone = { browser?.doneIn() }
@@ -986,6 +988,7 @@ class MainActivity : AppCompatActivity() {
         adapter.imageLoader = null
         AskBridge.show = null
         adapter.onApprovalDecide = null
+        adapter.onApprovalAlways = null
         CloudBridge.progress = null
         SyncHooks.onLocalChange = null
         SyncManager.onPulled = null
@@ -1063,8 +1066,10 @@ class MainActivity : AppCompatActivity() {
         val uiId = if (rec.id > 0) rec.id else approvalRegistry.newTransientId()
         val d = approvalRegistry.register(uiId)
         notifyBotEvent(BotNotifyRules.APPROVAL, "${activeBot.name} needs approval", req.action)
+        val offer = if (store.isIncognito()) null else AlwaysAllowRules.offerForRequest(req)
+        val alwaysLine = if (offer != null) AlwaysAllowRules.cardLine(req.botName.ifBlank { activeBot.name }, offer) else ""
         runOnUiThread {
-            store.items().add(UiItem.Approval(uiId, req.action, req.target, req.detail, "waiting", rec.payload, restored = false))
+            store.items().add(UiItem.Approval(uiId, req.action, req.target, req.detail, "waiting", rec.payload, restored = false, alwaysLine = alwaysLine))
             notifyAndScroll()
             refreshApprovalUi()
         }
@@ -1118,13 +1123,28 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Approve or Deny tapped on an approval card. */
-    private fun decideApproval(id: Long, approve: Boolean) {
+    /** Approve, Deny or Always allow this tapped on an approval card. */
+    private fun decideApproval(id: Long, approve: Boolean, always: Boolean = false) {
         val items = store.items()
         val idx = items.indexOfFirst { it is UiItem.Approval && it.id == id }
         if (idx < 0) return
         val item = items[idx] as UiItem.Approval
         if (item.status != "waiting") return
+        var savedLine = ""
+        if (always && !store.isIncognito()) {
+            val offer = AlwaysAllowRules.offerFor(
+                ApprovalPayload.tool(item.payload), ApprovalPayload.action(item.payload),
+                ApprovalPayload.target(item.payload), ApprovalPayload.args(item.payload).toString()
+            )
+            if (offer != null) {
+                val botId = ApprovalPayload.botId(item.payload)
+                val botName = ApprovalPayload.botName(item.payload)
+                if (db.addAlwaysAllowRule(botId, offer)) {
+                    SyncHooks.saved()
+                    savedLine = AlwaysAllowRules.chatLine(botName, offer)
+                }
+            }
+        }
         item.status = if (approve) "approved" else "denied"
         adapter.notifyItemChanged(idx)
         if (id > 0) {
@@ -1139,6 +1159,7 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { }
         }
         refreshApprovalUi()
+        if (savedLine.isNotBlank()) appendAssistantLine(savedLine)
         val live = approvalRegistry.decide(id, approve)
         if (!live) {
             // Card restored after a restart: nothing is waiting in memory, so run or cancel it here.
@@ -3780,6 +3801,10 @@ class MainActivity : AppCompatActivity() {
                 for (rec in approvalGate?.restoreWaiting().orEmpty()) {
                     if (rec.botId != activeBot.id) continue
                     val payload = rec.payload
+                    val offer = if (store.isIncognito()) null else AlwaysAllowRules.offerFor(
+                        ApprovalPayload.tool(payload), ApprovalPayload.action(payload),
+                        ApprovalPayload.target(payload), ApprovalPayload.args(payload).toString()
+                    )
                     store.items().add(
                         UiItem.Approval(
                             id = rec.id,
@@ -3788,7 +3813,8 @@ class MainActivity : AppCompatActivity() {
                             detail = ApprovalPayload.detail(payload),
                             status = "waiting",
                             payload = payload,
-                            restored = true
+                            restored = true,
+                            alwaysLine = if (offer != null) AlwaysAllowRules.cardLine(rec.botName, offer) else ""
                         )
                     )
                 }

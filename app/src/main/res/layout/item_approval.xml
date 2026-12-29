@@ -41,6 +41,14 @@
         android:ellipsize="end"
         android:textSize="14sp" />
 
+    <TextView
+        android:id="@+id/approvalAlwaysLine"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:textSize="12.5sp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/approvalButtons"
         android:layout_width="match_parent"
@@ -68,6 +76,21 @@
             android:text="Deny"
             android:textAllCaps="false"
             android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/approvalAlways"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:minHeight="44dp"
+            android:minWidth="0dp"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="Always allow this"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:visibility="gone" />
     </LinearLayout>
 
     <TextView

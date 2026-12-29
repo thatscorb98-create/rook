@@ -49,6 +49,8 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     /** Called when Corbin taps Approve (true) or Deny (false) on an approval card. */
     var onApprovalDecide: ((Long, Boolean) -> Unit)? = null
+    /** Piece 78: called when Corbin taps Always allow this on an approval card. */
+    var onApprovalAlways: ((Long) -> Unit)? = null
 
     /** Called when Corbin taps a hand-off line; opens that bot's chat. */
     var onOpenHandoff: ((Long) -> Unit)? = null
@@ -818,6 +820,8 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 val row = holder.itemView.findViewById<LinearLayout>(R.id.approvalButtons)
                 val approve = holder.itemView.findViewById<Button>(R.id.approvalApprove)
                 val deny = holder.itemView.findViewById<Button>(R.id.approvalDeny)
+                val always = holder.itemView.findViewById<Button>(R.id.approvalAlways)
+                val alwaysLine = holder.itemView.findViewById<TextView>(R.id.approvalAlwaysLine)
                 val status = holder.itemView.findViewById<TextView>(R.id.approvalStatus)
                 approve.text = "Approve"
                 approve.stateListAnimator = null
@@ -825,6 +829,9 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 deny.text = "Deny"
                 deny.stateListAnimator = null
                 Ui.quietButton(deny, palette, density, 13f)
+                always.text = AlwaysAllowRules.BUTTON
+                always.stateListAnimator = null
+                Ui.quietButton(always, palette, density, 12f)
                 if (item.status == "waiting") {
                     row.visibility = View.VISIBLE
                     status.visibility = View.GONE
@@ -832,8 +839,17 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                     deny.isEnabled = true
                     approve.setOnClickListener { onApprovalDecide?.invoke(item.id, true) }
                     deny.setOnClickListener { onApprovalDecide?.invoke(item.id, false) }
+                    val canAlways = item.alwaysLine.isNotBlank() && !palette.showIncognitoBadge
+                    alwaysLine.visibility = if (canAlways) View.VISIBLE else View.GONE
+                    alwaysLine.text = item.alwaysLine
+                    alwaysLine.setTextColor(palette.textSecondary)
+                    always.visibility = if (canAlways) View.VISIBLE else View.GONE
+                    always.isEnabled = canAlways
+                    always.setOnClickListener { if (canAlways) onApprovalAlways?.invoke(item.id) }
                 } else {
                     row.visibility = View.GONE
+                    alwaysLine.visibility = View.GONE
+                    always.visibility = View.GONE
                     status.visibility = View.VISIBLE
                     status.text = when (item.status) {
                         "approved" -> "Approved"

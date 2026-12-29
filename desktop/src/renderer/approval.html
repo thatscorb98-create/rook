@@ -25,10 +25,12 @@
     .asked { margin: 0 0 10px; font-size: 14px; font-weight: 600; word-break: break-word; }
     pre { margin: 0; padding: 11px 12px; background: #050A12; border: 1px solid #1B2A44; border-radius: 10px; color: #DCE8FA; font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; line-height: 1.45; white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
     .extra { margin-top: 10px; }
+    .always-line { margin: 10px 0 0; color: #BFD7FF; font-size: 13px; line-height: 1.4; }
     .actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 14px; }
     button { border: 0; border-radius: 12px; padding: 10px 18px; font-size: 14px; font-weight: 600; cursor: pointer; min-height: 42px; }
     .deny { background: #141E31; color: #E8EEF9; border: 1px solid #2A3B5A; }
     .approve { background: linear-gradient(180deg, #3E8BFF, #1E63D6); color: #FFFFFF; }
+    .always { background: #12243F; color: #BFD7FF; border: 1px solid #2E568C; }
     button:disabled { opacity: 0.55; cursor: default; }
   </style>
 </head>
@@ -48,9 +50,11 @@
           <p class="label">Content preview</p>
           <pre id="extra"></pre>
         </div>
+        <p class="always-line hidden" id="alwaysLine"></p>
       </div>
     </div>
     <div class="actions approval-actions">
+      <button class="always hidden" id="alwaysBtn">Always allow this</button>
       <button class="deny" id="denyBtn">Deny</button>
       <button class="approve" id="approveBtn">Approve</button>
     </div>

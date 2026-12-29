@@ -35,7 +35,8 @@ sealed class UiItem {
     ) : UiItem()
     data class Approval(
         val id: Long, val action: String, val target: String, val detail: String,
-        var status: String = "waiting", val payload: String = "", val restored: Boolean = false
+        var status: String = "waiting", val payload: String = "", val restored: Boolean = false,
+        val alwaysLine: String = ""
     ) : UiItem() {
         var waitingText: String = "Approval needed"
     }

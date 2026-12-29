@@ -1,8 +1,10 @@
 package com.corbin.pocketagent
 
 import java.util.concurrent.ConcurrentHashMap
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import org.json.JSONArray
 import org.json.JSONObject
 
 /** One side effect Rook wants to do. The approval card shows action, target and detail (exact text or amount). */
@@ -66,6 +68,177 @@ data class ApprovalHistoryEntry(
     val source: String = ""
 )
 
+/** Piece 78: per-bot lookup of the rules made with Always allow this. */
+interface AlwaysAllowStore {
+    fun alwaysAllowRaw(botId: Long): String = ""
+}
+
+/** One remembered narrow rule: same bot + same tool + same scope. Never a whole risky tool. */
+data class AlwaysAllowRule(
+    val tool: String,
+    val scope: String,
+    val actionPhrase: String,
+    val shortPhrase: String
+) {
+    val key: String get() = AlwaysAllowRules.key(tool, scope)
+}
+
+/**
+ * Piece 78: pure rules shared in meaning by phone and desktop (desktop/src/lib/always-allow.js).
+ * Only narrow, harmless kinds can be remembered. Sending, posting, deleting, paying, installing,
+ * changing settings, running commands and anything high risk always asks.
+ */
+object AlwaysAllowRules {
+    const val TITLE = "Always allowed"
+    const val BUTTON = "Always allow this"
+    const val REMOVE = "Remove"
+    const val CLEAR_ALL = "Clear all"
+    const val EMPTY_LINE = "No always-allowed rules yet."
+    const val OPTIONS_HELP = "Rules you chose with Always allow this. Remove one to make the bot ask again from the next step."
+    const val ABL_OFF = "Always allowed: off"
+    const val ABL_OFF_BODY = "Abliterated mode keeps no always-allowed rules and shows none. Every action asks."
+
+    val ALLOWED_TOOLS: Set<String> = setOf("calendar_create", "gcal_create", "read_file", "list_folder")
+
+    /** One place for every kind that can never be remembered. Mirrors desktop/src/lib/always-allow.js. */
+    val NEVER_TOOLS: Set<String> = setOf(
+        // Email and messages
+        "gmail_send", "mail_send", "send_sms", "open_sms_draft", "share_message",
+        "lrw_send_draft", "lrw_send_follow_up", "slack_send", "slack_reply", "slack_dm", "teams_send",
+        // Posting
+        "x_post", "x_reply", "github_create_issue", "github_comment", "publish", "share_page",
+        // Deleting
+        "delete_task", "calendar_delete", "gcal_delete", "github_close_issue", "github_delete_issue",
+        "booking_cancel", "delete_file", "drive_delete", "cancel_timer", "cancel_alarm", "delete_timer",
+        // Paying and spending
+        "request_payment", "stripe_payment_link", "stripe_refund", "payment_use", "payment_handoff",
+        "booking_confirm", "booking_fill",
+        // Installing, settings, shell and high-risk actions
+        "install_tool", "install_app", "change_settings", "update_settings", "set_settings", "settings_update",
+        "run_command", "run_shell", "shell", "terminal", "mcp_call", "cloud_run", "vault_use", "web_action"
+    )
+
+    private val NEVER_WORDS = listOf("delete", "remove", "refund", "send", "post", "reply", "publish", "share", "install", "settings", "config", "shell", "terminal", "command", "payment", "vault", "web_action")
+
+    fun key(tool: String, scope: String): String =
+        tool.trim().lowercase(Locale.US) + "|" + scope.trim().lowercase(Locale.US)
+
+    fun isNever(tool: String, action: String = ""): Boolean {
+        val t = tool.trim().lowercase(Locale.US)
+        val a = action.trim().lowercase(Locale.US)
+        if (t.isBlank()) return true
+        if (t in NEVER_TOOLS) return true
+        if (!t.contains("calendar_create") && !t.contains("read_file") && !t.contains("list_folder")) {
+            if (NEVER_WORDS.any { t.contains(it) }) return true
+            if (t.startsWith("payment_") || t.startsWith("stripe_") || t.startsWith("install_") || t.startsWith("set_") || t.startsWith("update_")) return true
+        }
+        if (a.contains("delete") || a.contains("refund") || a.contains("pay ") || a.startsWith("pay ") || a.contains("install") || a.contains("settings")) return true
+        return try { ApprovalInboxRules.riskFor(tool, action) == "high" } catch (e: Exception) { false }
+    }
+
+    /** Turns a path into a plain folder name. Documents stays Documents, never a raw full path. */
+    fun folderName(rawPath: String): String {
+        val p = rawPath.trim().replace('\\', '/').trimEnd('/')
+        if (p.isBlank()) return ""
+        val parts = p.split('/').filter { it.isNotBlank() && it != "." }
+        val docs = parts.firstOrNull { it.equals("Documents", ignoreCase = true) }
+        if (docs != null) return "Documents"
+        val last = parts.lastOrNull().orEmpty().substringAfterLast(':')
+        return last.trim()
+    }
+
+    fun offerFor(tool: String, action: String, target: String = "", argsJson: String = ""): AlwaysAllowRule? {
+        val t = tool.trim().lowercase(Locale.US)
+        if (isNever(t, action)) return null
+        if (t !in ALLOWED_TOOLS) return null
+        if (t == "calendar_create" || t == "gcal_create") {
+            val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
+            val rawTarget = target.trim()
+            val isGoogle = t == "gcal_create" || rawTarget.contains("Google", ignoreCase = true) || action.contains("Google", ignoreCase = true) || args.optString("account", "").contains("Google", ignoreCase = true)
+            val scope = if (isGoogle) "Google Calendar" else "Phone calendar"
+            return AlwaysAllowRule(t, scope, "create calendar events in $scope", "create calendar events in $scope")
+        }
+        val args = try { JSONObject(argsJson) } catch (e: Exception) { JSONObject() }
+        var rawPath = args.optString("path", "").ifBlank { args.optString("file", "") }
+        if (rawPath.isBlank()) {
+            val idx = action.indexOf(':')
+            if (idx >= 0) rawPath = action.substring(idx + 1).trim()
+        }
+        val folder = folderName(rawPath)
+        if (folder.isBlank()) return null
+        if (t == "read_file") return AlwaysAllowRule(t, folder, "read files in $folder", "read $folder")
+        return AlwaysAllowRule(t, folder, "list folders in $folder", "list $folder")
+    }
+
+    fun offerForRequest(req: ApprovalRequest): AlwaysAllowRule? =
+        offerFor(req.tool, req.action, req.target, req.argsJson)
+
+    fun cardLine(botName: String, rule: AlwaysAllowRule): String = "always allow ${botName.ifBlank { "Rook" }} to ${rule.actionPhrase}"
+
+    fun chatLine(botName: String, rule: AlwaysAllowRule): String =
+        "${botName.ifBlank { "Rook" }} can ${rule.shortPhrase} without asking now. Change that in Options."
+
+    fun optionsLine(botName: String, rule: AlwaysAllowRule): String =
+        "${botName.ifBlank { "Rook" }} can ${rule.actionPhrase}"
+
+    /** Stored as a short JSON array of "tool|scope" strings. Unknown or never kinds are dropped. */
+    fun parse(raw: String): List<AlwaysAllowRule> {
+        val out = mutableListOf<AlwaysAllowRule>()
+        val seen = mutableSetOf<String>()
+        try {
+            val arr = JSONArray(raw.ifBlank { "[]" })
+            for (i in 0 until arr.length()) {
+                val line = arr.optString(i, "")
+                val cut = line.indexOf('|')
+                if (cut <= 0) continue
+                val tool = line.substring(0, cut).trim()
+                val scope = line.substring(cut + 1).trim()
+                if (isNever(tool)) continue
+                val rule = when (tool.lowercase(Locale.US)) {
+                    "calendar_create", "gcal_create" -> {
+                        val calScope = if (tool.equals("gcal_create", true)) "Google Calendar" else scope.ifBlank { "Phone calendar" }
+                        if (calScope != "Google Calendar" && calScope != "Phone calendar") null
+                        else AlwaysAllowRule(tool.lowercase(Locale.US), calScope, "create calendar events in $calScope", "create calendar events in $calScope")
+                    }
+                    "read_file", "list_folder" -> {
+                        val sc = if (scope.equals("documents", ignoreCase = true)) "Documents" else scope
+                        if (sc.isBlank()) null
+                        else if (tool.equals("read_file", true)) AlwaysAllowRule("read_file", sc, "read files in $sc", "read $sc")
+                        else AlwaysAllowRule("list_folder", sc, "list folders in $sc", "list $sc")
+                    }
+                    else -> null
+                } ?: continue
+                if (rule.key !in seen) { seen.add(rule.key); out.add(rule) }
+            }
+        } catch (e: Exception) { }
+        return out
+    }
+
+    fun encode(rules: List<AlwaysAllowRule>): String {
+        val arr = JSONArray()
+        val seen = mutableSetOf<String>()
+        for (r in rules) {
+            val tool = r.tool.trim().lowercase(Locale.US)
+            val scope = r.scope.trim()
+            if (r.key in seen || isNever(tool) || scope.isBlank()) continue
+            seen.add(r.key); arr.put(tool + "|" + scope)
+        }
+        return arr.toString()
+    }
+
+    fun matches(raw: String, tool: String, action: String = "", target: String = "", argsJson: String = ""): Boolean {
+        val offer = offerFor(tool, action, target, argsJson) ?: return false
+        return parse(raw).any { it.key == offer.key }
+    }
+
+    fun matchesRule(raw: String, offer: AlwaysAllowRule?): Boolean =
+        offer != null && parse(raw).any { it.key == offer.key }
+
+    fun addRule(raw: String, rule: AlwaysAllowRule): String = encode(parse(raw) + rule)
+
+    fun removeRule(raw: String, key: String): String = encode(parse(raw).filter { it.key != key })
+}
+
 /** Storage contract for approvals. MemoryDb implements it; tests use a fake. */
 interface ApprovalStore {
     fun addApproval(what: String, target: String, payload: String, made: Long): Long
@@ -105,6 +278,7 @@ class ApprovalGate(
     private val onAuto: ((String, String) -> Unit)? = null,
     private val reviewer: (suspend (ApprovalRequest) -> String?)? = null,
     private val reviewTimeoutMs: Long = AutoReviewRules.REVIEW_TIMEOUT_MS,
+    private val alwaysAllowStore: AlwaysAllowStore? = null,
     private val show: suspend (ApprovalRequest, ApprovalRecord) -> Boolean
 ) {
     /** Records an automatic decision in the Approval Inbox history with its source label. */
@@ -148,6 +322,14 @@ class ApprovalGate(
                     try { onAuto?.invoke(line, outcome) } catch (e: Exception) { }
                     return ApprovalDecision(outcome == AutoReviewRules.APPROVE, AutoReviewRules.REVIEWER_RULE_NAME, true, AutoReviewRules.BOT_SOURCE)
                 }
+            }
+        }
+        // Piece 78: a remembered narrow rule skips the card for this bot only. Never in Abliterated.
+        if (!inc && alwaysAllowStore != null && !neverAuto) {
+            val offer = AlwaysAllowRules.offerForRequest(req)
+            val raw = try { alwaysAllowStore.alwaysAllowRaw(botId) } catch (e: Exception) { "" }
+            if (AlwaysAllowRules.matchesRule(raw, offer)) {
+                return ApprovalDecision(true, "Always allowed", true, "Always allowed")
             }
         }
         val payload = req.payloadJson()

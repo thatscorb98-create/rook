@@ -4,6 +4,8 @@
 async function initApproval() {
   const deny = document.getElementById('denyBtn');
   const approve = document.getElementById('approveBtn');
+  const always = document.getElementById('alwaysBtn');
+  const alwaysLine = document.getElementById('alwaysLine');
   let data = null;
   try { data = await window.rookApproval.get(); } catch (e) { data = null; }
   if (!data) {
@@ -11,6 +13,7 @@ async function initApproval() {
     document.getElementById('detail').textContent = '';
     deny.disabled = true;
     approve.disabled = true;
+    if (always) always.disabled = true;
     deny.onclick = () => window.rookApproval.answer(false);
     return;
   }
@@ -48,8 +51,21 @@ async function initApproval() {
   }
   if (data.action === 'payment_use') approve.textContent = 'Approve payment';
   if (data.action === 'payment_handoff') approve.textContent = 'Leave page open';
-  deny.onclick = () => { deny.disabled = true; approve.disabled = true; window.rookApproval.answer(false); };
-  approve.onclick = () => { deny.disabled = true; approve.disabled = true; window.rookApproval.answer(true); };
+  if (always && alwaysLine) {
+    if (data.alwaysAllowLine) {
+      alwaysLine.textContent = data.alwaysAllowLine;
+      alwaysLine.classList.remove('hidden');
+      always.classList.remove('hidden');
+      always.disabled = false;
+      always.onclick = () => { deny.disabled = true; approve.disabled = true; always.disabled = true; window.rookApproval.answer('always'); };
+    } else {
+      alwaysLine.classList.add('hidden');
+      always.classList.add('hidden');
+      always.disabled = true;
+    }
+  }
+  deny.onclick = () => { deny.disabled = true; approve.disabled = true; if (always) always.disabled = true; window.rookApproval.answer(false); };
+  approve.onclick = () => { deny.disabled = true; approve.disabled = true; if (always) always.disabled = true; window.rookApproval.answer(true); };
   approve.focus();
 }
 

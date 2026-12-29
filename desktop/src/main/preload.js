@@ -39,6 +39,16 @@ contextBridge.exposeInMainWorld('rook', {
   botUpdate: (id, payload) => ipcRenderer.invoke('rook:botUpdate', { id, ...(payload || {}) }),
   botTemplates: () => ipcRenderer.invoke('rook:botTemplates'),
   botDuplicate: (id) => ipcRenderer.invoke('rook:botDuplicate', { id }),
+  alwaysAllowList: (raw, botName) => {
+    const { AlwaysAllowRules } = require('../lib/always-allow');
+    return AlwaysAllowRules.parse(raw).map((r) => ({ key: r.key, line: AlwaysAllowRules.optionsLine(botName, r) }));
+  },
+  alwaysAllowText: () => {
+    const { AlwaysAllowRules } = require('../lib/always-allow');
+    return { title: AlwaysAllowRules.TITLE, help: AlwaysAllowRules.OPTIONS_HELP, empty: AlwaysAllowRules.EMPTY_LINE, remove: AlwaysAllowRules.REMOVE, clearAll: AlwaysAllowRules.CLEAR_ALL, off: AlwaysAllowRules.ABL_OFF };
+  },
+  alwaysAllowRemove: (botId, key) => ipcRenderer.invoke('rook:alwaysAllowRemove', { botId: Number(botId), key: String(key || '') }),
+  alwaysAllowClear: (botId) => ipcRenderer.invoke('rook:alwaysAllowClear', { botId: Number(botId) }),
   botSetPaused: (id, paused) => ipcRenderer.invoke('rook:botSetPaused', { id, paused: !!paused }),
   botExport: (id) => ipcRenderer.invoke('rook:botExport', { id }),
   botImport: () => ipcRenderer.invoke('rook:botImport'),
