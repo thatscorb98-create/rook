@@ -1,0 +1,81 @@
+{
+  "ok": true,
+  "checks": {
+    "card": {
+      "line": "always allow Two to read files in Documents",
+      "button": "Always allow this",
+      "asked": "Read file: /home/corbin/Documents/notes.txt"
+    },
+    "ruleSaved": "[\"read_file|Documents\"]",
+    "optionsCard": "Always allowedRules you chose with Always allow this. Remove one to make the bot ask again from the next step.Two can read files in DocumentsRemoveClear all",
+    "afterRemove": "Always allowedRules you chose with Always allow this. Remove one to make the bot ask again from the next step.No always-allowed rules yet.",
+    "cardBack": {
+      "line": "always allow Two to read files in Documents",
+      "button": "Always allow this"
+    },
+    "ruleStillCleared": true,
+    "layoutProblems": []
+  },
+  "shots": [
+    {
+      "name": "approval-card-always-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "approval-card-always-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "chat-always-line-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "chat-always-line-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "options-always-rule-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "options-always-rule-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "options-after-remove-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "options-after-remove-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "approval-card-back-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "approval-card-back-1280x800.png",
+      "w": 1280,
+      "h": 800
+    }
+  ],
+  "info": {
+    "created": {
+      "ok": true,
+      "id": 2,
+      "name": "Two"
+    },
+    "memoryPath": "/tmp/p78_proof/config/Rook/memory.json",
+    "memFileExists": true
+  },
+  "layoutProblems": []
+}
