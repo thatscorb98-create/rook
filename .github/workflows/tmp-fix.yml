@@ -1,0 +1,31 @@
+name: tmp-fix
+on:
+  push:
+    paths:
+      - '.github/workflows/tmp-fix.yml'
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fix Kotlin follow-up row labels
+        run: |
+          python3 - <<'PY'
+          p = 'app/src/main/java/com/corbin/pocketagent/FollowUps.kt'
+          s = open(p).read()
+          old1 = '    val chat: String = "Chat",\n    val action: String = ""\n)'
+          new1 = '    val chat: String = "Chat",\n    val action: String = ""\n) {\n    val whyLabel: String get() = FollowUpRules.typeLabel(type)\n    val startedText: String get() = FollowUpRules.formatTime(startedAt)\n    val timeText: String get() = FollowUpRules.formatTime(createdAt)\n}'
+          assert old1 in s
+          s = s.replace(old1, new1, 1)
+          old2 = '            items = open.map {\n                it.copy(whyLabel = FollowUpRules.typeLabel(it.type), startedText = FollowUpRules.formatTime(it.startedAt), timeText = FollowUpRules.formatTime(it.createdAt))\n            },'
+          assert old2 in s
+          s = s.replace(old2, '            items = open,', 1)
+          open(p, 'w').write(s)
+          PY
+          git config user.name 'thatscorb98-create'
+          git config user.email 'thatscorb98@gmail.com'
+          git add -A
+          git commit -m 'Fix Kotlin follow-up row labels'
+          git push origin HEAD:main
