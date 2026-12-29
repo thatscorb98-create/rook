@@ -41,6 +41,10 @@ function patchProof(appDir) {
     ].join('\n');
     main = main.replace(marker, proof);
   }
+  if (!main.includes('ROOK_PROOF_KEEP_RUNS')) {
+    const rec = "  try { if (mode === NORMAL) runQueue.recoverOnStart(); } catch (e) { /* recovery never blocks launch */ }";
+    if (main.includes(rec)) main = main.replace(rec, "  if (process.env.ROOK_PROOF_KEEP_RUNS !== '1') { " + rec + " }");
+  }
   fs.writeFileSync(mainFile, main);
   const preloadFile = path.join(appDir, 'src/main/preload.js');
   let preload = fs.readFileSync(preloadFile, 'utf8');
@@ -63,7 +67,7 @@ async function launch(appDir, configDir) {
   fs.mkdirSync(homeDir, { recursive: true });
   const childEnv = {
     ...process.env, DISPLAY, HOME: homeDir, XDG_CONFIG_HOME: configDir,
-    ROOK_PROOF_MODEL_BASE: `http://127.0.0.1:${MODEL_PORT}/v1`, ROOK_UPDATE_CHECK: '0',
+    ROOK_PROOF_MODEL_BASE: `http://127.0.0.1:${MODEL_PORT}/v1`, ROOK_PROOF_KEEP_RUNS: '1', ROOK_UPDATE_CHECK: '0',
   };
   if (fs.existsSync('/tmp/xvfbroot/usr/lib/x86_64-linux-gnu')) {
     childEnv.LD_LIBRARY_PATH = '/tmp/xvfbroot/usr/lib/x86_64-linux-gnu:/workspace/homes/c9c3a065e5805c71f09a5b12/tools/sysroot/usr/lib/x86_64-linux-gnu';
