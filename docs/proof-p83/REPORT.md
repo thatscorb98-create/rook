@@ -74,7 +74,7 @@ Expiry at 30 minutes with both Retry options, cancel from either side once and b
 ## Releases and hashes
 
 - Phone release `v1.79.0`: https://github.com/thatscorb98-create/rook/releases/tag/v1.79.0
-  - `pocket-agent.apk`, size 6,185,421, sha256 `94fcec6532b6070d900d644fd629a73fbd9e2463a1b9da2f8bc7e685a9f87ab4`
+  - `pocket-agent.apk`, size 6,185,373, sha256 `9ab4de5c7d38bf99ec5d250a7e5a586d03195f2bbaa43b1c04ef4b4235bacde0`
   - https://github.com/thatscorb98-create/rook/releases/download/v1.79.0/pocket-agent.apk
 - Desktop release `desktop-v0.63.0`: https://github.com/thatscorb98-create/rook/releases/tag/desktop-v0.63.0
   - `Rook-Setup-0.63.0.exe`, size 88,282,387, sha256 `bb57e090c393fbc119e833ffce3e1c081193e96ae50a18781c0cb352ede21bc6`
