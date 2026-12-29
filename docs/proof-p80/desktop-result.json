@@ -66,11 +66,11 @@
           "enabled": true,
           "key": "gemini|http://127.0.0.1:8792/gemini|gemini-3.5-flash-lite",
           "label": "Working",
-          "lastOkAt": 1798538092468,
+          "lastOkAt": 1798538391432,
           "failStreak": 0,
           "cooldownUntil": 0,
           "cooldownMs": 0,
-          "avgMs": 32,
+          "avgMs": 36,
           "failsToday": 0,
           "usedBy": []
         },
@@ -96,10 +96,10 @@
       ],
       "recent": [
         {
-          "at": 1798538092468,
+          "at": 1798538391432,
           "provider": "Gemini",
           "purpose": "Workshop",
-          "ms": 32,
+          "ms": 36,
           "outcome": "answered"
         }
       ],
