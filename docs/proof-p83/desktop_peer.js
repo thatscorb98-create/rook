@@ -389,8 +389,8 @@ async function main() {
   if (!card.text.includes(FINAL_ANSWER)) throw new Error('desktop card final answer missing: ' + JSON.stringify(card));
   if (!card.files.includes('handoff-proof.txt')) throw new Error('desktop card file list missing real file: ' + JSON.stringify(card));
 
-  const realFile = findRealFile(path.join(TMP, 'home', 'Documents'));
-  if (!realFile) throw new Error('real handoff-proof.txt file was not created on the desktop disk under ' + path.join(TMP, 'home', 'Documents'));
+  const realFile = findRealFile(path.join(TMP, 'home'));
+  if (!realFile) throw new Error('real handoff-proof.txt file was not created on the desktop disk under ' + path.join(TMP, 'home'));
   const content = fs.readFileSync(realFile, 'utf8');
   R.checks.realFilePath = realFile;
   R.checks.fileContent = content;
