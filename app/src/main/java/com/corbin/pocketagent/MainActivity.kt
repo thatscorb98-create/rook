@@ -666,9 +666,11 @@ class MainActivity : AppCompatActivity() {
             FileIntents.share(this, file)
         }
         AskBridge.show = { id, question ->
-            store.items().add(UiItem.Ask(id, question))
-            notifyAndScroll()
-            notifyBotEvent(BotNotifyRules.QUESTION, "${activeBot.name} has a question", question)
+            runOnUiThread {
+                store.items().add(UiItem.Ask(id, question))
+                notifyAndScroll()
+                notifyBotEvent(BotNotifyRules.QUESTION, "${activeBot.name} has a question", question)
+            }
         }
         AttachBridge.pick = { pickAttachments()?.attachments?.firstOrNull() }
 
