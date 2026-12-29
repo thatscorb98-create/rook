@@ -348,10 +348,10 @@ def main():
         ("options-routines", "Routines —"),
         ("options-advanced", "Advanced —"),
         ("options-permissions", "Everything is allowed for this bot."),
-        ("options-apps", "Connected apps and MCP tools this bot may use."),
-        ("options-vault", "Saved logins this bot may read."),
+        ("options-apps", "Local Reach Workshop — Web search, Stripe payments and AgentMail."),
+        ("options-vault", "example.com — corbin@example.com"),
         ("options-skills", "Skills and Memory —"),
-        ("options-memory", "Facts Rook remembers."),
+        ("options-memory", "Ways of working Rook can repeat."),
     ]:
         ok = scroll_to_text(anchor)
         if not ok:
@@ -385,6 +385,14 @@ def main():
     screenshot("approvals")
 
     launch("VaultActivity", [["--es", "mode", "NORMAL"]])
+    time.sleep(1.0)
+    if find_text("Vault is locked"):
+        eds = [n for n in nodes(dump()) if n["cls"].endswith("EditText")]
+        if not eds:
+            raise RuntimeError("vault lock screen has no PIN field")
+        type_into(eds[-1], "246813")
+        tap_text("Unlock", exact=True)
+        time.sleep(1.0)
     wait_text("Example login", timeout=25)
     time.sleep(0.8)
     screenshot("vault")

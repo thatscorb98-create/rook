@@ -346,14 +346,14 @@ class ApprovalInboxActivity : RookScreen(ApprovalInboxRules.TITLE) {
             statusMessage = "Snoozed until ${ApprovalInboxRules.formatTime(ApprovalInboxRules.snoozeUntil(System.currentTimeMillis(), ApprovalInboxRules.SNOOZE_1H_KEY))}."
             renderNow()
         }
-        addButton(row2, ApprovalInboxRules.SNOOZE_TOMORROW) {
+        val row3 = buttonRow()
+        addButton(row3, ApprovalInboxRules.SNOOZE_TOMORROW) {
             controller.snooze(rec.id, ApprovalInboxRules.SNOOZE_TOMORROW_KEY)
             statusMessage = "Snoozed until ${ApprovalInboxRules.formatTime(ApprovalInboxRules.snoozeUntil(System.currentTimeMillis(), ApprovalInboxRules.SNOOZE_TOMORROW_KEY))}."
             renderNow()
         }
         c.addView(row2)
 
-        val row3 = buttonRow()
         addButton(row3, ApprovalInboxRules.DISMISS) {
             controller.dismiss(rec.id)
             statusMessage = "Dismissed: cancelled — $action."
