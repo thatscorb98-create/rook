@@ -1,0 +1,26 @@
+name: tmp p77 phone3
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply phone proof fix
+        run: |
+          set -eux
+          python3 - <<'PY'
+          import base64, gzip
+          s = 'H4sIAAAAAAAAA61T32vbMBB+119x5GUJiV35ZxKzjIyVsocNCs3bGEGWTrFWRzKS3KawP36yl65lK7QPOwR3Oum+u+9OurLmCLQoBE9KLliap0VW1rhKas5okkusqSwlrrNcZAhfjYYb7CBZAqXVuCClNCFXAaaCK4tY91LCe3m2tr1D62JtLHbtQ3xQvunrmJvjB3LJPFaw63EB6RoukQektAy1VNmyKgqY0yDkpq9/IPcVfLv+uPv0+TtcK+QIyyV0jdEInTVGVuC4NW0L3sANu0MBR3SOHRCY9GjBsTulDwR2TSiLkCiKCAjD3cUYHXXL4sL2ej8i7kdf3D3ATyhhPgqBBKRqEXjD9AHFIpwoHZh5ZbSbzmeECBVoR1EgCOzidez69TtEaYEnKDJRcJ7G8UpmqxozSCgt83wg8ZZMJJT/pmzbLUT5er0InAeVpBA8AiUcmdLTWUXgUZiopxPXYNtOFjBRuuv9YLh71eFgFDkd1IrSZ7tkWYw6Lelk9oTl1RFj1yJ2UxoX5wPPur3Hk59OhmFCbQZ8PDHuNzvb44zM/wktz05pLOzDbMAOg5omNBQ+f0ymZJiiFs+wxe8nEU+eXxuktshun1z/gfIfrL/rHp33TPmX6lqM103vNyl97M5L8YGaNv78DfbenLG+oAfjm/AFQhMdOETwjXLD7p2De2NvQ4YjO+1HJm6TD/0KD4ukcZ7FlJBftAMdlx8EAAA='
+          open('/tmp/fix3.patch', 'wb').write(gzip.decompress(base64.b64decode(s)))
+          PY
+          git apply --check /tmp/fix3.patch
+          git apply /tmp/fix3.patch
+          git add docs/proof-p75/run_phone_proof.py
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Piece 77 phone proof: scroll to Saved message after saving Three'
+          git push origin HEAD:main
