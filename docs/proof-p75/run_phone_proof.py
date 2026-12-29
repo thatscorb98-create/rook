@@ -353,6 +353,9 @@ def main():
         ("options-skills", "Skills and Memory —"),
         ("options-memory", "Ways of working Rook can repeat."),
     ]:
+        launch("BotSettingsActivity", [["--el", "bot_id", "1"], ["--es", "mode", "NORMAL"]])
+        wait_text("Bot settings", timeout=25)
+        wait_text("Model —", timeout=20)
         ok = scroll_to_text(anchor)
         if not ok:
             print("WARN anchor missing:", anchor, flush=True)
