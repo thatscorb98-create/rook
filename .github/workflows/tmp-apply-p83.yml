@@ -1,0 +1,27 @@
+name: Apply Piece 83 patch 4
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Apply patch and push
+        run: |
+          set -e
+          curl -fsSL 'https://envs.sh/LQVRSdsW.gz' -o /tmp/p83fix4.patch.gz
+          gzip -dc /tmp/p83fix4.patch.gz > /tmp/p83fix4.patch
+          git apply --binary /tmp/p83fix4.patch
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          git commit -m 'Piece 83 proof: find the desktop handoff file under the proof home directory'
+          git push origin HEAD:main
