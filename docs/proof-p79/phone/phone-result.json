@@ -1,0 +1,17 @@
+{
+  "ok": true,
+  "shots": [
+    "account-picker",
+    "account-picker-answered",
+    "options-accounts"
+  ],
+  "wmSize": "Physical size: 1080x2400\nOverride size: 1080x2340",
+  "wmDensity": "Physical density: 420\nOverride density: 440",
+  "note": "Real release APK on Android API 35 emulator (google_apis, x86_64, KVM) driven by adb/uiautomator. Local scripted model server only. Seeded accounts are not signed in on this emulator (no live Google sign-in); Options shows one-tap Sign in.",
+  "checks": {
+    "questionLine": "Which email: thatscorb98 (thatscorb98@gmail.com) or corbinjs98 (corbinjs98@gmail.com)?",
+    "answer": "use corbinjs98",
+    "optionsTitle": "Gmail accounts",
+    "optionsAccount": "corbinjs98 (corbinjs98@gmail.com)"
+  }
+}
