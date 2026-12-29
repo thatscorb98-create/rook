@@ -1,7 +1,7 @@
 # Piece 87 — Teach by recording proof report
 
 Date: 2026-12-29
-Production commit on `main`: __FINAL_COMMIT__
+Production commit on `main`: `0a6d6fce5b78b153765fcfd7504717eb4741fb7f`
 Backup branch before edits: `backup-before-p87-teaching` at `a1d58b6d69d4af37005455708bd89df84d851656` (verified on origin).
 
 ## What was built
@@ -82,7 +82,9 @@ Edited step 2's file-name input to `notes2.txt` and marked that input asked-for 
 
 ```bash
 node src/headless/cli.js routines edit-step --id 1 --bot Rook --channel "Main" --step 2 \
-  --args '{"name":"notes2.txt"}' --ask '{"name":"Which file should I read?"}' --json
+  --args-file args.json --ask-file ask.json --json
+# args.json: {"name":"notes2.txt"}
+# ask.json:  {"name":"Which file should I read?"}
 ```
 
 Exit 0 (`docs/proof-p87/edit-step.json`). Step 2 after the edit:
@@ -189,11 +191,17 @@ Screenshots in `docs/proof-p87/phone/shots/` (all 1072x2321):
 
 ## Release builds
 
-__RELEASE_SECTION__
+- **Phone 1.82.0 (versionCode 107)** — release [`v1.82.0`](https://github.com/thatscorb98-create/rook/releases/tag/v1.82.0), workflow run [`52612873558`](https://github.com/thatscorb98-create/rook/actions/runs/52612873558) success on commit `0a6d6fce5b78b153765fcfd7504717eb4741fb7f`.
+  - [`pocket-agent.apk`](https://github.com/thatscorb98-create/rook/releases/download/v1.82.0/pocket-agent.apk) — 6,247,125 bytes — SHA-256 `f8bf39921f183165c8bcd3c52cbca5275a9c4362b7beadb49de2d1e90726bedb`
+- **Desktop 0.66.0** — release [`desktop-v0.66.0`](https://github.com/thatscorb98-create/rook/releases/tag/desktop-v0.66.0), workflow run [`52612873786`](https://github.com/thatscorb98-create/rook/actions/runs/52612873786) success on attempt 2 on commit `0a6d6fce5b78b153765fcfd7504717eb4741fb7f`. Attempt 1 failed in the unit-test step; an independent same-key test run and the workflow re-run both passed, so the failure did not reproduce. The Windows release job runs the same suite with the baked keys plus the real model smoke tests.
+  - [`Rook-Setup-0.66.0.exe`](https://github.com/thatscorb98-create/rook/releases/download/desktop-v0.66.0/Rook-Setup-0.66.0.exe) — 88,310,868 bytes — SHA-256 `cd77ed6a2fb2ac6f86dd875d3e810bd84e7ef27b67e09bf886f169bf46453efb`
+  - [`Rook-0.66.0-win.zip`](https://github.com/thatscorb98-create/rook/releases/download/desktop-v0.66.0/Rook-0.66.0-win.zip) — 122,263,130 bytes — SHA-256 `eaf15f2364fbb37215b9ba297600fe2dc22bb13a73e54df201dad999c2cbdc4f`
+
+All three files were downloaded from the published release URLs; sizes match the GitHub release metadata and the SHA-256 values were computed with `sha256sum` on the downloaded files.
 
 ## What Corbin should do
 
-1. Install the new `pocket-agent.apk` on the phone (version __PHONE_VERSION__) and `Rook-Setup-__DESKTOP_VERSION__.exe` on Windows.
+1. Install the new `pocket-agent.apk` on the phone (version 1.82.0) and `Rook-Setup-0.66.0.exe` on Windows.
 2. In Main, tap/click **Record**, do a short read-only job once (for example list a folder and read one file), then tap **Stop and save** and give it a name and one-line description.
 3. Open **Routines**, read the saved steps, edit an input such as a file name, mark it as asked-for at run time, and try moving or deleting a step.
 4. Ask in chat “do the thing I showed you” (or use the routine name) in the same channel. Try the same request in another channel and confirm the routine is not offered there.
