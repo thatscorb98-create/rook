@@ -42,7 +42,10 @@ object BuiltInKeys {
         // Local test hook only: a debug build can point Normal mode at a fake local server.
         // Release builds from CI leave MOCK_BASE_URL empty, so this does nothing in production.
         val mock = BuildConfig.MOCK_BASE_URL.trim()
-        if (mock.isNotEmpty()) return listOfNotNull(Endpoints.custom(mock, "mock-key", "mock-model"))
+        if (mock.isNotEmpty()) return listOfNotNull(
+            Endpoints.custom(mock, "mock-key", "mock-model"),
+            Endpoints.custom(mock, "mock-key", "mock-model-2")?.copy(provider = "proof-alt", displayName = "Proof Alt")
+        )
         return Endpoints.normalAll(gemini, nvidia, kitani)
     }
 

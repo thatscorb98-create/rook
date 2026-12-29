@@ -2,6 +2,13 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.76.0 / desktop 0.60.0 (Piece 80) - per-bot model allowlist and provider restriction
+
+- Each bot has an allowed model list and an allowed provider list. Blank means it uses the global model list; "none" means it stops; a saved list limits that bot to those models or providers only.
+- Options > Bots shows checkboxes for every model and provider, with Select all, None and Use global list. A bot with no allowed models shows a plain warning and stops instead of calling a model.
+- Before a model call the allowlist is enforced on phone and desktop. A blocked choice falls back to the first allowed model and says plainly, for example "Rook is not allowed to use that model, so I used the NVIDIA one." Unattended scheduled and trigger runs keep that line or stop line in their recorded result. Abliterated mode ignores the allowlist and shows "Model allowlist: off".
+- Chat and bot chat headers show the last model used for the last step. Saved lists sync newest-wins, and keys for models no longer on the device are dropped with a plain note. Phone DB 33 and desktop memory schema 15 add the two fields with defaults; existing bots keep the global list. Phone 1.76.0 (versionCode 101), desktop 0.60.0.
+
 ## 1.75.0 / desktop 0.59.0 (Piece 79) - more than one account per connector
 
 - Each connector holds an account list: label, address or handle, when it was added, which one is default and whether it is signed in on this device. The cap is 8 accounts per connector. Adding a second account never removes or re-authorizes the first.

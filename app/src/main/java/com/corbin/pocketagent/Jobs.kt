@@ -406,7 +406,9 @@ class JobWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
     private suspend fun runJobModel(context: Context, db: MemoryDb, job: ScheduledJob, steps: Int): String {
         val bot = db.bot(BotRules.ROOK_ID) ?: Bot(BotRules.ROOK_ID, "Rook", "", "blue")
         if (bot.paused) return BotPauseRules.blockedLine(bot.name)
-        val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot.model)
+        val policy = BotModelAllowlist.resolve(BuiltInKeys.normalEndpoints(), bot, false)
+        if (policy.stopped.isNotBlank()) return policy.stopped
+        val endpoints = policy.endpoints
         if (endpoints.isEmpty()) return "This build has no built-in model key, so the scheduled job could not run."
         val overrideOn = endpoints.firstOrNull()?.botOverride == true
         val docsDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS) ?: File(context.filesDir, "documents")
@@ -423,7 +425,7 @@ class JobWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
             background = true
         )
         val agent = Agent(ModelClient())
-        return agent.run(
+        val raw = agent.run(
             endpoints = endpoints,
             maxSteps = steps,
             history = listOf(ChatMessage("user", job.what)),
@@ -437,6 +439,8 @@ class JobWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                 if (snippet.isNotBlank()) Log.i(TAG, "JOB RESULT: ${snippet.take(280).replace("\n", " | ")}")
             }
         )
+        LastModelUsed.set(context, bot.id, agent.lastUsed)
+        return BotModelAllowlist.unattendedResult(policy, raw)
     }
 
     companion object {

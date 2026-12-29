@@ -65,6 +65,7 @@ const Video = require('../lib/video');
 const Connections = require('../lib/connections');
 const ConnectorAccounts = require('../lib/connector-accounts');
 const BotModel = require('../lib/bot-model');
+const ModelAllowlist = require('../lib/model-allowlist');
 const Permissions = require('../lib/bot-permissions');
 const ChatOrg = require('../lib/chat-org');
 const { LocationRules, PageRules } = Pages;
@@ -140,6 +141,22 @@ function peerOpsFor(botId, botName) {
     runs: () => runQueue.recent(100),
     approvals: () => store.load().approvals || [],
     incognito: () => mode === ABLITERATED,
+  };
+}
+// Piece 80: plain label of the model each bot used for its last step, and its allowlist helper.
+const lastModelUsed = new Map();
+function rememberModelUsed(botId, ep) {
+  if (!ep) return;
+  lastModelUsed.set(Number(botId) || 1, ModelAllowlist.modelLabel(ep));
+}
+function lastModelUsedFor(botId) { return lastModelUsed.get(Number(botId) || 1) || ''; }
+function allowPolicyFor(bot, rawEps) {
+  return ModelAllowlist.resolveOrdered(rawEps, bot || {}, mode === ABLITERATED, null);
+}
+function allowObjectFor(bot) {
+  return {
+    bot: { name: (bot && bot.name) || 'This bot', allowedModels: String((bot && bot.allowedModels) || ''), allowedProviders: String((bot && bot.allowedProviders) || '') },
+    abliterated: mode === ABLITERATED,
   };
 }
 let quitCleaned = false;
@@ -1856,8 +1873,9 @@ function rulesState() {
 async function reviewerReply(req, bot) {
   try {
     if (!bot || !AutoReview.AutoReviewRules.isReviewer(bot)) return null;
-    const eps = endpointsFor(false, bot.model || '');
-    const ep = eps && eps[0];
+    const rawEps = endpointsFor(false, bot.model || '');
+    const policy = allowPolicyFor(bot, rawEps);
+    const ep = policy.stopped ? null : (policy.endpoints && policy.endpoints[0]);
     if (!ep) return null;
     const ac = new AbortController();
     const timer = setTimeout(() => { try { ac.abort(); } catch (e) { /* ignore */ } }, AutoReview.AutoReviewRules.REVIEW_TIMEOUT_MS);
@@ -1972,9 +1990,19 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
       if (mode === NORMAL) sendEvent({ type: 'botStep', botId: Number(bot.id), state: 'failed', label: line, text: '' });
     },
   });
-  const eps = endpointsFor(false, bot.model || '');
-  if (!eps.length) throw new Error('No model key is available for a handed-out piece.');
+  const rawEps = endpointsFor(false, bot.model || '');
+  if (!rawEps.length) throw new Error('No model key is available for a handed-out piece.');
+  // Piece 80: a handed-out piece runs inside the target bot's own allowlist; never a shared helper.
+  const allowPolicy = allowPolicyFor(bot, rawEps);
+  if (allowPolicy.stopped) {
+    const line = allowPolicy.stopped;
+    targetMemory.saveMessage('assistant', line);
+    syncService.requestSync();
+    return line;
+  }
+  const eps = allowPolicy.endpoints;
   const botPurpose = BotModel.purpose('Bot chat', bot.name, bot.model || '');
+  let runtimeAllowLine = [allowPolicy.droppedNote, allowPolicy.usedFallback ? allowPolicy.line : ''].filter(Boolean).join('\n');
   const out = await Agent.run({
     endpoints: eps,
     system: Prompt.delegatedSystem(bot, targetMemory.promptBlock(piece.task), piece.callerName, depth),
@@ -1984,12 +2012,16 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
     purpose: botPurpose,
     chatImpl: modelChatHealth,
     signal,
+    allow: allowObjectFor(bot),
+    onAllowlistFallback: (line) => { if (line && !runtimeAllowLine.includes(line)) runtimeAllowLine = runtimeAllowLine ? runtimeAllowLine + '\n' + line : line; },
+    onModelUsed: (ep) => rememberModelUsed(bot.id, ep),
     onActionRetry: (ep) => { if (mode === NORMAL && ep) modelHealth.recordActionRetry(ep, botPurpose); },
         onStepStart: (label, info) => { if (mode === NORMAL) sendEvent({ type: 'botStep', botId: Number(bot.id), state: 'running', label, thinking: (info && info.thinking) || '' }); },
     onStepEnd: (label, ok, snippet, file, info) => { if (mode === NORMAL) sendEvent({ type: 'botStep', botId: Number(bot.id), state: ok ? 'done' : 'failed', label, text: (info && info.resultLine) || '' }); },
   });
   if (mode === ABLITERATED) throw new Error('Abliterated mode never stores handed-out pieces.');
-  const result = String(out || '').trim();
+  let result = String(out || '').trim();
+  if (runtimeAllowLine && !result.includes(runtimeAllowLine.split('\n')[0])) result = result ? runtimeAllowLine + '\n\n' + result : runtimeAllowLine;
   targetMemory.saveMessage('assistant', result);
   syncService.requestSync();
   return result;
@@ -2080,8 +2112,8 @@ async function runTurn(text, attachments, retry, opts = {}) {
   }
   const botChoice = String(rookBot.model || '');
   const turnPurpose = BotModel.purpose(lrwMode ? 'Workshop' : 'Chat', rookBot.name || 'Rook', botChoice);
-  const eps = visionPlan ? visionPlan.endpoints : endpointsFor(false, botChoice);
-  if (eps.length === 0) {
+  const rawEps = visionPlan ? visionPlan.endpoints : endpointsFor(false, botChoice);
+  if (rawEps.length === 0) {
     const msg = needsVision
       ? Media.visionUnsupportedLine() + ' i saved the file in this bot\'s Library.'
       : activeMode === ABLITERATED
@@ -2089,6 +2121,25 @@ async function runTurn(text, attachments, retry, opts = {}) {
         : 'This build has no built-in model key, so Normal mode cannot answer. Rebuild with the repo secrets set.';
     return finishPlainReply(msg, true);
   }
+  // Piece 80: check the bot's allowlist before any model call. Abliterated wins first.
+  const runBot = { ...rookBot, name: rookBot.name || runBotName };
+  const allowPolicy = allowPolicyFor(runBot, rawEps);
+  const unattendedRun = !!opts.triggerRun || String(opts.source || '').startsWith('trigger:') || String(opts.source || '').startsWith('alarm:');
+  if (allowPolicy.stopped) {
+    if (unattendedRun) {
+      if (isNormal && opts.queueRowId) {
+        const row = runQueue.row(opts.queueRowId);
+        if (row && (row.status === RunQueue.STATUS.QUEUED || row.status === RunQueue.STATUS.RUNNING)) {
+          runQueue.finish(row.id, RunQueue.STATUS.FAILED, allowPolicy.stopped);
+        }
+      }
+      return { ok: false, error: allowPolicy.stopped, text: allowPolicy.stopped };
+    }
+    return finishPlainReply(allowPolicy.stopped, true);
+  }
+  const eps = allowPolicy.endpoints;
+  let allowPrefix = [allowPolicy.droppedNote, allowPolicy.usedFallback ? allowPolicy.line : ''].filter(Boolean).join('\n');
+  const allowNotice = allowPrefix;
 
   const historySnapshot = sessions[activeMode]
     .filter((m) => !m.error && m.role)
@@ -2174,6 +2225,8 @@ async function runTurn(text, attachments, retry, opts = {}) {
         purpose: `${turnPurpose} · helper`,
         chatImpl: modelChatHealth,
         signal: abort.signal,
+        allow: allowObjectFor(runBot),
+        onModelUsed: (ep) => rememberModelUsed(runBotId, ep),
         retryDelayMs: 300,
         modelTimeoutMs: 45000,
         onStepEnd: (label, ok, snippet) => {
@@ -2251,6 +2304,9 @@ async function runTurn(text, attachments, retry, opts = {}) {
       purpose: turnPurpose,
       chatImpl: modelChatHealth,
       signal: abort.signal,
+      allow: allowObjectFor(runBot),
+      onAllowlistFallback: (line) => { if (line && !allowPrefix.includes(line)) allowPrefix = allowPrefix ? allowPrefix + '\n' + line : line; },
+      onModelUsed: (ep) => rememberModelUsed(runBotId, ep),
       onActionRetry: (ep) => { if (isNormal && ep) modelHealth.recordActionRetry(ep, turnPurpose); },
       onOfferSkill: (v) => { modelOffer = v === true; },
       onDelta: (t) => sendEvent({ type: 'delta', text: t }),
@@ -2283,6 +2339,8 @@ async function runTurn(text, attachments, retry, opts = {}) {
       },
     });
     finalText = Agent.visibleAnswer(finalText);
+    if (allowPrefix && !String(finalText).includes(allowPrefix.split('\n')[0])) finalText = finalText ? allowPrefix + '\n\n' + finalText : allowPrefix;
+    if (isNormal && allowNotice) sendEvent({ type: 'step', label: allowNotice.split('\n')[0], state: 'done', text: '', thinking: '', raw: '', modelSwitch: true });
     const extraLines = [];
     for (const a of scannedPdfs) if (a.docInfo && a.docInfo.scanned) extraLines.push(pdfSummaryLine(a, true));
     for (const a of atts) if (a.kind === 'pdf' && a.docInfo && !a.docInfo.scanned) extraLines.push(pdfSummaryLine(a, false));
@@ -2583,9 +2641,18 @@ async function runGroupTurn(threadId, text) {
         });
         const botPurpose = BotModel.purpose('Group', bot.name, bot.model || '');
         const botEps = BotModel.resolve(eps, bot.model || '');
+        const allowPolicy = allowPolicyFor(bot, botEps);
+        if (allowPolicy.stopped) {
+          if (mode === NORMAL) await addSystem(allowPolicy.stopped).catch(() => {});
+          return null;
+        }
+        let groupAllowLine = [allowPolicy.droppedNote, allowPolicy.usedFallback ? allowPolicy.line : ''].filter(Boolean).join('\n');
         const out = await Agent.run({
-          endpoints: botEps, system, history: [{ role: 'user', content: incoming, attachments: [] }], tools: runner,
+          endpoints: allowPolicy.endpoints, system, history: [{ role: 'user', content: incoming, attachments: [] }], tools: runner,
           maxSteps: 8, purpose: botPurpose, chatImpl: modelChatHealth, signal: opts.signal,
+          allow: allowObjectFor(bot),
+          onAllowlistFallback: (line) => { if (line && !groupAllowLine.includes(line)) groupAllowLine = groupAllowLine ? groupAllowLine + '\n' + line : line; },
+          onModelUsed: (ep) => rememberModelUsed(bot.id, ep),
           onActionRetry: (ep) => { if (mode === NORMAL && ep) modelHealth.recordActionRetry(ep, botPurpose); },
           onStepStart: (label) => { if (mode === NORMAL) sendEvent({ type: 'groupThinking', threadId: tid, botId: Number(bot.id), name: bot.name, color: bot.color || 'blue', label: String(label || '').slice(0, 50) }); },
           onStepEnd: () => {},
@@ -2597,8 +2664,9 @@ async function runGroupTurn(threadId, text) {
             }
           },
         });
-        const reply = String(out || '').trim();
+        let reply = String(out || '').trim();
         if (!reply) return null;
+        if (groupAllowLine && !reply.includes(groupAllowLine.split('\n')[0])) reply = groupAllowLine + '\n\n' + reply;
         return { reply, shown: reply };
       } catch (e) {
         if (e && (e.name === 'AbortError' || signal.aborted)) return null;
@@ -2812,6 +2880,10 @@ async function teamAskBot(team, rules, bot, prompt, eps, signal, onStep) {
   runner.preApproval = preApproval;
   const model = Teams.modelFor(rules, bot) || overlay.model || '';
   const botEps = BotModel.resolve(eps, model);
+  // Piece 80: each team member runs inside its own allowlist; never a shared helper with more reach.
+  const allowPolicy = allowPolicyFor(overlay, botEps);
+  if (allowPolicy.stopped) return allowPolicy.stopped;
+  let teamAllowLine = [allowPolicy.droppedNote, allowPolicy.usedFallback ? allowPolicy.line : ''].filter(Boolean).join('\n');
   const ctl = new AbortController();
   let timedOut = false;
   let timer = null;
@@ -2819,8 +2891,11 @@ async function teamAskBot(team, rules, bot, prompt, eps, signal, onStep) {
   const timeout = new Promise((resolve) => { timer = setTimeout(() => { timedOut = true; ctl.abort(); resolve(null); }, Groups.GroupRules.BOT_TIMEOUT_MS); });
   try {
     const work = Promise.resolve().then(() => Agent.run({
-      endpoints: botEps, system, history: [{ role: 'user', content: prompt, attachments: [] }], tools: runner,
+      endpoints: allowPolicy.endpoints, system, history: [{ role: 'user', content: prompt, attachments: [] }], tools: runner,
       maxSteps: Teams.stepLimit(rules), purpose: BotModel.purpose('Team', bot.name, model || ''), chatImpl: modelChatHealth, signal: ctl.signal,
+      allow: allowObjectFor(overlay),
+      onAllowlistFallback: (line) => { if (line && !teamAllowLine.includes(line)) teamAllowLine = teamAllowLine ? teamAllowLine + '\n' + line : line; },
+      onModelUsed: (ep) => rememberModelUsed(bot.id, ep),
       onStepStart: (label) => { if (mode === NORMAL) sendEvent({ type: 'teamThinking', teamId: Number(team.id), botId: Number(bot.id), name: bot.name, color: bot.color || 'blue', label: String(label || '').slice(0, 50) }); },
       onStepEnd: () => {},
       onActionRetry: (ep) => { if (mode === NORMAL && ep) modelHealth.recordActionRetry(ep, 'Team'); },
@@ -2828,7 +2903,9 @@ async function teamAskBot(team, rules, bot, prompt, eps, signal, onStep) {
     }));
     const out = await Promise.race([work, timeout]);
     if (timedOut || out == null) return null;
-    const reply = String(out || '').trim();
+    let reply = String(out || '').trim();
+    if (!reply) return null;
+    if (teamAllowLine && !reply.includes(teamAllowLine.split('\n')[0])) reply = teamAllowLine + '\n\n' + reply;
     return reply || null;
   } catch (e) {
     if (e && (e.name === 'AbortError' || signal && signal.aborted)) return null;
@@ -3221,7 +3298,7 @@ function registerIpc() {
     const db = store.load();
     const facts = memory.facts().map((f) => ({ id: f.id, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const tasks = memory.openTasks().map((t) => ({ id: t.id, text: t.text, status: t.status, done: t.done, updatedAt: t.updatedAt }));
-    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused, autoReview: String(b.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!b.followUpAutoSend, peerOpen: b.peerOpen !== false, alwaysAllow: String(b.alwaysAllow || ''), section: String(b.section || 'Bots'), pinned: !!b.pinned, hidden: !!b.hidden, order: Number(b.order) || 0 }));
+    const bots = inc ? [] : (db.bots || []).map((b) => ({ id: b.id, name: b.name, job: b.job, color: b.color, archived: !!b.archived, createdAt: b.createdAt, notify: b.notify !== false, lead: !!b.lead, model: String(b.model || ''), denyApps: String(b.denyApps || ''), denyVault: String(b.denyVault || ''), denyTools: String(b.denyTools || ''), instructions: String(b.instructions || ''), paused: !!b.paused, autoReview: String(b.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!b.followUpAutoSend, peerOpen: b.peerOpen !== false, alwaysAllow: String(b.alwaysAllow || ''), allowedModels: String(b.allowedModels || ''), allowedProviders: String(b.allowedProviders || ''), lastModelUsed: lastModelUsedFor(b.id), lastModelHeader: ModelAllowlist.headerLine(lastModelUsedFor(b.id), mode === ABLITERATED), section: String(b.section || 'Bots'), pinned: !!b.pinned, hidden: !!b.hidden, order: Number(b.order) || 0 }));
     const botFacts = inc ? [] : (Array.isArray(db.facts) ? db.facts : []).map((f) => ({ id: f.id, botId: Number(f.botId) || 1, text: f.text, learnedAt: f.learnedAt, source: f.source }));
     const skills = inc ? [] : (db.skills || []).map((x) => ({ id: x.id, botId: x.botId, name: x.name, whenToUse: x.whenToUse, steps: x.steps, updatedAt: x.updatedAt }));
     const chats = syncService.chatsSummary();
@@ -3680,18 +3757,20 @@ function registerIpc() {
     const instructions = String(payload.instructions || '').trim();
     if (instructions.length > BotTemplates.MAX_INSTRUCTIONS) return { ok: false, error: `Keep the instructions to ${BotTemplates.MAX_INSTRUCTIONS} letters or less.` };
     const bot = Nav.newBotRecord(db.bots || [], payload.name, payload.job, payload.color, payload.notify !== false, Date.now());
+    const cleanAllow = ModelAllowlist.sanitizeBotFields({ allowedModels: payload.allowedModels, allowedProviders: payload.allowedProviders }, allEndpointsForMode());
     Object.assign(bot, Nav.applyBotUpdate(bot, {
       model: payload.model != null ? String(payload.model) : '', denyApps: payload.denyApps != null ? payload.denyApps : '',
       denyVault: payload.denyVault != null ? payload.denyVault : '', denyTools: payload.denyTools != null ? payload.denyTools : '',
       instructions, paused: false, autoReview: payload.autoReview, followUpAutoSend: payload.followUpAutoSend === true, peerOpen: payload.peerOpen !== false,
       alwaysAllow: payload.alwaysAllow != null ? String(payload.alwaysAllow) : '',
+      allowedModels: cleanAllow.allowedModels, allowedProviders: cleanAllow.allowedProviders,
     }, db.bots || []));
     db.bots = Array.isArray(db.bots) ? db.bots : [];
     db.bots.push(bot);
     store.save();
     syncService.requestSync();
     sendEvent({ type: 'botsUpdated' });
-    return { ok: true, bot };
+    return { ok: true, bot, note: cleanAllow.note };
   });
   ipcMain.handle('rook:botUpdate', (e, { id, ...payload } = {}) => {
     if (mode === ABLITERATED) return { ok: false, error: 'Bots are off in Abliterated mode.' };
@@ -3704,12 +3783,18 @@ function registerIpc() {
     const err = Nav.validateBot(nextName, nextJob, list, cur.id);
     if (err) return { ok: false, error: err };
     if (payload.instructions != null && String(payload.instructions).trim().length > BotTemplates.MAX_INSTRUCTIONS) return { ok: false, error: `Keep the instructions to ${BotTemplates.MAX_INSTRUCTIONS} letters or less.` };
-    const next = Nav.applyBotUpdate(cur, { ...payload, name: nextName, job: nextJob }, list);
+    const allowSrc = {
+      allowedModels: payload.allowedModels != null ? payload.allowedModels : cur.allowedModels,
+      allowedProviders: payload.allowedProviders != null ? payload.allowedProviders : cur.allowedProviders,
+    };
+    const cleanAllow = ModelAllowlist.sanitizeBotFields(allowSrc, allEndpointsForMode());
+    const next = Nav.applyBotUpdate(cur, { ...payload, name: nextName, job: nextJob, allowedModels: cleanAllow.allowedModels, allowedProviders: cleanAllow.allowedProviders }, list);
     Object.assign(cur, next);
+    cur.updatedAt = Date.now();
     store.save();
     syncService.requestSync();
     sendEvent({ type: 'botsUpdated' });
-    return { ok: true, bot: cur };
+    return { ok: true, bot: cur, note: cleanAllow.note };
   });
   ipcMain.handle('rook:alwaysAllowRemove', (e, { botId, key } = {}) => {
     if (mode === ABLITERATED) return { ok: false, error: 'Always allowed is off in Abliterated mode.' };
@@ -3904,7 +3989,7 @@ function registerIpc() {
     if (chosen) memory.markSessionRead(chosen.id);
     const messages = chosen ? memory.messagesForSession(chosen.id, 200).map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt, sessionId: m.sessionId })) : [];
     const handoffs = syncService.delegationRecords().filter((h) => Number(h.callerBotId) === Number(bot.id) || Number(h.targetBotId) === Number(bot.id));
-    return { ok: true, bot: { id: Number(bot.id), name: bot.name || 'Bot', job: bot.job || '', paused: !!bot.paused, color: bot.color || 'blue' }, messages, handoffs, sessions: all, sessionId: chosen ? chosen.id : 0 };
+    return { ok: true, bot: { id: Number(bot.id), name: bot.name || 'Bot', job: bot.job || '', paused: !!bot.paused, color: bot.color || 'blue', allowedModels: String(bot.allowedModels || ''), allowedProviders: String(bot.allowedProviders || '') }, lastModelUsed: lastModelUsedFor(bot.id), lastModelHeader: ModelAllowlist.headerLine(lastModelUsedFor(bot.id), mode === ABLITERATED), messages, handoffs, sessions: all, sessionId: chosen ? chosen.id : 0 };
   });
 
   ipcMain.handle('rook:saveSkill', (e, { name, steps, whenToUse }) => {

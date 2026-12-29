@@ -1651,10 +1651,17 @@ class GroupChatActivity : AppCompatActivity() {
             val memBlock = botMemory.promptBlock(incoming)
             val system = BotPrompt.group(bot, memBlock, skills, bots.filter { it.id != bot.id }, (GroupRules.MAX_HANDOFFS - team.handoffs.size).coerceAtLeast(0), groupHistoryBlock())
             val history = listOf(ChatMessage("user", incoming))
-            val botEndpoints = BotModelRules.resolve(endpoints, bot.model)
+            val botPolicy = BotModelAllowlist.resolve(endpoints, bot, false)
+            if (botPolicy.stopped.isNotBlank()) {
+                addSystem(botPolicy.stopped)
+                return null
+            }
+            if (botPolicy.usedFallback && botPolicy.line.isNotBlank()) addSystem(botPolicy.line)
+            val botEndpoints = botPolicy.endpoints
             val overrideOn = botEndpoints.firstOrNull()?.botOverride == true
+            val botAgent = Agent(client)
             val reply = withTimeoutOrNull(GroupRules.BOT_TIMEOUT_MS) {
-                Agent(client).run(
+                botAgent.run(
                     endpoints = botEndpoints,
                     maxSteps = 8,
                     history = history,
@@ -1666,6 +1673,7 @@ class GroupChatActivity : AppCompatActivity() {
                     purpose = if (overrideOn) BotModelRules.purpose("Group", bot.name, bot.model) else "Group"
                 )
             }
+            LastModelUsed.set(JobApp.context, bot.id, botAgent.lastUsed)
             if (reply == null) {
                 addSystem(GroupRules.timeoutLine(bot.name))
                 return null

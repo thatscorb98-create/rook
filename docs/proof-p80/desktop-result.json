@@ -1,0 +1,127 @@
+{
+  "ok": true,
+  "checks": {
+    "globalCard": "Allowed modelsPick the models this bot may use. With nothing picked, it uses the global model list.No models picked for this bot, so it uses the global model list.Gemini — gemini-3.5-flash-liteNVIDIA — qwen/qwen4-35b-a3bSelect allNoneUse global listAllowed providersPick the providers this bot may use. With nothing picked, every provider in its model list is allowed.No providers picked for this bot, so every provider in its model list is allowed.GeminiNVIDIASelect allNoneUse global list",
+    "blockedChat": "TodayRun the Local Reach Workshop money loop now.YouROLocal scripted reply. Nothing left this machine.CopyShareTell me the model checkYoudoneRORook is not allowed to use that model, so I used the NVIDIA one.\n\nLocal scripted reply. Nothing left this machine.CopyShareRetry",
+    "lastModelHeader": "Last step: NVIDIA (qwen/qwen4-35b-a3b)",
+    "noModelsCard": "Allowed modelsPick the models this bot may use. With nothing picked, it uses the global model list.This bot has no allowed models, so it will stop instead of calling a model.Gemini — gemini-3.5-flash-liteNVIDIA — qwen/qwen4-35b-a3bSelect allNoneUse global listAllowed providersPick the providers this bot may use. With nothing picked, every provider in its model list is allowed.No providers picked for this bot, so every provider in its model list is allowed.GeminiNVIDIASelect allNoneUse global list",
+    "layoutProblems": []
+  },
+  "shots": [
+    {
+      "name": "allowlist-global-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "allowlist-global-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "blocked-model-line-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "blocked-model-line-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "bot-chat-last-model-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "bot-chat-last-model-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "allowlist-no-models-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "allowlist-no-models-1280x800.png",
+      "w": 1280,
+      "h": 800
+    }
+  ],
+  "info": {
+    "models": {
+      "ok": true,
+      "off": false,
+      "available": true,
+      "items": [
+        {
+          "kind": "builtin",
+          "id": "gemini",
+          "provider": "gemini",
+          "displayName": "Gemini",
+          "model": "gemini-3.5-flash-lite",
+          "baseUrl": "http://127.0.0.1:8792/gemini",
+          "keyMasked": "built into this build",
+          "enabled": true,
+          "key": "gemini|http://127.0.0.1:8792/gemini|gemini-3.5-flash-lite",
+          "label": "Working",
+          "lastOkAt": 1798538092468,
+          "failStreak": 0,
+          "cooldownUntil": 0,
+          "cooldownMs": 0,
+          "avgMs": 32,
+          "failsToday": 0,
+          "usedBy": []
+        },
+        {
+          "kind": "builtin",
+          "id": "nvidia",
+          "provider": "nvidia",
+          "displayName": "NVIDIA",
+          "model": "qwen/qwen4-35b-a3b",
+          "baseUrl": "http://127.0.0.1:8792/nvidia",
+          "keyMasked": "built into this build",
+          "enabled": true,
+          "key": "nvidia|http://127.0.0.1:8792/nvidia|qwen/qwen4-35b-a3b",
+          "label": "Not checked",
+          "lastOkAt": 0,
+          "failStreak": 0,
+          "cooldownUntil": 0,
+          "cooldownMs": 0,
+          "avgMs": 0,
+          "failsToday": 0,
+          "usedBy": []
+        }
+      ],
+      "recent": [
+        {
+          "at": 1798538092468,
+          "provider": "Gemini",
+          "purpose": "Workshop",
+          "ms": 32,
+          "outcome": "answered"
+        }
+      ],
+      "bots": [
+        {
+          "id": 1,
+          "name": "Rook",
+          "archived": false,
+          "model": ""
+        }
+      ],
+      "usageLines": [
+        "Shared chain: Rook",
+        "Gemini — gemini-3.5-flash-lite: No bots",
+        "NVIDIA — qwen/qwen4-35b-a3b: No bots"
+      ],
+      "line": ""
+    },
+    "rookAllowlist": {
+      "allowedModels": "nvidia",
+      "model": "gemini"
+    }
+  },
+  "layoutProblems": []
+}

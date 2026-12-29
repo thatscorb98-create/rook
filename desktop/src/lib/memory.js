@@ -14,6 +14,7 @@ const ChatOrg = require('./chat-org');
 const { AlwaysAllowRules } = require('./always-allow');
 const ConnectorAccounts = require('./connector-accounts');
 
+// Schema 15 (piece 80): adds per-bot model and provider allowlists (blank means the global list).
 // Schema 14 (piece 79): adds per-connector account lists and defaults (metadata only; tokens stay in connections.json).
 // Schema 13 (piece 78): adds per-bot alwaysAllow rules for harmless step kinds.
 // Schema 12 (piece 77): adds per-bot peerOpen so one bot can ask another what it is doing (read only).
@@ -24,9 +25,9 @@ const ConnectorAccounts = require('./connector-accounts');
 // Schema 7 (piece 68): adds myDetails, bookings and payments (no card secrets ever stored here).
 // Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 14;
+const SCHEMA_VERSION = 15;
 const ROOK_ID = 1;
-const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, peerOpen: true, alwaysAllow: '', section: '', pinned: false, hidden: false, order: 0 };
+const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, peerOpen: true, alwaysAllow: '', allowedModels: '', allowedProviders: '', section: '', pinned: false, hidden: false, order: 0 };
 
 function emptyStore(now = Date.now()) {
   return {
@@ -84,6 +85,9 @@ function normalize(store, now = Date.now()) {
       followUpAutoSend: !!(b && b.followUpAutoSend),
       peerOpen: !(b && b.peerOpen === false),
       alwaysAllow: AlwaysAllowRules.encode(AlwaysAllowRules.parse(b && b.alwaysAllow)),
+      allowedModels: typeof (b && b.allowedModels) === 'string' ? b.allowedModels.trim() : '',
+      allowedProviders: typeof (b && b.allowedProviders) === 'string' ? b.allowedProviders.trim() : '',
+      updatedAt: Number(b && b.updatedAt) || Number(b && b.createdAt) || 0,
       section: typeof (b && b.section) === 'string' ? ChatOrg.sectionName(b.section) : 'Bots',
       pinned: !!(b && b.pinned),
       hidden: !!(b && b.hidden),

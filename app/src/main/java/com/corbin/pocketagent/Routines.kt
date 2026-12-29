@@ -560,7 +560,9 @@ class RoutineWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
 
     private suspend fun runRoutineModel(context: Context, db: MemoryDb, r: Routine): String {
         val bot = db.bot(r.botId) ?: Bot(BotRules.ROOK_ID, "Rook", "", "blue")
-        val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot.model)
+        val policy = BotModelAllowlist.resolve(BuiltInKeys.normalEndpoints(), bot, false)
+        if (policy.stopped.isNotBlank()) return policy.stopped
+        val endpoints = policy.endpoints
         if (endpoints.isEmpty()) return "This build has no built-in model key, so the routine could not run."
         val overrideOn = endpoints.firstOrNull()?.botOverride == true
         val docsDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS) ?: File(context.filesDir, "documents")
@@ -581,7 +583,7 @@ class RoutineWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
         val system = base + "\n\nYou are running routine \"${r.name}\" in the background. The app may be closed. Do this now:\n${r.what}\n\n" +
             "Rules for routines: web reading, memory and readable file tools only. No screen control, microphone, chat ask cards or helper agents. make_file is not allowed. At most 5 tool steps and 90 seconds. Your final plain-text answer is saved in ${bot.name}'s chat and its first line is the run history row. Never invent a result."
         val agent = Agent(ModelClient())
-        return agent.run(
+        val raw = agent.run(
             endpoints = endpoints,
             maxSteps = RoutineRules.MAX_STEPS,
             history = listOf(ChatMessage("user", r.what)),
@@ -595,6 +597,8 @@ class RoutineWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
                 if (snippet.isNotBlank()) Log.i(TAG, "ROUTINE RESULT: ${snippet.take(220).replace("\n", " | ")}")
             }
         )
+        LastModelUsed.set(context, bot.id, agent.lastUsed)
+        return BotModelAllowlist.unattendedResult(policy, raw)
     }
 
     companion object { const val TAG = "FixerRoutine" }

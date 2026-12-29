@@ -13,7 +13,9 @@ class TriggerRunner(private val context: Context) {
         val db = MemoryDb(context)
         val bot = db.bot(BotRules.ROOK_ID) ?: Bot(BotRules.ROOK_ID, "Rook", "", "blue")
         if (bot.paused) return@withContext BotPauseRules.blockedLine(bot.name)
-        val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot.model)
+        val policy = BotModelAllowlist.resolve(BuiltInKeys.normalEndpoints(), bot, false)
+        if (policy.stopped.isNotBlank()) return@withContext policy.stopped
+        val endpoints = policy.endpoints
         if (endpoints.isEmpty()) return@withContext "Error: this build has no built-in model key."
         val overrideOn = endpoints.firstOrNull()?.botOverride == true
         val docsDir = context.getExternalFilesDir(android.os.Environment.DIRECTORY_DOCUMENTS) ?: File(context.filesDir, "documents")
@@ -23,7 +25,8 @@ class TriggerRunner(private val context: Context) {
         val system = AgentPrompt.jobPrompt(instruction, memory.promptBlock(instruction)) +
             "\n\nThis run was started by a ${trigger.kind} trigger named \"${trigger.name}\". The event text is real. Do the saved instruction with it. Keep the answer short."
         val user = "Trigger event:\n$eventText\n\nSaved instruction:\n$instruction"
-        val out = Agent(ModelClient()).run(
+        val agent = Agent(ModelClient())
+        val out = agent.run(
             endpoints = endpoints,
             maxSteps = 6,
             history = listOf(ChatMessage("user", user)),
@@ -34,7 +37,9 @@ class TriggerRunner(private val context: Context) {
             onStepStart = { },
             onStepEnd = { _, _, _ -> }
         )
-        out.trim().ifBlank { "The instruction finished with no answer." }
+        LastModelUsed.set(context, bot.id, agent.lastUsed)
+        val text = out.trim().ifBlank { "The instruction finished with no answer." }
+        BotModelAllowlist.unattendedResult(policy, text)
     }
 
     suspend fun runWorkflow(workflowId: String, eventText: String, trigger: TriggerItem): String {

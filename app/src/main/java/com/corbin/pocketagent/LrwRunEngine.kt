@@ -88,7 +88,11 @@ class LrwRunEngine(private val context: Context) {
             return@withContext stopEarly(store, ws, id, trigger, steps, "Abliterated mode: Local Reach Workshop is off. Nothing was read or written.", onUpdate, runStartedAt)
         }
         val bot = db.bot(BotRules.ROOK_ID) ?: Bot(BotRules.ROOK_ID, "Rook", "", "blue")
-        val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot.model)
+        val policy = BotModelAllowlist.resolve(BuiltInKeys.normalEndpoints(), bot, false)
+        if (policy.stopped.isNotBlank()) {
+            return@withContext stopEarly(store, ws, id, trigger, steps, policy.stopped, onUpdate, runStartedAt)
+        }
+        val endpoints = policy.endpoints
         if (endpoints.isEmpty()) {
             return@withContext stopEarly(store, ws, id, trigger, steps, "Local Reach Workshop could not run: this build has no built-in model key.", onUpdate, runStartedAt)
         }
@@ -217,7 +221,8 @@ class LrwRunEngine(private val context: Context) {
                 onStepEnd = { _, _, _ -> },
                 hardStopMs = 20 * 60_000L
             )
-            val finalSummary = if (summary.contains("Nothing was sent", ignoreCase = true)) summary else summary.trimEnd() + "\n\nNothing was sent."
+            val withPolicy = BotModelAllowlist.unattendedResult(policy, summary)
+            val finalSummary = if (withPolicy.contains("Nothing was sent", ignoreCase = true)) withPolicy else withPolicy.trimEnd() + "\n\nNothing was sent."
             if (activeNode == "study") WorkflowRules.setNode(ws, id, "study", "done", "Workshop memory read", if (nodeStartedAt > 0) System.currentTimeMillis() - nodeStartedAt else 1)
             val wfNow = WorkflowRules.find(ws, id)
             if (wfNow != null) {

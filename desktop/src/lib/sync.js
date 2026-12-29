@@ -478,7 +478,7 @@ class DesktopMirror {
           present.add(localId);
           const recId = num(r.id) === ROOK_ID ? SyncRules.rookBotRecordId() : (ids.recordFor(kind, localId) || SyncRules.recordId(deviceId, kind, localId));
           ids.set(kind, localId, recId);
-          this.upsert(records, kind, recId, { name: String(r.name || 'Rook'), job: String(r.job || ''), color: String(r.color || 'blue'), archived: !!r.archived, createdAt: num(r.createdAt), model: String(r.model || ''), denyApps: String(r.denyApps || ''), denyVault: String(r.denyVault || ''), denyTools: String(r.denyTools || ''), instructions: String(r.instructions || ''), paused: !!r.paused, autoReview: String(r.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!r.followUpAutoSend, peerOpen: r.peerOpen !== false, alwaysAllow: AlwaysAllowRules.encode(AlwaysAllowRules.parse(r.alwaysAllow)) }, r.createdAt, now);
+          this.upsert(records, kind, recId, { name: String(r.name || 'Rook'), job: String(r.job || ''), color: String(r.color || 'blue'), archived: !!r.archived, createdAt: num(r.createdAt), model: String(r.model || ''), denyApps: String(r.denyApps || ''), denyVault: String(r.denyVault || ''), denyTools: String(r.denyTools || ''), instructions: String(r.instructions || ''), paused: !!r.paused, autoReview: String(r.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off', followUpAutoSend: !!r.followUpAutoSend, peerOpen: r.peerOpen !== false, alwaysAllow: AlwaysAllowRules.encode(AlwaysAllowRules.parse(r.alwaysAllow)), allowedModels: String(r.allowedModels || '').trim(), allowedProviders: String(r.allowedProviders || '').trim(), updatedAt: num(r.updatedAt) || num(r.createdAt) }, Math.max(num(r.createdAt), num(r.updatedAt) || 0), now);
         }
         this.sweep(records, kind, ids, present, now);
       } else if (kind === 'skills') {
@@ -710,6 +710,10 @@ class DesktopMirror {
           const color = String(d.color || 'blue');
           const archived = !!d.archived;
           const at = num(d.createdAt) || rec.updatedAt;
+          const upd = num(d.updatedAt) || rec.updatedAt;
+          const cur0 = old != null ? db.bots.find((b) => b.id === old) : null;
+          // Newest change wins: an older bot record never overwrites a newer local bot edit.
+          if (cur0 && Number(cur0.updatedAt) > Number(rec.updatedAt || 0)) return;
           // Older records have no model or permission fields: blank model means shared chain, blank deny lists mean all allowed.
           const model = String(d.model || '').trim();
           const denyApps = String(d.denyApps || '');
@@ -724,8 +728,11 @@ class DesktopMirror {
           const alwaysAllow = d && Object.prototype.hasOwnProperty.call(d, 'alwaysAllow')
             ? AlwaysAllowRules.encode(AlwaysAllowRules.parse(d.alwaysAllow))
             : (cur ? AlwaysAllowRules.encode(AlwaysAllowRules.parse(cur.alwaysAllow)) : '[]');
-          if (cur) { cur.name = name; cur.job = job; cur.color = color; cur.archived = archived; cur.createdAt = at; cur.model = model; cur.denyApps = denyApps; cur.denyVault = denyVault; cur.denyTools = denyTools; cur.instructions = instructions; cur.paused = paused; cur.autoReview = autoReview; cur.followUpAutoSend = followUpAutoSend; cur.peerOpen = peerOpen; cur.alwaysAllow = alwaysAllow; changed = true; ids.set(kind, String(old), rec.id); }
-          else { const id = this.memory.nextId(db.bots, 'bots'); db.bots.push({ id, name, job, color, archived, createdAt: at, model, denyApps, denyVault, denyTools, instructions, paused, autoReview, followUpAutoSend, peerOpen, alwaysAllow }); ids.set(kind, String(id), rec.id); changed = true; }
+          // Older bot records have no allowlist fields: keep what this device has (or blank = global list).
+          const allowedModels = d && Object.prototype.hasOwnProperty.call(d, 'allowedModels') ? String(d.allowedModels || '').trim() : (cur ? String(cur.allowedModels || '').trim() : '');
+          const allowedProviders = d && Object.prototype.hasOwnProperty.call(d, 'allowedProviders') ? String(d.allowedProviders || '').trim() : (cur ? String(cur.allowedProviders || '').trim() : '');
+          if (cur) { cur.name = name; cur.job = job; cur.color = color; cur.archived = archived; cur.createdAt = at; cur.updatedAt = upd; cur.model = model; cur.denyApps = denyApps; cur.denyVault = denyVault; cur.denyTools = denyTools; cur.instructions = instructions; cur.paused = paused; cur.autoReview = autoReview; cur.followUpAutoSend = followUpAutoSend; cur.peerOpen = peerOpen; cur.alwaysAllow = alwaysAllow; cur.allowedModels = allowedModels; cur.allowedProviders = allowedProviders; changed = true; ids.set(kind, String(old), rec.id); }
+          else { const id = this.memory.nextId(db.bots, 'bots'); db.bots.push({ id, name, job, color, archived, createdAt: at, updatedAt: upd, model, denyApps, denyVault, denyTools, instructions, paused, autoReview, followUpAutoSend, peerOpen, alwaysAllow, allowedModels, allowedProviders }); ids.set(kind, String(id), rec.id); changed = true; }
         }
       }
     } else if (kind === 'skills') {

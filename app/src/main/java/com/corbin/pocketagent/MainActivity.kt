@@ -100,6 +100,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var modePill: TextView
     private lateinit var incognitoBadge: TextView
     private lateinit var titleText: TextView
+    private var modelText: TextView? = null
     private lateinit var botAvatarText: TextView
     private lateinit var pausedBanner: LinearLayout
     private lateinit var pausedText: TextView
@@ -384,6 +385,7 @@ class MainActivity : AppCompatActivity() {
         modePill = findViewById(R.id.modePill)
         incognitoBadge = findViewById(R.id.incognitoBadge)
         titleText = findViewById(R.id.titleText)
+        modelText = findViewById(R.id.modelText)
         botAvatarText = findViewById(R.id.botAvatarText)
         pausedBanner = findViewById(R.id.pausedBanner)
         pausedText = findViewById(R.id.pausedText)
@@ -1521,8 +1523,8 @@ class MainActivity : AppCompatActivity() {
         return try {
             val bot = db.bot(req.botId) ?: return null
             if (!AutoReviewRules.isReviewer(bot)) return null
-            val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot.model, false)
-            val ep = endpoints.firstOrNull() ?: return null
+            val resolved = BotModelAllowlist.resolve(BuiltInKeys.normalEndpoints(), bot, false)
+            val ep = resolved.endpoints.firstOrNull() ?: return null
             val reply = client.chat(ep, AutoReviewRules.reviewerSystem(), listOf(ChatMessage("user", AutoReviewRules.reviewerPrompt(req))))
             reply
         } catch (e: Exception) {
@@ -2263,6 +2265,14 @@ class MainActivity : AppCompatActivity() {
 
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
+        // Piece 80 proof builds only: open one bot's settings screen directly from adb.
+        if (intent.getBooleanExtra("proof_bot_settings", false) && BuildConfig.MOCK_BASE_URL.isNotBlank()) {
+            val proofBot = intent.getLongExtra("bot_id", -1L)
+            if (proofBot > 0) {
+                startActivity(Intent(this, BotSettingsActivity::class.java).putExtra("mode", store.mode.name).putExtra("bot_id", proofBot))
+            }
+            return
+        }
         when (intent.action) {
             "com.corbin.pocketagent.OPEN_TASKS" -> {
                 startActivity(Intent(this, TasksActivity::class.java).putExtra("mode", store.mode.name))
@@ -2578,6 +2588,7 @@ class MainActivity : AppCompatActivity() {
                     scrollToBottom()
                 }
             } else if (!r.delivered) {
+                updateModelText()
                 val text = RunQueueRules.chatCardText(r, desktop = false)
                 val card = if (r.status == RunQueueStatus.INTERRUPTED)
                     UiItem.Agent(text, isError = true, tryAgain = true, retryRunId = r.id)
@@ -3843,10 +3854,21 @@ class MainActivity : AppCompatActivity() {
         updateBotTitle()
     }
 
+    private fun updateModelText() {
+        val tv = modelText ?: return
+        tv.setTextColor(Palettes.forMode(store.mode).textSecondary)
+        if (store.mode != Mode.NORMAL || store.isIncognito()) {
+            tv.text = BotModelRules.ABLITERATED_LINE
+        } else {
+            tv.text = LastModelUsed.headerLine(this, activeBot.id, false)
+        }
+    }
+
     private fun updateBotTitle() {
         val sess = if (store.isIncognito()) null else runCatching { memory.currentSession() }.getOrNull()
         val suffix = if (sess != null && sess.title.isNotBlank() && sess.title != "New chat") " · ${sess.title}" else ""
         titleText.text = if (store.isIncognito()) "Rook" else activeBot.name + suffix
+        updateModelText()
         if (::botAvatarText.isInitialized) {
             val p = Palettes.forMode(store.mode)
             val density = resources.displayMetrics.density
@@ -4514,6 +4536,19 @@ class MainActivity : AppCompatActivity() {
             val sharedEndpoints = Endpoints.forAttachments(baseEndpoints, false)
             endpoints = if (activeMode == Mode.ABLITERATED) sharedEndpoints else BotModelRules.resolve(sharedEndpoints, activeBot.model, false)
         }
+        var allowlistLine = ""
+        var allowlistStopped = ""
+        if (activeMode != Mode.ABLITERATED && endpoints.isNotEmpty()) {
+            val policy = BotModelAllowlist.resolveOrdered(endpoints, activeBot)
+            endpoints = policy.endpoints
+            if (policy.usedFallback) allowlistLine = policy.line
+            allowlistStopped = policy.stopped
+        }
+        if (allowlistStopped.isNotBlank()) {
+            store.items().add(UiItem.Agent(allowlistStopped, true))
+            notifyAndScroll()
+            return
+        }
         val activeOverride = endpoints.firstOrNull()?.botOverride == true || (hasImages && directVisionOffer == null && activeBot.model.isNotBlank() && endpoints.firstOrNull()?.provider.equals(activeBot.model, true))
         if (endpoints.isEmpty()) {
             val msg = if (hasImages) AttachmentRules.VISION_LINE + " i saved the file in this bot's Library." else if (activeMode == Mode.ABLITERATED) {
@@ -4531,6 +4566,10 @@ class MainActivity : AppCompatActivity() {
             memory.saveMessage("user", shownText)
             startBackgroundRun(modelText, shownText)
             return
+        }
+        if (allowlistLine.isNotBlank()) {
+            store.items().add(UiItem.Step(allowlistLine, StepState.DONE, result = "", raw = ""))
+            notifyAndScroll()
         }
 
         // Save the task as open BEFORE any model call so it survives a restart.
@@ -4610,9 +4649,12 @@ class MainActivity : AppCompatActivity() {
                                 depth,
                                 db.bots().filter { !it.archived && it.id != target.id }
                             )
-                            val targetEndpoints = BotModelRules.resolve(Endpoints.forAttachments(baseEndpoints, false), target.model, false)
+                            val targetPolicy = BotModelAllowlist.resolve(Endpoints.forAttachments(baseEndpoints, false), target, false)
+                            if (targetPolicy.stopped.isNotBlank()) throw IllegalStateException(targetPolicy.stopped)
+                            val targetEndpoints = targetPolicy.endpoints
                             val targetOverride = targetEndpoints.firstOrNull()?.botOverride == true
-                            val out = Agent(client).run(
+                            val targetAgent = Agent(client)
+                            val rawOut = targetAgent.run(
                                 endpoints = targetEndpoints,
                                 maxSteps = 8,
                                 history = prior + ChatMessage("user", taskMessage),
@@ -4627,6 +4669,8 @@ class MainActivity : AppCompatActivity() {
                                     }
                                 }
                             )
+                            LastModelUsed.set(this@MainActivity, target.id, targetAgent.lastUsed)
+                            val out = BotModelAllowlist.unattendedResult(targetPolicy, rawOut)
                             if (store.mode != Mode.NORMAL || store.isIncognito()) throw IllegalStateException("Abliterated mode never stores handed-out pieces.")
                             targetMemory.saveMessage("assistant", out)
                             SyncHooks.saved()
@@ -4873,6 +4917,8 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 )
+                LastModelUsed.set(this@MainActivity, activeBot.id, agent.lastUsed)
+                updateModelText()
                 finalText = Agent.visibleAnswer(finalText)
                 val extraLines = ArrayList<String>()
                 for (a in displayAtts) {

@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.60.0': [
+    "Each bot can have its own model allowlist and provider allowlist. Options > Bots shows checkboxes for every model and provider on this device, with Select all, None and Use global list. An empty list uses the global default list and the screen says so plainly. A bot with no models allowed warns plainly and stops before any model call.",
+    "Rook checks the allowlist before every model call. A blocked model is never called: the bot uses the first allowed model and says one plain line in chat, for example Two is not allowed to use that model, so I used the fast one. If nothing is allowed it stops with a plain message and claims no work. Providers can be locked down the same way. A saved model that is no longer on this device is dropped with a plain note instead of a crash.",
+    "Coworkers, group chats, team runs, handed-out pieces and the reviewer all run inside the bot's own allowlist, never a shared helper with more reach. Trigger, alarm and other unattended runs record a block in the job result instead of putting it on screen. Abliterated wins first: no allowlist opens a model Abliterated blocks. memory.json schema 15 gives every existing bot the empty list (global list) and keeps every old field. Desktop 0.60.0, phone 1.76.0 (versionCode 101)."
+  ],
   '0.59.0': [
     "Connectors can hold more than one account now. Each connector keeps a list with a label, address or handle, when it was added, which account is default and whether this device is signed in. Slack, Microsoft Teams, X and GitHub each have their own list and default. Adding a second account never replaces or re-authorizes the first.",
     "When a task needs a connector with two or more accounts, Rook asks one short plain line first, such as Which GitHub account: work (work@example.com) or personal (me@example.com)? Say it up front with a phrase like use work or my work github and Rook does not ask again. The answer is remembered for that chat only. With one account Rook never asks. Results say their source account in plain words.",

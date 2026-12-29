@@ -139,9 +139,16 @@ class TeamChatActivity : RookScreen("Team chat") {
         } else {
             BotPrompt.group(ov, memory.promptBlock(prompt), skills, others, 0, historyBlock())
         }
-        val eps = BotModelRules.resolve(endpoints, ov.model)
+        val policy = BotModelAllowlist.resolve(endpoints, ov, false)
+        if (policy.stopped.isNotBlank()) {
+            lifecycleScope.launch { addSystem(policy.stopped) }
+            return null
+        }
+        if (policy.usedFallback && policy.line.isNotBlank()) lifecycleScope.launch { addSystem(policy.line) }
+        val eps = policy.endpoints
+        val teamAgent = Agent(client)
         return try {
-            Agent(client).run(
+            teamAgent.run(
                 endpoints = eps,
                 maxSteps = maxSteps,
                 history = listOf(ChatMessage("user", prompt)),
@@ -152,6 +159,7 @@ class TeamChatActivity : RookScreen("Team chat") {
                 onModelSwitch = { line -> lifecycleScope.launch { addSystem(line) } },
                 purpose = "Team"
             ).trim().ifBlank { null }
+            .also { LastModelUsed.set(JobApp.context, ov.id, teamAgent.lastUsed) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

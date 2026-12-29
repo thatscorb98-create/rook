@@ -182,6 +182,10 @@ class BotSettingsActivity : RookScreen("Bot settings") {
     private var denyApps: Set<String> = emptySet()
     private var denyVault: Set<String> = emptySet()
     private var denyTools: Set<String> = emptySet()
+    private var allowedModelsRestricted: Boolean = false
+    private val allowedModelsSelected: MutableSet<String> = mutableSetOf()
+    private var allowedProvidersRestricted: Boolean = false
+    private val allowedProvidersSelected: MutableSet<String> = mutableSetOf()
     private var permSummary: android.widget.TextView? = null
     private var draftName: String? = null
     private var draftJob: String? = null
@@ -215,6 +219,14 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             denyApps = BotPermissions.parseDeny(bot.denyApps)
             denyVault = BotPermissions.parseDeny(bot.denyVault)
             denyTools = BotPermissions.parseDeny(bot.denyTools)
+            val modelRaw = bot.allowedModels.trim()
+            allowedModelsRestricted = modelRaw.isNotEmpty()
+            allowedModelsSelected.clear()
+            if (allowedModelsRestricted && !modelRaw.equals(BotModelAllowlist.NONE, true)) allowedModelsSelected.addAll(BotModelAllowlist.parse(modelRaw))
+            val providerRaw = bot.allowedProviders.trim()
+            allowedProvidersRestricted = providerRaw.isNotEmpty()
+            allowedProvidersSelected.clear()
+            if (allowedProvidersRestricted && !providerRaw.equals(BotModelAllowlist.NONE, true)) allowedProvidersSelected.addAll(BotModelAllowlist.parse(providerRaw))
             draftInstructions = bot.instructions
         }
         renderBotSettings()
@@ -291,6 +303,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
             column.addView(label("Bot settings are off in Abliterated mode.", 16f, palette.textPrimary, true))
             column.addView(label("Bots, memory and skills are off here. Switch to Normal to change a bot.", 14f, palette.textSecondary).apply { layoutParams = gapTop(6) })
             column.addView(label(BotModelRules.ABLITERATED_LINE, 14f, palette.textSecondary).apply { layoutParams = gapTop(8) })
+            column.addView(label(BotModelAllowlist.ABLITERATED_LINE, 14f, palette.textSecondary).apply { layoutParams = gapTop(2) })
             column.addView(label(AlwaysAllowRules.ABL_OFF, 14f, palette.textSecondary).apply { layoutParams = gapTop(6) })
             column.addView(label(AlwaysAllowRules.ABL_OFF_BODY, 13f, palette.textSecondary).apply { layoutParams = gapTop(2) })
             column.addView(label(BotPermissions.ABLITERATED_APPS, 14f, palette.textSecondary).apply { layoutParams = gapTop(4) })
@@ -399,6 +412,110 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         edit.addView(label(BotModelRules.HELP, 12f, palette.textSecondary).apply { layoutParams = gapTop(2) })
         if (missingModel) edit.addView(label(BotModelRules.MISSING_LINE, 12.5f, palette.warningText).apply { layoutParams = gapTop(4) })
 
+        // Piece 80: per-bot model allowlist, with the global fallback stated plainly.
+        val modelKeys = sharedModelEndpoints.map { BotModelAllowlist.modelKey(it) }
+        val droppedModelKeys = if (bot.allowedModels.trim().equals(BotModelAllowlist.NONE, true)) emptyList()
+            else BotModelAllowlist.parse(bot.allowedModels).filter { it !in modelKeys }
+        val providerOptions = BotModelAllowlist.providerOptions(sharedModelEndpoints)
+        val providerKeys = providerOptions.map { it.first }
+        val droppedProviderKeys = if (bot.allowedProviders.trim().equals(BotModelAllowlist.NONE, true)) emptyList()
+            else BotModelAllowlist.parse(bot.allowedProviders).filter { it !in providerKeys }
+        edit.addView(label(BotModelAllowlist.TITLE, 16f, palette.textPrimary, true).apply { layoutParams = gapTop(14) })
+        val modelFallbackLine = label(
+            if (!allowedModelsRestricted) BotModelAllowlist.GLOBAL_LINE else BotModelAllowlist.HELP,
+            12.5f, palette.textSecondary
+        ).apply { layoutParams = gapTop(2); setLineSpacing(2f * d, 1f) }
+        edit.addView(modelFallbackLine)
+        if (droppedModelKeys.isNotEmpty()) {
+            edit.addView(label(BotModelAllowlist.DROPPED_MODEL_NOTE, 12.5f, palette.warningText).apply { layoutParams = gapTop(4) })
+        }
+        val modelChecks = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = gapTop(4) }
+        for (ep in sharedModelEndpoints) {
+            val k = BotModelAllowlist.modelKey(ep)
+            val cb = CheckBox(this).apply {
+                text = BotModelRules.optionLabel(ep)
+                textSize = 14f
+                setTextColor(palette.textPrimary)
+                buttonTintList = ColorStateList.valueOf(palette.accentTop)
+                isChecked = allowedModelsRestricted && k in allowedModelsSelected
+                tag = "allow_model_$k"
+                setOnCheckedChangeListener { _, on ->
+                    captureDraft()
+                    allowedModelsRestricted = true
+                    if (on) allowedModelsSelected.add(k) else allowedModelsSelected.remove(k)
+                    renderBotSettings()
+                }
+            }
+            modelChecks.addView(cb)
+        }
+        edit.addView(modelChecks)
+        val modelButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = gapTop(4) }
+        fun modelBtn(text: String, tagName: String, onClick: () -> Unit) {
+            val b = Button(this).apply {
+                this.text = text
+                textSize = 12.5f
+                isAllCaps = false
+                tag = tagName
+                Ui.quietButton(this, palette, d, 10f)
+                setOnClickListener { captureDraft(); onClick(); renderBotSettings() }
+            }
+            modelButtons.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+        }
+        modelBtn("Select all", "allow_models_select_all") { allowedModelsRestricted = true; allowedModelsSelected.clear(); allowedModelsSelected.addAll(modelKeys) }
+        modelBtn("None", "allow_models_none") { allowedModelsRestricted = true; allowedModelsSelected.clear() }
+        modelBtn("Use global list", "allow_models_global") { allowedModelsRestricted = false; allowedModelsSelected.clear() }
+        edit.addView(modelButtons)
+        if (allowedModelsRestricted && allowedModelsSelected.isEmpty()) {
+            edit.addView(label(BotModelAllowlist.NO_MODELS_WARNING, 12.5f, palette.warningText).apply { layoutParams = gapTop(4) })
+        }
+
+        edit.addView(label(BotModelAllowlist.PROVIDER_TITLE, 16f, palette.textPrimary, true).apply { layoutParams = gapTop(14) })
+        edit.addView(label(
+            if (!allowedProvidersRestricted) BotModelAllowlist.PROVIDER_GLOBAL_LINE else BotModelAllowlist.PROVIDER_HELP,
+            12.5f, palette.textSecondary
+        ).apply { layoutParams = gapTop(2); setLineSpacing(2f * d, 1f) })
+        if (droppedProviderKeys.isNotEmpty()) {
+            edit.addView(label(BotModelAllowlist.DROPPED_PROVIDER_NOTE, 12.5f, palette.warningText).apply { layoutParams = gapTop(4) })
+        }
+        val providerChecks = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = gapTop(4) }
+        for ((k, title) in providerOptions) {
+            val cb = CheckBox(this).apply {
+                text = title
+                textSize = 14f
+                setTextColor(palette.textPrimary)
+                buttonTintList = ColorStateList.valueOf(palette.accentTop)
+                isChecked = allowedProvidersRestricted && k in allowedProvidersSelected
+                tag = "allow_provider_$k"
+                setOnCheckedChangeListener { _, on ->
+                    captureDraft()
+                    allowedProvidersRestricted = true
+                    if (on) allowedProvidersSelected.add(k) else allowedProvidersSelected.remove(k)
+                    renderBotSettings()
+                }
+            }
+            providerChecks.addView(cb)
+        }
+        edit.addView(providerChecks)
+        val providerButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutParams = gapTop(4) }
+        fun providerBtn(text: String, tagName: String, onClick: () -> Unit) {
+            val b = Button(this).apply {
+                this.text = text
+                textSize = 12.5f
+                isAllCaps = false
+                tag = tagName
+                Ui.quietButton(this, palette, d, 10f)
+                setOnClickListener { captureDraft(); onClick(); renderBotSettings() }
+            }
+            providerButtons.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = dp(4) })
+        }
+        providerBtn("Select all", "allow_providers_select_all") { allowedProvidersRestricted = true; allowedProvidersSelected.clear(); allowedProvidersSelected.addAll(providerKeys) }
+        providerBtn("None", "allow_providers_none") { allowedProvidersRestricted = true; allowedProvidersSelected.clear() }
+        providerBtn("Use all providers", "allow_providers_global") { allowedProvidersRestricted = false; allowedProvidersSelected.clear() }
+        edit.addView(providerButtons)
+        if (allowedProvidersRestricted && allowedProvidersSelected.isEmpty()) {
+            edit.addView(label(BotModelAllowlist.NO_PROVIDERS_WARNING, 12.5f, palette.warningText).apply { layoutParams = gapTop(4) })
+        }
+
         val save = button("Save bot")
         save.setOnClickListener {
             closeKeyboard()
@@ -414,6 +531,16 @@ class BotSettingsActivity : RookScreen("Bot settings") {
                     captureDraft()
                     message = "Keep the instructions to ${BotTemplates.MAX_INSTRUCTIONS} letters or less."
                 } else {
+                    val chosenModels = when {
+                        !allowedModelsRestricted -> ""
+                        allowedModelsSelected.isEmpty() -> BotModelAllowlist.NONE
+                        else -> BotModelAllowlist.encode(allowedModelsSelected.filter { it in modelKeys })
+                    }
+                    val chosenProviders = when {
+                        !allowedProvidersRestricted -> ""
+                        allowedProvidersSelected.isEmpty() -> BotModelAllowlist.NONE
+                        else -> BotModelAllowlist.encode(allowedProvidersSelected.filter { it in providerKeys })
+                    }
                     db.updateBot(
                         bot.id, name, job, color, notifyBox?.isChecked ?: true, model = chosenModel,
                         denyApps = BotPermissions.encodeDeny(denyApps),
@@ -422,8 +549,16 @@ class BotSettingsActivity : RookScreen("Bot settings") {
                         instructions = instructions,
                         autoReview = autoReviewChoice,
                         followUpAutoSend = followUpAutoSend,
-                        peerOpen = peerOpen
+                        peerOpen = peerOpen,
+                        allowedModels = chosenModels,
+                        allowedProviders = chosenProviders
                     )
+                    allowedModelsSelected.clear()
+                    if (chosenModels.isNotEmpty() && chosenModels != BotModelAllowlist.NONE) allowedModelsSelected.addAll(BotModelAllowlist.parse(chosenModels))
+                    allowedModelsRestricted = chosenModels.isNotEmpty()
+                    allowedProvidersSelected.clear()
+                    if (chosenProviders.isNotEmpty() && chosenProviders != BotModelAllowlist.NONE) allowedProvidersSelected.addAll(BotModelAllowlist.parse(chosenProviders))
+                    allowedProvidersRestricted = chosenProviders.isNotEmpty()
                     modelChoice = chosenModel
                     if (leadOn) db.setLead(bot.id) else db.ensureLead()
                     SyncHooks.saved()
@@ -593,7 +728,7 @@ class BotSettingsActivity : RookScreen("Bot settings") {
         dup.setOnClickListener {
             captureDraft()
             val copy = BotTemplates.duplicate(bot, db.bots(), System.currentTimeMillis())
-            val newId = db.addBot(copy.name, copy.job, copy.color, System.currentTimeMillis(), copy.notify, copy.model, copy.denyApps, copy.denyVault, copy.denyTools, copy.instructions, copy.paused, copy.autoReview, copy.followUpAutoSend, copy.peerOpen)
+            val newId = db.addBot(copy.name, copy.job, copy.color, System.currentTimeMillis(), copy.notify, copy.model, copy.denyApps, copy.denyVault, copy.denyTools, copy.instructions, copy.paused, copy.autoReview, copy.followUpAutoSend, copy.peerOpen, copy.alwaysAllow, copy.allowedModels, copy.allowedProviders)
             SyncHooks.saved()
             draftName = null; draftJob = null; draftInstructions = null
             if (newId > 0) {

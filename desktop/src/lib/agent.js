@@ -6,6 +6,7 @@
 const { ModelException } = require('./models');
 const Fallback = require('./fallback');
 const BotModel = require('./bot-model');
+const ModelAllowlist = require('./model-allowlist');
 const Steps = require('./steps');
 const Honest = require('./honest');
 const CleanText = require('./clean-text');
@@ -209,7 +210,21 @@ async function run({
   endpoints, system, history, tools, maxSteps = 12, chatImpl, signal, purpose = 'Chat',
   onDelta, onStepStart, onStepEnd, onModelSwitch, onOfferSkill, onActionRetry,
   retryDelayMs = 1200, sleepImpl = null, modelTimeoutMs = DEFAULT_MODEL_TIMEOUT_MS, toolTimeoutMs = DEFAULT_TOOL_TIMEOUT_MS,
+  allow = null, onAllowlistFallback = null, onModelUsed = null,
 }) {
+  // Piece 80: enforce the bot allowlist before any model call. Abliterated wins first.
+  if (allow) {
+    const bot = allow.bot || { name: allow.botName || 'This bot', allowedModels: allow.allowedModels, allowedProviders: allow.allowedProviders };
+    const res = ModelAllowlist.resolveOrdered(endpoints, bot, !!allow.abliterated, allow.abliteratedEndpoint || null);
+    if (res.stopped) {
+      const err = new Error(res.stopped);
+      err.name = 'AllowlistError';
+      err.allowlistStopped = res.stopped;
+      throw err;
+    }
+    endpoints = res.endpoints;
+    if (res.usedFallback && res.line && onAllowlistFallback) onAllowlistFallback(res.line, res);
+  }
   const messages = history.map((m) => ({ role: m.role, content: m.content, attachments: m.attachments || [] }));
   const gate = Steps.createNoteGate();
   const requestText = ([...history].reverse().find((m) => m.role === 'user') || {}).content || '';
@@ -257,6 +272,7 @@ async function run({
             throw empty;
           }
           active = ep;
+          if (onModelUsed) onModelUsed(ep, purposeNow);
           return reply;
         } catch (e) {
           if (Fallback.isAbortError(e) && signal && signal.aborted) throw e;

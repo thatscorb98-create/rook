@@ -196,7 +196,13 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                 Log.i(TAG, "RUN FOREGROUND unavailable: ${e.message}")
             }
             db.updateRunProgress(run.id, 1, RunQueueRules.RUNNING_LINE)
-            val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot.model)
+            val policy = BotModelAllowlist.resolve(BuiltInKeys.normalEndpoints(), bot, false)
+            if (policy.stopped.isNotBlank()) {
+                finish(db, run, RunQueueStatus.FAILED, policy.stopped, false)
+                finished = true
+                return@withContext Result.success()
+            }
+            val endpoints = policy.endpoints
             if (endpoints.isEmpty()) {
                 finish(db, run, RunQueueStatus.FAILED, "that run could not start because no model was ready.", false)
                 finished = true
@@ -310,7 +316,9 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                 },
                 onStepEnd = { _, _, _ -> }
             )
-            val answer = Agent.visibleAnswer(raw).trim().ifBlank { "that run finished without an answer." } + SkillRules.feedbackLine(usedSkills)
+            LastModelUsed.set(applicationContext, bot.id, agent.lastUsed)
+            val baseAnswer = Agent.visibleAnswer(raw).trim().ifBlank { "that run finished without an answer." }
+            val answer = BotModelAllowlist.unattendedResult(policy, baseAnswer) + SkillRules.feedbackLine(usedSkills)
             val status = RunQueueRules.statusForResult(answer)
             val away = !RookApp.isForeground
             val card = if (away) RunQueueRules.keptGoingLine(false) + "\n\n" + answer else answer

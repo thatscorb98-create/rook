@@ -177,15 +177,15 @@ test('memory schema 14 migrates a single legacy account to a one-item default li
   }));
   const mf = new Memory.MemoryFile(dir);
   const db = mf.load();
-  assert.equal(Memory.SCHEMA_VERSION, 14);
-  assert.equal(db.schema, 14);
+  assert.equal(Memory.SCHEMA_VERSION, 15);
+  assert.equal(db.schema, 15);
   assert.equal(CA.accountsFor(db.connectorAccounts, 'github').length, 1);
   assert.equal(CA.defaultAccount(db.connectorAccounts, 'github').label, 'old work');
   assert.equal(CA.defaultAccount(db.connectorAccounts, 'github').isDefault, true);
   assert.equal(db.bots[0].alwaysAllow, '["read_file|Documents"]');
   assert.equal(db.facts[0].text, 'old fact');
   const disk = JSON.parse(fs.readFileSync(file, 'utf8'));
-  assert.equal(disk.schema, 14);
+  assert.equal(disk.schema, 15);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

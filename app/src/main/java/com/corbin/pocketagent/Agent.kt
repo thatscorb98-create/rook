@@ -225,6 +225,10 @@ class Agent(private val client: ModelClient) {
     var lastOfferSkill: Boolean = false
         private set
 
+    /** Piece 80: the real endpoint used for the last successful step, in plain words for the chat header. */
+    var lastUsed: Endpoint? = null
+        private set
+
     /** True when the last reply was an unbacked action claim and no tool ran after one retry. */
     var lastTryAgain: Boolean = false
         private set
@@ -301,6 +305,7 @@ class Agent(private val client: ModelClient) {
                     try {
                         val reply = ModelCalls.call(client, ep, system, messages + extra, purposeNow, tracking, remaining)
                         active = ep
+                        lastUsed = ep
                         safeLog("using provider=${ep.provider} model=${ep.model}")
                         return reply
                     } catch (e: ModelException) {

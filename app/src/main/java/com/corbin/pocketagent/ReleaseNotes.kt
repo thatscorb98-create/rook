@@ -6,6 +6,10 @@ package com.corbin.pocketagent
  */
 object ReleaseNotes {
     private val BUNDLED: Map<String, List<String>> = mapOf(
+        "1.76.0" to listOf(
+            "Each bot can have its own model allowlist now. Options > Bots has checkboxes for the models and providers a bot may use, with Select all, None and the global fallback stated plainly. An empty list uses the global default list; a bot with no models allowed warns plainly and stops before any model call. A model that is no longer on the device is dropped from the list with a plain note.",
+            "Rook enforces the list before every model call, including helpers, delegated work, group and team chats, scheduled jobs, triggers, routines and alarms. A blocked model is never called: Rook uses the first allowed model and says one plain line in chat, such as Two is not allowed to use that model, so I used the fast one. If nothing is allowed it stops with a plain message and claims no partial work. Unattended runs keep the blocked line in the job result. Abliterated mode keeps its own block first. The chat header shows the model used for the last step. Desktop 0.60.0, phone 1.76.0 (versionCode 101)."
+        ),
         "1.75.0" to listOf(
             "Connectors can hold more than one account now, up to 8 per connector. Each account shows its label, address or handle, when it was added, which one is default and whether it is signed in on this device. Adding a second account does not break or re-authorize the first.",
             "When a task needs a connector with two or more accounts, Rook asks one short plain line before it acts, such as which email: thatscorb98 (thatscorb98@gmail.com) or corbinjs98 (corbinjs98@gmail.com). The answer is remembered for that chat only. If you say which account up front, such as use corbinjs98, the corbinjs98 one or my work github, Rook does not ask again. If the phrase matches nothing, it asks with the real list and never guesses. One account never asks.",

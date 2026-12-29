@@ -440,17 +440,22 @@ class CompareWorker(appContext: Context, params: WorkerParameters) : CoroutineWo
 
     private suspend fun askModel(prompt: String, db: MemoryDb): String {
         val bot = db.bot(BotRules.ROOK_ID)
-        val endpoints = BotModelRules.resolve(BuiltInKeys.normalEndpoints(), bot?.model.orEmpty())
+        val safeBot = bot ?: Bot(BotRules.ROOK_ID, "Rook", "", "blue")
+        val policy = BotModelAllowlist.resolve(BuiltInKeys.normalEndpoints(), safeBot, false)
+        if (policy.stopped.isNotBlank()) return policy.stopped
+        val endpoints = policy.endpoints
         if (endpoints.isEmpty()) throw Exception("this build has no built-in model key")
         val client = ModelClient()
         var last: Exception? = null
         for (ep in endpoints) {
             try {
-                return client.chat(
+                val answer = client.chat(
                     ep,
                     "You are Rook, Corbin's careful background assistant. Use only the snapshot text you are given. Never invent values.",
                     listOf(ChatMessage("user", prompt))
                 )
+                LastModelUsed.set(JobApp.context, safeBot.id, ep)
+                return BotModelAllowlist.unattendedResult(policy, answer)
             } catch (e: Exception) {
                 last = e
             }

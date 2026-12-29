@@ -43,6 +43,15 @@ contextBridge.exposeInMainWorld('rook', {
     const { AlwaysAllowRules } = require('../lib/always-allow');
     return AlwaysAllowRules.parse(raw).map((r) => ({ key: r.key, line: AlwaysAllowRules.optionsLine(botName, r) }));
   },
+  modelAllowlistText: () => {
+    const M = require('../lib/model-allowlist');
+    return {
+      NONE: M.NONE, TITLE: M.TITLE, HELP: M.HELP, GLOBAL_LINE: M.GLOBAL_LINE,
+      PROVIDER_TITLE: M.PROVIDER_TITLE, PROVIDER_HELP: M.PROVIDER_HELP, PROVIDER_GLOBAL_LINE: M.PROVIDER_GLOBAL_LINE,
+      NO_MODELS_WARNING: M.NO_MODELS_WARNING, NO_PROVIDERS_WARNING: M.NO_PROVIDERS_WARNING,
+      ABLITERATED_LINE: M.ABLITERATED_LINE, DROPPED_MODEL_NOTE: M.DROPPED_MODEL_NOTE, DROPPED_PROVIDER_NOTE: M.DROPPED_PROVIDER_NOTE,
+    };
+  },
   alwaysAllowText: () => {
     const { AlwaysAllowRules } = require('../lib/always-allow');
     return { title: AlwaysAllowRules.TITLE, help: AlwaysAllowRules.OPTIONS_HELP, empty: AlwaysAllowRules.EMPTY_LINE, remove: AlwaysAllowRules.REMOVE, clearAll: AlwaysAllowRules.CLEAR_ALL, off: AlwaysAllowRules.ABL_OFF };

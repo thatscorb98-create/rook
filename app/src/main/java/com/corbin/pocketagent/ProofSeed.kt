@@ -29,11 +29,11 @@ object ProofSeed {
 
         // Bots in every sidebar section, with one pinned and one hidden bot.
         val scout = db.addBot("Scout", "Plans my day and tracks errands", "blue", now - 30 * day, instructions = "Keep plans short and clear.")
-        val writer = db.addBot("Writer", "Drafts emails and posts", "purple", now - 25 * day, instructions = "Write in plain words.")
+        val writer = db.addBot("Writer", "Drafts emails and posts", "purple", now - 25 * day, instructions = "Write in plain words.", allowedModels = "none")
         val runner = db.addBot("Errand runner", "Books tables and checks prices", "green", now - 20 * day)
         // Piece 77 proof peers: Two is working now, Three finished a real list.
         val two = db.addBot("Two", "Checks shop hours and local facts", "teal", now - 15 * day)
-        val three = db.addBot("Three", "Finds shops and writes the short list", "amber", now - 14 * day)
+        val three = db.addBot("Three", "Finds shops and writes the short list", "amber", now - 14 * day, allowedModels = "proof-alt")
         db.setLead(BotRules.ROOK_ID)
         db.setBotOrg(BotRules.ROOK_ID, section = "Daily", pinned = true, order = 0)
         db.setBotOrg(scout, section = "Daily", pinned = false, order = 1)

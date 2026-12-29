@@ -1766,6 +1766,8 @@ async function renderBotsHub(body) {
   statusLine.textContent = `Status: ${selLive.label}${selSt.waiting > 0 ? ' · ' + selSt.waiting + ' approval' + (selSt.waiting === 1 ? '' : 's') + ' waiting' : ''}${selLive.line ? ' · ' + selLive.line : ''}`;
   c.appendChild(statusLine);
   c.appendChild(el('div', 'muted', selected.notify === false ? 'Notify me: off' : 'Notify me: on'));
+  const lastModelLine = el('div', 'muted', selected.lastModelHeader || 'Last step: no model used yet');
+  lastModelLine.id = 'botSelectedModel'; c.appendChild(lastModelLine);
   if (thrown) c.appendChild(el('div', 'muted run-line', window.rook.runRowLine(thrown)));
   if (selected.paused) c.appendChild(el('div', 'muted', 'Paused. Its schedules, triggers, workflows and lead check-ins do not start until you resume it.'));
   const row = el('div', 'bot-detail-actions');
@@ -1821,6 +1823,14 @@ function parsePermList(raw) {
   return new Set(String(raw || '').split(',').map((x) => x.trim()).filter(Boolean));
 }
 
+function parseKeyList(raw) {
+  return new Set(String(raw || '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean));
+}
+
+function encodeKeyList(set) {
+  return [...set].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean).sort().join(',');
+}
+
 function encodePermList(set) {
   return [...set].map((x) => String(x || '').trim()).filter(Boolean).sort().join(',');
 }
@@ -1836,6 +1846,10 @@ async function openBotSettings(botId) {
     skills: (m.skills || []).filter((s) => Number(s.botId) === Number(bot.id)),
     models, permissions,
     draftColor: bot.color || 'blue', draftModel: bot.model || '',
+    draftModelsRestricted: !!String(bot.allowedModels || '').trim(),
+    draftAllowedModels: String(bot.allowedModels || '').trim().toLowerCase() === 'none' ? new Set() : parseKeyList(bot.allowedModels),
+    draftProvidersRestricted: !!String(bot.allowedProviders || '').trim(),
+    draftAllowedProviders: String(bot.allowedProviders || '').trim().toLowerCase() === 'none' ? new Set() : parseKeyList(bot.allowedProviders),
     draftDenyApps: parsePermList(bot.denyApps), draftDenyVault: parsePermList(bot.denyVault), draftDenyTools: parsePermList(bot.denyTools),
     draftAutoReview: String(bot.autoReview || '').toLowerCase() === 'reviewer' ? 'reviewer' : 'off',
     draftFollowUpAutoSend: !!bot.followUpAutoSend,
@@ -1958,6 +1972,70 @@ function renderBotSettings() {
     if (missingModel) edit.appendChild(el('p', 'p42-warn', 'Saved model is not available on this device. Using the shared chain.'));
   }
 
+  // Piece 80: per-bot model and provider allowlist. Empty list means the global default list, said plainly.
+  const allowText = window.rook.modelAllowlistText ? window.rook.modelAllowlistText() : {};
+  const allowBox = el('div', 'card p43-form'); allowBox.id = 'botSetModelAllowlist';
+  allowBox.appendChild(el('h3', null, allowText.TITLE || 'Allowed models'));
+  if (models.off) {
+    const off = el('p', 'muted', allowText.ABLITERATED_LINE || 'Model allowlist: off'); off.id = 'botSetAllowOff'; allowBox.appendChild(off);
+  } else {
+    allowBox.appendChild(el('p', 'muted', allowText.HELP || 'Pick the models this bot may use. With nothing picked, it uses the global model list.'));
+    const availableKeys = modelItems.map((i) => String(i.provider).toLowerCase());
+    const availSet = new Set(availableKeys);
+    const droppedModels = st.draftModelsRestricted ? [...st.draftAllowedModels].filter((k) => !availSet.has(k)) : [];
+    const droppedProvidersAvail = new Set(modelItems.map((i) => String(i.provider).toLowerCase()));
+    const droppedProviders = st.draftProvidersRestricted ? [...st.draftAllowedProviders].filter((k) => !droppedProvidersAvail.has(k)) : [];
+    const status = el('div'); status.id = 'botSetModelAllowStatus'; allowBox.appendChild(status);
+    const checkRow = (labelText, checked, id, onChange) => {
+      const row = el('label', 'switch-row'); row.htmlFor = id;
+      const input = document.createElement('input'); input.type = 'checkbox'; input.id = id; input.checked = checked;
+      input.onchange = () => { onChange(input.checked); renderBotSettings(); };
+      row.appendChild(input); row.appendChild(el('span', null, labelText)); return row;
+    };
+    const refreshAllowStatus = () => {
+      status.innerHTML = '';
+      if (!st.draftModelsRestricted) status.appendChild(el('p', 'muted', allowText.GLOBAL_LINE || 'No models picked for this bot, so it uses the global model list.'));
+      else if (st.draftAllowedModels.size === 0) status.appendChild(el('p', 'p42-warn', allowText.NO_MODELS_WARNING || 'This bot has no allowed models, so it will stop instead of calling a model.'));
+      if (droppedModels.length) { const n = el('p', 'p42-warn', allowText.DROPPED_MODEL_NOTE || 'A saved model is no longer on this device, so it was dropped from this bot\'s allowed list.'); n.id = 'botSetDroppedModelNote'; status.appendChild(n); }
+    };
+    refreshAllowStatus();
+    for (const item of modelItems) {
+      const k = String(item.provider).toLowerCase();
+      allowBox.appendChild(checkRow(`${item.displayName} — ${item.model}`, st.draftAllowedModels.has(k), 'botSetAllowModel_' + k,
+        (on) => { st.draftModelsRestricted = true; if (on) st.draftAllowedModels.add(k); else st.draftAllowedModels.delete(k); }));
+    }
+    const modelBtns = el('div', 'card-actions');
+    const allModels = el('button', 'mini-btn', 'Select all'); allModels.type = 'button'; allModels.id = 'botSetModelsAll';
+    allModels.onclick = () => { st.draftModelsRestricted = true; st.draftAllowedModels = new Set(availableKeys); renderBotSettings(); };
+    const noneModels = el('button', 'mini-btn', 'None'); noneModels.type = 'button'; noneModels.id = 'botSetModelsNone';
+    noneModels.onclick = () => { st.draftModelsRestricted = true; st.draftAllowedModels = new Set(); renderBotSettings(); };
+    const globalModels = el('button', 'mini-btn', 'Use global list'); globalModels.type = 'button'; globalModels.id = 'botSetModelsGlobal';
+    globalModels.onclick = () => { st.draftModelsRestricted = false; st.draftAllowedModels = new Set(); renderBotSettings(); };
+    modelBtns.appendChild(allModels); modelBtns.appendChild(noneModels); modelBtns.appendChild(globalModels); allowBox.appendChild(modelBtns);
+
+    allowBox.appendChild(el('h3', null, allowText.PROVIDER_TITLE || 'Allowed providers'));
+    allowBox.appendChild(el('p', 'muted', allowText.PROVIDER_HELP || 'Pick the providers this bot may use. With nothing picked, every provider in its model list is allowed.'));
+    if (!st.draftProvidersRestricted) allowBox.appendChild(el('p', 'muted', allowText.PROVIDER_GLOBAL_LINE || 'No providers picked for this bot, so every provider in its model list is allowed.'));
+    else if (st.draftAllowedProviders.size === 0) { const w = el('p', 'p42-warn', allowText.NO_PROVIDERS_WARNING || 'This bot has no allowed providers, so it will stop instead of calling a model.'); w.id = 'botSetNoProvidersWarning'; allowBox.appendChild(w); }
+    if (droppedProviders.length) { const n = el('p', 'p42-warn', allowText.DROPPED_PROVIDER_NOTE || 'A saved provider is no longer on this device, so it was dropped from this bot\'s allowed list.'); n.id = 'botSetDroppedProviderNote'; allowBox.appendChild(n); }
+    const seenProviders = new Set();
+    for (const item of modelItems) {
+      const k = String(item.provider).toLowerCase();
+      if (seenProviders.has(k)) continue; seenProviders.add(k);
+      allowBox.appendChild(checkRow(item.displayName || k, st.draftAllowedProviders.has(k), 'botSetAllowProvider_' + k,
+        (on) => { st.draftProvidersRestricted = true; if (on) st.draftAllowedProviders.add(k); else st.draftAllowedProviders.delete(k); }));
+    }
+    const provBtns = el('div', 'card-actions');
+    const allProv = el('button', 'mini-btn', 'Select all'); allProv.type = 'button'; allProv.id = 'botSetProvidersAll';
+    allProv.onclick = () => { st.draftProvidersRestricted = true; st.draftAllowedProviders = new Set(availableKeys); renderBotSettings(); };
+    const noneProv = el('button', 'mini-btn', 'None'); noneProv.type = 'button'; noneProv.id = 'botSetProvidersNone';
+    noneProv.onclick = () => { st.draftProvidersRestricted = true; st.draftAllowedProviders = new Set(); renderBotSettings(); };
+    const globalProv = el('button', 'mini-btn', 'Use global list'); globalProv.type = 'button'; globalProv.id = 'botSetProvidersGlobal';
+    globalProv.onclick = () => { st.draftProvidersRestricted = false; st.draftAllowedProviders = new Set(); renderBotSettings(); };
+    provBtns.appendChild(allProv); provBtns.appendChild(noneProv); provBtns.appendChild(globalProv); allowBox.appendChild(provBtns);
+  }
+  edit.appendChild(allowBox);
+
   const save = el('button', 'primary-btn', 'Save bot'); save.type = 'button'; save.id = 'botSetSave';
   save.onclick = async () => {
     const draft = st.draftModel != null ? st.draftModel : (bot.model || '');
@@ -1969,12 +2047,18 @@ function renderBotSettings() {
       followUpAutoSend: !!st.draftFollowUpAutoSend,
       peerOpen: !!st.draftPeerOpen,
     };
-    if (!models.off) payload.model = keepModel;
+    if (!models.off) {
+      payload.model = keepModel;
+      const avail = new Set(modelItems.map((i) => String(i.provider).toLowerCase()));
+      payload.allowedModels = st.draftModelsRestricted ? (encodeKeyList([...st.draftAllowedModels].filter((k) => avail.has(k))) || 'none') : '';
+      payload.allowedProviders = st.draftProvidersRestricted ? (encodeKeyList([...st.draftAllowedProviders].filter((k) => avail.has(k))) || 'none') : '';
+    }
     const r = await window.rook.botUpdate(bot.id, payload);
     if (!r || !r.ok) { st.error = (r && r.error) || 'Could not save that bot.'; st.message = ''; renderBotSettings(); return; }
     st.bot = r.bot; if (!r.bot.notify) { /* saved */ }
-    st.error = ''; st.message = 'Saved.';
-    openBotSettings(bot.id).then(() => { if (botSettings) botSettings.message = 'Saved.'; renderBotSettings(); });
+    const savedNote = (r && r.note) || '';
+    st.error = ''; st.message = savedNote ? 'Saved. ' + savedNote : 'Saved.';
+    openBotSettings(bot.id).then(() => { if (botSettings) { botSettings.message = savedNote ? 'Saved. ' + savedNote : 'Saved.'; botSettings.error = ''; renderBotSettings(); } });
   };
   edit.appendChild(save);
   body.appendChild(edit);
@@ -2614,6 +2698,9 @@ function renderBotChat(r) {
   top.appendChild(newBtn);
   const bst = r.bot.paused ? 'Paused' : 'Idle · own chat';
   top.appendChild(el('span', 'bot-contact-meta', bst));
+  const usedLine = el('span', 'bot-contact-meta', r.lastModelHeader || 'Last step: no model used yet');
+  usedLine.id = 'botChatModelUsed';
+  top.appendChild(usedLine);
   head.appendChild(top);
   if (sessions.length) {
     const chips = el('div', 'p74-org-row botchat-sessions');

@@ -180,7 +180,7 @@ test('Abliterated mode blocks team create, save, lead, rules, delete, run, expor
     assert.deepEqual(db.teams, []);
     assert.deepEqual(db.teamRuns, []);
     assert.deepEqual(db.teamMessages, []);
-    assert.equal(db.schema, 14);
+    assert.equal(db.schema, 15);
   } finally { t.cleanup(); }
 });
 

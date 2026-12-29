@@ -41,7 +41,9 @@ data class Bot(
     val pinned: Boolean = false,
     val hidden: Boolean = false,
     val order: Int = 0,
-    val alwaysAllow: String = ""
+    val alwaysAllow: String = "",
+    val allowedModels: String = "",
+    val allowedProviders: String = ""
 )
 
 data class Skill(
