@@ -16,9 +16,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 OUT = os.path.join(ROOT, "docs", "proof-p78", "phone", "shots")
 RESULT = os.path.join(ROOT, "docs", "proof-p78", "phone", "phone-result.json")
 SHOTS = []
-LINE_CARD = "always allow Two to create calendar events in Phone calendar"
-LINE_OPTIONS = "Two can create calendar events in Phone calendar"
-LINE_CHAT = "Two can create calendar events in Phone calendar without asking now. Change that in Options."
+LINE_CARD = "always allow Writer to create calendar events in Phone calendar"
+LINE_OPTIONS = "Writer can create calendar events in Phone calendar"
+LINE_CHAT = "Writer can create calendar events in Phone calendar without asking now. Change that in Options."
 PROMPT = "Add standup to my calendar"
 
 
@@ -206,7 +206,7 @@ def main():
     adb("shell", "pm", "grant", PKG, "android.permission.WRITE_CALENDAR", check=False)
 
     time.sleep(4.0)
-    launch_main_bot(5, fresh=True)
+    launch_main_bot(3, fresh=True)
     try:
         wait_text("What's new in Rook", timeout=30)
         if find_text("Close"):
@@ -215,9 +215,9 @@ def main():
         pass
     time.sleep(1.0)
 
-    # Open Two's chat and ask for a calendar event.
-    launch_main_bot(5)
-    wait_text("Two", timeout=30)
+    # Open Writer's chat and ask for a calendar event.
+    launch_main_bot(3)
+    wait_text("Writer", timeout=30)
     send_prompt(PROMPT)
     wait_text("Always allow this", timeout=90)
     wait_text(LINE_CARD, timeout=20)
@@ -239,7 +239,7 @@ def main():
         pass
 
     # Options: always allowed list with the rule and Remove.
-    adb("shell", "am", "start", "-W", "-n", PKG + "/.BotSettingsActivity", "--el", "bot_id", "5", "--es", "mode", "NORMAL")
+    adb("shell", "am", "start", "-W", "-n", PKG + "/.BotSettingsActivity", "--el", "bot_id", "3", "--es", "mode", "NORMAL")
     wait_text("Bot settings", timeout=30)
     if not scroll_to_text("Always allowed", max_swipes=50):
         raise RuntimeError("options has no Always allowed card")
@@ -249,7 +249,7 @@ def main():
     screenshot("options-always-rule")
     tap_text("Remove", exact=True)
     time.sleep(1.0)
-    if not scroll_to_text("Removed. Two will ask again from the next step.", max_swipes=30, down=False):
+    if not scroll_to_text("Removed. Writer will ask again from the next step.", max_swipes=30, down=False):
         raise RuntimeError("remove confirmation missing")
     if not scroll_to_text("No always-allowed rules yet.", max_swipes=12):
         raise RuntimeError("options list did not empty after Remove")
@@ -257,8 +257,8 @@ def main():
     screenshot("options-after-remove")
 
     # Back to chat: the same prompt shows the card again.
-    launch_main_bot(5)
-    wait_text("Two", timeout=30)
+    launch_main_bot(3)
+    wait_text("Writer", timeout=30)
     send_prompt(PROMPT)
     wait_text("Always allow this", timeout=90)
     wait_text(LINE_CARD, timeout=20)
