@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Piece 80 phone proof: real release APK on a real Android emulator.
 
-Drives the real UI with adb/uiautomator: two seeded Gmail accounts, a task that needs
-Gmail asks which account in one plain line, the answer is remembered for that chat,
-and Options > Connectors shows the account list with default marker, Remove, Make default
-and one-tap Sign in for an account that is not signed in on this phone.
+Drives the real UI with adb/uiautomator: bot Three has a blocked chosen model, so chat
+falls back inside its allowlist and says so plainly; Options shows Scout on the global
+model list and Writer with no allowed models and its plain warning.
 """
 import json
 import os
@@ -235,13 +234,14 @@ def main():
 
     # Options for Scout: empty allowlist means global list, said plainly, with checkboxes and buttons.
     open_bot_settings(2)
-    wait_text("Allowed models", timeout=30)
-    if not scroll_to_text("Allowed models", max_swipes=12, down=False):
+    if not scroll_to_text("Allowed models", max_swipes=16, down=True):
         raise RuntimeError("allowlist screen missing")
     if not find_text(GLOBAL_LINE):
-        scroll_to_text(GLOBAL_LINE, max_swipes=8, down=False)
+        scroll_to_text(GLOBAL_LINE, max_swipes=5, down=True)
     if not find_text(GLOBAL_LINE):
         raise RuntimeError("global fallback line missing in Options")
+    if not find_text("Select all") or not find_text("None"):
+        scroll_to_text("Select all", max_swipes=5, down=True)
     if not find_text("Select all") or not find_text("None"):
         raise RuntimeError("Select all / None buttons missing")
     time.sleep(0.8)
@@ -251,13 +251,10 @@ def main():
     adb("shell", "input", "keyevent", "4")
     time.sleep(1.0)
     open_bot_settings(3)
-    wait_text("Allowed models", timeout=30)
-    if not scroll_to_text(NO_MODELS_WARNING, max_swipes=14, down=False):
+    if not scroll_to_text(NO_MODELS_WARNING, max_swipes=18, down=True):
         raise RuntimeError("no-models warning missing in Options")
-    if find_text("Allowed models"):
-        scroll_to_text("Allowed models", max_swipes=6, down=False)
     if not find_text(NO_MODELS_WARNING):
-        scroll_to_text(NO_MODELS_WARNING, max_swipes=8, down=False)
+        scroll_to_text(NO_MODELS_WARNING, max_swipes=5, down=True)
     time.sleep(0.8)
     screenshot("allowlist-no-models")
 
