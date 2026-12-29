@@ -247,12 +247,23 @@ def main():
     adb("shell", "pm", "grant", PKG, "android.permission.POST_NOTIFICATIONS", check=False)
 
     # First start: fresh install seeds local proof data only because the build has the mock URL.
-    adb("shell", "am", "force-stop", PKG)
-    adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
-    time.sleep(1.0)
-    dismiss_anr()
-    # What's new card appears once after install/version change.
-    wait_text("What's new in Rook", timeout=45)
+    def launch_main():
+        adb("shell", "am", "force-stop", PKG)
+        adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+        time.sleep(1.0)
+        dismiss_anr()
+
+    # Let package-added processing finish; on a fresh boot Android can relaunch the
+    # activity right after first start, which consumes the one-time What's new card.
+    time.sleep(4.0)
+    launch_main()
+    try:
+        wait_text("What's new in Rook", timeout=30)
+    except RuntimeError:
+        adb("shell", "pm", "clear", PKG)
+        time.sleep(2.0)
+        launch_main()
+        wait_text("What's new in Rook", timeout=45)
     time.sleep(1.0)
     screenshot("whats-new")
     if find_text("Close"):
