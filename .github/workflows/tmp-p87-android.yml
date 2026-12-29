@@ -1,0 +1,46 @@
+name: Tmp P87 Android
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: work-p87-ci
+          fetch-depth: 0
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Android platform
+        run: |
+          SDKM="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Run unit tests with log
+        run: |
+          set +e
+          gradle testDebugUnitTest --no-daemon --console=plain > /tmp/test.log 2>&1
+          rc=$?
+          cat /tmp/test.log
+          mkdir -p docs/proof-p87
+          cp /tmp/test.log docs/proof-p87/android-test.log
+          printf '\nEXIT_CODE=%s\n' "$rc" >> docs/proof-p87/android-test.log
+          echo "$rc" > /tmp/rc
+          exit $rc
+      - name: Commit test log
+        if: always()
+        run: |
+          set -e
+          git config user.name 'Rook CI'
+          git config user.email 'rook-ci@users.noreply.github.com'
+          git add docs/proof-p87/android-test.log
+          if git diff --cached --quiet; then echo 'no log change'; else git commit -m 'CI: p87 android test log [skip ci]'; fi
+          git pull --rebase origin work-p87-ci
+          git push origin HEAD:work-p87-ci
