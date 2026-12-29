@@ -217,7 +217,11 @@ data class FollowUpRow(
     val resultLine: String = "",
     val chat: String = "Chat",
     val action: String = ""
-)
+) {
+    val whyLabel: String get() = FollowUpRules.typeLabel(type)
+    val startedText: String get() = FollowUpRules.formatTime(startedAt)
+    val timeText: String get() = FollowUpRules.formatTime(createdAt)
+}
 
 data class FollowUpMessage(val id: Long, val botId: Long, val botName: String, val role: String, val content: String, val createdAt: Long)
 
@@ -311,9 +315,7 @@ class FollowUpController(
         else "Daily limit: $dailyUsed of ${FollowUpRules.DAILY_MAX} used today across all bots."
         return FollowUpState(
             off = false, title = FollowUpRules.TITLE, lead = FollowUpRules.LEAD,
-            items = open.map {
-                it.copy(whyLabel = FollowUpRules.typeLabel(it.type), startedText = FollowUpRules.formatTime(it.startedAt), timeText = FollowUpRules.formatTime(it.createdAt))
-            },
+            items = open,
             openCount = open.size,
             snoozedCount = filtered.count { it.status == FollowUpRules.STATUS_SNOOZED },
             droppedCount = filtered.count { it.status == FollowUpRules.STATUS_DROPPED },
