@@ -221,7 +221,7 @@ class Piece80Test {
         val res = BotModelAllowlist.resolve(shared, oldBot)
         assertEquals(shared, res.endpoints)
         val db = File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("private const val VERSION = 33"))
+        assertTrue(db.contains("private const val VERSION = 34"))
         assertTrue(db.contains("oldVersion in 4 until 33"))
         assertTrue(db.contains("allowed_models TEXT NOT NULL DEFAULT ''"))
         assertTrue(db.contains("allowed_providers TEXT NOT NULL DEFAULT ''"))
@@ -237,8 +237,8 @@ class Piece80Test {
         val notes = File("src/main/java/com/corbin/pocketagent/ReleaseNotes.kt").readText()
         assertTrue(notes.contains("\"1.76.0\""))
         val gradle = File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: File("app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 101"))
-        assertTrue(gradle.contains("versionName = \"1.76.0\""))
+        assertTrue(gradle.contains("versionCode = 102"))
+        assertTrue(gradle.contains("versionName = \"1.77.0\""))
     }
 
     @Test

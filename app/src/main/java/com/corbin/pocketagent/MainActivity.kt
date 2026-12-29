@@ -131,6 +131,13 @@ class MainActivity : AppCompatActivity() {
     private var leftAtMs = 0L
 
     private val store = SessionStore()
+    private val draftSender: DraftCardSender by lazy {
+        val mockBase = BuildConfig.MOCK_BASE_URL.trim()
+        DraftCardSender(
+            mockSender = if (mockBase.isNotBlank()) { card -> MockDraftSender(mockBase).send(card) } else null
+        )
+    }
+    private val draftSendingIds = java.util.Collections.synchronizedSet(HashSet<String>())
     private val client = ModelClient()
     private lateinit var db: MemoryDb
     private lateinit var memory: MemoryService
@@ -558,6 +565,42 @@ class MainActivity : AppCompatActivity() {
         adapter.onApprovalDecide = { id, approve -> decideApproval(id, approve) }
         adapter.onApprovalAlways = { id -> decideApproval(id, true, always = true) }
         adapter.onOpenHandoff = { botId -> openHandoffChat(botId) }
+        adapter.onDraftEdit = { id, body ->
+            findDraftCard(id)?.let { card ->
+                persistDraftUpdate(DraftCards.edit(card, body, System.currentTimeMillis()))
+            }
+        }
+        adapter.onDraftDiscard = { id ->
+            findDraftCard(id)?.let { card ->
+                persistDraftUpdate(DraftCards.discard(card, System.currentTimeMillis()))
+            }
+        }
+        adapter.onDraftSend = { id ->
+            val card = findDraftCard(id)
+            val canSend = card != null && card.kind != DraftCards.KIND_SECRET &&
+                (card.status == DraftCards.STATUS_DRAFT || card.status == DraftCards.STATUS_ERROR) &&
+                draftSendingIds.add(id)
+            if (canSend && card != null) {
+                lifecycleScope.launch {
+                    val updated = withContext(Dispatchers.IO) { draftSender.send(card) }
+                    withContext(Dispatchers.Main) {
+                        draftSendingIds.remove(id)
+                        persistDraftUpdate(updated)
+                    }
+                }
+            }
+        }
+        adapter.onDraftSecret = { id, value ->
+            val card = findDraftCard(id)
+            if (card != null && card.kind == DraftCards.KIND_SECRET &&
+                (card.status == DraftCards.STATUS_DRAFT || card.status == DraftCards.STATUS_ERROR)) {
+                val clean = value
+                lifecycleScope.launch {
+                    val updated = withContext(Dispatchers.IO) { draftSender.saveSecret(card, clean) }
+                    withContext(Dispatchers.Main) { persistDraftUpdate(updated) }
+                }
+            }
+        }
         adapter.onBrowserTakeOver = { browser?.takeOver() }
         adapter.onBrowserDone = { browser?.doneIn() }
         adapter.onBrowserExpand = { openBrowserSheet() }
@@ -2568,6 +2611,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshBackgroundRuns() {
         if (store.mode != Mode.NORMAL || store.isIncognito() || isFinishing || isDestroyed) return
         if (runUiBotId != activeBot.id) { runUiBotId = activeBot.id; runStepIndex.clear() }
+        syncDraftItemsFromDb()
         val list = try { db.runs(30).filter { it.botId == activeBot.id }.sortedBy { it.startedAt } } catch (e: Exception) { return }
         var changed = false
         for (r in list) {
@@ -2611,6 +2655,91 @@ class MainActivity : AppCompatActivity() {
             }
         }
         if (changed) adapter.notifyDataSetChanged()
+        syncDraftItemsFromDb()
+    }
+
+    // ---------- Piece 81: draft card helpers ----------
+
+    private fun mergedChatItems(saved: List<ChatMessage>, cards: List<DraftCard>): List<UiItem> {
+        data class Row(val at: Long, val order: Int, val msg: ChatMessage?, val card: DraftCard?)
+        val rows = ArrayList<Row>()
+        for (m in saved) rows.add(Row(m.at, 0, m, null))
+        for (c in cards) rows.add(Row(c.createdAt, 1, null, c))
+        rows.sortWith(compareBy<Row> { it.at }.thenBy { it.order })
+        val out = mutableListOf<UiItem>()
+        var lastDay = ""
+        for (r in rows) {
+            if (r.at > 0L) {
+                val k = ChatDayRules.key(r.at)
+                if (k != lastDay) {
+                    lastDay = k
+                    out.add(UiItem.Day(ChatDayRules.label(r.at), k))
+                }
+            }
+            val m = r.msg
+            if (m != null) {
+                if (m.role == "user") out.add(UiItem.User(m.content, at = m.at))
+                else out.add(UiItem.Agent(m.content, at = m.at))
+            } else if (r.card != null) out.add(UiItem.Draft(r.card))
+        }
+        return out
+    }
+
+    private fun findDraftCard(id: String): DraftCard? {
+        val item = store.items().firstOrNull { it is UiItem.Draft && it.card.id == id } as? UiItem.Draft
+        return item?.card
+    }
+
+    private fun addOrUpdateDraftItem(card: DraftCard) {
+        val idx = store.items().indexOfFirst { it is UiItem.Draft && it.card.id == card.id }
+        if (idx >= 0) {
+            if ((store.items()[idx] as UiItem.Draft).card != card) {
+                store.items()[idx] = UiItem.Draft(card)
+                adapter.notifyItemChanged(idx)
+            }
+        } else {
+            store.items().add(UiItem.Draft(card))
+            adapter.notifyDataSetChanged()
+            scrollToBottom()
+        }
+    }
+
+    private fun persistDraftUpdate(card: DraftCard) {
+        try { db.saveDraftCard(card); SyncHooks.saved() } catch (e: Exception) { }
+        if (store.mode == Mode.NORMAL && !store.isIncognito()) addOrUpdateDraftItem(card)
+    }
+
+    /** Pulls cards saved by a background run into the open chat. Never sends anything. */
+    private fun syncDraftItemsFromDb() {
+        if (store.mode != Mode.NORMAL || store.isIncognito() || isFinishing || isDestroyed) return
+        val cards = try { db.draftCardsFor(activeBot.id, memory.activeSessionId) } catch (e: Exception) { return }
+        if (cards.isEmpty()) return
+        var changed = false
+        for (c in cards) {
+            val idx = store.items().indexOfFirst { it is UiItem.Draft && it.card.id == c.id }
+            if (idx >= 0) {
+                if ((store.items()[idx] as UiItem.Draft).card != c) {
+                    store.items()[idx] = UiItem.Draft(c)
+                    changed = true
+                }
+            } else {
+                store.items().add(UiItem.Draft(c))
+                changed = true
+            }
+        }
+        if (changed) { adapter.notifyDataSetChanged(); scrollToBottom() }
+    }
+
+    private fun draftSinkFor(botId: Long, sessionId: Long = 0L): (DraftCard) -> Unit = { card ->
+        try {
+            val sid = if (card.sessionId > 0L) card.sessionId else if (sessionId > 0L) sessionId else db.ensureLatestSessionForBot(botId, System.currentTimeMillis())
+            val saved = card.copy(botId = botId, sessionId = sid)
+            db.saveDraftCard(saved)
+            SyncHooks.saved()
+            runOnUiThread {
+                if (store.mode == Mode.NORMAL && !store.isIncognito() && activeBot.id == botId) addOrUpdateDraftItem(saved)
+            }
+        } catch (e: Exception) { }
     }
 
     private fun deliverPendingResults(targetId: Long = -1L) {
@@ -3792,13 +3921,17 @@ class MainActivity : AppCompatActivity() {
         if (!store.isIncognito() && memory.activeSessionId > 0L) { try { db.markSessionRead(memory.activeSessionId) } catch (e: Exception) { } }
         adapter.findQuery = ""
         val saved = memory.recentMessages(40)
-        if (saved.isEmpty()) {
+        val draftCards = if (!store.isIncognito() && store.mode == Mode.NORMAL) {
+            try { db.draftCardsFor(activeBot.id, memory.activeSessionId) } catch (e: Exception) { emptyList() }
+        } else emptyList()
+        if (saved.isEmpty() && draftCards.isEmpty()) {
             val hi = if (activeBot.id == BotRules.ROOK_ID) greeting
             else "Hi Corbin. I'm ${activeBot.name}." + if (activeBot.job.isNotBlank()) " ${activeBot.job}" else ""
             store.items().add(UiItem.Welcome(hi))
         } else {
             for (m in saved) store.history().add(m)
-            store.items().addAll(ChatDayRules.withHeaders(saved))
+            if (draftCards.isEmpty()) store.items().addAll(ChatDayRules.withHeaders(saved))
+            else store.items().addAll(mergedChatItems(saved, draftCards))
         }
         if (!store.isIncognito()) {
             try {
@@ -4639,7 +4772,9 @@ class MainActivity : AppCompatActivity() {
                                 videoStart = { p, sec, src -> runVideoStart(p, sec, src, target.id, target.name) },
                                 libraryAdd = { b, k, t, r, p, at -> db.addLibrary(b, k, t, r, p, at).also { SyncHooks.saved() } },
                                 onSkillUsed = { name -> usedSkills.add(name) },
-                                onBlocked = { line -> permissionBlocked(line) }
+                                onBlocked = { line -> permissionBlocked(line) },
+                                onDraftCard = draftSinkFor(target.id),
+                                draftSessionId = try { db.ensureLatestSessionForBot(target.id, System.currentTimeMillis()) } catch (e: Exception) { 0L }
                             )
                             val targetSystem = BotPrompt.delegated(
                                 target,
@@ -4717,7 +4852,9 @@ class MainActivity : AppCompatActivity() {
                             libraryAdd = { b, k, t, r, p, at -> db.addLibrary(b, k, t, r, p, at).also { SyncHooks.saved() } },
                             onSkillUsed = { name -> usedSkills.add(name) },
                             locationQuery = locationQuery,
-                            onBlocked = { line -> permissionBlocked(line) }
+                            onBlocked = { line -> permissionBlocked(line) },
+                            onDraftCard = draftSinkFor(activeBot.id, memory.activeSessionId),
+                            draftSessionId = memory.activeSessionId
                         )
                         val helperSystem = AgentPrompt.helperPrompt(
                             helperName, brief, depth,
@@ -4827,7 +4964,9 @@ class MainActivity : AppCompatActivity() {
                     locationQuery = locationQuery,
                     onBlocked = { line -> permissionBlocked(line) },
                     userRequest = shownText,
-                    chatKey = "bot-${activeBot.id}-s-${memory.activeSessionId}"
+                    chatKey = "bot-${activeBot.id}-s-${memory.activeSessionId}",
+                    onDraftCard = draftSinkFor(activeBot.id, memory.activeSessionId),
+                    draftSessionId = memory.activeSessionId
                 )
                 val lrwStartedAt = System.currentTimeMillis()
                 // A research or price question always runs as a real three-helper team.

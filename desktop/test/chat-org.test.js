@@ -156,7 +156,7 @@ test('old saves migrate into a named session without losing messages', () => {
     fs.writeFileSync(path.join(t.userData, 'memory.json'), JSON.stringify(raw));
     const mf = new M.MemoryFile(t.userData);
     const db = mf.load();
-    assert.equal(db.schema, 15);
+    assert.equal(db.schema, 16);
     assert.equal(db.sessions.length, 1);
     assert.equal(db.sessions[0].title, 'Find cheap flights to Denver');
     assert.ok(db.messages.every((m) => m.sessionId === db.sessions[0].id));

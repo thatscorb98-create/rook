@@ -534,7 +534,12 @@ class FeaturesV120Test {
         )
     }
 
-    private fun tools(d: Deps, asker: suspend (String) -> String? = { "YES" }, background: Boolean = false) =
+    private fun tools(
+        d: Deps,
+        asker: suspend (String) -> String? = { "YES" },
+        background: Boolean = false,
+        onDraft: ((DraftCard) -> Unit)? = null
+    ) =
         ToolRunner(
             d.memory, d.files,
             asker = asker,
@@ -543,11 +548,13 @@ class FeaturesV120Test {
             contactOps = d.contacts,
             automationOps = d.automation,
             visionOps = d.vision,
-            background = background
+            background = background,
+            onDraftCard = onDraft,
+            draftSessionId = 7L
         )
 
     @Test
-    fun gmailToolsWaitForConfirmationBeforeSending() = runBlocking {
+    fun gmailToolsAndDraftCardsWaitForSendTap() = runBlocking {
         val d = deps()
         val s = tools(d, asker = { "no" }).run(call("gmail_search", """{"query":"from:bank","max":3}"""))
         assertTrue(s.ok)
@@ -555,31 +562,47 @@ class FeaturesV120Test {
         val r = tools(d).run(call("gmail_read", """{"id":"m1"}"""))
         assertTrue(r.ok)
         assertTrue(r.text.contains("Balance is 42"))
-        val noSend = tools(d, asker = { "NO" }).run(call("gmail_send", """{"to":"a@b.com","subject":"Hi","body":"Hello"}"""))
+        val cards = mutableListOf<DraftCard>()
+        val noSend = tools(d, asker = { "NO" }, onDraft = { cards.add(it) }).run(call("gmail_send", """{"to":"a@b.com","subject":"Hi","body":"Hello"}"""))
         assertFalse(noSend.ok)
-        assertTrue(noSend.text.contains("Not sent"))
-        assertTrue(d.gmail.sent.isEmpty())
+        assertTrue(noSend.text.contains("waiting for your tap"))
+        assertTrue("a direct model send must never call Gmail", d.gmail.sent.isEmpty())
+        assertEquals(1, cards.size)
+        assertEquals(DraftCards.KIND_EMAIL, cards[0].kind)
+        assertEquals("a@b.com", cards[0].target)
+        assertEquals("Hello", cards[0].body)
+
+        // A YES in a question is never asked for a direct send now: it always waits as a card.
         var shown = ""
-        val yesSend = tools(d, asker = { q -> shown = q; "yes" }).run(call("gmail_send", """{"to":"a@b.com","subject":"Hi","body":"Hello there"}"""))
-        assertTrue(yesSend.ok)
-        assertTrue(shown.contains("To: a@b.com"))
-        assertTrue(shown.contains("Hello there"))
-        assertEquals(listOf("a@b.com|Hi|Hello there"), d.gmail.sent)
+        val yesSend = tools(d, asker = { q -> shown = q; "yes" }, onDraft = { cards.add(it) }).run(call("gmail_send", """{"to":"a@b.com","subject":"Hi","body":"Hello there"}"""))
+        assertFalse(yesSend.ok)
+        assertTrue(yesSend.text.contains("waiting for your tap"))
+        assertEquals("", shown)
+        assertEquals(2, cards.size)
+        assertEquals("Hello there", cards[1].body)
+        assertTrue(d.gmail.sent.isEmpty())
+
         val bad = tools(d).run(call("gmail_send", """{"to":"nope","subject":"Hi","body":"x"}"""))
         assertFalse(bad.ok)
-        val draft = tools(d).run(call("gmail_draft", """{"to":"a@b.com","subject":"Hi","body":"Body"}"""))
-        assertTrue(draft.ok)
-        assertTrue(draft.text.contains("not sent"))
-        assertTrue(d.gmail.sent.size == 1)
+        val draft = tools(d, onDraft = { cards.add(it) }).run(call("gmail_draft", """{"to":"a@b.com","subject":"Hi","body":"Body"}"""))
+        assertFalse(draft.ok)
+        assertTrue(draft.text.contains("waiting for your tap"))
+        assertEquals(3, cards.size)
+        assertTrue(d.gmail.sent.isEmpty())
     }
 
     @Test
-    fun calendarToolsCreateAndUpdatePhoneEvent() = runBlocking {
+    fun calendarToolsWaitAsDraftCardAndKeepListsAndDeletes() = runBlocking {
         val d = deps()
-        val ok = tools(d).run(call("calendar_create", """{"title":"Dentist","start":"2026-12-25 09:00","end":"2026-12-25 10:00","location":"Clinic"}"""))
-        assertTrue(ok.ok)
-        assertEquals(listOf("Dentist"), d.calendar.created)
-        assertTrue(ok.text.contains("Created phone calendar event"))
+        val cards = mutableListOf<DraftCard>()
+        val ok = tools(d, onDraft = { cards.add(it) }).run(call("calendar_create", """{"title":"Dentist","start":"2026-12-25 09:00","end":"2026-12-25 10:00","location":"Clinic"}"""))
+        assertFalse(ok.ok)
+        assertTrue(ok.text.contains("waiting for your tap"))
+        assertTrue("a direct calendar create must not create an event", d.calendar.created.isEmpty())
+        assertEquals(1, cards.size)
+        assertEquals(DraftCards.KIND_CALENDAR, cards[0].kind)
+        assertEquals("Dentist", cards[0].subject)
+        assertEquals("2026-12-25 09:00 to 2026-12-25 10:00", cards[0].target)
         val bad = tools(d).run(call("calendar_create", """{"title":"Dentist","start":"later","end":"2026-12-25 10:00"}"""))
         assertFalse(bad.ok)
         val backwards = tools(d).run(call("calendar_create", """{"title":"X","start":"2026-12-25 11:00","end":"2026-12-25 10:00"}"""))

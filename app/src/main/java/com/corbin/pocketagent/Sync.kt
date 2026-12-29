@@ -39,7 +39,7 @@ object SyncRules {
     const val FALLBACK_KEY = "rook-sync-key-v1-4f8a2c91d7b35e60" // used when the build secret is absent
 
     /** One file per kind, in this order. */
-    val KINDS = listOf("chats", "messages", "memory", "bots", "skills", "tasks", "files", "library", "rules", "groups")
+    val KINDS = listOf("chats", "messages", "memory", "bots", "skills", "tasks", "files", "library", "rules", "groups", "drafts")
     /** Reserved check-in settings record shares the groups kind with group definitions. */
     const val CHECKIN_RECORD_ID = "settings-checkin"
     fun isCheckinRecord(id: String): Boolean = id == CHECKIN_RECORD_ID
@@ -701,6 +701,18 @@ class SyncDbMirror(
                     }
                     sweep(records, kind, ids, present, now)
                 }
+                "drafts" -> {
+                    val cards = db.allDraftCards()
+                    val present = HashSet<String>()
+                    for (card in cards) {
+                        val localId = card.id
+                        present.add(localId)
+                        val recId = ids.recordFor(kind, localId) ?: SyncRules.recordId(deviceId, kind, localId).also { ids.set(kind, localId, it) }
+                        val data = DraftCards.toJson(card.copy(id = localId))
+                        upsert(records, kind, recId, data, card.updatedAt.coerceAtLeast(1L), now)
+                    }
+                    sweep(records, kind, ids, present, now)
+                }
                 "chats" -> {
                     // One chat record per bot: its newest user message is the title.
                     val bots = db.syncBotRows()
@@ -726,6 +738,21 @@ class SyncDbMirror(
     fun apply(kind: String, rec: SyncRecord, ids: SyncIds) {
         val d = rec.data
         when (kind) {
+            "drafts" -> {
+                val localId = ids.localFor(kind, rec.id)
+                val cardId = d.optString("id").trim().ifBlank { localId ?: rec.id }
+                val local = db.draftCard(cardId)
+                if (rec.deleted) {
+                    if (local != null && rec.updatedAt >= local.updatedAt) db.deleteDraftCard(cardId)
+                    return
+                }
+                val incoming = DraftCards.fromJson(d).copy(id = cardId)
+                if (incoming.kind.isBlank()) return
+                // Newest change wins. An older remote card never overwrites a newer local card.
+                if (local != null && local.updatedAt >= incoming.updatedAt) return
+                db.saveDraftCard(incoming)
+                ids.set(kind, cardId, rec.id)
+            }
             "memory" -> {
                 val localId = ids.localFor(kind, rec.id)
                 if (rec.deleted) {

@@ -32,6 +32,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         createTeamsTables(db)
         createFollowUpTables(db)
         createConnectorAccountsTable(db)
+        createDraftCardsTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -153,6 +154,8 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         if (oldVersion in 4 until 31) {
             db.execSQL("ALTER TABLE bots ADD COLUMN always_allow TEXT NOT NULL DEFAULT ''")
         }
+        // Piece 81: draft cards stored with the chat. New table only; old tables stay.
+        if (oldVersion < 34) createDraftCardsTable(db)
         // Piece 79: per-connector account lists. Old single-account fields stay where they are.
         if (oldVersion < 32) createConnectorAccountsTable(db)
         // Piece 80: per-bot model and provider allowlists. Empty means the global list and every provider.
@@ -190,6 +193,11 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
 
     private fun createConnectorAccountsTable(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS connector_accounts (connector TEXT PRIMARY KEY, accounts TEXT NOT NULL DEFAULT '[]', updated_at INTEGER NOT NULL DEFAULT 0)")
+    }
+
+    /** Piece 81: chat draft, sent, discarded and secret cards. No secret value is ever stored here. */
+    private fun createDraftCardsTable(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS draft_cards (id TEXT PRIMARY KEY, bot_id INTEGER NOT NULL DEFAULT 1, session_id INTEGER NOT NULL DEFAULT 0, kind TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft', target TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', action_json TEXT NOT NULL DEFAULT '{}', receipt TEXT NOT NULL DEFAULT '', hint TEXT NOT NULL DEFAULT '', raw TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
     }
 
     private fun createTeamsTables(db: SQLiteDatabase) {
@@ -564,6 +572,7 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
     override fun deleteSession(id: Long) {
         // Delete the chat and its messages only. Bot memory (facts, tasks, skills) stays.
         writableDatabase.delete("bot_messages", "session_id = ?", arrayOf(id.toString()))
+        try { writableDatabase.delete("draft_cards", "session_id = ?", arrayOf(id.toString())) } catch (e: Exception) { }
         writableDatabase.delete("chat_sessions", "id = ?", arrayOf(id.toString()))
     }
 
@@ -2196,8 +2205,72 @@ class MemoryDb(context: Context) : SQLiteOpenHelper(context.applicationContext, 
         return out
     }
 
+    // ---------- Piece 81: draft cards ----------
+
+    private val draftCols = arrayOf("id", "bot_id", "session_id", "kind", "status", "target", "subject", "body", "action_json", "receipt", "hint", "raw", "created_at", "updated_at")
+
+    private fun readDraftCard(c: Cursor): DraftCard = DraftCard(
+        id = c.getString(0), botId = c.getLong(1), sessionId = c.getLong(2),
+        kind = c.getString(3), status = c.getString(4), target = c.getString(5),
+        subject = c.getString(6), body = c.getString(7), actionJson = c.getString(8),
+        receipt = c.getString(9), hint = c.getString(10), raw = c.getString(11),
+        createdAt = c.getLong(12), updatedAt = c.getLong(13)
+    )
+
+    fun saveDraftCard(card: DraftCard) {
+        val v = ContentValues().apply {
+            put("id", card.id); put("bot_id", card.botId); put("session_id", card.sessionId)
+            put("kind", card.kind); put("status", card.status); put("target", card.target)
+            put("subject", card.subject); put("body", card.body); put("action_json", card.actionJson)
+            put("receipt", card.receipt); put("hint", card.hint); put("raw", card.raw)
+            put("created_at", card.createdAt); put("updated_at", card.updatedAt)
+        }
+        writableDatabase.insertWithOnConflict("draft_cards", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun draftCard(id: String): DraftCard? {
+        readableDatabase.query("draft_cards", draftCols, "id = ?", arrayOf(id), null, null, null, "1").use { c ->
+            return if (c.moveToFirst()) readDraftCard(c) else null
+        }
+    }
+
+    fun draftCardsFor(botId: Long, sessionId: Long): List<DraftCard> {
+        val out = mutableListOf<DraftCard>()
+        val where = if (sessionId > 0L) "bot_id = ? AND session_id = ?" else "bot_id = ?"
+        val args = if (sessionId > 0L) arrayOf(botId.toString(), sessionId.toString()) else arrayOf(botId.toString())
+        readableDatabase.query("draft_cards", draftCols, where, args, null, null, "created_at ASC, id ASC").use { c ->
+            while (c.moveToNext()) out.add(readDraftCard(c))
+        }
+        return out
+    }
+
+    fun allDraftCards(): List<DraftCard> {
+        val out = mutableListOf<DraftCard>()
+        readableDatabase.query("draft_cards", draftCols, null, null, null, null, "created_at ASC, id ASC").use { c ->
+            while (c.moveToNext()) out.add(readDraftCard(c))
+        }
+        return out
+    }
+
+    fun deleteDraftCard(id: String) {
+        writableDatabase.delete("draft_cards", "id = ?", arrayOf(id))
+    }
+
+    fun latestSessionIdForBot(botId: Long): Long {
+        readableDatabase.rawQuery("SELECT id FROM chat_sessions WHERE bot_id = ? ORDER BY updated_at DESC, id DESC LIMIT 1", arrayOf(botId.toString())).use { c ->
+            if (c.moveToFirst()) return c.getLong(0)
+        }
+        return 0L
+    }
+
+    fun ensureLatestSessionForBot(botId: Long, now: Long): Long {
+        val existing = latestSessionIdForBot(botId)
+        if (existing > 0L) return existing
+        return createSession(botId, "New chat", now)
+    }
+
     companion object {
         private const val NAME = "fixer_memory.db"
-        private const val VERSION = 33
+        private const val VERSION = 34
     }
 }

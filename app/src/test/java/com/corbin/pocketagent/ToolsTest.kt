@@ -24,8 +24,9 @@ class ToolsTest {
         asker: suspend (String) -> String? = { "swordfish" },
         notifier: suspend (String, String) -> String = { _, _ -> "Notification posted on the Fixer channel." },
         sharer: suspend (File) -> String = { f -> "Share sheet opened for ${f.name}." },
-        picker: suspend () -> Attachment? = { null }
-    ) = ToolRunner(memory, files, asker = asker, notifier = notifier, sharer = sharer, picker = picker)
+        picker: suspend () -> Attachment? = { null },
+        onDraft: ((DraftCard) -> Unit)? = null
+    ) = ToolRunner(memory, files, asker = asker, notifier = notifier, sharer = sharer, picker = picker, onDraftCard = onDraft)
 
     @Test
     fun writeListAndShareInNormalMode() = runBlocking {
@@ -130,12 +131,23 @@ class ToolsTest {
         val memory = MemoryService(InMemoryBackend())
         val files = FileStore(File(tempDir(), "docs"), File(tempDir(), "tmp")) { false }
         val tools = runner(memory, files, asker = { question ->
-            assertEquals("What is your password?", question)
-            "swordfish"
+            assertEquals("What is your favourite colour?", question)
+            "blue"
         })
-        val r = tools.run(call("ask", """{"text":"What is your password?"}"""))
+        val r = tools.run(call("ask", """{"text":"What is your favourite colour?"}"""))
         assertTrue(r.ok)
-        assertEquals("Corbin answered: swordfish", r.text)
+        assertEquals("Corbin answered: blue", r.text)
+        // Piece 81: a password question is a locked secret card, never a plain chat answer.
+        val cards = mutableListOf<DraftCard>()
+        var asked = false
+        val secretTools = runner(memory, files, asker = { asked = true; "swordfish" }, onDraft = { cards.add(it) })
+        val p = secretTools.run(call("ask", """{"text":"What is your password?"}"""))
+        assertFalse(p.ok)
+        assertEquals(DraftCards.SECRET_WAITING_LINE, p.text)
+        assertFalse("a password question must not use the plain ask box", asked)
+        assertEquals(1, cards.size)
+        assertEquals(DraftCards.KIND_SECRET, cards[0].kind)
+        assertFalse(p.text.contains("swordfish"))
     }
 
     @Test

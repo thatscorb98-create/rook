@@ -13,7 +13,9 @@ const Bookings = require('./bookings');
 const ChatOrg = require('./chat-org');
 const { AlwaysAllowRules } = require('./always-allow');
 const ConnectorAccounts = require('./connector-accounts');
+const Drafts = require('./drafts');
 
+// Schema 16 (piece 81): adds draftCards (draft cards for email, Slack, calendar and secrets).
 // Schema 15 (piece 80): adds per-bot model and provider allowlists (blank means the global list).
 // Schema 14 (piece 79): adds per-connector account lists and defaults (metadata only; tokens stay in connections.json).
 // Schema 13 (piece 78): adds per-bot alwaysAllow rules for harmless step kinds.
@@ -25,7 +27,7 @@ const ConnectorAccounts = require('./connector-accounts');
 // Schema 7 (piece 68): adds myDetails, bookings and payments (no card secrets ever stored here).
 // Schema 6 (piece 67): adds the vault audit/offer table so memory.json carries the Vault schema.
 // Schema 5 (piece 62): adds runQueue with per-run state (id, bot, prompt, startedAt, step, lastNote, status).
-const SCHEMA_VERSION = 15;
+const SCHEMA_VERSION = 16;
 const ROOK_ID = 1;
 const ROOK_BOT = { id: ROOK_ID, name: 'Rook', job: 'Primary bot. Runs chat, memory, files and tools.', color: 'blue', archived: false, model: '', denyApps: '', denyVault: '', denyTools: '', instructions: '', paused: false, autoReview: 'off', followUpAutoSend: false, peerOpen: true, alwaysAllow: '', allowedModels: '', allowedProviders: '', section: '', pinned: false, hidden: false, order: 0 };
 
@@ -36,6 +38,7 @@ function emptyStore(now = Date.now()) {
     facts: [],
     tasks: [],
     messages: [],
+    draftCards: [],
     sessions: [],
     botSections: [...ChatOrg.DEFAULT_SECTIONS],
     notes: [],
@@ -96,6 +99,7 @@ function normalize(store, now = Date.now()) {
     facts: Array.isArray(out.facts) ? out.facts : [],
     tasks: Array.isArray(out.tasks) ? out.tasks : [],
     messages: Array.isArray(out.messages) ? out.messages.map((m) => ({ ...(m || {}), sessionId: Number(m && m.sessionId) || 0 })) : [],
+    draftCards: Array.isArray(out.draftCards) ? out.draftCards.map((c) => Drafts.normalizeCard(c, now)).filter(Boolean) : [],
     sessions: Array.isArray(out.sessions) ? out.sessions.map((s) => ({
       id: Number(s && s.id) || 0,
       botId: Number(s && s.botId) || ROOK_ID,
@@ -523,8 +527,74 @@ class MemoryService {
     if (!s) return { ok: false, error: 'That chat is gone.' };
     db.sessions = db.sessions.filter((x) => Number(x.id) !== Number(id));
     db.messages = db.messages.filter((m) => Number(m.sessionId) !== Number(id));
+    if (Array.isArray(db.draftCards)) db.draftCards = db.draftCards.filter((c) => Number(c.sessionId) !== Number(id));
     this.store.save();
     return { ok: true, botId: Number(s.botId) || ROOK_ID, memoryKept: true };
+  }
+
+  // ---- Piece 81: draft cards stored with the chat. Abliterated reads and writes none. ----
+  draftCards(sessionId = null, botId = null) {
+    if (this.isIncognito()) return [];
+    const bid = botId == null ? this.botId : Number(botId);
+    const sid = sessionId == null ? Number(this.activeSessionId()) : Number(sessionId);
+    return (Array.isArray(this.db().draftCards) ? this.db().draftCards : [])
+      .map((c) => Drafts.normalizeCard(c))
+      .filter((c) => c && (!bid || Number(c.botId) === Number(bid)) && (!sid || Number(c.sessionId) === Number(sid)))
+      .sort((a, b) => (a.createdAt - b.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  }
+
+  draftCard(id) {
+    if (this.isIncognito()) return null;
+    const want = String(id == null ? '' : id);
+    if (!want) return null;
+    return (Array.isArray(this.db().draftCards) ? this.db().draftCards : []).map((c) => Drafts.normalizeCard(c)).find((c) => c && c.id === want) || null;
+  }
+
+  /** Saves a card, new or updated. Newest updatedAt wins when an older copy arrives. */
+  saveDraftCard(card0, { force = false } = {}) {
+    const card = Drafts.normalizeCard(card0, this.clock());
+    if (!card) return null;
+    if (this.isIncognito()) return card;
+    const db = this.db();
+    if (!Array.isArray(db.draftCards)) db.draftCards = [];
+    let sid = Number(card.sessionId) || 0;
+    if (!sid) {
+      let s = Number(this.activeSessionId()) ? this.session(Number(this.activeSessionId())) : null;
+      if (!s) s = this.ensureSession(card.botId || this.botId, 'New chat');
+      sid = s ? Number(s.id) : 0;
+    }
+    card.sessionId = sid;
+    const idx = db.draftCards.findIndex((c) => String(c && c.id) === String(card.id));
+    if (idx < 0) {
+      db.draftCards.push(card);
+    } else {
+      const cur = Drafts.normalizeCard(db.draftCards[idx]);
+      if (!force && cur && cur.updatedAt > card.updatedAt) return cur;
+      db.draftCards[idx] = card;
+    }
+    const sess = this.session(sid);
+    if (sess) sess.updatedAt = Math.max(Number(sess.updatedAt) || 0, Number(card.updatedAt) || 0);
+    this.store.save();
+    return card;
+  }
+
+  updateDraftCard(id, patch = {}, { force = false } = {}) {
+    const cur = this.draftCard(id);
+    if (!cur) return null;
+    const at = this.clock();
+    const next = Drafts.normalizeCard({ ...cur, ...(patch || {}), id: cur.id, createdAt: cur.createdAt, updatedAt: Number(patch && patch.updatedAt) || at }, at);
+    return this.saveDraftCard(next, { force });
+  }
+
+  deleteDraftCard(id) {
+    if (this.isIncognito()) return false;
+    const db = this.db();
+    if (!Array.isArray(db.draftCards)) return false;
+    const n = db.draftCards.length;
+    db.draftCards = db.draftCards.filter((c) => String(c && c.id) !== String(id));
+    if (db.draftCards.length === n) return false;
+    this.store.save();
+    return true;
   }
 
   messagesForSession(id, limit = 200) {

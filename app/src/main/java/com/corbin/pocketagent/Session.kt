@@ -49,6 +49,8 @@ sealed class UiItem {
         val status: String
     ) : UiItem()
     data class ClockCard(val text: String) : UiItem()
+    /** Piece 81: an outbound draft or secret card. It never sends itself. */
+    data class Draft(val card: DraftCard) : UiItem()
     data class Day(val label: String, val key: String) : UiItem()
     data object Typing : UiItem()
 }

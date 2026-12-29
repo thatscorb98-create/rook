@@ -13,7 +13,8 @@ class Piece43Test {
     private val bots = listOf(rook, scout, ledger)
 
     @Test fun syncGroupsKindAndReservedCheckinRecord() {
-        assertEquals("groups", SyncRules.KINDS.last())
+        assertTrue(SyncRules.KINDS.contains("groups"))
+        assertEquals("drafts", SyncRules.KINDS.last())
         assertEquals("settings-checkin", SyncRules.CHECKIN_RECORD_ID)
         assertTrue(SyncRules.isCheckinRecord(SyncRules.CHECKIN_RECORD_ID))
         assertFalse(SyncRules.isCheckinRecord("AB12-groups-7"))

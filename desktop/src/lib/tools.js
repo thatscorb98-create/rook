@@ -15,13 +15,14 @@ const Permissions = require('./bot-permissions');
 const Consent = require('./consent');
 const WebActions = require('./web-actions');
 const Vault = require('./vault');
+const Drafts = require('./drafts');
 const Bookings = require('./bookings');
 const Connections = require('./connections');
 const BotPeer = require('./bot-peer');
 const ConnectorAccounts = require('./connector-accounts');
 
 const TOOL_NAMES = ['open_url', 'read_page', 'describe_screen', 'click', 'type_into', 'select_option', 'toggle_checkbox', 'scroll', 'wait_for', 'go_back', 'screenshot', 'remember', 'recall', 'list_files', 'read_file', 'write_file', 'make_file', 'make_image', 'open_file', 'make_video', 'delegate_to_bot', 'join_delegations', 'peer_bot', 'set_timer', 'list_timers', 'cancel_timer', 'set_alarm', 'list_alarms', 'cancel_alarm', ...LrwTools.LRW_TOOL_NAMES];
-const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL, Permissions.VAULT_USE_TOOL, Bookings.BookingRules.BOOKING_TOOL, Bookings.BookingRules.PAYMENT_TOOL, ...Connections.TOOL_NAMES])];
+const ALL_TOOL_NAMES = [...new Set([...TOOL_NAMES, Drafts.SECRET_TOOL, 'spawn_agent', 'send_message', 'read_inbox', 'save_result', 'plan_run', 'final_answer', Permissions.VAULT_TOOL, Permissions.VAULT_USE_TOOL, Bookings.BookingRules.BOOKING_TOOL, Bookings.BookingRules.PAYMENT_TOOL, ...Connections.TOOL_NAMES])];
 
 const IMAGE_EDIT_SYSTEM =
   'You prepare one clean text-to-image prompt for the free image generator. ' +
@@ -139,7 +140,7 @@ async function rewriteEditPrompt(instruction, sourceBytes, mime, { keys = null, 
 }
 
 class ToolRunner {
-  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, videoStart = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, connections = null, vault = null, payment = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null, peer = null, userRequest = '', chatKey = 'chat', accountMemory = null }) {
+  constructor({ memory, files, readers, fetchImpl = fetch, networkTimeoutMs = null, imageBytes = null, imageEditBytes = null, videoStart = null, onFileMade = null, libraryAdd = null, openFile = null, openDemo = null, docsDir = null, tempDir = null, delegation = null, team = null, agentName = 'main', depth = 0, keys = null, timers = null, alarms = null, lrw = null, approve = null, ownEmail = null, connections = null, vault = null, payment = null, onBlocked = null, autoFollowUp = null, web = null, hasVision = null, peer = null, userRequest = '', chatKey = 'chat', accountMemory = null, onDraftCard = null, draftBotId = 0, draftSessionId = 0 }) {
     this.memory = memory;
     this.files = files;
     this.readers = readers;
@@ -168,6 +169,9 @@ class ToolRunner {
     this.userRequest = String(userRequest || '');
     this.chatKey = String(chatKey || 'chat');
     this.accountMemory = accountMemory;
+    this.onDraftCard = typeof onDraftCard === 'function' ? onDraftCard : null;
+    this.draftBotId = Number(draftBotId) || 0;
+    this.draftSessionId = Number(draftSessionId) || 0;
     this.approve = approve;
     this.openDemo = openDemo;
     this.vault = vault;
@@ -477,6 +481,28 @@ class ToolRunner {
       const bot = this.memory && typeof this.memory.permissionBot === 'function' ? this.memory.permissionBot() : null;
       const blocked = Permissions.blockedLine(bot, name);
       if (blocked) return this.blocked(blocked);
+      // Piece 81: outbound email, Slack and calendar calls become waiting draft cards.
+      // A secret request becomes a locked card. Neither sends, asks approval or auto-confirms.
+      const asksSecret = name === 'ask' && Drafts.isSecretQuestion(a.text || a.question || a.body);
+      if (Drafts.isOutboundTool(name) || Drafts.isSecretTool(name) || asksSecret) {
+        const incognito = !!(this.memory && typeof this.memory.isIncognito === 'function' && this.memory.isIncognito());
+        if (incognito) {
+          return { text: (Drafts.isSecretTool(name) || asksSecret) ? 'Abliterated mode: secrets are off here. Nothing was saved.' : 'Abliterated mode: drafts are off here. Nothing was sent or saved.', ok: false };
+        }
+        const ctx = {
+          botId: this.draftBotId || Number(bot && bot.id) || Number(this.memory && this.memory.botId) || 1,
+          sessionId: this.draftSessionId || Number(this.chatKey) || 0,
+          raw: JSON.stringify({ tool: name, args: Drafts.scrub(a) }),
+        };
+        const built = Drafts.cardFromTool(name, a, ctx);
+        if (built) {
+          let saved = built;
+          if (this.onDraftCard) {
+            try { const r = await this.onDraftCard(built); if (r) saved = r; } catch (e) { /* keep built card */ }
+          }
+          return { text: built.kind === 'secret' ? Drafts.SECRET_WAITING_LINE : Drafts.WAITING_LINE, ok: false, draftCard: saved };
+        }
+      }
       if (typeof this.preApproval === 'function') {
         const pre = await this.preApproval(name, a);
         if (pre && pre.needs) {

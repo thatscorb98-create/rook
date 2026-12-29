@@ -213,6 +213,14 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                 ?: File(applicationContext.filesDir, "documents")
             val files = FileStore(docsDir, File(applicationContext.cacheDir, "incognito_files")) { false }
             val memory = MemoryService(db, incognito = { false }, botId = bot.id)
+            val draftSession = try { db.ensureLatestSessionForBot(bot.id, System.currentTimeMillis()) } catch (e: Exception) { 0L }
+            val draftSink: (DraftCard) -> Unit = { card ->
+                try {
+                    val saved = card.copy(botId = bot.id, sessionId = if (card.sessionId > 0L) card.sessionId else draftSession)
+                    db.saveDraftCard(saved)
+                    SyncHooks.saved()
+                } catch (e: Exception) { }
+            }
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             var team: AgentTeam? = null
             val runHelper: suspend (String, String, Int) -> String = { name, brief, depth ->
@@ -227,7 +235,9 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                     jobs = object : JobOps {
                         override suspend fun schedule(whenText: String, what: String): String =
                             "Error: a background helper cannot schedule another job."
-                    }
+                    },
+                    onDraftCard = draftSink,
+                    draftSessionId = draftSession
                 )
                 val helperHistory = listOf(ChatMessage("user", brief))
                 val helperOut = Agent(ModelClient()).run(
@@ -282,7 +292,9 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                 },
                 onSkillUsed = { name -> usedSkills.add(name) },
                 userRequest = run.prompt,
-                chatKey = "bot-${bot.id}"
+                chatKey = "bot-${bot.id}",
+                onDraftCard = draftSink,
+                draftSessionId = draftSession
             )
             val prior = memory.recentMessages(20).filter { it.role == "user" || it.role == "assistant" }.toMutableList()
             if (prior.none { it.role == "user" && it.content.trim() == run.prompt.trim() }) {

@@ -192,7 +192,7 @@ test('Stripe payment link and refund wait for the approval card and never call b
   e.t.cleanup();
 });
 
-test('AgentMail reads only own inbox, drafts without sending, and send waits for approval with full text', async () => {
+test('AgentMail reads only own inbox, drafts without sending, and a direct send becomes a draft card with full text', async () => {
   let answer = false;
   const fetchImpl = fakeFetch(async (url, opts) => {
     if (url.endsWith('/v0/inboxes')) return makeRes(200, { inboxes: [{ inbox_id: 'rook@agentmail.to', email: 'rook@agentmail.to', client_id: 'rook-own-inbox-v1' }] });
@@ -211,19 +211,17 @@ test('AgentMail reads only own inbox, drafts without sending, and send waits for
   assert.equal(draft.ok, true);
   assert.match(draft.text, /Nothing was sent/);
   assert.equal(fetchImpl.calls.some((c) => c.url.endsWith('/messages/send')), false);
-  answer = false;
+  // Piece 81: a direct mail_send from the model is held as a draft card and never sends or asks approval.
   const before = fetchImpl.calls.length;
-  const no = await e.runner.run({ name: 'mail_send', args: { to: 'owner@shop.com', subject: 'A simple website for Real Shop', text: 'Hello there, full text.' } });
-  assert.equal(no.ok, false);
+  const card = await e.runner.run({ name: 'mail_send', args: { to: 'owner@shop.com', subject: 'A simple website for Real Shop', text: 'Hello there, full text.' } });
+  assert.equal(card.ok, false);
   assert.equal(fetchImpl.calls.length, before);
-  assert.equal(seen.length, 1);
-  assert.match(seen[0].detail, /To: owner@shop\.com/);
-  assert.match(seen[0].detail, /Subject: A simple website for Real Shop/);
-  assert.match(seen[0].detail, /Hello there, full text\./);
-  answer = true;
-  const yes = await e.runner.run({ name: 'mail_send', args: { to: 'owner@shop.com', subject: 'A simple website for Real Shop', text: 'Hello there, full text.' } });
-  assert.equal(yes.ok, true);
-  assert.match(yes.text, /Email sent to owner@shop\.com/);
+  assert.equal(seen.length, 0);
+  assert.match(card.text, /Draft card is waiting for your tap/);
+  assert.equal(card.draftCard.kind, 'email');
+  assert.equal(card.draftCard.target, 'owner@shop.com');
+  assert.equal(card.draftCard.subject, 'A simple website for Real Shop');
+  assert.equal(card.draftCard.body, 'Hello there, full text.');
   e.t.cleanup();
 });
 

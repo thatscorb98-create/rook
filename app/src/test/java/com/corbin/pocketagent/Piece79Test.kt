@@ -247,7 +247,7 @@ class Piece79Test {
         assertEquals("thatscorb98-create", ConnectorAccounts.accountsFor(migrated, "github")[0].label)
         assertEquals("thatscorb98@gmail.com", legacy["gmail"]!!.getString("address"))
         val db = java.io.File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("private const val VERSION = 33"))
+        assertTrue(db.contains("private const val VERSION = 34"))
         assertTrue(db.contains("connector_accounts"))
         assertTrue(db.contains("oldVersion < 32"))
         assertTrue(db.contains("oldVersion in 4 until 31"))
@@ -259,8 +259,8 @@ class Piece79Test {
         assertTrue(google.contains("accessTokenFor"))
         assertTrue(google.contains("disconnectAccount"))
         val gradle = java.io.File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: java.io.File("app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 101"))
-        assertTrue(gradle.contains("versionName = \"1.76.0\""))
+        assertTrue(gradle.contains("versionCode = 102"))
+        assertTrue(gradle.contains("versionName = \"1.77.0\""))
         // Cap is 8 accounts per connector.
         var s = ConnectorAccounts.emptyState()
         for (i in 1..8) {

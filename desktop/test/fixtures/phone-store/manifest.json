@@ -12,7 +12,8 @@
     "library": 0,
     "rules": 2,
     "providers": 1,
-    "groups": 3
+    "groups": 3,
+    "drafts": 0
   },
   "deletedIds": [
     "d14c2b5237a-memory-1"

@@ -370,6 +370,17 @@ class FeaturesV160Test {
         override suspend fun draft(to: String, subject: String, body: String) = ""
     }
 
+    private class SmallContacts : ContactOps {
+        val sent = mutableListOf<String>()
+        override fun search(query: String) = ""
+        override fun sendSms(number: String, message: String): String {
+            sent.add("$number|$message")
+            return "Sent the SMS to $number."
+        }
+        override fun openSmsDraft(number: String, message: String) = ""
+        override fun shareText(text: String) = "Shared"
+    }
+
     private class SmallAutomation : AutomationToolOps {
         var deleted = 0L
         override fun create(title: String, kind: String, source: String, instruction: String, intervalMinutes: Long) = "Created task #1."
@@ -397,36 +408,52 @@ class FeaturesV160Test {
         val memory = MemoryService(InMemoryBackend(), incognito = { false })
         val files = FileStore(docs, tmp) { false }
         val gmail = SmallGmail()
+        val contacts = SmallContacts()
         val auto = SmallAutomation()
         val store = FakeApprovalStore()
-        val tools = ToolRunner(memory, files, gmailOps = gmail, automationOps = auto)
+        val drafts = mutableListOf<DraftCard>()
+        val tools = ToolRunner(
+            memory, files, gmailOps = gmail, contactOps = contacts, automationOps = auto,
+            onDraftCard = { drafts.add(it) }, draftSessionId = 7L
+        )
 
-        // Deny: no send, no delete.
+        // Piece 81: email never sends from a direct model call and never opens an approval card.
         ApprovalBridge.gate = ApprovalGate(store, { false }, { 100L }) { _, _ -> false }
-        val deniedMail = tools.run(call("gmail_send", """{"to":"ada@example.com","subject":"Hi","body":"Hello"}"""))
-        assertFalse(deniedMail.ok)
+        val draftMail = tools.run(call("gmail_send", """{"to":"ada@example.com","subject":"Hi","body":"Hello"}"""))
+        assertFalse(draftMail.ok)
+        assertTrue(draftMail.text.contains("waiting for your tap"))
         assertTrue(gmail.sent.isEmpty())
+        assertEquals(1, drafts.size)
+        assertEquals("ada@example.com", drafts[0].target)
+        assertEquals("Hello", drafts[0].body)
+        assertEquals(0, store.rows.size)
+
+        // Deny: SMS send and delete are stopped by the approval gate.
+        val deniedSms = tools.run(call("send_sms", """{"to":"+15550100","message":"Hello"}"""))
+        assertFalse(deniedSms.ok)
+        assertTrue(contacts.sent.isEmpty())
         val deniedTask = tools.run(call("delete_task", """{"id":4}"""))
         assertFalse(deniedTask.ok)
         assertEquals(0L, auto.deleted)
         assertEquals(2, store.rows.size)
         assertTrue(store.rows.all { it.status == "denied" })
 
-        // Approve: send and delete happen once.
+        // Approve: SMS send and delete happen once through the existing approval gate.
         var cards = 0
         ApprovalBridge.gate = ApprovalGate(store, { false }, { 200L }) { _, _ -> cards++; true }
-        val okMail = tools.run(call("gmail_send", """{"to":"ada@example.com","subject":"Hi","body":"Hello"}"""))
-        assertTrue(okMail.ok)
-        assertEquals(listOf("ada@example.com|Hi|Hello"), gmail.sent)
+        val okSms = tools.run(call("send_sms", """{"to":"+15550100","message":"Hello"}"""))
+        assertTrue(okSms.ok)
+        assertEquals(listOf("+15550100|Hello"), contacts.sent)
         val okTask = tools.run(call("delete_task", """{"id":4}"""))
         assertTrue(okTask.ok)
         assertEquals(4L, auto.deleted)
         assertEquals(2, cards)
         assertEquals("approved", store.rows[2].status)
-        // The card text carries what, where and the exact text.
-        assertEquals("Send email to ada@example.com", ApprovalPayload.action(store.rows[2].payload))
-        assertEquals("Gmail", ApprovalPayload.target(store.rows[2].payload))
-        assertTrue(ApprovalPayload.detail(store.rows[2].payload).contains("Subject: Hi"))
+        // The approval card text carries what, where and the exact text.
+        assertEquals("Send SMS to +15550100", ApprovalPayload.action(store.rows[2].payload))
+        assertEquals("Phone SMS", ApprovalPayload.target(store.rows[2].payload))
+        assertTrue(ApprovalPayload.detail(store.rows[2].payload).contains("Hello"))
+        assertTrue(gmail.sent.isEmpty())
     }
 
     @Test

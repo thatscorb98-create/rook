@@ -2734,6 +2734,7 @@ function renderBotChat(r) {
     for (const m of r.messages) {
       const sep = m.createdAt ? daySepNode(m.createdAt) : null;
       if (sep) box.appendChild(sep);
+      if (m.role === 'draft' && m.card) { addDraftCard(m.card, box); continue; }
       const row = el('div', 'bubble-row ' + (m.role === 'user' ? 'user' : 'agent'));
       const b = el('div', 'bubble ' + (m.role === 'user' ? 'user-bubble' : 'agent-bubble'));
       b.dataset.time = quietTime(m.createdAt);
@@ -2775,6 +2776,183 @@ async function openBotChat(botId, sessionId) {
   if (sc) sc.scrollTop = sc.scrollHeight;
 }
 
+// ---- Piece 81: draft cards in the chat. Send, Edit, Discard only on a real tap. ----
+function draftKindText(kind) {
+  if (kind === 'email') return 'Email';
+  if (kind === 'slack') return 'Slack message';
+  if (kind === 'calendar') return 'Calendar event';
+  if (kind === 'secret') return 'Secret';
+  return 'Draft';
+}
+function draftTargetLabel(kind) {
+  if (kind === 'email') return 'To';
+  if (kind === 'slack') return 'Channel';
+  if (kind === 'calendar') return 'When';
+  return 'Where';
+}
+function draftSubjectLabel(kind) {
+  if (kind === 'calendar') return 'Title';
+  if (kind === 'secret') return 'Name';
+  return 'Subject';
+}
+function draftCardNode(card) {
+  const c = card || {};
+  const status = String(c.status || 'draft');
+  if (status === 'sent' || status === 'saved') {
+    const line = el('div', 'draft-receipt-line', c.receipt || (status === 'saved' ? 'Saved.' : 'Sent.'));
+    line.dataset.draftId = String(c.id || '');
+    line.dataset.draftStatus = status;
+    return line;
+  }
+  const node = el('div', 'draft-card status-' + status + (status === 'discarded' ? ' is-discarded' : ''));
+  node.dataset.draftId = String(c.id || '');
+  node.dataset.draftStatus = status;
+  node.dataset.draftKind = String(c.kind || '');
+  const head = el('div', 'draft-head');
+  head.appendChild(el('span', 'draft-kind', draftKindText(c.kind)));
+  if (status === 'discarded') head.appendChild(el('span', 'draft-state', 'Discarded'));
+  node.appendChild(head);
+
+  const target = el('div', 'draft-row');
+  target.appendChild(el('span', 'draft-field', draftTargetLabel(c.kind)));
+  target.appendChild(el('span', 'draft-target', String(c.target || '')));
+  node.appendChild(target);
+  if (c.subject && String(c.subject).trim()) {
+    const subj = el('div', 'draft-row');
+    subj.appendChild(el('span', 'draft-field', draftSubjectLabel(c.kind)));
+    subj.appendChild(el('span', 'draft-subject', String(c.subject)));
+    node.appendChild(subj);
+  }
+  if (c.body && String(c.body).trim()) {
+    node.appendChild(el('div', 'draft-body', String(c.body)));
+  }
+  if (status === 'discarded') {
+    node.appendChild(el('div', 'draft-receipt', c.receipt || 'Discarded. Nothing was sent.'));
+    return node;
+  }
+  if (status === 'error' && c.receipt) {
+    node.appendChild(el('div', 'draft-error', String(c.receipt)));
+  }
+  let cur = c;
+  const swap = (next) => {
+    cur = next || cur;
+    const fresh = draftCardNode(cur);
+    if (node.parentNode) node.parentNode.replaceChild(fresh, node);
+    const sc = document.querySelector('.view:not(.hidden) .chat-scroll');
+    if (sc) sc.scrollTop = sc.scrollHeight;
+  };
+  if (c.kind === 'secret') {
+    const row = el('div', 'draft-secret-row');
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.className = 'draft-secret-input';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.placeholder = status === 'error' ? 'Enter the secret again' : 'Enter the secret';
+    input.setAttribute('aria-label', 'Secret value');
+    const save = el('button', 'draft-btn primary draft-secret-save', status === 'error' ? 'Retry' : 'Save secret');
+    save.type = 'button';
+    let busySecret = false;
+    save.onclick = async () => {
+      if (busySecret) return;
+      const value = String(input.value || '');
+      input.value = '';
+      if (!value) { toast('Enter the secret first.'); return; }
+      busySecret = true; save.disabled = true;
+      let r;
+      try { r = await window.rook.draftSaveSecret(cur.id, value); } catch (e) { r = { ok: false, error: 'Could not save the secret.' }; }
+      busySecret = false;
+      if (r && r.card) swap(r.card);
+      else { save.disabled = false; toast((r && r.error) || 'Could not save the secret.'); }
+    };
+    row.appendChild(input);
+    row.appendChild(save);
+    node.appendChild(row);
+    const acts = el('div', 'draft-actions');
+    const discard = el('button', 'draft-btn', 'Discard');
+    discard.type = 'button';
+    discard.onclick = async () => {
+      discard.disabled = true;
+      const r = await window.rook.draftDiscard(cur.id);
+      if (r && r.card) swap(r.card); else { discard.disabled = false; toast((r && r.error) || 'Could not discard that card.'); }
+    };
+    acts.appendChild(discard);
+    node.appendChild(acts);
+    return node;
+  }
+  const actions = el('div', 'draft-actions');
+  const send = el('button', 'draft-btn primary draft-send', status === 'error' ? 'Retry' : 'Send');
+  send.type = 'button';
+  const edit = el('button', 'draft-btn draft-edit', 'Edit');
+  edit.type = 'button';
+  const discard = el('button', 'draft-btn draft-discard', 'Discard');
+  discard.type = 'button';
+  let busy = false;
+  const doSend = async () => {
+    if (busy) return;
+    busy = true; send.disabled = true; edit.disabled = true; discard.disabled = true;
+    let r;
+    try { r = await window.rook.draftSend(cur.id); } catch (e) { r = { ok: false, error: 'That could not be sent.' }; }
+    busy = false;
+    if (r && r.card) swap(r.card);
+    else { send.disabled = false; edit.disabled = false; discard.disabled = false; toast((r && r.error) || 'That could not be sent.'); }
+  };
+  send.onclick = doSend;
+  discard.onclick = async () => {
+    if (busy) return;
+    busy = true; send.disabled = true; edit.disabled = true; discard.disabled = true;
+    let r;
+    try { r = await window.rook.draftDiscard(cur.id); } catch (e) { r = { ok: false, error: 'Could not discard that card.' }; }
+    busy = false;
+    if (r && r.card) swap(r.card);
+    else { send.disabled = false; edit.disabled = false; discard.disabled = false; toast((r && r.error) || 'Could not discard that card.'); }
+  };
+  edit.onclick = () => {
+    if (busy) return;
+    const bodyNode = node.querySelector('.draft-body');
+    const ta = document.createElement('textarea');
+    ta.className = 'draft-edit-box';
+    ta.setAttribute('aria-label', 'Edit message body');
+    ta.value = String(cur.body || '');
+    if (bodyNode) bodyNode.replaceWith(ta); else node.insertBefore(ta, actions);
+    actions.innerHTML = '';
+    const save = el('button', 'draft-btn primary draft-save', 'Save');
+    save.type = 'button';
+    const cancel = el('button', 'draft-btn draft-cancel', 'Cancel');
+    cancel.type = 'button';
+    save.onclick = async () => {
+      save.disabled = true; cancel.disabled = true;
+      let r;
+      try { r = await window.rook.draftEdit(cur.id, ta.value); } catch (e) { r = { ok: false, error: 'Could not save that edit.' }; }
+      if (r && r.ok && r.card) swap(r.card);
+      else { save.disabled = false; cancel.disabled = false; toast((r && r.error) || 'Could not save that edit.'); }
+    };
+    cancel.onclick = () => swap(cur);
+    actions.appendChild(save);
+    actions.appendChild(cancel);
+  };
+  actions.appendChild(edit);
+  actions.appendChild(send);
+  actions.appendChild(discard);
+  node.appendChild(actions);
+  return node;
+}
+function addDraftCard(card, target) {
+  const box = typeof target === 'string' ? $(target) : target;
+  if (!box || !card) return null;
+  const old = box.querySelector('[data-draft-id="' + String(card.id).replace(/"/g, '\\"') + '"]');
+  const node = draftCardNode(card);
+  if (old) old.replaceWith(node); else box.appendChild(node);
+  return node;
+}
+function replaceDraftCardInDom(card) {
+  if (!card) return false;
+  const nodes = [...document.querySelectorAll('[data-draft-id]')].filter((n) => String(n.dataset.draftId) === String(card.id));
+  if (!nodes.length) return false;
+  for (const old of nodes) old.replaceWith(draftCardNode(card));
+  return true;
+}
+
 function renderChat(items) {
   if (typeof updateChatHeader === 'function') updateChatHeader();
   $('messages').innerHTML = '';
@@ -2786,6 +2964,7 @@ function renderChat(items) {
   } else {
     items.forEach((m, i) => {
       if (m.at) { const sep = daySepNode(m.at); if (sep) $('messages').appendChild(sep); }
+      if (m.role === 'draft' && m.card) { addDraftCard(m.card, 'messages'); return; }
       if (m.role === 'user') addUserBubble(m.content, null, true, m.at);
       else {
         let job = '';
@@ -3039,6 +3218,19 @@ function handleEvent(ev) {
   } else if (ev.type === 'file') {
     if (live && !live.step) { live.row.remove(); live = null; }
     addFileCard(ev.name, ev.path, ev.bytes);
+  } else if (ev.type === 'draftCard') {
+    if (mode === 'NORMAL' && ev.card) {
+      if (currentView === 'chat' && (ev.botId == null || Number(ev.botId) === 1)) {
+        addDraftCard(ev.card, 'messages');
+        scrollToBottom();
+      } else if (currentView === 'botChat' && botChat && Number(ev.botId) === Number(botChat.bot.id)) {
+        addDraftCard(ev.card, 'botChatMessages');
+        const sc = $('botChatView').querySelector('.chat-scroll');
+        if (sc) sc.scrollTop = sc.scrollHeight;
+      }
+    }
+  } else if (ev.type === 'draftCardUpdate') {
+    replaceDraftCardInDom(ev.card);
   } else if (ev.type === 'chatNotice') {
     if (ev.text) { addAgentBubble(ev.text, false, false); scrollToBottom(); }
   } else if (ev.type === 'final') {

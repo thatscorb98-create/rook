@@ -32,6 +32,19 @@ contextBridge.exposeInMainWorld('rook', {
   chatHide: (id, hidden) => ipcRenderer.invoke('rook:chatHide', { id, hidden: !!hidden }),
   chatDelete: (id) => ipcRenderer.invoke('rook:chatDelete', { id }),
   chatMarkRead: (id) => ipcRenderer.invoke('rook:chatMarkRead', { id }),
+  draftCards: (sessionId, botId) => ipcRenderer.invoke('rook:draftCards', { sessionId, botId }),
+  draftEdit: (id, body) => ipcRenderer.invoke('rook:draftEdit', { id, body }),
+  draftSend: (id) => ipcRenderer.invoke('rook:draftSend', { id }),
+  draftDiscard: (id) => ipcRenderer.invoke('rook:draftDiscard', { id }),
+  draftSaveSecret: (id, value) => ipcRenderer.invoke('rook:draftSaveSecret', { id, value }),
+  draftText: () => {
+    const D = require('../lib/drafts');
+    return {
+      kindLabel: (k) => D.kindLabel(k), WAITING_LINE: D.WAITING_LINE, SECRET_WAITING_LINE: D.SECRET_WAITING_LINE,
+      DISCARD_LINE: D.DISCARD_LINE, SEND_LABEL: D.SEND_LABEL, EDIT_LABEL: D.EDIT_LABEL, DISCARD_LABEL: D.DISCARD_LABEL,
+      SAVE_LABEL: D.SAVE_LABEL, CANCEL_LABEL: D.CANCEL_LABEL, RETRY_LABEL: D.RETRY_LABEL, SECRET_SAVE_LABEL: D.SECRET_SAVE_LABEL,
+    };
+  },
   botOrg: (id, payload) => ipcRenderer.invoke('rook:botOrg', { id, ...(payload || {}) }),
   botMove: (id, dir) => ipcRenderer.invoke('rook:botMove', { id, dir }),
   chatOrgRules: ChatOrg,

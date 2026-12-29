@@ -66,6 +66,7 @@ const Connections = require('../lib/connections');
 const ConnectorAccounts = require('../lib/connector-accounts');
 const BotModel = require('../lib/bot-model');
 const ModelAllowlist = require('../lib/model-allowlist');
+const Drafts = require('../lib/drafts');
 const Permissions = require('../lib/bot-permissions');
 const ChatOrg = require('../lib/chat-org');
 const { LocationRules, PageRules } = Pages;
@@ -453,6 +454,64 @@ function loadNormalSession() {
   sessions[NORMAL] = saved.map((m) => ({ role: m.role, content: m.content, at: m.createdAt, attachments: [] }));
 }
 loadNormalSession();
+
+// ---- Piece 81: draft cards. Persist with the chat, send only on an explicit tap. ----
+let draftSendService = null;
+const draftSending = new Set();
+function draftSessionForBot(botId) {
+  if (mode !== NORMAL) return 0;
+  const bid = Number(botId) || 1;
+  if (bid === 1) {
+    if (!mainSessionId) ensureMainSession();
+    return Number(mainSessionId) || 0;
+  }
+  const list = memory.sessions(bid).filter((x) => !x.hidden);
+  const found = list[0] || memory.createSession(bid, 'New chat');
+  return found ? Number(found.id) || 0 : 0;
+}
+function getDraftSendService() {
+  if (draftSendService) return draftSendService;
+  draftSendService = new Drafts.DraftSendService({
+    memory,
+    ownEmail,
+    connections,
+    sendBase: process.env.ROOK_DRAFT_SEND_BASE || '',
+    clock: () => Date.now(),
+    vault: {
+      add: (payload) => {
+        if (mode !== NORMAL) return { ok: false, error: 'Abliterated mode: secrets are off here. Nothing was saved.' };
+        if (!vaultStore.available()) return { ok: false, error: Vault.VaultRules.UNAVAILABLE_LINE };
+        if (!vaultSession.isUnlocked(Date.now())) return { ok: false, error: 'Unlock the Vault first, then save the secret.' };
+        vaultSession.touch(Date.now());
+        return vaultStore.add(payload);
+      },
+    },
+  });
+  return draftSendService;
+}
+function onToolDraftCard(botId = 1) {
+  return (card) => {
+    if (!card) return null;
+    const bid = Number(botId) || 1;
+    const next = Drafts.normalizeCard({
+      ...card,
+      botId: bid,
+      sessionId: Number(card.sessionId) || draftSessionForBot(bid),
+      createdAt: card.createdAt || Date.now(),
+      updatedAt: card.updatedAt || Date.now(),
+    });
+    if (mode === NORMAL) {
+      const saved = memory.saveDraftCard(next, { force: true }) || next;
+      try { syncService.requestSync(); } catch (e) { /* sync is best effort */ }
+      sendEvent({ type: 'draftCard', card: saved, botId: bid });
+      return saved;
+    }
+    return next;
+  };
+}
+function draftUpdateEvent(card) {
+  if (mode === NORMAL && card) sendEvent({ type: 'draftCardUpdate', card });
+}
 
 // Shared memory sync (v0.2.0). Abliterated never pulls, pushes or writes sync files.
 let lrwWorkspace = null;
@@ -1567,7 +1626,14 @@ async function startUpdate() {
 }
 
 function displayItems() {
-  return sessions[mode].map((m) => ({ role: m.role, content: m.content, at: m.at || null }));
+  const items = sessions[mode].map((m) => ({ role: m.role, content: m.content, at: m.at || null }));
+  if (mode === NORMAL && mainSessionId && typeof memory.draftCards === 'function') {
+    for (const card of memory.draftCards(mainSessionId, 1)) {
+      items.push({ role: 'draft', content: '', at: card.createdAt || null, card });
+    }
+    items.sort((a, b) => (Number(a.at) || 0) - (Number(b.at) || 0));
+  }
+  return items;
 }
 
 function state() {
@@ -1980,6 +2046,9 @@ async function runDelegatedPiece(session, piece, depth, lineage, signal, parentI
     connections,
     delegation: makeDelegationOps(session, { id: Number(bot.id), name: bot.name }, depth, lineage, parentId),
     peer: peerOpsFor(bot.id, bot.name),
+    onDraftCard: onToolDraftCard(Number(bot.id)),
+    draftBotId: Number(bot.id),
+    draftSessionId: draftSessionForBot(Number(bot.id)),
     web: webBrowser,
     hasVision: () => eps.some((e) => e.supportsImages),
     libraryAdd: (item) => syncService.recordLibraryItem(item),
@@ -2203,6 +2272,9 @@ async function runTurn(text, attachments, retry, opts = {}) {
     depth,
     delegation: null,
     peer: peerOpsFor(runBotId, rookBot.name),
+    onDraftCard: onToolDraftCard(runBotId),
+    draftBotId: runBotId,
+    draftSessionId: draftSessionForBot(runBotId),
     timers: null,
     onBlocked: (line) => logPermissionBlock(line),
   });
@@ -2257,6 +2329,9 @@ async function runTurn(text, attachments, retry, opts = {}) {
     userRequest: shownText,
     chatKey: String(mainSessionId || 'main'),
     accountMemory: connectorChoiceMemory,
+    onDraftCard: onToolDraftCard(runBotId),
+    draftBotId: runBotId,
+    draftSessionId: draftSessionForBot(runBotId),
     approve: (details) => askApproval(details && details.action, details, { botId: 1, botName: 'Rook', chat: 'Chat' }),
     web: webBrowser,
     hasVision: () => eps.some((e) => e.supportsImages),
@@ -3195,6 +3270,8 @@ function registerIpc() {
       loadNormalSession();
     }
     const messages = memory.messagesForSession(session.id, 200).map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt, sessionId: m.sessionId }));
+    for (const card of memory.draftCards(session.id, Number(session.botId))) messages.push({ id: 'draft-' + card.id, role: 'draft', content: '', createdAt: card.createdAt, sessionId: card.sessionId, card });
+    messages.sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
     sendEvent({ type: 'chatSessionsUpdated' });
     return { ok: true, session, bot: { id: bot.id, name: bot.name || 'Bot', job: bot.job || '', paused: !!bot.paused, color: bot.color || 'blue' }, messages, chat: Number(session.botId) === 1 ? displayItems() : null, ...chatsPayload({ includeHidden: true }) };
   });
@@ -3258,6 +3335,84 @@ function registerIpc() {
     syncService.requestSync();
     sendEvent({ type: 'botsUpdated' });
     return { ok: true, order: moved };
+  });
+
+  // ---- Piece 81: draft card actions. Only these explicit taps send or discard. ----
+  function findDraftCard(id) {
+    if (mode !== NORMAL) return null;
+    return memory.draftCard(String(id == null ? '' : id));
+  }
+  function saveDraftResult(card) {
+    if (!card || mode !== NORMAL) return card;
+    const saved = memory.saveDraftCard(card, { force: true }) || card;
+    try { syncService.requestSync(); } catch (e) { /* best effort */ }
+    draftUpdateEvent(saved);
+    return saved;
+  }
+  ipcMain.handle('rook:draftCards', (e, { sessionId, botId } = {}) => {
+    if (mode !== NORMAL) return { ok: true, cards: [] };
+    const sid = Number(sessionId) || mainSessionId;
+    const bid = Number(botId) || 1;
+    return { ok: true, cards: memory.draftCards(sid, bid) };
+  });
+  ipcMain.handle('rook:draftEdit', (e, { id, body } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Drafts are off in Abliterated mode.' };
+    const card = findDraftCard(id);
+    if (!card) return { ok: false, error: 'That draft card is gone.' };
+    if (!Drafts.canEdit(card)) return { ok: false, error: card.status === 'sent' ? 'That card was already sent.' : 'That card cannot be edited now.' };
+    const next = Drafts.editBody(card, body, Date.now());
+    const saved = saveDraftResult(next);
+    return { ok: true, card: saved };
+  });
+  ipcMain.handle('rook:draftDiscard', (e, { id } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Drafts are off in Abliterated mode.' };
+    const card = findDraftCard(id);
+    if (!card) return { ok: false, error: 'That draft card is gone.' };
+    if (!Drafts.canDiscard(card)) return { ok: false, error: card.status === 'sent' ? 'That card was already sent.' : 'That card cannot be discarded now.' };
+    const next = Drafts.markDiscarded(card, Date.now());
+    const saved = saveDraftResult(next);
+    return { ok: true, card: saved, receipt: saved.receipt };
+  });
+  ipcMain.handle('rook:draftSend', async (e, { id } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Drafts are off in Abliterated mode.' };
+    const card = findDraftCard(id);
+    if (!card) return { ok: false, error: 'That draft card is gone.' };
+    if (card.status === 'sent') return { ok: true, card, receipt: card.receipt };
+    if (!Drafts.canSend(card)) return { ok: false, error: card.kind === 'secret' ? 'Save the secret instead.' : 'That card is no longer waiting.' };
+    if (draftSending.has(card.id)) return { ok: false, error: 'That card is sending now.' };
+    draftSending.add(card.id);
+    try {
+      const r = await getDraftSendService().send(card);
+      const saved = saveDraftResult(r.card || card);
+      if (r.ok) return { ok: true, card: saved, receipt: saved.receipt };
+      return { ok: false, card: saved, error: saved.receipt || r.error || 'That could not be sent.' };
+    } catch (err) {
+      const failed = Drafts.markError(card, (err && err.message) || 'That could not be sent.', Date.now());
+      const saved = saveDraftResult(failed);
+      return { ok: false, card: saved, error: saved.receipt };
+    } finally {
+      draftSending.delete(card.id);
+    }
+  });
+  ipcMain.handle('rook:draftSaveSecret', async (e, { id, value } = {}) => {
+    if (mode !== NORMAL) return { ok: false, error: 'Secret cards are off in Abliterated mode.' };
+    const card = findDraftCard(id);
+    if (!card || card.kind !== 'secret') return { ok: false, error: 'That secret card is gone.' };
+    if (card.status === 'saved') return { ok: true, card, receipt: card.receipt };
+    if (draftSending.has(card.id)) return { ok: false, error: 'That card is saving now.' };
+    draftSending.add(card.id);
+    try {
+      const r = await getDraftSendService().saveSecret(card, value);
+      const saved = saveDraftResult(r.card || card);
+      if (r.ok) return { ok: true, card: saved, receipt: saved.receipt };
+      return { ok: false, card: saved, error: saved.receipt || r.error || 'Could not save the secret.' };
+    } catch (err) {
+      const failed = Drafts.markError(card, (err && err.message) || 'Could not save the secret.', Date.now());
+      const saved = saveDraftResult(failed);
+      return { ok: false, card: saved, error: saved.receipt };
+    } finally {
+      draftSending.delete(card.id);
+    }
   });
 
   ipcMain.handle('rook:send', async (e, { text, attachments, retry }) => {
@@ -3988,6 +4143,9 @@ function registerIpc() {
     if (!chosen) chosen = all.find((s) => !s.hidden && Number(s.id) === Number(mainSessionId)) || all.find((s) => !s.hidden) || all[0] || null;
     if (chosen) memory.markSessionRead(chosen.id);
     const messages = chosen ? memory.messagesForSession(chosen.id, 200).map((m) => ({ id: m.id, role: m.role, content: m.content, createdAt: m.createdAt, sessionId: m.sessionId })) : [];
+    const cards = chosen ? memory.draftCards(chosen.id, Number(bot.id)) : [];
+    for (const card of cards) messages.push({ id: 'draft-' + card.id, role: 'draft', content: '', createdAt: card.createdAt, sessionId: card.sessionId, card });
+    messages.sort((a, b) => (Number(a.createdAt) || 0) - (Number(b.createdAt) || 0));
     const handoffs = syncService.delegationRecords().filter((h) => Number(h.callerBotId) === Number(bot.id) || Number(h.targetBotId) === Number(bot.id));
     return { ok: true, bot: { id: Number(bot.id), name: bot.name || 'Bot', job: bot.job || '', paused: !!bot.paused, color: bot.color || 'blue', allowedModels: String(bot.allowedModels || ''), allowedProviders: String(bot.allowedProviders || '') }, lastModelUsed: lastModelUsedFor(bot.id), lastModelHeader: ModelAllowlist.headerLine(lastModelUsedFor(bot.id), mode === ABLITERATED), messages, handoffs, sessions: all, sessionId: chosen ? chosen.id : 0 };
   });

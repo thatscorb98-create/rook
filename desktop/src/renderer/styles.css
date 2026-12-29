@@ -1381,3 +1381,41 @@ body.abliterated .browser-card { background: var(--card); border-color: var(--ca
   .team-app-grid { grid-template-columns: 1fr 1fr; }
   .team-bot-row { flex-wrap: wrap; }
 }
+
+
+/* Piece 81: draft cards. Cream card, navy outline, readable at 390 wide with no sideways scroll. */
+.draft-card {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #FFF7E6;
+  border: 2px solid #1F2A44;
+  color: #162033;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.draft-card .draft-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.draft-card .draft-kind { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #1F2A44; background: #F1E2BF; border-radius: 999px; padding: 3px 8px; }
+.draft-card .draft-state { font-size: 11px; font-weight: 700; color: #5D6678; }
+.draft-card .draft-row { display: flex; gap: 8px; margin-top: 4px; font-size: 13px; line-height: 1.4; min-width: 0; }
+.draft-card .draft-field { flex: 0 0 auto; color: #5D6678; font-weight: 700; }
+.draft-card .draft-target, .draft-card .draft-subject { min-width: 0; color: #162033; font-weight: 600; overflow-wrap: anywhere; word-break: break-word; }
+.draft-card .draft-body { margin-top: 8px; padding: 10px 12px; border: 1px solid #B9A77F; border-radius: 8px; background: #FFFDF7; color: #162033; font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-width: 100%; }
+.draft-card .draft-edit-box { box-sizing: border-box; display: block; width: 100%; max-width: 100%; min-height: 110px; margin-top: 8px; padding: 10px 12px; border: 2px solid #1F2A44; border-radius: 8px; background: #FFFFFF; color: #162033; font: inherit; font-size: 13.5px; line-height: 1.5; resize: vertical; }
+.draft-card .draft-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.draft-card .draft-btn { border: 1.5px solid #1F2A44; border-radius: 8px; background: #FFFDF7; color: #1F2A44; font-weight: 700; font-size: 13px; padding: 7px 12px; cursor: pointer; }
+.draft-card .draft-btn.primary { background: #1F2A44; color: #FFFFFF; }
+.draft-card .draft-btn:disabled { opacity: 0.55; cursor: default; }
+.draft-card .draft-error { margin-top: 8px; color: #A12622; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.draft-card .draft-secret-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+.draft-card .draft-secret-input { flex: 1 1 150px; min-width: 0; padding: 8px 10px; border: 1.5px solid #1F2A44; border-radius: 8px; background: #FFFFFF; color: #162033; font-size: 13.5px; }
+.draft-card .draft-receipt { margin-top: 8px; color: #5D6678; font-size: 13px; font-weight: 600; }
+.draft-card.is-discarded { background: #E6E3DB; border-color: #7C8598; color: #555E70; filter: grayscale(0.4); }
+.draft-card.is-discarded .draft-kind { background: #D6D2C8; color: #555E70; }
+.draft-card.is-discarded .draft-target, .draft-card.is-discarded .draft-subject, .draft-card.is-discarded .draft-body { color: #555E70; border-color: #B5B2A8; background: #F0EEE8; }
+.draft-receipt-line { margin-top: 10px; padding: 8px 2px; color: #D8E0EE; font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; word-break: break-word; }
+body.mode-abliterated .draft-receipt-line { color: #E8D6D8; }

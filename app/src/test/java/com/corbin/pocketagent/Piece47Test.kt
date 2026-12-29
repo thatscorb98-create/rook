@@ -231,8 +231,9 @@ class Piece47Test {
         assertEquals(cal.get(java.util.Calendar.YEAR), out.get(java.util.Calendar.YEAR))
         assertEquals(cal.get(java.util.Calendar.DAY_OF_YEAR), out.get(java.util.Calendar.DAY_OF_YEAR))
         // Existing sync kinds stay the same: approvals ride inside the rules kind.
-        assertEquals(10, SyncRules.KINDS.size)
-        assertEquals("groups", SyncRules.KINDS.last())
+        assertEquals(11, SyncRules.KINDS.size)
+        assertTrue(SyncRules.KINDS.contains("drafts"))
+        assertEquals("drafts", SyncRules.KINDS.last())
         assertTrue(OptionsMap.rows(OptionsMap.AREA_APPROVALS).any { it.target == OptionsMap.TARGET_APPROVAL_INBOX })
         assertTrue(OptionsMap.rows(OptionsMap.AREA_APPROVALS).any { it.target == OptionsMap.TARGET_RULES })
     }

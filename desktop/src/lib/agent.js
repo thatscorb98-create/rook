@@ -412,7 +412,8 @@ async function run({
         return `that step took too long, so i'm stopping here and will try another way next time.\n\n${findingsText(found)}`;
       }
     }
-    const ok = !!result.ok;
+    // Piece 81: a waiting draft card is a successful step. Nothing was sent; the card waits for a tap.
+    const ok = !!result.ok || !!(result && result.draftCard);
     if (ok) {
       successfulTools.push(call.name);
       found.push({ label, text: result.text });

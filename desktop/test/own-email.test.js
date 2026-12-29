@@ -12,6 +12,7 @@ const Lrw = require('../src/lib/lrw');
 const LrwTools = require('../src/lib/lrw-tools');
 const Tools = require('../src/lib/tools');
 const Files = require('../src/lib/files');
+const Drafts = require('../src/lib/drafts');
 
 function makeRes(status, data) {
   const text = typeof data === 'string' ? data : JSON.stringify(data);
@@ -205,23 +206,35 @@ test('mail_send approval shows From and that it goes out as Corbin; only yes sen
     memory, files, readers: {}, keys, ownEmail, fetchImpl,
     approve: async (d) => { seen.push(d); return answer; },
   });
-  const no = await runner.run({ name: 'mail_send', args: { to: 'owner@shop.test', subject: 'Hello', text: 'Full body here.' } });
-  assert.equal(no.ok, false);
-  assert.equal(seen.length, 1);
-  assert.match(seen[0].detail, /^From: rook@agentmail\.to/);
-  assert.match(seen[0].detail, /To: owner@shop\.test/);
-  assert.match(seen[0].detail, /Subject: Hello/);
-  assert.match(seen[0].detail, /Full body here\./);
-  assert.match(seen[0].detail, /This email goes out as Corbin, from Rook's own address\./);
+  // Piece 81: the direct tool call becomes a waiting draft card. No approval and no network call.
+  const cardRes = await runner.run({ name: 'mail_send', args: { to: 'owner@shop.test', subject: 'Hello', text: 'Full body here.' } });
+  assert.equal(cardRes.ok, false);
+  assert.equal(seen.length, 0);
+  assert.match(cardRes.text, /Draft card is waiting for your tap/);
+  const card = cardRes.draftCard;
+  assert.equal(card.kind, 'email');
+  assert.equal(card.target, 'owner@shop.test');
+  assert.equal(card.subject, 'Hello');
+  assert.equal(card.body, 'Full body here.');
+  const detail = OwnEmail.approvalDetail('rook@agentmail.to', 'owner@shop.test', 'Hello', 'Full body here.');
+  assert.match(detail, /^From: rook@agentmail\.to/);
+  assert.match(detail, /To: owner@shop\.test/);
+  assert.match(detail, /Subject: Hello/);
+  assert.match(detail, /Full body here\./);
+  assert.match(detail, /This email goes out as Corbin, from Rook's own address\./);
   assert.equal(fetchImpl.calls.some((c) => c.url.endsWith('/messages/send')), false);
-  answer = true;
-  const yes = await runner.run({ name: 'mail_send', args: { to: 'owner@shop.test', subject: 'Hello', text: 'Full body here.' } });
+  const drafts = new Drafts.DraftSendService({ ownEmail, clock: () => 1000 });
+  const yes = await drafts.send(card);
   assert.equal(yes.ok, true);
-  assert.match(yes.text, /Email sent to owner@shop\.test from rook@agentmail\.to/);
+  assert.match(yes.receipt, /^sent to owner@shop\.test at /);
+  assert.equal(yes.card.status, 'sent');
+  assert.equal(fetchImpl.calls.some((c) => c.url.endsWith('/messages/send')), true);
   fail = true;
-  const failed = await runner.run({ name: 'mail_send', args: { to: 'owner@shop.test', subject: 'Keep me', text: 'Saved draft.' } });
+  const keep = await runner.run({ name: 'mail_send', args: { to: 'owner@shop.test', subject: 'Keep me', text: 'Saved draft.' } });
+  const failed = await drafts.send(keep.draftCard);
   assert.equal(failed.ok, false);
-  assert.match(failed.text, /Email is not available right now/);
+  assert.match(failed.card.receipt, /Email is not available right now/);
+  assert.equal(failed.card.status, 'error');
   assert.equal(ownEmail.load().drafts.some((d) => d.subject === 'Keep me'), true);
   t.cleanup();
 });
@@ -263,5 +276,5 @@ test('desktop Settings exposes My email Copy and preload has emailGet', () => {
   assert.match(renderer, /My email/);
   assert.match(renderer, /copyEmailBtn/);
   assert.match(renderer, /Email: off/);
-  assert.equal(pkg.version, '0.60.0');
+  assert.equal(pkg.version, '0.61.0');
 });

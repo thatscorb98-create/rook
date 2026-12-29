@@ -3,6 +3,7 @@ package com.corbin.pocketagent
 import android.content.res.ColorStateList
 import android.graphics.BitmapFactory
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.BackgroundColorSpan
@@ -54,6 +55,13 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     /** Called when Corbin taps a hand-off line; opens that bot's chat. */
     var onOpenHandoff: ((Long) -> Unit)? = null
+
+    /** Piece 81: draft card actions. Only Send sends; Edit saves the new body. */
+    var onDraftEdit: ((String, String) -> Unit)? = null
+    var onDraftSend: ((String) -> Unit)? = null
+    var onDraftDiscard: ((String) -> Unit)? = null
+    var onDraftSecret: ((String, String) -> Unit)? = null
+    private var editingDraftId: String? = null
 
     /** Live browser card actions: take over, finish taking over, expand, and attach the WebView slot. */
     var onBrowserTakeOver: (() -> Unit)? = null
@@ -143,6 +151,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         is UiItem.ClockCard -> 12
         is UiItem.Day -> 13
         is UiItem.VideoCard -> 14
+        is UiItem.Draft -> 15
         UiItem.Typing -> 7
     }
 
@@ -172,6 +181,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             11 -> R.layout.item_handoff
             12 -> R.layout.item_clock
             14 -> R.layout.item_video_card
+            15 -> R.layout.item_draft_card
             else -> R.layout.item_typing
         }
         val view = inflater.inflate(layout, parent, false)
@@ -896,6 +906,7 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
                 tv.text = item.label.uppercase()
                 tv.setTextColor(palette.textSecondary)
             }
+            is UiItem.Draft -> bindDraft(holder, item.card)
             UiItem.Typing -> {
                 val card = holder.itemView.findViewById<LinearLayout>(R.id.typingCard)
                 card.background = Ui.cardBackground(density, palette.cardTop, palette.cardBottom, palette.cardStroke, 18f)
@@ -908,4 +919,156 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
             }
         }
     }
+
+    private fun draftBg(fill: Int, stroke: Int, density: Float, radius: Float = 12f): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = radius * density
+            setColor(fill)
+            setStroke((1.5f * density).toInt().coerceAtLeast(1), stroke)
+        }
+
+    private fun styleDraftButton(b: Button, density: Float, primary: Boolean, enabled: Boolean = true) {
+        b.stateListAnimator = null
+        b.isAllCaps = false
+        b.setTextColor(if (primary) 0xFFFFF7E6.toInt() else 0xFF1F2A44.toInt())
+        b.background = draftBg(if (primary) 0xFF1F2A44.toInt() else 0xFFFFF7E6.toInt(), 0xFF1F2A44.toInt(), density, 10f)
+        b.alpha = if (enabled) 1f else 0.45f
+        b.isEnabled = enabled
+    }
+
+    /** Piece 81: cream card with navy outline. It never displays raw detail; Step raw stays the only raw place. */
+    private fun bindDraft(holder: RecyclerView.ViewHolder, card: DraftCard) {
+        val density = holder.itemView.resources.displayMetrics.density
+        val root = holder.itemView.findViewById<LinearLayout>(R.id.draftCard)
+        val navy = 0xFF1F2A44.toInt()
+        val cream = 0xFFFFF7E6.toInt()
+        val discarded = card.status == DraftCards.STATUS_DISCARDED
+        val plainReceipt = card.status == DraftCards.STATUS_SENT || card.status == DraftCards.STATUS_SAVED
+        val textColor = if (discarded) 0xFF5A5A5A.toInt() else navy
+        root.background = if (plainReceipt) null else draftBg(if (discarded) 0xFFE5E5E5.toInt() else cream, if (discarded) 0xFF8A8A8A.toInt() else navy, density, 16f)
+        val kind = holder.itemView.findViewById<TextView>(R.id.draftKind)
+        val target = holder.itemView.findViewById<TextView>(R.id.draftTarget)
+        val subject = holder.itemView.findViewById<TextView>(R.id.draftSubject)
+        val body = holder.itemView.findViewById<TextView>(R.id.draftBody)
+        val edit = holder.itemView.findViewById<EditText>(R.id.draftEdit)
+        val secretInput = holder.itemView.findViewById<EditText>(R.id.draftSecretInput)
+        val actions = holder.itemView.findViewById<LinearLayout>(R.id.draftActions)
+        val editBtn = holder.itemView.findViewById<Button>(R.id.draftEditBtn)
+        val sendBtn = holder.itemView.findViewById<Button>(R.id.draftSendBtn)
+        val discardBtn = holder.itemView.findViewById<Button>(R.id.draftDiscardBtn)
+        val secretSave = holder.itemView.findViewById<Button>(R.id.draftSecretSaveBtn)
+        val retryBtn = holder.itemView.findViewById<Button>(R.id.draftRetryBtn)
+        val receipt = holder.itemView.findViewById<TextView>(R.id.draftReceipt)
+        kind.setTextColor(textColor)
+        target.setTextColor(textColor)
+        subject.setTextColor(textColor)
+        body.setTextColor(textColor)
+        receipt.setTextColor(textColor)
+        kind.text = DraftCards.kindLabel(card.kind)
+        kind.visibility = if (plainReceipt) View.GONE else View.VISIBLE
+        target.text = card.target
+        target.visibility = if (card.target.isBlank()) View.GONE else View.VISIBLE
+        subject.text = card.subject
+        subject.visibility = if (card.subject.isBlank()) View.GONE else View.VISIBLE
+        body.text = card.body
+        body.background = draftBg(0xFFFFFFFF.toInt(), navy, density, 10f)
+        body.setPadding((10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt(), (10 * density).toInt())
+        body.visibility = View.VISIBLE
+        edit.background = draftBg(0xFFFFFFFF.toInt(), navy, density, 10f)
+        edit.setTextColor(navy)
+        edit.setHintTextColor(0x991F2A44.toInt())
+        secretInput.background = draftBg(0xFFFFFFFF.toInt(), navy, density, 10f)
+        secretInput.setTextColor(navy)
+        secretInput.setHintTextColor(0x991F2A44.toInt())
+        secretSave.text = "Save"
+        styleDraftButton(secretSave, density, true)
+        actions.visibility = View.VISIBLE
+        editBtn.text = "Edit"
+        styleDraftButton(editBtn, density, false)
+        styleDraftButton(sendBtn, density, true)
+        styleDraftButton(discardBtn, density, false)
+        styleDraftButton(retryBtn, density, true)
+        sendBtn.text = "Send"
+        discardBtn.text = "Discard"
+        retryBtn.text = "Retry"
+        edit.visibility = View.GONE
+        secretInput.visibility = View.GONE
+        secretSave.visibility = View.GONE
+        retryBtn.visibility = View.GONE
+        receipt.visibility = View.GONE
+        editBtn.visibility = View.VISIBLE
+        sendBtn.visibility = View.VISIBLE
+        discardBtn.visibility = View.VISIBLE
+        when (card.status) {
+            DraftCards.STATUS_SENT, DraftCards.STATUS_SAVED -> {
+                actions.visibility = View.GONE
+                body.visibility = View.GONE
+                target.visibility = View.GONE
+                subject.visibility = View.GONE
+                receipt.visibility = View.VISIBLE
+                receipt.text = card.receipt
+            }
+            DraftCards.STATUS_DISCARDED -> {
+                actions.visibility = View.GONE
+                receipt.visibility = View.VISIBLE
+                receipt.text = card.receipt.ifBlank { DraftCards.DISCARD_LINE }
+            }
+            else -> {
+                if (card.kind == DraftCards.KIND_SECRET) {
+                    editBtn.visibility = View.GONE
+                    sendBtn.visibility = View.GONE
+                    if (card.status == DraftCards.STATUS_ERROR) {
+                        receipt.visibility = View.VISIBLE
+                        receipt.text = card.receipt
+                    }
+                    secretInput.setText("")
+                    secretInput.visibility = View.VISIBLE
+                    secretSave.visibility = View.VISIBLE
+                    actions.visibility = View.VISIBLE
+                    discardBtn.visibility = View.VISIBLE
+                    secretSave.setOnClickListener {
+                        val value = secretInput.text.toString()
+                        secretInput.setText("")
+                        onDraftSecret?.invoke(card.id, value)
+                    }
+                    discardBtn.setOnClickListener { onDraftDiscard?.invoke(card.id) }
+                } else if (editingDraftId == card.id) {
+                    body.visibility = View.GONE
+                    edit.visibility = View.VISIBLE
+                    edit.setText(card.body)
+                    edit.setSelection(edit.text.length)
+                    editBtn.text = "Save"
+                    editBtn.visibility = View.VISIBLE
+                    sendBtn.visibility = View.GONE
+                    discardBtn.text = "Cancel"
+                    discardBtn.visibility = View.VISIBLE
+                    editBtn.setOnClickListener {
+                        val text = edit.text.toString()
+                        editingDraftId = null
+                        onDraftEdit?.invoke(card.id, text)
+                        notifyItemChanged(holder.bindingAdapterPosition)
+                    }
+                    discardBtn.setOnClickListener {
+                        editingDraftId = null
+                        notifyItemChanged(holder.bindingAdapterPosition)
+                    }
+                } else {
+                    if (card.status == DraftCards.STATUS_ERROR) {
+                        receipt.visibility = View.VISIBLE
+                        receipt.text = card.receipt
+                        retryBtn.visibility = View.VISIBLE
+                        retryBtn.setOnClickListener { onDraftSend?.invoke(card.id) }
+                    }
+                    editBtn.setOnClickListener {
+                        editingDraftId = card.id
+                        notifyItemChanged(holder.bindingAdapterPosition)
+                    }
+                    sendBtn.setOnClickListener { onDraftSend?.invoke(card.id) }
+                    discardBtn.setOnClickListener { onDraftDiscard?.invoke(card.id) }
+                }
+            }
+        }
+    }
+
 }

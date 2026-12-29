@@ -14,11 +14,12 @@ const Groups = require('./groups');
 const { writeFileAtomic } = require('./atomic');
 const { AlwaysAllowRules } = require('./always-allow');
 const ConnectorAccounts = require('./connector-accounts');
+const Drafts = require('./drafts');
 
 const SyncRules = {
   REPO_NAME: 'pocket-agent-sync',
   REMOTE_DIR: 'store',
-  KINDS: ['chats', 'messages', 'memory', 'bots', 'skills', 'tasks', 'files', 'library', 'rules', 'providers', 'groups'],
+  KINDS: ['chats', 'messages', 'memory', 'bots', 'skills', 'tasks', 'files', 'library', 'rules', 'providers', 'groups', 'drafts'],
   CHECKIN_RECORD_ID: 'settings-checkin',
   INTERVAL_MS: 60000,
   RETRY_MS: 15000,
@@ -624,6 +625,24 @@ class DesktopMirror {
           const data = ConnectorAccounts.syncRecord(acctState, connector);
           this.upsert(records, kind, recId, data, Math.max(1, Number(data.updatedAt) || 1), now);
         }
+      } else if (kind === 'drafts') {
+        // Piece 81: draft cards sync newest-wins with the rest of the chat items. No secret values.
+        const rows = Array.isArray(db.draftCards) ? db.draftCards : [];
+        const present = new Set();
+        for (const raw of rows) {
+          const c = Drafts.normalizeCard(raw, now);
+          if (!c) continue;
+          present.add(c.id);
+          const recId = ids.recordFor(kind, c.id) || SyncRules.recordId(deviceId, kind, c.id);
+          ids.set(kind, c.id, recId);
+          const data = {
+            botId: c.botId, sessionId: c.sessionId, kind: c.kind, status: c.status,
+            target: c.target, subject: c.subject, body: c.body, actionJson: c.actionJson,
+            receipt: c.receipt, hint: c.hint, raw: c.raw, createdAt: c.createdAt, updatedAt: c.updatedAt,
+          };
+          this.upsert(records, kind, recId, data, c.updatedAt, now);
+        }
+        this.sweep(records, kind, ids, present, now);
       } else if (kind === 'chats') {
         // One chat record per bot: its newest user message is the title.
         const bots = Array.isArray(db.bots) && db.bots.length ? db.bots : [{ id: ROOK_ID, name: 'Rook', createdAt: now }];
@@ -945,6 +964,23 @@ class DesktopMirror {
           }
         }
       }
+    } else if (kind === 'drafts') {
+      if (!Array.isArray(db.draftCards)) db.draftCards = [];
+      const id = String(d.id || localId || '').trim();
+      if (!id) return;
+      const idx = db.draftCards.findIndex((c) => String(c && c.id) === id);
+      if (rec.deleted) {
+        if (idx >= 0) { db.draftCards.splice(idx, 1); changed = true; }
+        return;
+      }
+      const card = Drafts.normalizeCard({ ...d, id, updatedAt: num(rec.updatedAt) || num(d.updatedAt) || Date.now() }, Date.now());
+      if (!card) return;
+      if (idx >= 0) {
+        if (Number(db.draftCards[idx].updatedAt || 0) > Number(rec.updatedAt || 0)) return;
+        db.draftCards[idx] = card;
+      } else db.draftCards.push(card);
+      ids.set(kind, id, rec.id);
+      changed = true;
     } else if (kind === 'files') {
       if (!Array.isArray(db.files)) db.files = [];
       const name = String((rec.deleted ? localId : d.name) || '');

@@ -1,0 +1,74 @@
+{
+  "ok": true,
+  "checks": {
+    "emailCard": "EmailTomichael@mareinandbradley.comSubjectFriday updateHi Michael,\nHere is the update for Friday.\nThanks,\nCorbinEditSendDiscard",
+    "emailReceipt": "sent to michael@mareinandbradley.com at 11:26 AM",
+    "slackCard": "Slack messageChannel#generalThe Friday build is green and ready to ship.EditSendDiscard",
+    "calendarCard": "Calendar eventWhen2026-12-25 09:00 to 2026-12-25 10:00TitleDentist appointmentBring the insurance form.EditSendDiscard",
+    "waitingLineSeen": false,
+    "layoutProblems": []
+  },
+  "shots": [
+    {
+      "name": "email-draft-card-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "email-draft-card-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "email-edited-body-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "email-edited-body-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "email-receipt-after-send-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "email-receipt-after-send-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "slack-draft-card-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "slack-draft-card-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "calendar-draft-card-390x844.png",
+      "w": 390,
+      "h": 844
+    },
+    {
+      "name": "calendar-draft-card-1280x800.png",
+      "w": 1280,
+      "h": 800
+    }
+  ],
+  "info": {
+    "sentCalls": [
+      {
+        "kind": "email",
+        "target": "michael@mareinandbradley.com",
+        "subject": "Friday update",
+        "body": "Hi Michael,\nHere is the edited update for Friday.\nThanks,\nCorbin"
+      }
+    ]
+  },
+  "layoutProblems": []
+}

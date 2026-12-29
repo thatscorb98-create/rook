@@ -183,7 +183,7 @@ class Piece77Test {
 
     @Test fun filesAreWiredForPiece77() {
         val db = java.io.File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("VERSION = 33"))
+        assertTrue(db.contains("VERSION = 34"))
         assertTrue(db.contains("peer_open INTEGER NOT NULL DEFAULT 1"))
         val tools = java.io.File("src/main/java/com/corbin/pocketagent/Tools.kt").readText()
         assertTrue(tools.contains("\"peer_bot\""))

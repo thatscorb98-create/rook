@@ -6,6 +6,11 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const NOTES = {
+  '0.61.0': [
+    "Draft cards you can read and send arrive in the chat. When Rook writes an email, a Slack message or a calendar event, it shows a cream card with a navy outline in the message flow: the kind, the real recipient, channel or time, the subject when there is one, and the full body in a readable box. Edit, Send and Discard sit on the card; Edit changes the body in place and those words are what get sent.",
+    "Nothing goes out without a tap. A direct send tool call from the model becomes a waiting draft card and says plainly that it waits for your tap. Send makes the real call and turns the card into a plain receipt line like sent to someone at 5:12; a real error shows in plain words with Retry. Discard greys the card and never sends. Always allow still works for other actions and never auto-confirms a draft card.",
+    "A key or password request opens a locked secret card with a masked field. The value is never written to chat, history or logs; it goes in the Vault and only a masked hint like ends in 4f2a is kept. Cards survive reload and restart with the same text, and waiting, sent and discarded cards sync newest-wins without sending from the other device. memory.json schema 16 adds draftCards and keeps every old field. Desktop 0.61.0, phone 1.77.0 (versionCode 102)."
+  ],
   '0.60.0': [
     "Each bot can have its own model allowlist and provider allowlist. Options > Bots shows checkboxes for every model and provider on this device, with Select all, None and Use global list. An empty list uses the global default list and the screen says so plainly. A bot with no models allowed warns plainly and stops before any model call.",
     "Rook checks the allowlist before every model call. A blocked model is never called: the bot uses the first allowed model and says one plain line in chat, for example Two is not allowed to use that model, so I used the fast one. If nothing is allowed it stops with a plain message and claims no work. Providers can be locked down the same way. A saved model that is no longer on this device is dropped with a plain note instead of a crash.",

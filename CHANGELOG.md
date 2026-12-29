@@ -2,6 +2,14 @@
 
 All versions of Rook (formerly Fixer) for Android (`com.corbin.pocketagent`). Newest first.
 
+## 1.77.0 / desktop 0.61.0 (Piece 81) - draft cards you can read and send
+
+- When Rook writes an email, a Slack message or a calendar event, it arrives as a cream card with a navy outline in the chat: the kind, the real recipient, channel or time, the subject when there is one, and the full body in a readable box. Nothing sits sideways at 390x844.
+- Edit changes the body in place with Save and Cancel, and those words are what get sent. Send makes the real call and turns the card into one plain receipt line with the target and time. Discard greys the card and never sends. A plain error appears in words with Retry. No card ever sends itself.
+- A direct send call from the model is held as a waiting draft card with one plain line; it is not an approval prompt, never auto-confirms and leaves the always-allow approvals working for other tools. A key or password request opens a locked secret card with a masked field; the value goes to the Vault and never to chat, history or logs, and only a hint like "ends in 4f2a" stays on the card.
+- Cards are stored with the chat: phone DB 34 adds `draft_cards`, desktop memory schema 16 adds `draftCards`, keeping every old field and default. Waiting, sent, discarded and saved cards show the same state after reload or restart. Cards sync newest-wins and an unsent draft never sends from the other device.
+- On the phone, Send uses the real Gmail, Slack and phone or Google Calendar paths. On desktop, Send uses the connected Gmail account and Slack; desktop has no calendar writer in this build, so a calendar card there can be edited or discarded and Send shows a plain line with Retry. Phone 1.77.0 (versionCode 102), desktop 0.61.0.
+
 ## 1.76.0 / desktop 0.60.0 (Piece 80) - per-bot model allowlist and provider restriction
 
 - Each bot has an allowed model list and an allowed provider list. Blank means it uses the global model list; "none" means it stops; a saved list limits that bot to those models or providers only.
