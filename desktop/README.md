@@ -4,6 +4,64 @@ Rook 0.19.0 for Windows 10 and 11 x64. Same look, free models, tools and behavio
 
 All desktop code is in this `desktop/` folder. One workflow, `.github/workflows/desktop.yml`, builds and releases it. No Android file is changed.
 
+## Headless command line and MCP server (piece 86)
+
+Rook has a headless entry point in `desktop/src/headless/`. It uses the same desktop core as the app: the same model keys, model allowlist, approvals, channel memory fence, files and Abliterated rules. Keys come from the same place the app reads them: environment variables (`GOOGLE_GEMINI_API_KEY`, `NVIDIA_API_KEY`, `KITANI_API_KEY`) or `desktop/src/lib/keys.generated.js`. No new key setup is needed in a build that already has keys baked in. If no key is present, the command says so and exits non-zero with no fake answer.
+
+Run these from the `desktop` folder (after `npm ci`):
+
+```powershell
+# Send one message to a named bot in a named channel and print its answer
+node src/headless/cli.js send --bot Rook --channel "Main" --message "Say hello in five words"
+
+# Same, with machine readable JSON
+node src/headless/cli.js send --bot Rook --channel "Main" --message "Say hello in five words" --json
+
+# Run one job, record it in the run queue, and print the result
+node src/headless/cli.js run-job --bot Rook --channel "Main" --prompt "What is 2 + 2?" --json
+
+# Lists and memory (channel is required for memory add)
+node src/headless/cli.js list-bots --json
+node src/headless/cli.js list-channels --json
+node src/headless/cli.js memory list --channel "Main" --bot Rook --json
+node src/headless/cli.js memory add --channel "Main" --text "A fact for Main only" --bot Rook --json
+node src/headless/cli.js list-files --json
+node src/headless/cli.js list-documents --json
+node src/headless/cli.js vault-names --json
+node src/headless/cli.js job-status --id 1 --json
+```
+
+Add `--abliterated` to any command to use the app's Abliterated rules: no channel memory is read or written, channel lists are off, temporary files are deleted on exit. Exit codes: `0` success, `1` error or missing model key, `3` approval needed (the run stopped before doing the action).
+
+MCP server over stdio. It exposes `list_bots`, `list_channels`, `ask_bot`, `read_memory`, `add_memory`, `list_files`, `list_documents`, `run_job`, `job_status` and `vault_list_names` (names only, never usernames or passwords). Run from the folder that contains `desktop`.
+
+Claude Code, add this `.mcp.json` in the repo root (or run the `claude mcp add` line from the repo root):
+
+```json
+{
+  "mcpServers": {
+    "rook": {
+      "command": "node",
+      "args": ["desktop/src/headless/mcp.js"]
+    }
+  }
+}
+```
+
+```powershell
+claude mcp add rook -- node desktop/src/headless/mcp.js
+```
+
+Codex, add these lines to `%USERPROFILE%\.codex\config.toml` and start Codex from the folder that contains `desktop` (or use the full path to `mcp.js`):
+
+```toml
+[mcp_servers.rook]
+command = "node"
+args = ["desktop/src/headless/mcp.js"]
+```
+
+If you use Abliterated mode with MCP, add `"--abliterated"` to `args`. The server speaks newline-delimited JSON-RPC 2.0 (`initialize`, `notifications/initialized`, `tools/list`, `tools/call`).
+
 ## Install (for Corbin)
 
 1. Open the desktop 0.6.0 release: <https://github.com/thatscorb98-create/pocket-agent/releases/tag/desktop-v0.6.0>

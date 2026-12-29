@@ -9,6 +9,8 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
+    "rook": "node src/headless/cli.js",
+    "rook-mcp": "node src/headless/mcp.js",
     "test": "node --test",
     "smoke": "node --test test/smoke.test.js",
     "dist": "electron-builder --win nsis zip --x64",

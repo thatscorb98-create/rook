@@ -1,0 +1,462 @@
+{
+  "ok": true,
+  "exchange": [
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+          "protocolVersion": "2024-11-05",
+          "capabilities": {},
+          "clientInfo": {
+            "name": "rook-piece86-proof",
+            "version": "1.0.0"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "protocolVersion": "2024-11-05",
+          "capabilities": {
+            "tools": {}
+          },
+          "serverInfo": {
+            "name": "rook-headless",
+            "version": "0.65.0"
+          }
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/list",
+        "params": {}
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "tools": [
+            {
+              "name": "list_bots",
+              "description": "List the bots Rook can run by name, with their job text and model allowlist fields. Does not change anything.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "list_channels",
+              "description": "List Rook channels with their names and about text. Channels are off in Abliterated mode.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "ask_bot",
+              "description": "Send one message to a named Rook bot in a named channel and return its answer. Uses the same model keys, allowlist, approvals and channel memory fence as the app. If an action needs approval, it stops and reports that approval is needed.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "string",
+                    "description": "The message or task for the bot."
+                  },
+                  "bot": {
+                    "type": "string",
+                    "description": "Bot name or id. Defaults to Rook."
+                  },
+                  "channel": {
+                    "type": "string",
+                    "description": "Channel name or id. Defaults to Main."
+                  }
+                },
+                "required": [
+                  "message"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "read_memory",
+              "description": "Read the facts Rook remembers in one channel for one bot. Other channels are never read. Returns no facts in Abliterated mode.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "channel": {
+                    "type": "string",
+                    "description": "Channel name or id. Defaults to Main."
+                  },
+                  "bot": {
+                    "type": "string",
+                    "description": "Bot name or id. Defaults to Rook."
+                  },
+                  "query": {
+                    "type": "string",
+                    "description": "Optional words to filter matching facts."
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "add_memory",
+              "description": "Add one memory fact to a channel for a bot. The fact is stored only in that channel. Abliterated mode refuses and writes nothing.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "channel": {
+                    "type": "string",
+                    "description": "Channel name or id."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "One short fact to remember."
+                  },
+                  "bot": {
+                    "type": "string",
+                    "description": "Bot name or id. Defaults to Rook."
+                  }
+                },
+                "required": [
+                  "channel",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "list_files",
+              "description": "List files in Rook folder. Names and byte sizes only. In Abliterated mode the temporary folder is used and removed on exit.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "list_documents",
+              "description": "List saved Library documents and recorded results, with titles and kinds only. Returns no items in Abliterated mode.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "run_job",
+              "description": "Start one background job for a named bot in a named channel. Returns a job id. Use job_status to read its status and result.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "prompt": {
+                    "type": "string",
+                    "description": "The task for the bot."
+                  },
+                  "bot": {
+                    "type": "string",
+                    "description": "Bot name or id. Defaults to Rook."
+                  },
+                  "channel": {
+                    "type": "string",
+                    "description": "Channel name or id. Defaults to Main."
+                  }
+                },
+                "required": [
+                  "prompt"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "job_status",
+              "description": "Read the status and result of a background job started by run_job.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "integer",
+                    "description": "Job id returned by run_job."
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            },
+            {
+              "name": "vault_list_names",
+              "description": "List saved Vault entry names only. Never returns usernames, passwords, tokens or notes. Returns no names in Abliterated mode.",
+              "inputSchema": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": false
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+          "name": "list_channels",
+          "arguments": {}
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"ok\": true,\n  \"off\": false,\n  \"channels\": [\n    {\n      \"id\": 2,\n      \"name\": \"Court case\",\n      \"about\": \"Only the contract and the hearing dates.\"\n    },\n    {\n      \"id\": 3,\n      \"name\": \"Finances\",\n      \"about\": \"Invoices, savings and tax dates.\"\n    },\n    {\n      \"id\": 1,\n      \"name\": \"Main\",\n      \"about\": \"\"\n    }\n  ]\n}"
+            }
+          ],
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "method": "tools/call",
+        "params": {
+          "name": "add_memory",
+          "arguments": {
+            "channel": "Court case",
+            "text": "MCP fact: the hearing moved to Wednesday at 10:00."
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"ok\": true,\n  \"off\": false,\n  \"bot\": {\n    \"id\": 1,\n    \"name\": \"Rook\",\n    \"job\": \"Primary bot. Runs chat, memory, files and tools.\",\n    \"archived\": false,\n    \"model\": \"\",\n    \"allowedModels\": \"\",\n    \"allowedProviders\": \"\"\n  },\n  \"channel\": {\n    \"id\": 2,\n    \"name\": \"Court case\",\n    \"about\": \"Only the contract and the hearing dates.\"\n  },\n  \"message\": \"Remembered: MCP fact: the hearing moved to Wednesday at 10:00.\"\n}"
+            }
+          ],
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "method": "tools/call",
+        "params": {
+          "name": "read_memory",
+          "arguments": {
+            "channel": "Court case",
+            "bot": "Rook"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"ok\": true,\n  \"off\": false,\n  \"bot\": {\n    \"id\": 1,\n    \"name\": \"Rook\",\n    \"job\": \"Primary bot. Runs chat, memory, files and tools.\",\n    \"archived\": false,\n    \"model\": \"\",\n    \"allowedModels\": \"\",\n    \"allowedProviders\": \"\"\n  },\n  \"channel\": {\n    \"id\": 2,\n    \"name\": \"Court case\",\n    \"about\": \"Only the contract and the hearing dates.\"\n  },\n  \"facts\": [\n    \"MCP fact: the hearing moved to Wednesday at 10:00.\",\n    \"Court fact: the hearing is on Tuesday at 9:30.\"\n  ]\n}"
+            }
+          ],
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "method": "tools/call",
+        "params": {
+          "name": "read_memory",
+          "arguments": {
+            "channel": "Finances",
+            "bot": "Rook"
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 6,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"ok\": true,\n  \"off\": false,\n  \"bot\": {\n    \"id\": 1,\n    \"name\": \"Rook\",\n    \"job\": \"Primary bot. Runs chat, memory, files and tools.\",\n    \"archived\": false,\n    \"model\": \"\",\n    \"allowedModels\": \"\",\n    \"allowedProviders\": \"\"\n  },\n  \"channel\": {\n    \"id\": 3,\n    \"name\": \"Finances\",\n    \"about\": \"Invoices, savings and tax dates.\"\n  },\n  \"facts\": [\n    \"Finances fact: the savings account ends in 4411.\"\n  ]\n}"
+            }
+          ],
+          "isError": false
+        }
+      }
+    },
+    {
+      "request": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "method": "tools/call",
+        "params": {
+          "name": "ask_bot",
+          "arguments": {
+            "bot": "Rook",
+            "channel": "Court case",
+            "message": "Reply with the exact words: ROOK MCP OK. Do not call any tools."
+          }
+        }
+      },
+      "response": {
+        "jsonrpc": "2.0",
+        "id": 7,
+        "result": {
+          "content": [
+            {
+              "type": "text",
+              "text": "{\n  \"ok\": true,\n  \"status\": \"done\",\n  \"off\": false,\n  \"bot\": {\n    \"id\": 1,\n    \"name\": \"Rook\",\n    \"job\": \"Primary bot. Runs chat, memory, files and tools.\",\n    \"archived\": false,\n    \"model\": \"\",\n    \"allowedModels\": \"\",\n    \"allowedProviders\": \"\"\n  },\n  \"channel\": {\n    \"id\": 2,\n    \"name\": \"Court case\",\n    \"about\": \"Only the contract and the hearing dates.\"\n  },\n  \"reply\": \"ROOK MCP OK\",\n  \"model\": \"Gemini (gemini-3.5-flash-lite)\",\n  \"allowNote\": \"\"\n}"
+            }
+          ],
+          "isError": false
+        }
+      }
+    }
+  ],
+  "parsed": {
+    "toolNames": [
+      "list_bots",
+      "list_channels",
+      "ask_bot",
+      "read_memory",
+      "add_memory",
+      "list_files",
+      "list_documents",
+      "run_job",
+      "job_status",
+      "vault_list_names"
+    ],
+    "channels": {
+      "ok": true,
+      "off": false,
+      "channels": [
+        {
+          "id": 2,
+          "name": "Court case",
+          "about": "Only the contract and the hearing dates."
+        },
+        {
+          "id": 3,
+          "name": "Finances",
+          "about": "Invoices, savings and tax dates."
+        },
+        {
+          "id": 1,
+          "name": "Main",
+          "about": ""
+        }
+      ]
+    },
+    "addMemory": {
+      "ok": true,
+      "off": false,
+      "bot": {
+        "id": 1,
+        "name": "Rook",
+        "job": "Primary bot. Runs chat, memory, files and tools.",
+        "archived": false,
+        "model": "",
+        "allowedModels": "",
+        "allowedProviders": ""
+      },
+      "channel": {
+        "id": 2,
+        "name": "Court case",
+        "about": "Only the contract and the hearing dates."
+      },
+      "message": "Remembered: MCP fact: the hearing moved to Wednesday at 10:00."
+    },
+    "courtMemory": {
+      "ok": true,
+      "off": false,
+      "bot": {
+        "id": 1,
+        "name": "Rook",
+        "job": "Primary bot. Runs chat, memory, files and tools.",
+        "archived": false,
+        "model": "",
+        "allowedModels": "",
+        "allowedProviders": ""
+      },
+      "channel": {
+        "id": 2,
+        "name": "Court case",
+        "about": "Only the contract and the hearing dates."
+      },
+      "facts": [
+        "MCP fact: the hearing moved to Wednesday at 10:00.",
+        "Court fact: the hearing is on Tuesday at 9:30."
+      ]
+    },
+    "financeMemory": {
+      "ok": true,
+      "off": false,
+      "bot": {
+        "id": 1,
+        "name": "Rook",
+        "job": "Primary bot. Runs chat, memory, files and tools.",
+        "archived": false,
+        "model": "",
+        "allowedModels": "",
+        "allowedProviders": ""
+      },
+      "channel": {
+        "id": 3,
+        "name": "Finances",
+        "about": "Invoices, savings and tax dates."
+      },
+      "facts": [
+        "Finances fact: the savings account ends in 4411."
+      ]
+    },
+    "askBot": {
+      "ok": true,
+      "status": "done",
+      "off": false,
+      "bot": {
+        "id": 1,
+        "name": "Rook",
+        "job": "Primary bot. Runs chat, memory, files and tools.",
+        "archived": false,
+        "model": "",
+        "allowedModels": "",
+        "allowedProviders": ""
+      },
+      "channel": {
+        "id": 2,
+        "name": "Court case",
+        "about": "Only the contract and the hearing dates."
+      },
+      "reply": "ROOK MCP OK",
+      "model": "Gemini (gemini-3.5-flash-lite)",
+      "allowNote": ""
+    }
+  }
+}
