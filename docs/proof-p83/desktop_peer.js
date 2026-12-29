@@ -102,6 +102,14 @@ function patchProof(appDir) {
   ep = ep.replace(geminiOld, `const GEMINI_BASE = 'http://127.0.0.1:${MOCK_PORT}/gemini';`);
   ep = ep.replace(nvidiaOld, `const NVIDIA_BASE = 'http://127.0.0.1:${MOCK_PORT}/nvidia';`);
   fs.writeFileSync(epFile, ep);
+
+  // Proof-only: wait after seeing a handoff for this machine, so the phone's queued card is observable.
+  const hsFile = path.join(appDir, 'src/lib/handoff-service.js');
+  let hs = fs.readFileSync(hsFile, 'utf8');
+  const dueLine = "        const due = this.handoffs().filter((h) => Handoffs.canTake(h, local.id, now));";
+  if (!hs.includes(dueLine)) throw new Error('handoff due line not found in proof copy');
+  hs = hs.replace(dueLine, dueLine + "\n        if (due.length && process.env.ROOK_PROOF_CLAIM_DELAY_MS) await new Promise((r) => setTimeout(r, Number(process.env.ROOK_PROOF_CLAIM_DELAY_MS) || 0));");
+  fs.writeFileSync(hsFile, hs);
 }
 
 function copyCurrentDesktop(dest) {
@@ -174,7 +182,8 @@ async function launch(appDir, config) {
     XDG_CONFIG_HOME: config,
     ROOK_UPDATE_CHECK: '0',
     ROOK_PROOF_KEEP_RUNS: '1',
-    ROOK_HANDOFF_POLL_MS: '5000',
+    ROOK_HANDOFF_POLL_MS: '600',
+    ROOK_PROOF_CLAIM_DELAY_MS: '12000',
     ROOK_GITHUB_API_BASE: `http://127.0.0.1:${MOCK_PORT}/github`,
     GOOGLE_GEMINI_API_KEY: 'proof-local-key',
     NVIDIA_API_KEY: 'proof-local-key',
