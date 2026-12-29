@@ -346,8 +346,8 @@ test('piece 82 schema 16 migration goes to 18, keeps old fields and puts old job
     fs.writeFileSync(path.join(t.userData, 'memory.json'), JSON.stringify(old));
     const store = new M.MemoryFile(t.userData);
     const db = store.load();
-    assert.equal(M.SCHEMA_VERSION, 19);
-    assert.equal(db.schema, 19);
+    assert.equal(M.SCHEMA_VERSION, 20);
+    assert.equal(db.schema, 20);
     assert.ok(db.localMachineId);
     assert.ok(Array.isArray(db.machines));
     const own = db.machines.find((m) => m.id === db.localMachineId);
@@ -363,7 +363,7 @@ test('piece 82 schema 16 migration goes to 18, keeps old fields and puts old job
     assert.equal(db.myDetails.name, 'Corbin');
     assert.equal(db.draftCards.length, 1);
     const disk = JSON.parse(fs.readFileSync(path.join(t.userData, 'memory.json'), 'utf8'));
-    assert.equal(disk.schema, 19);
+    assert.equal(disk.schema, 20);
     assert.equal(disk.runQueue[0].machineId, db.localMachineId);
   } finally { t.cleanup(); }
 });

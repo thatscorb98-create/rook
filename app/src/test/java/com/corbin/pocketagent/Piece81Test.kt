@@ -388,7 +388,7 @@ class Piece81Test {
     @Test
     fun migrationAddsDraftTableKeepsOldDataAndVersion() {
         val db = File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("private const val VERSION = 37"))
+        assertTrue(db.contains("private const val VERSION = 38"))
         assertTrue(db.contains("if (oldVersion < 34) createDraftCardsTable(db)"))
         assertTrue(db.contains("id TEXT PRIMARY KEY"))
         assertTrue(db.contains("action_json TEXT NOT NULL DEFAULT '{}'"))

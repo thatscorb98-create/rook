@@ -95,7 +95,7 @@ class Piece83Test {
         assertEquals(h.askerMachineName, back.askerMachineName)
         assertEquals(h.sourceRunId, back.sourceRunId)
         assertEquals(h.settings.toString(), back.settings.toString())
-        assertEquals(SyncRules.KINDS.last(), "handoffs")
+        assertEquals(SyncRules.KINDS.last(), "routines")
     }
 
     @Test
@@ -401,7 +401,7 @@ class Piece83Test {
     fun migrationMovesOldWaitingJobsToLocalDeviceAndRecoverySkipsHandoffs() {
         val db = File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
         val gradle = File("app/build.gradle.kts").let { if (it.exists()) it else File("build.gradle.kts") }.readText()
-        assertTrue(db.contains("private const val VERSION = 37"))
+        assertTrue(db.contains("private const val VERSION = 38"))
         assertTrue(db.contains("if (oldVersion < 36)"))
         assertTrue(db.contains("createHandoffsTable(db)"))
         assertTrue(db.contains("CREATE TABLE IF NOT EXISTS handoffs"))

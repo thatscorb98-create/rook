@@ -238,7 +238,7 @@ class Piece72Test {
         val db = File(root, "MemoryDb.kt").readText()
         assertTrue(db.contains("CREATE TABLE IF NOT EXISTS teams"))
         assertTrue(db.contains("CREATE TABLE IF NOT EXISTS team_runs"))
-        assertTrue(db.contains("VERSION = 37"))
+        assertTrue(db.contains("VERSION = 38"))
         val tools = File(root, "Tools.kt").readText()
         assertTrue(tools.contains("forceApproval"))
         assertTrue(File(root, "Approvals.kt").readText().contains("requestCard"))

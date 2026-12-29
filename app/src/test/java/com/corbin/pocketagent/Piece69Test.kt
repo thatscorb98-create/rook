@@ -121,7 +121,7 @@ class Piece69Test {
     fun phoneStorageAndUiWiringCarryVideoJobFields() {
         val root = File("src/main/java/com/corbin/pocketagent")
         val db = File(root, "MemoryDb.kt").readText()
-        assertTrue(db.contains("private const val VERSION = 37"))
+        assertTrue(db.contains("private const val VERSION = 38"))
         assertTrue(db.contains("video_json"))
         assertTrue(db.contains("kind TEXT NOT NULL DEFAULT 'run'"))
         assertTrue(db.contains("addVideoRun"))

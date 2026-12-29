@@ -118,7 +118,7 @@ class Piece78Test {
         assertEquals("[]", AlwaysAllowRules.removeRule(saved, offer.key))
 
         val db = java.io.File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("VERSION = 37"))
+        assertTrue(db.contains("VERSION = 38"))
         assertTrue(db.contains("always_allow TEXT NOT NULL DEFAULT ''"))
         assertTrue(db.contains("oldVersion in 4 until 31"))
         assertTrue(db.contains("addAlwaysAllowRule"))

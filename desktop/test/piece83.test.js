@@ -506,8 +506,8 @@ test('piece 83 schema 17 to 18 migration moves old waiting remote jobs to this l
     fs.writeFileSync(path.join(t.userData, 'memory.json'), JSON.stringify(old, null, 2), 'utf8');
     const store = new M.MemoryFile(t.userData);
     const db = store.load();
-    assert.equal(M.SCHEMA_VERSION, 19);
-    assert.equal(db.schema, 19);
+    assert.equal(M.SCHEMA_VERSION, 20);
+    assert.equal(db.schema, 20);
     assert.deepEqual(db.handoffs, []);
     assert.equal(db.facts.find((f) => f.id === 7).text, 'Old fact stays.');
     const waiting = db.runQueue.find((r) => r.id === 1);
@@ -520,7 +520,7 @@ test('piece 83 schema 17 to 18 migration moves old waiting remote jobs to this l
     assert.equal(waiting.handoffId, '');
     assert.equal(db.runQueue.find((r) => r.id === 2).result, 'Done.');
     const disk = JSON.parse(fs.readFileSync(path.join(t.userData, 'memory.json'), 'utf8'));
-    assert.equal(disk.schema, 19);
+    assert.equal(disk.schema, 20);
     assert.equal(disk.runQueue.find((r) => r.id === 1).machineId, ownId);
   } finally { t.cleanup(); }
 });

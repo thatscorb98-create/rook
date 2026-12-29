@@ -20,6 +20,7 @@ const Readers = require('../lib/readers');
 const Vault = require('../lib/vault');
 const RunQueue = require('../lib/run-queue');
 const LocalModel = require('../lib/local-model');
+const Routines = require('../lib/routines');
 
 const VERSION = require('../../package.json').version;
 const ABLITERATED = 'ABLITERATED';
@@ -290,6 +291,61 @@ function createHeadless(options = {}) {
     return { ok: true, off: false, bot: publicBot(b), channel: publicChannel(ch), message: r.message };
   }
 
+  // ---- Piece 87: recorded routines (fixed steps, channel scoped, read-only replay) ----
+  function routineMemory(bot, channel) {
+    const b = findBot(bot);
+    const ch = findChannel(channel);
+    const m = new Memory.MemoryService(store, { incognito: () => incognito, clock, botId: Number(b.id), channelId: ch.id });
+    return { b, ch, m };
+  }
+
+  function listRoutines({ channel, bot } = {}) {
+    const b = findBot(bot);
+    if (incognito) return { ok: true, off: true, line: Routines.ABL_OFF, bot: publicBot(b), channel: null, routines: [] };
+    const ch = findChannel(channel);
+    const m = new Memory.MemoryService(store, { incognito: () => incognito, clock, botId: Number(b.id), channelId: ch.id });
+    return { ok: true, off: false, bot: publicBot(b), channel: publicChannel(ch), routines: m.listRoutines() };
+  }
+
+  function saveRoutine({ channel, bot, name, description = '', steps = [] } = {}) {
+    if (incognito) return { ok: false, off: true, error: 'routines_off', message: Routines.ABL_OFF };
+    const { b, ch, m } = routineMemory(bot, channel);
+    const r = m.saveRoutine({ name, description, steps, botId: Number(b.id), channelId: ch.id });
+    if (!r.ok) return { ok: false, error: 'routine_not_saved', message: r.error || r.message };
+    return { ok: true, off: false, bot: publicBot(b), channel: publicChannel(ch), routine: r.routine, message: r.message };
+  }
+
+  function editRoutineStep({ id, bot, channel, step, args, ask } = {}) {
+    if (incognito) return { ok: false, off: true, error: 'routines_off', message: Routines.ABL_OFF };
+    const { b, ch, m } = routineMemory(bot, channel);
+    const routine = m.routine(id);
+    if (!routine) return { ok: false, error: 'routine_not_found', message: `No routine with id ${id} in this channel.` };
+    const n = Number(step);
+    const indexOrId = Number.isInteger(n) && n > 0 ? n - 1 : String(step || '');
+    const next = Routines.editStepArgs(routine, indexOrId, args, ask);
+    const r = m.updateRoutine(routine.id, { steps: next.steps });
+    if (!r.ok) return { ok: false, error: 'routine_not_saved', message: r.error || r.message };
+    return { ok: true, off: false, bot: publicBot(b), channel: publicChannel(ch), routine: r.routine, message: r.message };
+  }
+
+  async function replayRoutine({ id, bot, channel, inputs = {}, onStep = null } = {}) {
+    if (incognito) return { ok: false, off: true, status: 'routines_off', error: 'routines_off', message: Routines.ABL_OFF, lines: [] };
+    const { b, ch, m } = routineMemory(bot, channel);
+    const routine = m.routine(id);
+    if (!routine) return { ok: false, status: 'not_found', error: 'routine_not_found', message: `No routine with id ${id} in this channel.`, lines: [] };
+    const runner = new Tools.ToolRunner({
+      memory: m, files, readers: Readers, keys,
+      approve: async () => false, vault: null, payment: null, libraryAdd,
+      onBlocked: () => {},
+    });
+    const out = await Routines.replaySteps({
+      routine, inputs: inputs && typeof inputs === 'object' ? inputs : {},
+      runTool: (call) => runner.run(call),
+      onStep: typeof onStep === 'function' ? onStep : null,
+    });
+    return { ...out, bot: publicBot(b), channel: publicChannel(ch), routine };
+  }
+
   function listFiles() {
     const dir = files.activeDir();
     const names = files.listFiles();
@@ -349,7 +405,7 @@ function createHeadless(options = {}) {
     );
   }
 
-  async function askBot({ message, bot, channel, prompt, chatImpl, onStep } = {}) {
+  async function askBot({ message, bot, channel, prompt, chatImpl, onStep, record = false } = {}) {
     const text = String(message != null ? message : (prompt != null ? prompt : '')).trim();
     if (!text) throw new HeadlessError('missing_message', 'A message is required.');
     const b = findBot(bot);
@@ -418,6 +474,8 @@ function createHeadless(options = {}) {
       },
     });
 
+    const recorded = [];
+    let recPending = null;
     const run = async () => Agent.run({
       endpoints: allowPolicy.endpoints,
       system,
@@ -433,7 +491,23 @@ function createHeadless(options = {}) {
       },
       onAllowlistFallback: (line) => { if (line && !allowNote.includes(line)) allowNote = allowNote ? allowNote + '\n' + line : line; },
       onModelUsed: (ep) => { usedModel = ModelAllowlist.modelLabel(ep); },
-      onStepStart: (label) => { if (typeof onStep === 'function') { try { onStep(label); } catch (e) { /* progress is best effort */ } } },
+      onStepStart: (label, info) => {
+        if (record && info && info.raw) {
+          try { const raw = JSON.parse(info.raw); recPending = { tool: raw.tool, args: raw.args || {}, line: Routines.lowerFirst(label) }; } catch (e) { recPending = null; }
+        }
+        if (typeof onStep === 'function') { try { onStep(label); } catch (e) { /* progress is best effort */ } }
+      },
+      onStepEnd: (label, ok, snippet, file, info) => {
+        if (!record) return;
+        let tool = recPending && recPending.tool;
+        let args = recPending && recPending.args;
+        const line = (recPending && recPending.line) || Routines.lowerFirst(label);
+        if ((!tool || !args) && info && info.raw) {
+          try { const raw = JSON.parse(info.raw); tool = tool || raw.tool; args = args || raw.args || {}; } catch (e) { /* keep pending */ }
+        }
+        if (tool) recorded.push(Routines.makeStep({ tool, args: args || {}, result: String(info && info.rawResult != null ? info.rawResult : (snippet || '')), line }, recorded.length));
+        recPending = null;
+      },
     });
 
     try {
@@ -447,6 +521,7 @@ function createHeadless(options = {}) {
         ok: true, status: 'done', off: incognito,
         bot: publicBot(b), channel: ch ? publicChannel(ch) : null,
         reply: finalText, model: usedModel, allowNote,
+        ...(record ? { recorded: recorded.filter(Boolean) } : {}),
       };
     } catch (e) {
       if (approvalPending) {
@@ -552,6 +627,7 @@ function createHeadless(options = {}) {
     version: VERSION, mode, incognito, dataDir, docsDir, store, files, runQueue,
     info, listBots, listChannels, readMemory, addMemory, listFiles, listDocuments,
     vaultListNames, askBot, runJob, jobStatus, waitJob, cleanup, callTool,
+    listRoutines, saveRoutine, editRoutineStep, replayRoutine,
     modelEndpoints, TOOLS: TOOL_DEFINITIONS,
   };
 }

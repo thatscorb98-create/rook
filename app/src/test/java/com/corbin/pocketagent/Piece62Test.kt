@@ -130,7 +130,7 @@ class Piece62Test {
             ?: error("repo root not found from " + java.io.File(".").absolutePath)
         val root = java.io.File(repo, "app/src/main")
         val db = java.io.File(root, "java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("private const val VERSION = 37"))
+        assertTrue(db.contains("private const val VERSION = 38"))
         assertTrue(db.contains("if (oldVersion < 21) createRunQueueTable(db)"))
         assertTrue(db.contains("CREATE TABLE IF NOT EXISTS run_queue"))
         for (col in listOf("bot_id", "prompt", "started_at", "step", "last_note", "status")) {

@@ -247,7 +247,7 @@ class Piece79Test {
         assertEquals("thatscorb98-create", ConnectorAccounts.accountsFor(migrated, "github")[0].label)
         assertEquals("thatscorb98@gmail.com", legacy["gmail"]!!.getString("address"))
         val db = java.io.File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("private const val VERSION = 37"))
+        assertTrue(db.contains("private const val VERSION = 38"))
         assertTrue(db.contains("connector_accounts"))
         assertTrue(db.contains("oldVersion < 32"))
         assertTrue(db.contains("oldVersion in 4 until 31"))

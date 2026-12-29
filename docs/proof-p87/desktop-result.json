@@ -1,0 +1,90 @@
+{
+  "ok": true,
+  "shots": [
+    {
+      "name": "chat-record-button-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "chat-recording-active-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "routine-screen-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "routine-screen-second-channel-1280x800.png",
+      "w": 1280,
+      "h": 800
+    },
+    {
+      "name": "chat-record-button-390x800.png",
+      "w": 390,
+      "h": 800
+    },
+    {
+      "name": "routine-screen-390x800.png",
+      "w": 390,
+      "h": 800
+    }
+  ],
+  "layoutProblems": [],
+  "checks": {
+    "seeded": {
+      "botId": 1,
+      "courtId": 2,
+      "routineId": 1,
+      "mainRoutines": [
+        {
+          "id": 1,
+          "name": "Read my notes file",
+          "channelId": 1,
+          "steps": 2
+        }
+      ],
+      "courtRoutines": 0
+    },
+    "recordButtonChat": {
+      "record": "● Record",
+      "routines": "Routines",
+      "recording": "false"
+    },
+    "recordingActiveUi": "■ Stop and save",
+    "recordingActiveApi": {
+      "active": true,
+      "steps": 0,
+      "channelId": 1
+    },
+    "recordingAfterStop": {
+      "active": false,
+      "steps": 0
+    },
+    "routineScreen": {
+      "hasTitle": true,
+      "hasStep1": true,
+      "hasStep2": true,
+      "hasLimit": true,
+      "hasApproval": true,
+      "stepCount": 2,
+      "cards": 1
+    },
+    "courtScreen": {
+      "empty": true,
+      "hasMainRoutine": false,
+      "cards": 0
+    },
+    "courtApi": {
+      "channel": "Court case",
+      "count": 0
+    },
+    "chat390": {
+      "record": "● Record",
+      "width": 390
+    },
+    "layoutProblems": []
+  }
+}

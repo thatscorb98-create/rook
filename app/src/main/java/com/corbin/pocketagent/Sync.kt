@@ -39,7 +39,7 @@ object SyncRules {
     const val FALLBACK_KEY = "rook-sync-key-v1-4f8a2c91d7b35e60" // used when the build secret is absent
 
     /** One file per kind, in this order. */
-    val KINDS = listOf("chats", "messages", "memory", "bots", "skills", "tasks", "files", "library", "rules", "groups", "drafts", "machines", "handoffs")
+    val KINDS = listOf("chats", "messages", "memory", "bots", "skills", "tasks", "files", "library", "rules", "groups", "drafts", "machines", "handoffs", "routines")
     /** Reserved check-in settings record shares the groups kind with group definitions. */
     const val CHECKIN_RECORD_ID = "settings-checkin"
     fun isCheckinRecord(id: String): Boolean = id == CHECKIN_RECORD_ID
@@ -498,6 +498,7 @@ data class SyncTaskRow(val id: Long, val botId: Long, val text: String, val stat
 data class SyncMessageRow(val id: Long, val botId: Long, val role: String, val content: String, val createdAt: Long)
 data class SyncBotRow(val id: Long, val name: String, val job: String, val color: String, val archived: Boolean, val createdAt: Long, val notify: Boolean = true, val model: String = "", val denyApps: String = "", val denyVault: String = "", val denyTools: String = "", val instructions: String = "", val paused: Boolean = false, val autoReview: String = "off", val followUpAutoSend: Boolean = false, val peerOpen: Boolean = true, val alwaysAllow: String = "", val allowedModels: String = "", val allowedProviders: String = "")
 data class SyncSkillRow(val id: Long, val botId: Long, val name: String, val whenToUse: String, val steps: String, val createdAt: Long, val updatedAt: Long)
+data class SyncTaughtRoutineRow(val id: Long, val name: String, val description: String, val botId: Long, val channelId: Long, val stepsJson: String, val createdAt: Long, val updatedAt: Long)
 data class SyncFileRow(val name: String, val botId: Long, val createdAt: Long)
 data class SyncLibraryRow(val id: Long, val botId: Long, val kind: String, val title: String, val ref: String, val preview: String, val createdAt: Long, val pinned: Boolean, val updatedAt: Long)
 
@@ -671,6 +672,22 @@ class SyncDbMirror(
                             put("steps", r.steps); put("createdAt", r.createdAt); put("updatedAt", r.updatedAt)
                         }
                         upsert(records, kind, recId, data, r.updatedAt, now)
+                    }
+                    sweep(records, kind, ids, present, now)
+                }
+                "routines" -> {
+                    // Piece 87: taught routines (recorded steps) share the existing memory sync with channels.
+                    val rows = db.syncTaughtRoutineRows()
+                    val present = HashSet<String>()
+                    for (r in rows) {
+                        val localId = r.id.toString(); present.add(localId)
+                        val recId = ids.recordFor(kind, localId) ?: SyncRules.recordId(deviceId, kind, localId).also { ids.set(kind, localId, it) }
+                        val stepArr = try { org.json.JSONArray(r.stepsJson.ifBlank { "[]" }) } catch (e: Exception) { org.json.JSONArray() }
+                        val data = JSONObject().apply {
+                            put("name", r.name); put("description", r.description); put("botId", r.botId); put("channelId", r.channelId)
+                            put("steps", stepArr); put("createdAt", r.createdAt); put("updatedAt", r.updatedAt)
+                        }
+                        upsert(records, kind, recId, data, r.updatedAt.coerceAtLeast(r.createdAt).coerceAtLeast(1L), now)
                     }
                     sweep(records, kind, ids, present, now)
                 }
@@ -1032,6 +1049,25 @@ class SyncDbMirror(
                     ids.set(kind, old.toString(), rec.id)
                 } else {
                     val id = db.syncSkillAdd(botId, name, whenToUse, steps, created, updated)
+                    ids.set(kind, id.toString(), rec.id)
+                }
+            }
+            "routines" -> {
+                val localId = ids.localFor(kind, rec.id)
+                if (rec.deleted) {
+                    localId?.toLongOrNull()?.let { db.deleteTaughtRoutine(it) }
+                    return
+                }
+                val name = d.optString("name").trim(); if (name.isBlank()) return
+                val botId = d.optLong("botId", BotRules.ROOK_ID).takeIf { it > 0L } ?: BotRules.ROOK_ID
+                val channelId = d.optLong("channelId", ChannelRules.DEFAULT_ID).takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID
+                val stepsJson = (d.optJSONArray("steps") ?: org.json.JSONArray()).toString()
+                val created = d.optLong("createdAt", rec.updatedAt); val updated = d.optLong("updatedAt", rec.updatedAt)
+                val old = localId?.toLongOrNull()
+                if (old != null && db.syncTaughtRoutineUpdate(old, name, d.optString("description", ""), botId, channelId, stepsJson, created, updated)) {
+                    ids.set(kind, old.toString(), rec.id)
+                } else {
+                    val id = db.syncTaughtRoutineAdd(name, d.optString("description", ""), botId, channelId, stepsJson, created, updated)
                     ids.set(kind, id.toString(), rec.id)
                 }
             }

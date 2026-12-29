@@ -14,7 +14,8 @@ class Piece43Test {
 
     @Test fun syncGroupsKindAndReservedCheckinRecord() {
         assertTrue(SyncRules.KINDS.contains("groups"))
-        assertEquals("handoffs", SyncRules.KINDS.last())
+        assertTrue(SyncRules.KINDS.contains("handoffs"))
+        assertEquals("routines", SyncRules.KINDS.last())
         assertEquals("settings-checkin", SyncRules.CHECKIN_RECORD_ID)
         assertTrue(SyncRules.isCheckinRecord(SyncRules.CHECKIN_RECORD_ID))
         assertFalse(SyncRules.isCheckinRecord("AB12-groups-7"))

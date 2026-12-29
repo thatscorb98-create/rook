@@ -160,7 +160,7 @@ test('tool runner peer_bot works, blocks in Abliterated, and steps stay plain', 
 });
 
 test('bot model, schema, options wiring and prompt rules carry peerOpen and peer_bot', () => {
-  assert.equal(Memory.SCHEMA_VERSION, 19);
+  assert.equal(Memory.SCHEMA_VERSION, 20);
   assert.equal(Memory.ROOK_BOT.peerOpen, true);
   const old = Memory.normalize({ schema: 11, bots: [{ id: 1, name: 'Rook' }, { id: 2, name: 'Two', peerOpen: false }] });
   assert.equal(old.bots[0].peerOpen, true);

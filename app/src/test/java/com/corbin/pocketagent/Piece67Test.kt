@@ -324,7 +324,7 @@ class Piece67Test {
             return f?.readText().orEmpty()
         }
         val db = read("java/com/corbin/pocketagent/MemoryDb.kt")
-        assertTrue(db.contains("private const val VERSION = 37"))
+        assertTrue(db.contains("private const val VERSION = 38"))
         assertTrue(db.contains("ALTER TABLE vault_items ADD COLUMN bot_id"))
         assertTrue(db.contains("ALTER TABLE vault_items ADD COLUMN kind"))
         assertTrue(db.contains("ALTER TABLE vault_items ADD COLUMN name"))

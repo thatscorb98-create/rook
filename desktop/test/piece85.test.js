@@ -49,7 +49,7 @@ test('piece 85 migration: old memory.json moves every row into Main and keeps ch
     }), 'utf8');
     const mf = new M.MemoryFile(t.userData);
     const db = mf.load();
-    assert.equal(db.schema, 19);
+    assert.equal(db.schema, 20);
     assert.equal(db.channels.length, 1);
     assert.equal(db.channels[0].id, 1);
     assert.equal(db.channels[0].name, 'Main');
@@ -67,7 +67,7 @@ test('piece 85 migration: old memory.json moves every row into Main and keeps ch
     assert.equal(db.routines[0].channelId, 1);
     assert.equal(db.followUps[0].channelId, 1);
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-    assert.equal(saved.schema, 19);
+    assert.equal(saved.schema, 20);
     assert.equal(saved.sessions[0].id, 21);
     assert.equal(saved.messages[0].id, 31);
     const memory = new M.MemoryService(mf, { channelId: () => 1 });

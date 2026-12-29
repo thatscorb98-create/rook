@@ -3,13 +3,14 @@
 // Piece 86: headless Rook command line. Same core as the desktop app.
 // Usage: node src/headless/cli.js <command> [options]
 
+const fs = require('node:fs');
 const { createHeadless, HeadlessError } = require('./service');
 
 const USAGE = `Rook headless command line
 
 Commands:
-  send --bot <name> --message <text> [--channel <name>] [--json]
-      Send one message to a bot and print its answer.
+  send --bot <name> --message <text> [--channel <name>] [--record] [--json]
+      Send one message to a bot and print its answer. --record returns the recorded steps.
   run-job --bot <name> --prompt <text> [--channel <name>] [--json]
       Run one job, record it in Rook's run queue, and print the result.
   list-bots [--json]
@@ -20,6 +21,10 @@ Commands:
   list-documents [--json]
   vault-names [--json]
   job-status --id <job id> [--json]
+  routines list --bot <name> --channel <name> [--json]
+  routines save --bot <name> --channel <name> --name <name> --description <text> --steps-file <json> [--json]
+  routines edit-step --id <routine id> --step <1-based> --args-file <json> [--ask-file <json>] [--bot <name>] [--channel <name>] [--json]
+  routines replay --id <routine id> --inputs-file <json> [--bot <name>] [--channel <name>] [--json]
 
 Options:
   --abliterated   Use Abliterated mode rules (no channel memory, temporary files only).
@@ -35,9 +40,16 @@ Exit codes:
   3 approval needed (the headless run stopped before doing the action)
 `;
 
+function readJsonFile(filePath, label) {
+  if (!filePath || typeof filePath !== 'string') throw new HeadlessError('missing_file', `${label} is required.`);
+  let text = '';
+  try { text = fs.readFileSync(filePath, 'utf8'); } catch (e) { throw new HeadlessError('file_not_found', `Could not read ${label}: ${filePath}`); }
+  try { return JSON.parse(text); } catch (e) { throw new HeadlessError('bad_json', `${label} is not valid JSON.`); }
+}
+
 function parseArgv(argv) {
   const options = { _: [] };
-  const boolean = new Set(['json', 'help', 'abliterated']);
+  const boolean = new Set(['json', 'help', 'abliterated', 'record']);
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (!arg.startsWith('--')) { options._.push(arg); continue; }
@@ -88,7 +100,7 @@ async function main(argv) {
   });
   try {
     if (command === 'send') {
-      const result = await service.askBot({ message: opts.message, bot: opts.bot, channel: opts.channel });
+      const result = await service.askBot({ message: opts.message, bot: opts.bot, channel: opts.channel, record: !!opts.record });
       printResult(result, !!opts.json);
       return result.ok ? 0 : (result.status === 'approval_needed' ? 3 : 1);
     }
@@ -158,6 +170,36 @@ async function main(argv) {
       else if (!r.ok) process.stderr.write((r.message || r.error) + '\n');
       else process.stdout.write(JSON.stringify(r.job, null, 2) + '\n');
       return r.ok ? 0 : 1;
+    }
+    if (command === 'routines' && opts._[1] === 'list') {
+      const r = service.listRoutines({ channel: opts.channel, bot: opts.bot });
+      if (opts.json) printResult(r, true);
+      else if (r.off) process.stdout.write(r.line + '\n');
+      else if (!r.routines.length) process.stdout.write('No routines in this channel.\n');
+      else process.stdout.write(r.routines.map((x) => `${x.id}\t${x.name}\t${x.steps.length} step(s)`).join('\n') + '\n');
+      return r.ok ? 0 : 1;
+    }
+    if (command === 'routines' && opts._[1] === 'save') {
+      const steps = readJsonFile(opts.steps_file, '--steps-file');
+      const r = service.saveRoutine({ channel: opts.channel, bot: opts.bot, name: opts.name, description: opts.description || '', steps });
+      if (opts.json) printResult(r, true);
+      else process.stdout.write((r.message || r.error || 'Nothing saved.') + '\n');
+      return r.ok ? 0 : 1;
+    }
+    if (command === 'routines' && opts._[1] === 'edit-step') {
+      const args = opts.args_file ? readJsonFile(opts.args_file, '--args-file') : undefined;
+      const ask = opts.ask_file ? readJsonFile(opts.ask_file, '--ask-file') : undefined;
+      const r = service.editRoutineStep({ id: opts.id, bot: opts.bot, channel: opts.channel, step: opts.step, args, ask });
+      if (opts.json) printResult(r, true);
+      else process.stdout.write((r.message || r.error || 'Nothing saved.') + '\n');
+      return r.ok ? 0 : 1;
+    }
+    if (command === 'routines' && opts._[1] === 'replay') {
+      const inputs = opts.inputs_file ? readJsonFile(opts.inputs_file, '--inputs-file') : {};
+      const r = await service.replayRoutine({ id: opts.id, bot: opts.bot, channel: opts.channel, inputs });
+      if (opts.json) printResult(r, true);
+      else process.stdout.write((r.text || r.message || 'Replay failed.') + '\n');
+      return r.status === 'done' ? 0 : (r.status === 'needs_approval' ? 3 : 1);
     }
     process.stderr.write(`Unknown command.\n\n${USAGE}`);
     return 1;

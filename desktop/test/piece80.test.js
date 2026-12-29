@@ -204,8 +204,8 @@ test('piece 80 schema 15 migration gives every existing bot the empty list and k
     ],
   };
   const db = Memory.normalize(old);
-  assert.equal(Memory.SCHEMA_VERSION, 19);
-  assert.equal(db.schema, 19);
+  assert.equal(Memory.SCHEMA_VERSION, 20);
+  assert.equal(db.schema, 20);
   for (const bot of db.bots) {
     assert.equal(bot.allowedModels, '');
     assert.equal(bot.allowedProviders, '');

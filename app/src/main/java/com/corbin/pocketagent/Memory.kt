@@ -79,6 +79,14 @@ interface MemoryBackend {
     fun updateBookingStatus(id: Long, status: String, at: Long): BookingRow? = null
     fun payments(): List<PaymentRow> = emptyList()
     fun addPayment(entry: PaymentRow): PaymentRow = entry
+
+    // Piece 87: taught routines. Defaults keep older fakes working.
+    fun taughtRoutines(botId: Long, channelId: Long): List<TaughtRoutine> = emptyList()
+    fun allTaughtRoutines(): List<TaughtRoutine> = emptyList()
+    fun taughtRoutine(id: Long): TaughtRoutine? = null
+    fun addTaughtRoutine(routine: TaughtRoutine): Long = 0L
+    fun updateTaughtRoutine(routine: TaughtRoutine): Boolean = false
+    fun deleteTaughtRoutine(id: Long) {}
 }
 
 class InMemoryBackend : MemoryBackend {
@@ -233,6 +241,26 @@ class InMemoryBackend : MemoryBackend {
     private val paymentList = mutableListOf<PaymentRow>()
     private var bookingSeq = 0L
     private var paymentSeq = 0L
+    private val taughtList = mutableListOf<TaughtRoutine>()
+    private var taughtSeq = 0L
+
+    override fun taughtRoutines(botId: Long, channelId: Long): List<TaughtRoutine> =
+        TaughtRoutineRules.channelRoutines(taughtList, botId, channelId)
+    override fun allTaughtRoutines(): List<TaughtRoutine> = taughtList.toList()
+    override fun taughtRoutine(id: Long): TaughtRoutine? = taughtList.firstOrNull { it.id == id }
+    override fun addTaughtRoutine(routine: TaughtRoutine): Long {
+        val clean = TaughtRoutineRules.normalize(routine)
+        val id = ++taughtSeq
+        taughtList.add(clean.copy(id = id))
+        return id
+    }
+    override fun updateTaughtRoutine(routine: TaughtRoutine): Boolean {
+        val i = taughtList.indexOfFirst { it.id == routine.id }
+        if (i < 0) return false
+        taughtList[i] = TaughtRoutineRules.normalize(routine)
+        return true
+    }
+    override fun deleteTaughtRoutine(id: Long) { taughtList.removeAll { it.id == id } }
 
     override fun myDetailsJson(): String = myDetailsRaw
     override fun saveMyDetailsJson(json: String) { myDetailsRaw = json }
@@ -273,6 +301,28 @@ class MemoryService(
     var activeChannelId: Long = channelId.takeIf { it > 0L } ?: ChannelRules.DEFAULT_ID
 
     fun isIncognito(): Boolean = incognito()
+
+    // ---- Piece 87: taught routines stay inside their bot and channel. Abliterated reads and writes nothing. ----
+    fun taughtRoutines(botId: Long = this.botId, channelId: Long = activeChannelId): List<TaughtRoutine> =
+        if (incognito()) emptyList() else backend.taughtRoutines(botId, channelId)
+    fun saveTaughtRoutine(name: String, description: String, steps: List<RoutineStep>, botId: Long = this.botId, channelId: Long = activeChannelId): Pair<Long, String?> {
+        if (incognito()) return Pair(0L, TaughtRoutineRules.ABL_OFF)
+        val cleanSteps = steps.mapIndexed { i, s -> s.copy(id = s.id.ifBlank { "s${i + 1}" }) }
+        val err = TaughtRoutineRules.validate(name, description, cleanSteps)
+        if (err != null) return Pair(0L, err)
+        val now = clock()
+        val routine = TaughtRoutineRules.normalize(TaughtRoutine(0L, name, description, botId, channelId, cleanSteps, now, now))
+        val id = backend.addTaughtRoutine(routine)
+        return Pair(id, if (id > 0L) null else "Could not save the routine.")
+    }
+    fun updateTaughtRoutine(routine: TaughtRoutine): String? {
+        if (incognito()) return TaughtRoutineRules.ABL_OFF
+        val err = TaughtRoutineRules.validate(routine.name, routine.description, routine.steps)
+        if (err != null) return err
+        val clean = TaughtRoutineRules.normalize(routine.copy(updatedAt = clock()))
+        return if (backend.updateTaughtRoutine(clean)) null else "That routine was not found."
+    }
+    fun deleteTaughtRoutine(id: Long) { if (!incognito()) backend.deleteTaughtRoutine(id) }
 
     /** This bot's saved row for permission checks; null means all allowed (older tests). */
     fun permissionBot(): Bot? = backend.permissionBot(botId)

@@ -73,6 +73,7 @@ const { HandoffService } = require('../lib/handoff-service');
 const Permissions = require('../lib/bot-permissions');
 const ChatOrg = require('../lib/chat-org');
 const Channels = require('../lib/channels');
+const Routines = require('../lib/routines');
 const { LocationRules, PageRules } = Pages;
 
 const VERSION = require('../../package.json').version;
@@ -139,6 +140,75 @@ const files = new Files.FileStore({
 let mainSessionId = 0;
 const memory = new Memory.MemoryService(store, { incognito: () => mode === ABLITERATED, activeSessionId: () => mainSessionId, channelId: () => channelState.activeChannelId });
 const runQueue = new RunQueue.RunQueue(store, { desktop: true });
+
+// ---- Piece 87: recorded routines (teach by recording). ----
+const routineRecording = { active: false, botId: 1, channelId: 1, steps: [], pending: null };
+function routineRecordingStatus() {
+  return { ok: true, active: routineRecording.active, botId: routineRecording.botId, channelId: routineRecording.channelId, steps: routineRecording.steps.slice() };
+}
+function routineRecordingStart() {
+  if (mode === ABLITERATED) return { ok: false, error: Routines.ABL_OFF, active: false };
+  routineRecording.active = true;
+  routineRecording.botId = 1;
+  routineRecording.channelId = currentChannelId() || Channels.DEFAULT_ID;
+  routineRecording.steps = [];
+  routineRecording.pending = null;
+  sendEvent({ type: 'recording', active: true, channelId: routineRecording.channelId });
+  return routineRecordingStatus();
+}
+function routineRecordingStop() {
+  const draft = { botId: routineRecording.botId, channelId: routineRecording.channelId, steps: routineRecording.steps.slice() };
+  routineRecording.active = false;
+  routineRecording.pending = null;
+  routineRecording.steps = [];
+  sendEvent({ type: 'recording', active: false });
+  return { ok: true, active: false, draft, written: draft.steps.length };
+}
+function routineRecordingClear() {
+  if (!routineRecording.active) return;
+  routineRecording.active = false;
+  routineRecording.pending = null;
+  routineRecording.steps = [];
+  sendEvent({ type: 'recording', active: false });
+}
+function routineRecordingStepStart(label, info) {
+  if (!routineRecording.active) return;
+  let tool = ''; let args = {};
+  if (info && info.raw) { try { const raw = JSON.parse(info.raw); tool = raw.tool || ''; args = raw.args || {}; } catch (e) { /* no raw args */ } }
+  routineRecording.pending = { tool, args, line: Routines.lowerFirst(label) };
+}
+function routineRecordingStepEnd(label, ok, snippet, info) {
+  if (!routineRecording.active) return;
+  const p = routineRecording.pending || { tool: '', args: {}, line: Routines.lowerFirst(label) };
+  let tool = p.tool; let args = p.args;
+  if ((!tool || !args) && info && info.raw) { try { const raw = JSON.parse(info.raw); tool = tool || raw.tool || ''; args = (raw.args && Object.keys(raw.args).length) ? raw.args : (args || {}); } catch (e) { /* keep pending */ } }
+  if (tool) routineRecording.steps.push(Routines.makeStep({ tool, args: args || {}, result: String(info && info.rawResult != null ? info.rawResult : (snippet || '')), line: p.line || Routines.lowerFirst(label) }, routineRecording.steps.length));
+  routineRecording.pending = null;
+}
+
+async function replayTaughtRoutine({ id, inputs = {}, botId = 1, channelId = null, emit = null } = {}) {
+  if (mode === ABLITERATED) return { ok: false, off: true, status: 'routines_off', message: Routines.ABL_OFF, lines: [] };
+  const ch = Number(channelId) || currentChannelId() || Channels.DEFAULT_ID;
+  const b = Number(botId) || 1;
+  const db = store.load();
+  const routine = Routines.listChannelRoutines(db.taughtRoutines, { botId: b, channelId: ch }).find((r) => Number(r.id) === Number(id));
+  if (!routine) return { ok: false, status: 'not_found', message: 'That routine is not in this channel.', lines: [] };
+  const botMemory = new Memory.MemoryService(store, { incognito: () => false, botId: b, channelId: ch });
+  const runner = new Tools.ToolRunner({
+    memory: botMemory, files, readers: Readers, keys,
+    approve: async () => false, vault: null, payment: null,
+    libraryAdd: (item) => syncService.recordLibraryItem({ ...(item || {}), source: 'made' }),
+    web: webBrowser, hasVision: () => false, onBlocked: () => {},
+  });
+  const out = await Routines.replaySteps({
+    routine, inputs: inputs && typeof inputs === 'object' ? inputs : {},
+    runTool: (call) => runner.run(call),
+    onStep: (s) => {
+      if (typeof emit === 'function') { try { emit(s); } catch (e) { /* UI events never stop a replay */ } }
+    },
+  });
+  return { ...out, routine, botId: b, channelId: ch };
+}
 
 // ---- Piece 82: machine heartbeat, peer heartbeats and lost-machine stops. ----
 let machineTimer = null;
@@ -2316,6 +2386,22 @@ async function runTurn(text, attachments, retry, opts = {}) {
       if (blockedLine) return finishPlainReply(blockedLine, true);
     }
   }
+  // Piece 87: a saved routine in this bot and channel runs as a fixed step list, no model call.
+  if (isNormal && !lrwMode && !opts.triggerRun && !retry && atts.length === 0) {
+    const visible = Routines.listChannelRoutines(store.load().taughtRoutines, { botId: runBotId, channelId: currentChannelId() || Channels.DEFAULT_ID });
+    const routine = Routines.findAskedRoutine(modelText, visible, { botId: runBotId, channelId: currentChannelId() || Channels.DEFAULT_ID });
+    if (routine) {
+      const res = await replayTaughtRoutine({
+        id: routine.id, botId: runBotId, channelId: currentChannelId() || Channels.DEFAULT_ID,
+        emit: (s) => {
+          const state = s.state === 'running' ? 'running' : s.state === 'done' ? 'done' : 'failed';
+          sendEvent({ type: 'step', label: s.line, state, text: state === 'failed' ? (s.message || '') : '', raw: '', thinking: '', note: state === 'running' ? '' : (s.state === 'done' ? 'Done' : (s.message || 'Stopped here')) });
+        },
+      });
+      const textOut = [...(res.lines || []), res.message].filter(Boolean).join('\n');
+      return finishPlainReply(textOut, false, { routineReplay: true, routineStatus: res.status });
+    }
+  }
   const modelAtts = modelAttachmentsFor(atts);
   const needsVision = atts.some(attachmentNeedsVision) || modelAtts.some((a) => a.base64);
   let visionPlan = null;
@@ -2617,6 +2703,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
       onDelta: (t) => sendEvent({ type: 'delta', text: t }),
       onStepStart: (label, info) => {
         if (isNormal) memory.touchTask(taskId, Memory.TASK_STATUS.WORKING, label);
+        if (routineRecording.active && isNormal && !lrwMode && !opts.triggerRun && !opts.handoffId && !opts.retryRun && runBotId === routineRecording.botId && (currentChannelId() || Channels.DEFAULT_ID) === routineRecording.channelId) routineRecordingStepStart(label, info);
         if (queueRow) runQueue.progress(queueRow.id, turnSteps.length + 1, (info && info.note) || RunQueue.RULES.RUNNING_LINE);
         if (opts.handoffId && handoffService) handoffService.runnerProgress(opts.handoffId, (info && info.note) || label || RunQueue.RULES.RUNNING_LINE);
         sendEvent({
@@ -2628,6 +2715,7 @@ async function runTurn(text, attachments, retry, opts = {}) {
       onStepEnd: (label, ok, snippet, file, info) => {
         turnSteps.push({ label, ok: !!ok });
         if (isNormal) memory.touchTask(taskId, Memory.TASK_STATUS.WORKING, label);
+        if (routineRecording.active && isNormal && !lrwMode && !opts.triggerRun && !opts.handoffId && !opts.retryRun && runBotId === routineRecording.botId && (currentChannelId() || Channels.DEFAULT_ID) === routineRecording.channelId) routineRecordingStepEnd(label, ok, snippet, info);
         if (queueRow) runQueue.progress(queueRow.id, turnSteps.length, (info && info.note) || RunQueue.RULES.RUNNING_LINE);
         if (opts.handoffId && handoffService) handoffService.runnerProgress(opts.handoffId, (info && info.note) || label || RunQueue.RULES.RUNNING_LINE);
         sendEvent({
@@ -3499,6 +3587,7 @@ function registerIpc() {
     const hadTemp = leaving && files.hasTempFiles();
     if (next === ABLITERATED) {
       // Abliterated never controls the laptop: close any approval card and stop a running order.
+      routineRecordingClear();
       mode = next;
       vaultSession.lock();
       vaultClipboard.clearNow();
@@ -3528,6 +3617,43 @@ function registerIpc() {
 
   // Piece 74: named chat sessions, delete keeps memory, and bot sidebar organisation.
   ipcMain.handle('rook:channelsGet', () => channelsPayload());
+  // Piece 87: recorded routines, channel scoped. Abliterated reads and writes nothing.
+  ipcMain.handle('rook:recordingStart', () => routineRecordingStart());
+  ipcMain.handle('rook:recordingStop', () => routineRecordingStop());
+  ipcMain.handle('rook:recordingStatus', () => routineRecordingStatus());
+  ipcMain.handle('rook:routinesList', (e, { botId } = {}) => {
+    if (mode === ABLITERATED) return { ok: true, off: true, line: Routines.ABL_OFF, routines: [], rules: { honestLimit: Routines.HONEST_LIMIT, approvalNote: Routines.APPROVAL_NOTE } };
+    const b = Number(botId) || 1;
+    const ch = currentChannelId() || Channels.DEFAULT_ID;
+    const routines = Routines.listChannelRoutines(store.load().taughtRoutines, { botId: b, channelId: ch });
+    const channel = (store.load().channels || []).find((c) => Number(c.id) === Number(ch)) || { id: ch, name: Channels.DEFAULT_NAME };
+    return { ok: true, off: false, botId: b, channelId: ch, channel, routines, rules: { honestLimit: Routines.HONEST_LIMIT, approvalNote: Routines.APPROVAL_NOTE } };
+  });
+  ipcMain.handle('rook:routineSave', (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Routines.ABL_OFF };
+    const b = Number(payload.botId) || 1;
+    const wantCh = Number(payload.channelId) || 0;
+    const dbCh = store.load();
+    const ch = wantCh && (Array.isArray(dbCh.channels) ? dbCh.channels : []).some((c) => Number(c.id) === wantCh) ? wantCh : (currentChannelId() || Channels.DEFAULT_ID);
+    const r = memory.saveRoutine({ name: payload.name, description: payload.description || '', steps: payload.steps || [], botId: b, channelId: ch });
+    if (r.ok) { syncService.requestSync(); sendEvent({ type: 'routinesUpdated' }); }
+    return r;
+  });
+  ipcMain.handle('rook:routineUpdate', (e, payload = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Routines.ABL_OFF };
+    const r = memory.updateRoutine(Number(payload.id), payload || {});
+    if (r.ok) { syncService.requestSync(); sendEvent({ type: 'routinesUpdated' }); }
+    return r;
+  });
+  ipcMain.handle('rook:routineDelete', (e, { id } = {}) => {
+    if (mode === ABLITERATED) return { ok: false, error: Routines.ABL_OFF };
+    const r = memory.deleteRoutine(Number(id));
+    if (r.ok) { syncService.requestSync(); sendEvent({ type: 'routinesUpdated' }); }
+    return r;
+  });
+  ipcMain.handle('rook:routineReplay', async (e, { id, inputs } = {}) => {
+    return replayTaughtRoutine({ id, inputs: inputs || {}, botId: 1, channelId: currentChannelId() || Channels.DEFAULT_ID });
+  });
   ipcMain.handle('rook:channelCreate', (e, { name, instructions } = {}) => {
     if (mode === ABLITERATED) return { ok: false, error: Channels.ABL_OFF };
     const r = memory.createChannel(name, instructions || '');
@@ -3545,6 +3671,7 @@ function registerIpc() {
   ipcMain.handle('rook:channelSwitch', (e, { id } = {}) => {
     if (mode === ABLITERATED) return { ok: false, error: Channels.ABL_OFF };
     if (busy) return { ok: false, error: 'Wait for the current task to finish first.' };
+    routineRecordingClear();
     return switchChannelState(Number(id));
   });
   ipcMain.handle('rook:chatsList', (e, opts = {}) => chatsPayload(opts || {}));

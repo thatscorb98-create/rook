@@ -64,6 +64,9 @@ let botsUi = { formOpen: false, name: '', job: '', color: 'blue', notify: true, 
 let chatOrgUi = { sessions: [], activeSessionId: 0, panelOpen: false, showHiddenChats: false, findOpen: false, findQuery: '', findMatches: [], findIndex: -1, botSections: [] };
 // Piece 85: channels list, active channel and editor state.
 let channelUi = { channels: [], activeChannelId: 0, off: false, visibilityLine: '', abliteratedLine: '', syncNote: '', editor: null, error: '' };
+// Piece 87: recorded routines and the active recording state.
+let routineUi = { routines: [], rules: { honestLimit: '', approvalNote: '' }, channel: null, error: '', message: '', replay: {}, busy: false };
+let recordUi = { active: false };
 // Piece 71: Marketplace packs, shared teams and the built-in gallery.
 let marketplaceUi = { preview: null, packText: '', error: '', message: '', pendingPick: false };
 function applyBotTemplate(t) {
@@ -3929,6 +3932,12 @@ function handleEvent(ev) {
     }
     renderChannelButton();
     if ($('p85Overlay') && !channelUi.editor) renderChannelSheet();
+    if (currentView === 'routines') loadRoutines().then(() => { if (currentView === 'routines') renderRoutines(); });
+  } else if (ev.type === 'recording') {
+    recordUi.active = !!ev.active;
+    renderRecordButton();
+  } else if (ev.type === 'routinesUpdated') {
+    if (currentView === 'routines') loadRoutines().then(() => { if (currentView === 'routines') renderRoutines(); });
   } else if (ev.type === 'chatSessionsUpdated') {
     refreshChatList();
     if (currentView === 'hub' && hubArea === 'bots') renderHub('bots');
@@ -4028,6 +4037,366 @@ function handleEvent(ev) {
   }
 }
 
+// ---- Piece 87: record a routine, edit steps, and replay in plain words ----
+function renderRecordButton() {
+  const btn = $('recordBtn');
+  const note = $('recordNote');
+  if (!btn) return;
+  const active = !!recordUi.active;
+  btn.classList.toggle('recording', active);
+  btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  btn.innerHTML = active ? '<span class="p87-dot" aria-hidden="true">■</span> Stop and save' : '<span class="p87-dot" aria-hidden="true">●</span> Record';
+  btn.title = active ? 'Stop recording and save the draft routine' : 'Record the next steps Rook takes';
+  if (note) {
+    note.classList.toggle('hidden', !active);
+    note.textContent = active ? 'Recording. Every step is written to a draft routine.' : '';
+  }
+}
+
+async function toggleRecording() {
+  if (mode === 'ABLITERATED') { toast('Routines are off in Abliterated mode. Nothing is read or written.'); return; }
+  if (!recordUi.active) {
+    const r = await window.rook.recordingStart();
+    if (!r || !r.ok) { toast((r && r.error) || 'Could not start recording.'); return; }
+    recordUi.active = true;
+    renderRecordButton();
+    toast('Recording. Do the job once, then tap Stop and save.');
+    return;
+  }
+  const r = await window.rook.recordingStop();
+  recordUi.active = false;
+  renderRecordButton();
+  if (!r || !r.ok) { toast((r && r.error) || 'Could not stop recording.'); return; }
+  const steps = (r.draft && r.draft.steps) || [];
+  if (!steps.length) { toast('Nothing was recorded. No routine was saved.'); return; }
+  openSaveRoutineDialog(r.draft);
+}
+
+function closeSaveRoutineDialog() {
+  const old = $('p87SaveOverlay');
+  if (old) old.remove();
+}
+
+function openSaveRoutineDialog(draft) {
+  closeSaveRoutineDialog();
+  const overlay = el('div', 'p85-overlay');
+  overlay.id = 'p87SaveOverlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', 'Save recorded routine');
+  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) closeSaveRoutineDialog(); });
+  const card = el('div', 'p85-card p87-card');
+  card.appendChild(el('div', 'p85-title', 'Save recorded routine'));
+  card.appendChild(el('div', 'p87-note', `Recorded ${draft.steps.length} step(s) in this channel. Give the routine a short name and one line that says what it does.`));
+  const nameLabel = el('div', 'p87-field-label', 'Name');
+  const name = document.createElement('input');
+  name.id = 'p87RoutineName'; name.className = 'p87-input'; name.type = 'text'; name.maxLength = 80; name.placeholder = 'Check the notes file';
+  const descLabel = el('div', 'p87-field-label', 'One-line description');
+  const desc = document.createElement('input');
+  desc.id = 'p87RoutineDesc'; desc.className = 'p87-input'; desc.type = 'text'; desc.maxLength = 160; desc.placeholder = 'Lists the files and reads the notes file';
+  const err = el('div', 'p87-msg error hidden'); err.id = 'p87SaveError';
+  const actions = el('div', 'p87-actions');
+  const save = el('button', 'p87-btn primary', 'Save routine'); save.type = 'button'; save.id = 'p87SaveRoutine';
+  const cancel = el('button', 'p87-btn', 'Cancel'); cancel.type = 'button'; cancel.id = 'p87CancelSave';
+  save.onclick = async () => {
+    const n = name.value.trim();
+    const d = desc.value.trim();
+    if (!n) { err.textContent = 'Give the routine a name.'; err.classList.remove('hidden'); name.focus(); return; }
+    save.disabled = true;
+    const r = await window.rook.routineSave({ name: n, description: d, botId: draft.botId, channelId: draft.channelId, steps: draft.steps });
+    save.disabled = false;
+    if (!r || !r.ok) { err.textContent = (r && (r.error || r.message)) || 'Could not save the routine.'; err.classList.remove('hidden'); return; }
+    closeSaveRoutineDialog();
+    toast((r && r.message) || 'Saved routine.');
+    if (currentView === 'routines') renderRoutines();
+  };
+  cancel.onclick = closeSaveRoutineDialog;
+  card.appendChild(nameLabel); card.appendChild(name);
+  card.appendChild(descLabel); card.appendChild(desc);
+  card.appendChild(err);
+  actions.appendChild(save); actions.appendChild(cancel);
+  card.appendChild(actions);
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+  setTimeout(() => { try { name.focus(); } catch (e) { /* focus is best effort */ } }, 20);
+}
+
+function routineArgText(value) {
+  if (value == null) return '';
+  if (typeof value === 'object') { try { return JSON.stringify(value); } catch (e) { return String(value); } }
+  return String(value);
+}
+
+function routineArgValue(text, oldValue) {
+  const raw = String(text == null ? '' : text);
+  if (typeof oldValue === 'number') { const n = Number(raw); return Number.isFinite(n) ? n : oldValue; }
+  if (typeof oldValue === 'boolean') return raw.trim().toLowerCase() === 'true';
+  if (oldValue && typeof oldValue === 'object') { try { return JSON.parse(raw); } catch (e) { return oldValue; } }
+  return raw;
+}
+
+function collectRoutineFromDom(routine) {
+  const steps = (routine.steps || []).map((s, i) => {
+    const args = { ...(s.args || {}) };
+    const ask = {};
+    const root = document.querySelector(`[data-p87-routine="${Number(routine.id)}"][data-p87-step="${i}"]`);
+    if (!root) return { ...s, args, ask };
+    root.querySelectorAll('input[data-p87-arg]').forEach((inp) => {
+      const key = inp.dataset.p87Arg;
+      args[key] = routineArgValue(inp.value, (s.args || {})[key]);
+    });
+    root.querySelectorAll('input[data-p87-ask-key]').forEach((chk) => {
+      const key = chk.dataset.p87AskKey;
+      const promptInp = root.querySelector(`input[data-p87-ask-prompt="${key}"]`);
+      const prompt = promptInp ? promptInp.value.trim() : '';
+      if (chk.checked) ask[key] = prompt || key;
+    });
+    return { ...s, args, ask };
+  });
+  return { ...routine, steps };
+}
+
+function routineInputsFor(routine) {
+  const fields = [];
+  const seen = new Set();
+  (routine.steps || []).forEach((s, i) => {
+    const ask = s.ask || {};
+    for (const key of Object.keys(ask)) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+      fields.push({ key, prompt: ask[key] || key, step: i + 1 });
+    }
+  });
+  return fields;
+}
+
+function openRoutineInputsDialog(routine) {
+  const fields = routineInputsFor(routine);
+  if (!fields.length) { runRoutineReplay(routine.id, {}); return; }
+  const old = $('p87InputsOverlay'); if (old) old.remove();
+  const overlay = el('div', 'p85-overlay');
+  overlay.id = 'p87InputsOverlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-label', 'Run routine with values');
+  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) overlay.remove(); });
+  const card = el('div', 'p85-card p87-card');
+  card.appendChild(el('div', 'p85-title', 'Run "' + routine.name + '"'));
+  card.appendChild(el('div', 'p87-note', 'This routine asks for these values at run time. They replace only the marked inputs.'));
+  const inputs = [];
+  for (const f of fields) {
+    const label = el('div', 'p87-field-label', `${f.prompt} (step ${f.step})`);
+    const inp = document.createElement('input');
+    inp.className = 'p87-input'; inp.type = 'text'; inp.dataset.p87InputKey = f.key; inp.placeholder = f.prompt;
+    inputs.push(inp);
+    card.appendChild(label); card.appendChild(inp);
+  }
+  const err = el('div', 'p87-msg error hidden'); err.id = 'p87InputsError';
+  card.appendChild(err);
+  const actions = el('div', 'p87-actions');
+  const run = el('button', 'p87-btn primary', 'Run routine'); run.type = 'button';
+  const cancel = el('button', 'p87-btn', 'Cancel'); cancel.type = 'button';
+  run.onclick = () => {
+    const vals = {};
+    for (const inp of inputs) {
+      if (!inp.value.trim()) { err.textContent = 'Fill every asked value first.'; err.classList.remove('hidden'); inp.focus(); return; }
+      vals[inp.dataset.p87InputKey] = inp.value;
+    }
+    overlay.remove();
+    runRoutineReplay(routine.id, vals);
+  };
+  cancel.onclick = () => overlay.remove();
+  actions.appendChild(run); actions.appendChild(cancel);
+  card.appendChild(actions);
+  overlay.appendChild(card);
+  document.body.appendChild(overlay);
+}
+
+async function runRoutineReplay(id, inputs) {
+  routineUi.error = ''; routineUi.message = ''; routineUi.busy = true;
+  renderRoutines();
+  let r = null;
+  try { r = await window.rook.routineReplay(Number(id), inputs || {}); } catch (e) { r = { ok: false, status: 'failed', message: 'Replay failed.' }; }
+  routineUi.busy = false;
+  routineUi.replay = { ...(routineUi.replay || {}), [Number(id)]: r };
+  if (r && r.ok) routineUi.message = r.text || r.message || 'Routine finished.';
+  else routineUi.error = (r && (r.text || r.message)) || 'Replay failed.';
+  if (currentView === 'routines') renderRoutines();
+}
+
+async function saveRoutineSteps(routine) {
+  const collected = collectRoutineFromDom(routine);
+  const r = await window.rook.routineUpdate({ id: Number(routine.id), steps: collected.steps });
+  if (!r || !r.ok) { routineUi.error = (r && (r.error || r.message)) || 'Could not save changes.'; }
+  else routineUi.message = r.message || 'Saved changes.';
+  renderRoutines();
+}
+
+async function moveRoutineStep(routine, index, dir) {
+  const collected = collectRoutineFromDom(routine);
+  const steps = collected.steps || [];
+  const j = index + dir;
+  if (j < 0 || j >= steps.length) return;
+  const copy = steps.slice();
+  const tmp = copy[index]; copy[index] = copy[j]; copy[j] = tmp;
+  const next = copy.map((s, n) => ({ ...s, id: 's' + (n + 1) }));
+  const r = await window.rook.routineUpdate({ id: Number(routine.id), steps: next });
+  if (!r || !r.ok) routineUi.error = (r && (r.error || r.message)) || 'Could not reorder steps.';
+  else routineUi.message = 'Moved step. Save or move again as needed.';
+  renderRoutines();
+}
+
+async function deleteRoutineStep(routine, index) {
+  const collected = collectRoutineFromDom(routine);
+  const steps = (collected.steps || []).filter((_, i) => i !== index).map((s, n) => ({ ...s, id: 's' + (n + 1) }));
+  if (!steps.length) { routineUi.error = 'A routine needs at least one step. Delete the whole routine instead.'; renderRoutines(); return; }
+  const r = await window.rook.routineUpdate({ id: Number(routine.id), steps });
+  if (!r || !r.ok) routineUi.error = (r && (r.error || r.message)) || 'Could not delete step.';
+  else routineUi.message = 'Deleted step.';
+  renderRoutines();
+}
+
+async function deleteWholeRoutine(routine) {
+  if (!window.confirm(`Delete routine "${routine.name}"?`)) return;
+  const r = await window.rook.routineDelete(Number(routine.id));
+  if (!r || !r.ok) routineUi.error = (r && (r.error || r.message)) || 'Could not delete routine.';
+  else routineUi.message = r.message || 'Deleted routine.';
+  renderRoutines();
+}
+
+function routineStepNode(routine, step, index, total) {
+  const box = el('div', 'p87-step');
+  box.dataset.p87Routine = String(Number(routine.id));
+  box.dataset.p87Step = String(index);
+  const top = el('div', 'p87-step-top');
+  top.appendChild(el('div', 'p87-step-line', `Step ${index + 1} of ${total}: ${step.line || 'working'}`));
+  top.appendChild(el('div', 'p87-step-tool', step.tool || ''));
+  box.appendChild(top);
+  if (step.result) box.appendChild(el('div', 'p87-step-result', step.result));
+  const fields = el('div', 'p87-fields');
+  const keys = Object.keys(step.args || {});
+  for (const key of keys) {
+    const field = el('div', 'p87-field');
+    field.appendChild(el('label', 'p87-field-label', key));
+    const inp = document.createElement('input');
+    inp.className = 'p87-input'; inp.type = 'text'; inp.dataset.p87Arg = key;
+    inp.setAttribute('aria-label', `Step ${index + 1} input ${key}`);
+    inp.value = routineArgText((step.args || {})[key]);
+    field.appendChild(inp);
+    fields.appendChild(field);
+  }
+  box.appendChild(fields);
+  if (keys.length) {
+    const askBox = el('div', 'p87-ask');
+    askBox.appendChild(el('div', 'p87-ask-title', 'Ask for this input at run time'));
+    for (const key of keys) {
+      const row = el('div', 'p87-ask-row');
+      const label = el('label', 'p87-ask-check');
+      const chk = document.createElement('input');
+      chk.type = 'checkbox'; chk.dataset.p87AskKey = key; chk.checked = !!(step.ask && step.ask[key]);
+      label.appendChild(chk); label.appendChild(document.createTextNode(' ' + key));
+      const prompt = document.createElement('input');
+      prompt.className = 'p87-input p87-ask-prompt'; prompt.type = 'text'; prompt.maxLength = 80;
+      prompt.dataset.p87AskPrompt = key; prompt.placeholder = 'Question shown at run time';
+      prompt.value = (step.ask && step.ask[key]) || '';
+      prompt.setAttribute('aria-label', `Step ${index + 1} prompt for ${key}`);
+      row.appendChild(label); row.appendChild(prompt);
+      askBox.appendChild(row);
+    }
+    box.appendChild(askBox);
+  }
+  const acts = el('div', 'p87-actions');
+  const up = el('button', 'p87-btn', 'Move up'); up.type = 'button'; up.disabled = index === 0;
+  up.onclick = () => moveRoutineStep(routine, index, -1);
+  const down = el('button', 'p87-btn', 'Move down'); down.type = 'button'; down.disabled = index === total - 1;
+  down.onclick = () => moveRoutineStep(routine, index, 1);
+  const del = el('button', 'p87-btn danger', 'Delete step'); del.type = 'button';
+  del.onclick = () => deleteRoutineStep(routine, index);
+  acts.appendChild(up); acts.appendChild(down); acts.appendChild(del);
+  box.appendChild(acts);
+  return box;
+}
+
+function renderRoutines() {
+  const body = $('routinesBody');
+  if (!body) return;
+  body.innerHTML = '';
+  const head = el('div', 'p87-head');
+  head.appendChild(el('h2', null, 'Routines'));
+  const back = el('button', 'p87-back', '← Back to chat'); back.type = 'button'; back.id = 'p87Back';
+  back.onclick = () => showView('chat');
+  head.appendChild(back);
+  body.appendChild(head);
+  const r = routineUi.rules || {};
+  const honest = el('div', 'p87-note'); honest.id = 'p87HonestLimit';
+  honest.appendChild(el('b', null, 'Honest limit: ')); honest.appendChild(document.createTextNode(r.honestLimit || 'A recorded routine is a fixed list of steps with fixed inputs. It does not understand the job. Change a value here before a run, or mark an input as asked-for at run time.'));
+  body.appendChild(honest);
+  const approval = el('div', 'p87-note'); approval.id = 'p87ApprovalNote';
+  approval.appendChild(el('b', null, 'Fresh approval: ')); approval.appendChild(document.createTextNode(r.approvalNote || 'Payments, sends, deletes, posts, uploads, writes, commands and any action that changes something always need a fresh approval on replay.'));
+  body.appendChild(approval);
+  if (mode === 'ABLITERATED') {
+    const off = el('div', 'p87-note', 'Routines are off in Abliterated mode. Nothing is read or written.'); off.id = 'p87Off';
+    body.appendChild(off);
+    return;
+  }
+  if (routineUi.busy) body.appendChild(el('div', 'p87-note', 'Running routine...'));
+  if (routineUi.error) { const e = el('div', 'p87-msg error', routineUi.error); e.id = 'p87Error'; body.appendChild(e); }
+  if (routineUi.message) { const m = el('div', 'p87-msg', routineUi.message); m.id = 'p87Message'; body.appendChild(m); }
+  if (!routineUi.routines.length) {
+    const empty = el('div', 'p87-empty', 'No recorded routines in this channel yet. Tap Record in chat, do the job once, then tap Stop and save.'); empty.id = 'p87Empty';
+    body.appendChild(empty);
+    return;
+  }
+  const chName = (routineUi.channel && routineUi.channel.name) || activeChannelRow()?.name || 'this channel';
+  for (const routine of routineUi.routines) {
+    const card = el('div', 'p87-card'); card.id = 'p87Routine-' + routine.id;
+    const ch = el('div', 'p87-card-head');
+    const left = el('div');
+    left.appendChild(el('div', 'p87-card-title', routine.name));
+    if (routine.description) left.appendChild(el('div', 'p87-card-desc', routine.description));
+    left.appendChild(el('div', 'p87-meta', `${(routine.steps || []).length} step(s) · Bot: Rook · Channel: ${chName}`));
+    ch.appendChild(left);
+    card.appendChild(ch);
+    const steps = el('div', 'p87-steps');
+    (routine.steps || []).forEach((step, i) => steps.appendChild(routineStepNode(routine, step, i, (routine.steps || []).length)));
+    card.appendChild(steps);
+    const acts = el('div', 'p87-actions');
+    const run = el('button', 'p87-btn primary', 'Run routine'); run.type = 'button'; run.dataset.p87Run = String(routine.id);
+    run.onclick = () => openRoutineInputsDialog(collectRoutineFromDom(routine));
+    const save = el('button', 'p87-btn', 'Save changes'); save.type = 'button';
+    save.onclick = () => saveRoutineSteps(routine);
+    const del = el('button', 'p87-btn danger', 'Delete routine'); del.type = 'button';
+    del.onclick = () => deleteWholeRoutine(routine);
+    acts.appendChild(run); acts.appendChild(save); acts.appendChild(del);
+    card.appendChild(acts);
+    const rep = routineUi.replay && routineUi.replay[Number(routine.id)];
+    if (rep) {
+      const out = el('div', 'p87-msg' + (rep.ok ? '' : ' error'), rep.text || rep.message || '');
+      out.id = 'p87Replay-' + routine.id;
+      card.appendChild(out);
+    }
+    body.appendChild(card);
+  }
+}
+
+async function loadRoutines() {
+  if (!window.rook.routinesList) return;
+  let r = null;
+  try { r = await window.rook.routinesList(1); } catch (e) { r = null; }
+  if (r && r.ok) {
+    routineUi.routines = r.routines || [];
+    routineUi.rules = r.rules || routineUi.rules;
+    routineUi.channel = r.channel || null;
+  } else {
+    routineUi.routines = [];
+    if (r && r.line) routineUi.error = r.line;
+  }
+}
+
+async function openRoutinesView() {
+  showView('routines');
+}
+
 async function switchMode(target) {
   if (busy) { toast('Wait for the current task to finish first.'); return; }
   hideBubbleMenu(); hideSkillSheet();
@@ -4036,6 +4405,8 @@ async function switchMode(target) {
   if (r.update) updateState = r.update;
   if (r.whatsNew) whatsNewState = r.whatsNew;
   applyMode(r.mode);
+  recordUi.active = false;
+  renderRecordButton();
   if (r.mode === 'NORMAL') await loadChannels(); else await loadChannels();
   closeChannelOverlay();
   renderUpdate();
@@ -4062,7 +4433,7 @@ function showView(view) {
   // Piece 44: an area tab opens its hub. Feature views still open directly from a hub card.
   if (String(view).startsWith('hub-')) {
     currentView = 'hub';
-    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'followups', 'botFollowups', 'bookings', 'payments', 'machines']) {
+    for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'followups', 'botFollowups', 'bookings', 'payments', 'machines', 'routines']) {
       if ($(v + 'View')) $(v + 'View').classList.toggle('hidden', v !== 'hub');
     }
     botChat = null;
@@ -4076,7 +4447,7 @@ function showView(view) {
     return;
   }
   currentView = view;
-  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'followups', 'botFollowups', 'bookings', 'payments', 'machines']) {
+  for (const v of ['chat', 'memory', 'settings', 'botChat', 'botSettings', 'marketplace', 'hub', 'timers', 'library', 'workshop', 'dashboard', 'lrwWeek', 'lrwReport', 'workflows', 'triggers', 'vault', 'models', 'rules', 'groups', 'groupChat', 'teams', 'teamChat', 'approvals', 'followups', 'botFollowups', 'bookings', 'payments', 'machines', 'routines']) {
     if ($(v + 'View')) $(v + 'View').classList.toggle('hidden', v !== view);
   }
   if (view === 'botFollowups') { const fv = $('followupsView'); if (fv) fv.classList.remove('hidden'); }
@@ -4085,6 +4456,12 @@ function showView(view) {
   document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === activeTab));
   $('memoryBtn').classList.toggle('active', view === 'memory');
   $('settingsBtn').classList.toggle('active', view === 'settings');
+  if (view === 'routines') {
+    routineUi.error = ''; routineUi.message = '';
+    const body0 = $('routinesBody');
+    if (body0) body0.innerHTML = '<div class="p87-note">Loading routines...</div>';
+    loadRoutines().then(() => { if (currentView === 'routines') renderRoutines(); });
+  }
   if (view === 'memory') renderMemory();
   if (view === 'settings') renderSettings();
   if (view === 'botSettings') renderBotSettings();
@@ -8504,6 +8881,12 @@ async function init() {
   };
   // Update checks run from the main process on app ready, focus and activate (throttled).
 
+  if ($('recordBtn')) $('recordBtn').onclick = toggleRecording;
+  if ($('routinesBtn')) $('routinesBtn').onclick = openRoutinesView;
+  if (window.rook.recordingStatus) {
+    window.rook.recordingStatus().then((r) => { if (r && r.ok) { recordUi.active = !!r.active; renderRecordButton(); } }).catch(() => {});
+  }
+  renderRecordButton();
   $('normalBtn').onclick = () => switchMode('NORMAL');
   $('abliBtn').onclick = () => switchMode('ABLITERATED');
   $('approvalsBtn').onclick = () => showView('approvals');

@@ -1,0 +1,49 @@
+{
+  "ok": true,
+  "off": false,
+  "bot": {
+    "id": 1,
+    "name": "Rook",
+    "job": "Primary bot. Runs chat, memory, files and tools.",
+    "archived": false,
+    "model": "",
+    "allowedModels": "",
+    "allowedProviders": ""
+  },
+  "channel": {
+    "id": 1,
+    "name": "Main",
+    "about": ""
+  },
+  "routine": {
+    "id": 2,
+    "name": "Pay invoice proof",
+    "description": "Lists files then creates a payment link",
+    "botId": 1,
+    "channelId": 1,
+    "steps": [
+      {
+        "id": "s1",
+        "tool": "list_files",
+        "args": {},
+        "result": "notes.txt",
+        "line": "listing files",
+        "ask": {}
+      },
+      {
+        "id": "s2",
+        "tool": "stripe_payment_link",
+        "args": {
+          "amount": 3,
+          "description": "Rook routine approval proof"
+        },
+        "result": "",
+        "line": "creating a payment link for $3.00",
+        "ask": {}
+      }
+    ],
+    "createdAt": 1798576355001,
+    "updatedAt": 1798576355001
+  },
+  "message": "Saved routine \"Pay invoice proof\"."
+}

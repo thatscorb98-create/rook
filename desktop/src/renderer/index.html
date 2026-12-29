@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="styles-followups.css" />
   <link rel="stylesheet" href="styles-p84.css" />
   <link rel="stylesheet" href="styles-p85.css" />
+  <link rel="stylesheet" href="styles-p87.css" />
 </head>
 <body class="mode-normal">
   <div id="app">
@@ -148,6 +149,11 @@
         <button class="jump-bottom hidden" id="jumpBottomBtn" type="button">Jump to latest</button>
         <div class="composer-wrap">
           <div class="composer-inner">
+            <div class="p87-chat-tools" id="p87ChatTools">
+              <button class="p87-tool-btn" id="recordBtn" type="button" title="Record the next steps Rook takes"><span class="p87-dot" aria-hidden="true">●</span> Record</button>
+              <button class="p87-tool-btn" id="routinesBtn" type="button" title="Saved recorded routines">Routines</button>
+              <span class="p87-record-note hidden" id="recordNote" role="status">Recording. Every step is written to a draft routine.</span>
+            </div>
             <div class="attach-status hidden" id="attachStatus"></div>
             <div class="composer" id="composer">
               <button class="icon-btn attach-btn" id="attachBtn" title="Attach files" aria-label="Attach files"></button>
@@ -158,6 +164,12 @@
             <div class="composer-note" id="composerNote">Enter sends. Shift+Enter adds a new line.</div>
             <div class="attach-limits" id="attachLimits"></div>
           </div>
+        </div>
+      </section>
+
+      <section class="view hidden" id="routinesView">
+        <div class="chat-scroll">
+          <div class="page-column p87-page" id="routinesBody"></div>
         </div>
       </section>
 

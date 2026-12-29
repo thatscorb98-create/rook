@@ -221,7 +221,7 @@ class Piece80Test {
         val res = BotModelAllowlist.resolve(shared, oldBot)
         assertEquals(shared, res.endpoints)
         val db = File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
-        assertTrue(db.contains("private const val VERSION = 37"))
+        assertTrue(db.contains("private const val VERSION = 38"))
         assertTrue(db.contains("oldVersion in 4 until 33"))
         assertTrue(db.contains("allowed_models TEXT NOT NULL DEFAULT ''"))
         assertTrue(db.contains("allowed_providers TEXT NOT NULL DEFAULT ''"))

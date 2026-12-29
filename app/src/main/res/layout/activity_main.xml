@@ -370,6 +370,45 @@
             android:textSize="13sp"
             android:visibility="gone" />
 
+        <!-- Piece 87: Record and Routines sit above the composer, two equal buttons with no overlap at 390 wide. -->
+        <LinearLayout
+            android:id="@+id/chatToolsRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginEnd="16dp"
+            android:layout_marginBottom="6dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/recordButton"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:text="● Record"
+                android:textSize="13sp"
+                android:contentDescription="Record a routine" />
+
+            <TextView
+                android:id="@+id/routinesButton"
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:maxLines="1"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
+                android:text="Routines"
+                android:textSize="13sp"
+                android:contentDescription="Saved routines" />
+        </LinearLayout>
+
         <!-- Messenger-style input bar: rounded pill, soft shadow, safe area above the keyboard -->
         <LinearLayout
             android:id="@+id/inputBar"
