@@ -1,0 +1,32 @@
+{
+  "ok": true,
+  "shots": [
+    "machine-list",
+    "job-card-machine",
+    "lost-machine-retry"
+  ],
+  "wmSize": "Physical size: 1080x2400\nOverride size: 1080x2340",
+  "wmDensity": "Physical density: 420\nOverride density: 440",
+  "note": "Real release APK on Android API 35 emulator driven by adb/uiautomator. Two local scripted peers supplied heartbeats and the lost-machine case. No real second machine was used and no live provider was called.",
+  "checks": {
+    "machinesShown": [
+      "This phone",
+      "Corbin laptop",
+      "Spare tablet"
+    ],
+    "jobCardMachine": "On This phone",
+    "lostLine": "Corbin laptop went away during this job. Nothing is running on either machine now.",
+    "retryButtons": [
+      "Retry here",
+      "Retry there"
+    ],
+    "lostCards": 1,
+    "laptopLost": true,
+    "localChats": [
+      {
+        "want": "check the weather",
+        "toolResult": false
+      }
+    ]
+  }
+}
