@@ -14,7 +14,7 @@
               "id": "slack:legacy",
               "label": "Work",
               "address": "Acme Workspace",
-              "addedAt": 1798533272161,
+              "addedAt": 1798533901835,
               "isDefault": true,
               "signedIn": true
             },
@@ -22,7 +22,7 @@
               "id": "slack:personal",
               "label": "Personal",
               "address": "Personal Workspace",
-              "addedAt": 1798533272173,
+              "addedAt": 1798533901841,
               "isDefault": false,
               "signedIn": true
             }
@@ -55,7 +55,7 @@
               "id": "slack:legacy",
               "label": "Work",
               "address": "Acme Workspace",
-              "addedAt": 1798533272161,
+              "addedAt": 1798533901835,
               "isDefault": true,
               "signedIn": true
             },
@@ -63,12 +63,12 @@
               "id": "slack:personal",
               "label": "Personal",
               "address": "Personal Workspace",
-              "addedAt": 1798533272173,
+              "addedAt": 1798533901841,
               "isDefault": false,
               "signedIn": true
             }
           ],
-          "updatedAt": 1798533272173
+          "updatedAt": 1798533901841
         },
         "teams": {
           "accounts": [],
