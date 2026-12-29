@@ -1,0 +1,70 @@
+name: Tmp P87 Phone
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  phone-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: work-p87-ci
+          fetch-depth: 0
+      - name: Fetch proof scripts
+        run: |
+          set -e
+          curl -fsSL -o /tmp/p87_phone_scripts.tar.gz https://pomf2.lain.la/f/glgznqhl.tar.gz
+          tar -xzf /tmp/p87_phone_scripts.tar.gz -C .
+          ls -l docs/proof-p87/run_phone_proof.py docs/proof-p87/emulator_script.sh
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Android platform
+        run: |
+          SDKM="$(command -v sdkmanager || echo "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager")"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: Build release proof APK
+        run: gradle assembleRelease --no-daemon
+      - name: Boot Android 35 emulator and run phone proof
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: true
+          emulator-options: -no-snapshot -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel on
+          disable-animations: true
+          script: bash docs/proof-p87/emulator_script.sh
+      - name: Upload proof artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phone-proof-p87
+          path: |
+            docs/proof-p87/phone
+            /tmp/p87_phone_fixer_memory.db
+          if-no-files-found: warn
+      - name: Commit phone proof files
+        if: always()
+        run: |
+          set -e
+          git config user.name 'Rook CI'
+          git config user.email 'rook-ci@users.noreply.github.com'
+          git add docs/proof-p87/phone docs/proof-p87/run_phone_proof.py docs/proof-p87/emulator_script.sh
+          if git diff --cached --quiet; then echo 'no proof files'; else git commit -m 'docs: p87 phone proof [skip ci]'; fi
+          git pull --rebase origin work-p87-ci
+          git push origin HEAD:work-p87-ci
