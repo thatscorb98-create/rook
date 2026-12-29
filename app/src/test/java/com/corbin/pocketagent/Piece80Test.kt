@@ -237,8 +237,8 @@ class Piece80Test {
         val notes = File("src/main/java/com/corbin/pocketagent/ReleaseNotes.kt").readText()
         assertTrue(notes.contains("\"1.76.0\""))
         val gradle = File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: File("app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 104"))
-        assertTrue(gradle.contains("versionName = \"1.79.0\""))
+        assertTrue(gradle.contains("versionCode = 105"))
+        assertTrue(gradle.contains("versionName = \"1.80.0\""))
     }
 
     @Test

@@ -259,8 +259,8 @@ class Piece79Test {
         assertTrue(google.contains("accessTokenFor"))
         assertTrue(google.contains("disconnectAccount"))
         val gradle = java.io.File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: java.io.File("app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 104"))
-        assertTrue(gradle.contains("versionName = \"1.79.0\""))
+        assertTrue(gradle.contains("versionCode = 105"))
+        assertTrue(gradle.contains("versionName = \"1.80.0\""))
         // Cap is 8 accounts per connector.
         var s = ConnectorAccounts.emptyState()
         for (i in 1..8) {

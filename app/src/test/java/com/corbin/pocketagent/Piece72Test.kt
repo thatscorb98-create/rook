@@ -243,8 +243,8 @@ class Piece72Test {
         assertTrue(tools.contains("forceApproval"))
         assertTrue(File(root, "Approvals.kt").readText().contains("requestCard"))
         val gradle = File("build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 104"))
-        assertTrue(gradle.contains("versionName = \"1.79.0\""))
+        assertTrue(gradle.contains("versionCode = 105"))
+        assertTrue(gradle.contains("versionName = \"1.80.0\""))
         assertTrue(ReleaseNotes.notes("1.68.0").joinToString(" ").contains("Teams"))
         assertTrue(OptionsMap.rows(OptionsMap.AREA_BOTS).any { it.target == OptionsMap.TARGET_TEAMS })
     }

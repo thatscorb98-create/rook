@@ -133,7 +133,7 @@ class Piece78Test {
         assertTrue(options.contains("always_remove_"))
         assertTrue(options.contains("always_clear_all"))
         val gradle = java.io.File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: java.io.File("app/build.gradle.kts").readText()
-        assertTrue(gradle.contains("versionCode = 104"))
-        assertTrue(gradle.contains("versionName = \"1.79.0\""))
+        assertTrue(gradle.contains("versionCode = 105"))
+        assertTrue(gradle.contains("versionName = \"1.80.0\""))
     }
 }
