@@ -249,6 +249,9 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
             team = newTeam
             var step = 1
             val usedSkills = mutableListOf<String>()
+            // User chat turns run in this durable worker while the app is open; only scheduled/background
+            // jobs keep the scheduled-job tool block. Chat turns must show approval cards as usual.
+            val chatTurn = run.source == "chat"
             val tools = ToolRunner(
                 memory = memory,
                 files = files,
@@ -257,7 +260,7 @@ class RunWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker
                 agentName = "main",
                 depth = 0,
                 chatLabel = "Background run",
-                background = true,
+                background = !chatTurn,
                 jobs = object : JobOps {
                     override suspend fun schedule(whenText: String, what: String): String =
                         "Error: cannot schedule another job from a background run."
