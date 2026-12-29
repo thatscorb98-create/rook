@@ -499,6 +499,12 @@ def main():
         adb("shell", "input", "swipe", "540", "800", "540", "1750", "260")
         time.sleep(0.5)
     tap_text("Save bot", exact=True)
+    time.sleep(0.6)
+    for _ in range(10):
+        if find_text("Saved Three."):
+            break
+        adb("shell", "input", "swipe", "540", "800", "540", "1750", "260")
+        time.sleep(0.6)
     wait_text("Saved Three.", timeout=20)
     time.sleep(0.6)
     if not scroll_to_text("Let other bots see this bot's work", max_swipes=40):
