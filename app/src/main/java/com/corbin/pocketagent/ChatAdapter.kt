@@ -964,7 +964,8 @@ class ChatAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
         target.setTextColor(textColor)
         subject.setTextColor(textColor)
         body.setTextColor(textColor)
-        receipt.setTextColor(textColor)
+        // Sent and saved cards sit directly on the dark chat background, so their receipt line uses cream.
+        receipt.setTextColor(if (plainReceipt) 0xFFFFF7E6.toInt() else textColor)
         kind.text = DraftCards.kindLabel(card.kind)
         kind.visibility = if (plainReceipt) View.GONE else View.VISIBLE
         target.text = card.target
