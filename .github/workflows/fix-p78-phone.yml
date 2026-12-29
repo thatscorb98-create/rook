@@ -1,0 +1,18 @@
+name: fix-p78-phone
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          sed -i 's/launch_main_bot(5/launch_main_bot(3/g; s/"bot_id", "5"/"bot_id", "3"/g; s/Two/Writer/g' docs/proof-p78/phone/run_phone_proof.py
+          grep -nE 'Writer|bot_id' docs/proof-p78/phone/run_phone_proof.py
+          git config user.name thatscorb98-create
+          git config user.email thatscorb98@gmail.com
+          git add docs/proof-p78/phone/run_phone_proof.py
+          git commit -m 'proof: use Writer bot for Piece 78 phone proof [skip ci]'
+          git push origin HEAD:main
