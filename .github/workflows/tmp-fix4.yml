@@ -10,38 +10,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Patch phone proof first launch
         run: |
-          python3 - <<'PY'
-          p = 'docs/proof-p75/run_phone_proof.py'
-          s = open(p).read()
-          old = '''    adb("shell", "am", "force-stop", PKG)
-    adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
-    time.sleep(1.0)
-    dismiss_anr()
-    # What's new card appears once after install/version change.
-    wait_text("What's new in Rook", timeout=45)
-'''
-          new = '''    def launch_main():
-        adb("shell", "am", "force-stop", PKG)
-        adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
-        time.sleep(1.0)
-        dismiss_anr()
-
-    # Let package-added processing finish; on a fresh boot Android can relaunch the
-    # activity right after first start, which consumes the one-time What's new card.
-    time.sleep(4.0)
-    launch_main()
-    try:
-        wait_text("What's new in Rook", timeout=30)
-    except RuntimeError:
-        adb("shell", "pm", "clear", PKG)
-        time.sleep(2.0)
-        launch_main()
-        wait_text("What's new in Rook", timeout=45)
-'''
-          if old not in s:
-              raise SystemExit('target block not found')
-          open(p, 'w').write(s.replace(old, new, 1))
-          PY
+          echo 'cCA9ICdkb2NzL3Byb29mLXA3NS9ydW5fcGhvbmVfcHJvb2YucHknCnMgPSBvcGVuKHApLnJlYWQoKQpvbGQgPSAnJycgICAgYWRiKCJzaGVsbCIsICJhbSIsICJmb3JjZS1zdG9wIiwgUEtHKQogICAgYWRiKCJzaGVsbCIsICJhbSIsICJzdGFydCIsICItVyIsICItbiIsIFBLRyArICIvLk1haW5BY3Rpdml0eSIpCiAgICB0aW1lLnNsZWVwKDEuMCkKICAgIGRpc21pc3NfYW5yKCkKICAgICMgV2hhdCdzIG5ldyBjYXJkIGFwcGVhcnMgb25jZSBhZnRlciBpbnN0YWxsL3ZlcnNpb24gY2hhbmdlLgogICAgd2FpdF90ZXh0KCJXaGF0J3MgbmV3IGluIFJvb2siLCB0aW1lb3V0PTQ1KQonJycKbmV3ID0gJycnICAgIGRlZiBsYXVuY2hfbWFpbigpOgogICAgICAgIGFkYigic2hlbGwiLCAiYW0iLCAiZm9yY2Utc3RvcCIsIFBLRykKICAgICAgICBhZGIoInNoZWxsIiwgImFtIiwgInN0YXJ0IiwgIi1XIiwgIi1uIiwgUEtHICsgIi8uTWFpbkFjdGl2aXR5IikKICAgICAgICB0aW1lLnNsZWVwKDEuMCkKICAgICAgICBkaXNtaXNzX2FucigpCgogICAgIyBMZXQgcGFja2FnZS1hZGRlZCBwcm9jZXNzaW5nIGZpbmlzaDsgb24gYSBmcmVzaCBib290IEFuZHJvaWQgY2FuIHJlbGF1bmNoIHRoZQogICAgIyBhY3Rpdml0eSByaWdodCBhZnRlciBmaXJzdCBzdGFydCwgd2hpY2ggY29uc3VtZXMgdGhlIG9uZS10aW1lIFdoYXQncyBuZXcgY2FyZC4KICAgIHRpbWUuc2xlZXAoNC4wKQogICAgbGF1bmNoX21haW4oKQogICAgdHJ5OgogICAgICAgIHdhaXRfdGV4dCgiV2hhdCdzIG5ldyBpbiBSb29rIiwgdGltZW91dD0zMCkKICAgIGV4Y2VwdCBSdW50aW1lRXJyb3I6CiAgICAgICAgYWRiKCJzaGVsbCIsICJwbSIsICJjbGVhciIsIFBLRykKICAgICAgICB0aW1lLnNsZWVwKDIuMCkKICAgICAgICBsYXVuY2hfbWFpbigpCiAgICAgICAgd2FpdF90ZXh0KCJXaGF0J3MgbmV3IGluIFJvb2siLCB0aW1lb3V0PTQ1KQonJycKaWYgb2xkIG5vdCBpbiBzOgogICAgcmFpc2UgU3lzdGVtRXhpdCgndGFyZ2V0IGJsb2NrIG5vdCBmb3VuZCcpCm9wZW4ocCwgJ3cnKS53cml0ZShzLnJlcGxhY2Uob2xkLCBuZXcsIDEpKQo=' | base64 -d | python3
           git config user.name 'thatscorb98-create'
           git config user.email 'thatscorb98@gmail.com'
           git add docs/proof-p75/run_phone_proof.py
