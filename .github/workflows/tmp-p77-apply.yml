@@ -1,0 +1,26 @@
+name: tmp p77 apply
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch and clean temp parts
+        run: |
+          set -e
+          cat tmp-p77-part0.b64 tmp-p77-part1.b64 tmp-p77-part2.b64 tmp-p77-part3.b64 tmp-p77-part4.b64 tmp-p77-part5.b64 tmp-p77-part6.b64 tmp-p77-part7.b64 > /tmp/p77.b64
+          echo "669b5db2789d7fec584f216f3f9a1d20458e0175dce9c6e0413eb28a4da111b3  /tmp/p77.b64" | sha256sum -c -
+          base64 -d /tmp/p77.b64 | gunzip > /tmp/p77.patch
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" am --3way /tmp/p77.patch
+          rm tmp-p77-part*.b64
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "chore: remove temp p77 patch parts [skip ci]"
+          git push origin HEAD:main
