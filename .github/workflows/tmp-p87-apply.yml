@@ -11,13 +11,14 @@ jobs:
         with:
           ref: main
           fetch-depth: 0
-      - name: Apply p87 archive to work branch
+      - name: Apply final Piece 87 archive to main
         run: |
           set -e
-          curl -fsSL -o /tmp/p87.tar.gz https://pomf2.lain.la/f/xx4agc8p.tar.gz
-          tar -xzf /tmp/p87.tar.gz -C .
+          curl -fsSL -o /tmp/p87_final.tar.gz https://pomf2.lain.la/f/u6hrrrlp.tar.gz
+          tar -xzf /tmp/p87_final.tar.gz -C .
+          git rm -f .github/workflows/tmp-p87-apply.yml .github/workflows/tmp-p87-android.yml .github/workflows/tmp-p87-phone.yml
           git config user.name 'Rook CI'
           git config user.email 'rook-ci@users.noreply.github.com'
           git add -A
-          if git diff --cached --quiet; then echo 'nothing to commit'; else git commit -m 'Piece 87: teach by recording'; fi
-          git push origin HEAD:work-p87-ci
+          git commit -m 'Piece 87: teach by recording (record, save/edit, plain replay, approval stop, channel fence)' -m 'Phone 1.82.0 (versionCode 107), desktop 0.66.0.'
+          git push origin HEAD:main
