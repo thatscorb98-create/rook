@@ -233,7 +233,7 @@ class Piece76Test {
         val db = java.io.File("src/main/java/com/corbin/pocketagent/MemoryDb.kt").readText()
         assertTrue(db.contains("VERSION = 29"))
         assertTrue(db.contains("CREATE TABLE IF NOT EXISTS follow_ups"))
-        val gradle = java.io.File("app/build.gradle.kts").readText()
+        val gradle = java.io.File("build.gradle.kts").takeIf { it.exists() }?.readText() ?: java.io.File("app/build.gradle.kts").readText()
         assertTrue(gradle.contains("versionCode = 97"))
         assertTrue(gradle.contains("versionName = \"1.72.0\""))
         val manifest = java.io.File("src/main/AndroidManifest.xml").readText()
